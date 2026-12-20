@@ -83,8 +83,7 @@ pub struct Upcoming {
 /// Occurrences in `from..=to` that haven't been generated yet, from the
 /// template's checkpoint day on (the fork's `taskTemplateUpcomingOccurrences`).
 pub fn upcoming(space: &SpaceData, from: LocalDate, to: LocalDate) -> Vec<Upcoming> {
-    let _ = (space, from, to);
-    todo!("A-domain")
+    crate::recurrence::upcoming(space, from, to)
 }
 
 /// One day of a plan or agenda.

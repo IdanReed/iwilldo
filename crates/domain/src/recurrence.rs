@@ -98,6 +98,14 @@ pub struct GenerationRun {
     pub skipped: Vec<Id>,
 }
 
+/// [`crate::query::upcoming`]: occurrences in `from..=to`, from each
+/// template's checkpoint day on, whose instance id the space doesn't know,
+/// by (date, template key, template id).
+pub fn upcoming(space: &SpaceData, from: LocalDate, to: LocalDate) -> Vec<crate::query::Upcoming> {
+    let _ = (space, from, to);
+    todo!("A-domain")
+}
+
 /// Every due instance of every template.
 pub fn generate_due(space: &SpaceData, today: LocalDate) -> GenerationRun {
     let _ = (space, today);
