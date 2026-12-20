@@ -1,0 +1,22 @@
+/target
+result
+result-*
+.direnv/
+.claude/worktrees/
+*.swp
+
+# android
+shells/android/.gradle/
+shells/android/.kotlin/
+shells/android/**/build/
+shells/android/local.properties
+shells/android/app/src/main/jniLibs/
+shells/android/out/
+
+# ios
+shells/ios/.build/
+shells/ios/xtool/
+*.ipa
+
+# never commit live data (PLAN §3, M4)
+/live-data/
