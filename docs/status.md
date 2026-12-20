@@ -17,7 +17,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog; cancel with `~/.claude/skil
 | S2-desktop (runtime, TUI, gpui, shared replica) | agent | worktree | running (agent a10425486a58060a9) | brief docs/briefs/m0-s2-desktop.md |
 | S4 old-Ido harness + HyperDB reader | agent | worktree | running (agent a6682f2b2c47c3caa) | brief docs/briefs/m0-s4-old-ido.md; image ghcr.io/idanreed/ido:0.17.0-3@sha256:cb5476… |
 | R0 fork survey (docs/fork, test inventory) | agent | worktree | running (agent a6cdcc14a8e25bab0) | brief docs/briefs/m0-r0-fork-survey.md; feeds the M1 contract |
-| S3 Android drag | agent | — | waiting | starts after S2-mobile's Android skeleton is merged; brief docs/briefs/m0-s3-android-drag.md |
+| S3 Android drag | agent | worktree | running (agent a13aceef236a0b8c1) | from main 090a9a3 (S2-mobile skeleton merged early); emulator port 5584; brief docs/briefs/m0-s3-android-drag.md |
 
 ## Gate checklist (M0)
 
@@ -39,4 +39,6 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog; cancel with `~/.claude/skil
 
 ## Log
 
+- 2026-12-20: S2-mobile's first three commits (ffi crate, boltffi/android nix, Android Gradle skeleton) merged early as 090a9a3 so S3 can start; T1 on main 25/25 + all checks. S3 launched.
+- 2026-12-20: S1 done (T1 green). S2-mobile, S2-desktop, S4 and R0 launched in worktrees.
 - 2026-12-20: goal set; deadman armed; repo initialised (S1 started by the orchestrator).
