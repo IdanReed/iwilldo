@@ -28,7 +28,7 @@ sealed interface PlanRow {
             get() = taskKey(task.id)
     }
 
-    data class Empty(override val list: ListId) : PlanRow {
+    data class Empty(override val list: ListId, val title: String) : PlanRow {
         override val key: String
             get() = "empty:${list.name}"
     }
@@ -69,7 +69,7 @@ fun planRows(lists: List<ListVm>, preview: Preview? = null): List<PlanRow> {
         }
         rows += PlanRow.Header(list.id, list.title, tasks.size)
         if (tasks.isEmpty()) {
-            rows += PlanRow.Empty(list.id)
+            rows += PlanRow.Empty(list.id, list.title)
         } else {
             tasks.forEachIndexed { i, task -> rows += PlanRow.Task(list.id, i, task) }
         }

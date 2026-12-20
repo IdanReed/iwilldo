@@ -27,51 +27,52 @@ fun slotAt(y: Float, slots: List<Slot>, rows: List<PlanRow>): Slot? =
         ?: slots.firstOrNull { y in it }
 
 /**
- * Where the dragged row (key [draggedKey], its centre at [center]) belongs,
- * given the laid-out [slots] of [rows] (which already show the dragged row at
- * its current target). Returns its new target, or null while the layout
- * doesn't match [rows] yet (the caller retries on the next layout).
+ * Where the dragged row (key [draggedKey], [size] px tall, its centre at
+ * [center]) belongs, given the laid-out [slots] of [rows] (which show the
+ * dragged row's slot at its current target). Returns its new target, or
+ * null while the layout doesn't match [rows] yet (the caller retries on the
+ * next layout).
  *
- * The rule: the dragged row's slot steps past a neighbour once the dragged
- * centre crosses the neighbour's centre. After a step the neighbour has moved
- * by the dragged row's height, so stepping back needs the centre to travel
- * that far again: hysteresis, so rows of different heights never oscillate.
- * Headers are neighbours like any row, so crossing the `Today` header moves
- * the target into Today: a cross-list move is a reorder in one list.
+ * The rule: the slot goes where its centre would be nearest the dragged
+ * row's centre. That is computed against the rows as they'd lie without the
+ * slot (rows below it move up by [size]), so it depends on where the finger
+ * is and not on where the slot is now: no history, so rows of different
+ * heights can't oscillate, and a row brought back to where it started is
+ * back in its own place, half a row of slack either way. Going after row R
+ * means the centre is past R's top (without the slot) plus half of R and
+ * half of the dragged row.
+ *
+ * Headers count like any row, so crossing the `Today` header moves the
+ * target into Today: a cross-list move is a reorder in one list. A header
+ * pinned at the top (sticky, away from its place) isn't counted.
  */
-fun retarget(rows: List<PlanRow>, draggedKey: String, center: Float, slots: List<Slot>): Pos? {
+fun retarget(rows: List<PlanRow>, draggedKey: String, center: Float, size: Int, slots: List<Slot>): Pos? {
     val from = rows.indexOfFirst { it.key == draggedKey }
     if (from < 0 || slots.isEmpty()) return null
     if (slots.any { rows.getOrNull(it.index)?.key != it.key }) return null
     val byIndex = slots.associateBy { it.index }
-    var to = from
-    if (from in byIndex) {
-        while (true) {
-            val next = byIndex[to + 1] ?: break
-            if (center > next.center) to++ else break
-        }
-        if (to == from) {
-            while (to - 1 >= FIRST_DROP_INDEX) {
-                val prev = byIndex[to - 1] ?: break
-                if (center < prev.center) to-- else break
-            }
-        }
-    } else {
-        // The dragged row's slot is off screen (a fast auto-scroll outran the
-        // retargeting): place it by the visible rows alone. A pinned header
-        // sits at the top whatever its index, so it can't anchor this.
-        val anchors = slots.filterNot { rows[it.index] is PlanRow.Header && it.offset <= 0 }
-        if (anchors.isEmpty()) return null
-        to =
-            if (anchors.first().index > from) {
-                // Below us: go after the last row whose centre is above ours.
-                anchors.lastOrNull { it.center < center }?.index ?: return null
-            } else {
-                // Above us: go before the first row whose centre is below ours.
-                anchors.firstOrNull { it.center > center }?.index ?: return null
-            }
+    val anchors = slots.filter { it.index != from && !pinned(it, rows, byIndex) }.sortedBy { it.index }
+    if (anchors.isEmpty()) return null
+    var after: Slot? = null
+    for (a in anchors) {
+        val top = if (a.index > from) a.offset - size else a.offset
+        if (center > top + (a.size + size) / 2f) after = a else break
     }
+    // In posAfterMove's terms: the dragged row leaves `from`, then goes in at `to`.
+    val to =
+        when {
+            after == null -> anchors.first().index.let { if (it > from) it - 1 else it }
+            after.index > from -> after.index
+            else -> after.index + 1
+        }
     return posAfterMove(rows, from, to.coerceAtLeast(FIRST_DROP_INDEX))
+}
+
+/** A sticky header drawn pinned at the top, rather than right above its next row. */
+private fun pinned(s: Slot, rows: List<PlanRow>, byIndex: Map<Int, Slot>): Boolean {
+    if (rows[s.index] !is PlanRow.Header || s.offset > 0) return false
+    val next = byIndex[s.index + 1] ?: return s.index + 1 < rows.size
+    return kotlin.math.abs(next.offset - (s.offset + s.size)) > 1
 }
 
 /** Nothing can go above the first list's header. */

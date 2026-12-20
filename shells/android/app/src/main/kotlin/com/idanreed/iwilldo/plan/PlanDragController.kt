@@ -100,8 +100,13 @@ internal class PlanDragController(private val listState: LazyListState) {
     fun retarget() {
         val s = session?.takeUnless { it.dropped } ?: return
         val center = overlayTop(s) + s.rowHeight / 2f
-        val pos = retarget(rows, taskKey(s.taskId), center, slots()) ?: return
-        if (pos != s.target) s.target = pos
+        val pos = retarget(rows, taskKey(s.taskId), center, s.rowHeight, slots()) ?: return
+        if (pos != s.target) {
+            // Anchor the next layout by index, not by key: with key anchoring a
+            // slot that is the first visible row would drag the list along.
+            listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            s.target = pos
+        }
     }
 
     /** The finger lifted: the event to send, or null if it was dropped where it started. */

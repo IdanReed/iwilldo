@@ -176,7 +176,7 @@ internal fun PlanList(
                                     Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 12.dp)
-                                        .testTag("empty:${row.list.name}"),
+                                        .testTag("empty:${row.title}"),
                             )
                         }
                 }
@@ -199,7 +199,7 @@ private fun PlanHeader(row: PlanRow.Header, modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag("header:${row.list.name}"),
+                .testTag("header:${row.title}"),
     ) {
         Text(row.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         Text(
