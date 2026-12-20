@@ -143,6 +143,12 @@ impl TasksView {
         &self.input
     }
 
+    /// Where a drop would land now (list, index), while a drag hovers a
+    /// list.
+    pub fn drop_hint(&self) -> Option<(ListId, usize)> {
+        self.drop_hint
+    }
+
     /// Where everything was last painted.
     pub fn layout(&self) -> Layout {
         self.layout.borrow().clone()
@@ -272,6 +278,8 @@ impl TasksView {
                             |_, (), _, _| {},
                         )
                         .absolute()
+                        .top_0()
+                        .left_0()
                         .size_full(),
                     )
                     .children(rows)
@@ -337,6 +345,8 @@ impl TasksView {
                             |_, (), _, _| {},
                         )
                         .absolute()
+                        .top_0()
+                        .left_0()
                         .size_full(),
                     )
                     .child(
@@ -373,6 +383,8 @@ impl TasksView {
                                     |_, (), _, _| {},
                                 )
                                 .absolute()
+                                .top_0()
+                                .left_0()
                                 .size_full(),
                             )
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -448,6 +460,8 @@ impl Render for TasksView {
                         |_, (), _, _| {},
                     )
                     .absolute()
+                    .top_0()
+                    .left_0()
                     .size_full(),
                 ),
             )
