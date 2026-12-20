@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The app's Info.plist keys for every configuration. `nix run .#ios-codegen`
+     writes Generated/Info/IWillDo-Info.<release|debug>.plist from it (debug adds
+     IWillDo-Info.debug.plist), `nix run .#ios-build` copies the configuration's
+     to Generated/Info/IWillDo-Info.plist, and xtool merges that over its own
+     generated Info.plist (keys here win). -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>IWillDo</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<!-- No App Transport Security exception: the release app is https only.
+	     A debug build adds IWillDo-Info.debug.plist's keys (plain HTTP to local
+	     addresses, for test and dev servers). -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

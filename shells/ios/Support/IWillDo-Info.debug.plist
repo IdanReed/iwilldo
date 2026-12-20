@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Debug builds only (IWILLDO_IOS_CONFIGURATION=debug): added to
+     IWillDo-Info.plist by `nix run .#ios-codegen`; a key may not repeat one of
+     IWillDo-Info.plist's. Release builds carry no ATS exception. -->
+<plist version="1.0">
+<dict>
+	<!-- Plain HTTP only to local addresses (test and dev servers). A debug
+	     build's Http handler accepts http; a release build's refuses it. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>
