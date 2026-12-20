@@ -1,0 +1,2 @@
+# Written by `nix run .#android-build` (boltffi pack + codegen); never edit.
+/generated/
