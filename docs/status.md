@@ -12,7 +12,12 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog; cancel with `~/.claude/skil
 
 | Track | Owner | Branch/worktree | State | Notes |
 |---|---|---|---|---|
-| S1 flake + workspace | orchestrator | main | in progress | git init, flake (Idid layout + locks), nix/{rust,lint,verify}.nix, ADR 0001, spike core (11 tests) |
+| S1 flake + workspace | orchestrator | main | done | efac0a7; T1 green (11/11 tests, clippy, fmt, nixfmt, statix, deadnix) |
+| S2-mobile (ffi, Android round trip, iOS on Linux) | agent | worktree | starting | brief docs/briefs/m0-s2-mobile.md |
+| S2-desktop (runtime, TUI, gpui, shared replica) | agent | worktree | starting | brief docs/briefs/m0-s2-desktop.md |
+| S4 old-Ido harness + HyperDB reader | agent | worktree | starting | brief docs/briefs/m0-s4-old-ido.md; image ghcr.io/idanreed/ido:0.17.0-3@sha256:cb5476… |
+| R0 fork survey (docs/fork, test inventory) | agent | worktree | starting | brief docs/briefs/m0-r0-fork-survey.md; feeds the M1 contract |
+| S3 Android drag | agent | — | waiting | starts after S2-mobile's Android skeleton is merged; brief docs/briefs/m0-s3-android-drag.md |
 
 ## Gate checklist (M0)
 
@@ -22,7 +27,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog; cancel with `~/.claude/skil
 - [ ] gpui checks on this desktop: renders on niri/Wayland; text input + IME; keymap → core command; drag → one core gesture; headless `test-support` drag; one headless-compositor screenshot from a nix app (S2)
 - [ ] Shared replica: an `iwilldo add` write appears in a running TUI within 1 s, offline (S2)
 - [ ] The old Ido server answers a scripted MCP session; HyperDB reader opens the dump; first `fixtures/wbd/` committed (S4)
-- [ ] Pin ADR exists (docs/adr/0001)
+- [x] Pin ADR exists (docs/adr/0001)
 
 ## User decisions
 
