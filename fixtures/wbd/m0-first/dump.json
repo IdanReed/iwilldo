@@ -1,0 +1,240 @@
+{
+  "format": "old-ido-dump/1",
+  "image": "ghcr.io/idanreed/ido:0.17.0-3@sha256:cb547657f5759c6f52d34353251f58dfd99f650737bb00e2c8200d0f4ad032ac",
+  "dumped_at_today": "2026-12-20",
+  "identities": {
+    "users": {
+      "owner": {
+        "id": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+        "email": "owner@example.test",
+        "name": "Olive",
+        "color": "teal",
+        "agent": {
+          "id": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+          "name": "Claude"
+        }
+      },
+      "partner": {
+        "id": "01a29493-9364-7767-9976-17fdbf3cad88",
+        "email": "partner@example.test",
+        "name": "Pat",
+        "color": "orange",
+        "agent": {
+          "id": "01a29493-9367-7600-9f4e-8c6a704d535e",
+          "name": "Codex"
+        }
+      },
+      "helper": {
+        "id": "01a29493-93a0-78e9-a5af-8ad28cd0ca6f",
+        "email": "helper@example.test",
+        "name": "Hal",
+        "color": null
+      },
+      "guest": {
+        "id": "01a29493-93d8-7de2-a3ea-57f842693d10",
+        "email": "guest@example.test",
+        "name": "Gus",
+        "color": "purple"
+      }
+    },
+    "retired_agents": [
+      {
+        "user": "owner",
+        "id": "01a29493-93db-74f1-b917-749b2f331764",
+        "name": "Retired bot"
+      }
+    ],
+    "spaces": {
+      "home": {
+        "id": "01a29493-93fc-7965-a5f5-751fb7a03022",
+        "name": "Home",
+        "owner": "owner",
+        "members": {
+          "owner": "owner",
+          "partner": "editor",
+          "helper": "admin",
+          "guest": "viewer"
+        },
+        "pending_invites": [
+          "pending@example.test"
+        ]
+      },
+      "studio": {
+        "id": "01a29493-94ce-733a-b3bd-a07a395e7e47",
+        "name": "Studio",
+        "owner": "partner",
+        "members": {
+          "partner": "owner"
+        },
+        "pending_invites": []
+      }
+    }
+  },
+  "files": {
+    "main-main.sqlite": {
+      "_hyperdb_schema_metadata": 15,
+      "account_email_challenges": 0,
+      "account_email_outbox": 0,
+      "agents": 3,
+      "backup_file": 0,
+      "backup_state": 0,
+      "backup_tier_state": 0,
+      "calendar_sources": 0,
+      "daily_background": 0,
+      "dbs": 2,
+      "google_auth_flows": 0,
+      "space_invites": 1,
+      "space_members": 5,
+      "space_public_links": 0,
+      "tokens": 6,
+      "users": 4
+    },
+    "space-01a29493-93fc-7965-a5f5-751fb7a03022.sqlite": {
+      "_hyperdb_schema_metadata": 41,
+      "agent_profiles": 2,
+      "attachment_sweep_marks": 0,
+      "attachments": 1,
+      "changes": 90,
+      "checklist_items": 6,
+      "comments": 3,
+      "daily_entries": 10,
+      "daily_lists": 7,
+      "daily_task_counts": 5,
+      "external_calendars": 0,
+      "external_events": 0,
+      "item_attachments": 2,
+      "member_profiles": 4,
+      "mindmap_nodes": 2,
+      "mindmaps": 1,
+      "notes": 1,
+      "project_categories": 0,
+      "project_folders": 1,
+      "project_section_task_stats": 5,
+      "project_sections": 7,
+      "projects": 4,
+      "scheduled_todo_tasks": 9,
+      "search_docs": 17,
+      "search_stats": 1,
+      "search_tokens": 42,
+      "server_change_feed_v4": 90,
+      "server_client_sync_state_v4": 0,
+      "server_sync_state_v4": 1,
+      "space_migrations": 9,
+      "stash_entries": 2,
+      "stash_projections": 0,
+      "syncState": 1,
+      "sync_download_chunks_v4": 0,
+      "sync_download_sessions_v4": 0,
+      "sync_upload_chunks_v4": 0,
+      "sync_upload_items_v4": 0,
+      "sync_upload_sessions_v4": 0,
+      "task_projections": 0,
+      "task_templates": 3,
+      "tasks": 14,
+      "trashed_tasks": 2
+    },
+    "space-01a29493-94ce-733a-b3bd-a07a395e7e47.sqlite": {
+      "_hyperdb_schema_metadata": 41,
+      "agent_profiles": 1,
+      "attachment_sweep_marks": 0,
+      "attachments": 0,
+      "changes": 13,
+      "checklist_items": 0,
+      "comments": 0,
+      "daily_entries": 1,
+      "daily_lists": 1,
+      "daily_task_counts": 1,
+      "external_calendars": 0,
+      "external_events": 0,
+      "item_attachments": 1,
+      "member_profiles": 1,
+      "mindmap_nodes": 0,
+      "mindmaps": 0,
+      "notes": 0,
+      "project_categories": 0,
+      "project_folders": 0,
+      "project_section_task_stats": 1,
+      "project_sections": 2,
+      "projects": 2,
+      "scheduled_todo_tasks": 1,
+      "search_docs": 1,
+      "search_stats": 1,
+      "search_tokens": 2,
+      "server_change_feed_v4": 13,
+      "server_client_sync_state_v4": 0,
+      "server_sync_state_v4": 1,
+      "space_migrations": 9,
+      "stash_entries": 0,
+      "stash_projections": 0,
+      "syncState": 1,
+      "sync_download_chunks_v4": 0,
+      "sync_download_sessions_v4": 0,
+      "sync_upload_chunks_v4": 0,
+      "sync_upload_items_v4": 0,
+      "sync_upload_sessions_v4": 0,
+      "task_projections": 0,
+      "task_templates": 0,
+      "tasks": 1,
+      "trashed_tasks": 0
+    },
+    "user-01a29493-9322-7869-a4d2-a168ee6b5bce.sqlite": {
+      "_hyperdb_schema_metadata": 11,
+      "changes": 1,
+      "server_change_feed_v4": 1,
+      "server_client_sync_state_v4": 0,
+      "server_sync_state_v4": 1,
+      "spaces": 1,
+      "syncState": 1,
+      "sync_download_chunks_v4": 0,
+      "sync_download_sessions_v4": 0,
+      "sync_upload_chunks_v4": 0,
+      "sync_upload_items_v4": 0,
+      "sync_upload_sessions_v4": 0
+    },
+    "user-01a29493-9364-7767-9976-17fdbf3cad88.sqlite": {
+      "_hyperdb_schema_metadata": 11,
+      "changes": 2,
+      "server_change_feed_v4": 2,
+      "server_client_sync_state_v4": 0,
+      "server_sync_state_v4": 1,
+      "spaces": 2,
+      "syncState": 1,
+      "sync_download_chunks_v4": 0,
+      "sync_download_sessions_v4": 0,
+      "sync_upload_chunks_v4": 0,
+      "sync_upload_items_v4": 0,
+      "sync_upload_sessions_v4": 0
+    },
+    "user-01a29493-93a0-78e9-a5af-8ad28cd0ca6f.sqlite": {
+      "_hyperdb_schema_metadata": 11,
+      "changes": 1,
+      "server_change_feed_v4": 1,
+      "server_client_sync_state_v4": 0,
+      "server_sync_state_v4": 1,
+      "spaces": 1,
+      "syncState": 1,
+      "sync_download_chunks_v4": 0,
+      "sync_download_sessions_v4": 0,
+      "sync_upload_chunks_v4": 0,
+      "sync_upload_items_v4": 0,
+      "sync_upload_sessions_v4": 0
+    },
+    "user-01a29493-93d8-7de2-a3ea-57f842693d10.sqlite": {
+      "_hyperdb_schema_metadata": 11,
+      "changes": 1,
+      "server_change_feed_v4": 1,
+      "server_client_sync_state_v4": 0,
+      "server_sync_state_v4": 1,
+      "spaces": 1,
+      "syncState": 1,
+      "sync_download_chunks_v4": 0,
+      "sync_download_sessions_v4": 0,
+      "sync_upload_chunks_v4": 0,
+      "sync_upload_items_v4": 0,
+      "sync_upload_sessions_v4": 0
+    }
+  },
+  "attachments": [
+    "01a29493-93fc-7965-a5f5-751fb7a03022/d1546548-8c47-46ea-ab25-add1475b86c3"
+  ]
+}

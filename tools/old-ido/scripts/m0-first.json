@@ -1,0 +1,386 @@
+{
+  "description": "M0 first script: every kept MCP tool family, the REST subset ido-api uses, recurring templates, and the cut features the importer archives (notes, comments, mindmaps, attachments, times, durations), from four synthetic users in two spaces.",
+  "steps": [
+    {
+      "mcp": "list_projects",
+      "capture": { "inbox": "Inbox", "inbox_section": { "title": "Inbox", "nth": 2 } }
+    },
+    {
+      "mcp": "create_folder",
+      "args": {
+        "title": "Work",
+        "projects": [
+          {
+            "title": "Website",
+            "icon": "🌐",
+            "sections": [
+              {
+                "title": "Backlog",
+                "tasks": [
+                  { "title": "Write copy", "nature": "red", "checklist": ["Draft", "Review"] },
+                  { "title": "Pick fonts", "nature": "green", "date": "${today+2}" }
+                ]
+              },
+              { "title": "Launch" }
+            ]
+          },
+          { "title": "Hiring" }
+        ]
+      },
+      "capture": {
+        "work": "Work",
+        "website": "Website",
+        "backlog": "Backlog",
+        "launch": "Launch",
+        "hiring": "Hiring",
+        "hiring_week": "Week"
+      }
+    },
+    {
+      "mcp": "create_folder",
+      "args": { "title": "Archive", "parentId": "${work}" },
+      "capture": { "archive": "Archive" }
+    },
+    {
+      "mcp": "create_project",
+      "args": { "title": "Home chores", "icon": "🏠" },
+      "capture": {
+        "chores": "Home chores",
+        "chores_week": "Week",
+        "chores_month": "Month",
+        "chores_ideas": "Ideas"
+      }
+    },
+    {
+      "mcp": "create_project",
+      "args": {
+        "title": "Garden",
+        "icon": "🌱",
+        "parentId": "${chores}",
+        "sections": [{ "title": "Beds", "tasks": [{ "title": "Mulch beds", "nature": "green" }] }]
+      },
+      "capture": { "garden": "Garden", "beds": "Beds", "mulch": "Mulch beds" }
+    },
+    {
+      "why": "project colour and default assignee are set through REST only",
+      "rest": "PATCH /api/v1/spaces/${space.home}/projects/${chores}",
+      "body": { "color": "blue", "defaultAssignee": "${user.partner}" }
+    },
+    {
+      "mcp": "create_tasks",
+      "args": {
+        "tasks": [
+          { "title": "Buy milk", "nature": "green", "date": "${today}", "checklist": ["2% milk", "Oat milk"] },
+          { "title": "Call plumber", "nature": "red", "date": "${today+1}", "time": "09:30", "durationMinutes": 30 },
+          { "title": "Read book", "stash": true },
+          { "title": "Plan trip", "content": "Pack **light**.\n\n- passport\n- charger", "date": "${today-2}" },
+          { "title": "Someday idea" },
+          { "title": "Stashed and scheduled", "date": "${today+3}", "stash": true },
+          { "title": "Fix sink", "nature": "red", "sectionId": "${chores_week}" },
+          { "title": "Water plants", "sectionId": "${chores_week}" },
+          { "title": "Clean gutters", "sectionId": "${chores_month}" },
+          { "title": "Packing list", "content": "Becomes a note", "sectionId": "${chores_ideas}" },
+          { "title": "Post job ad", "sectionId": "${hiring_week}" }
+        ]
+      },
+      "capture": {
+        "milk": "Buy milk",
+        "plumber": "Call plumber",
+        "book": "Read book",
+        "trip": "Plan trip",
+        "someday": "Someday idea",
+        "stashed": "Stashed and scheduled",
+        "sink": "Fix sink",
+        "plants": "Water plants",
+        "gutters": "Clean gutters",
+        "packing": "Packing list",
+        "job_ad": "Post job ad"
+      }
+    },
+    {
+      "mcp": "update_tasks",
+      "args": {
+        "updates": [
+          { "id": "${trip}", "title": "Plan the trip", "content": null },
+          { "id": "${sink}", "assignee": "${email.partner}" },
+          { "id": "${plants}", "assignee": null },
+          { "id": "${someday}", "nature": "unknown" },
+          { "id": "${plumber}", "durationMinutes": null },
+          { "id": "${book}", "nature": "green", "content": "Chapter 3 next" }
+        ]
+      },
+      "expect_text": ["for partner@example.test"]
+    },
+    {
+      "why": "done tasks sort by when they were toggled: milk first, then mulch",
+      "mcp": "update_tasks",
+      "args": { "updates": [{ "id": "${milk}", "state": "done" }] }
+    },
+    {
+      "mcp": "update_tasks",
+      "args": { "updates": [{ "id": "${mulch}", "state": "done" }] }
+    },
+    {
+      "why": "gutters has no assignee, so its first schedule takes the project's default (partner)",
+      "mcp": "schedule_tasks",
+      "args": {
+        "changes": [
+          { "id": "${sink}", "date": "${today}" },
+          { "id": "${plants}", "date": "${today+1}" },
+          { "id": "${gutters}", "date": "${today+5}" },
+          { "id": "${book}", "stash": false },
+          { "id": "${plumber}", "date": null },
+          { "id": "${stashed}", "date": "${today+4}", "time": "18:00" },
+          { "id": "${someday}", "stash": true }
+        ]
+      }
+    },
+    {
+      "mcp": "move_tasks",
+      "args": {
+        "moves": [
+          { "id": "${someday}", "sectionId": "${backlog}" },
+          { "id": "${plants}", "sectionId": "${beds}" }
+        ]
+      }
+    },
+    {
+      "rest": "GET /api/v1/spaces/${space.home}/tasks/${milk}/checklist-items",
+      "capture": { "milk_check": "checklistItems.0.id" }
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/checklist-items/${milk_check}",
+      "body": { "state": "done" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${milk}/checklist-items",
+      "body": { "content": "Lactose free", "placement": { "kind": "first" } },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${chores_week}/task-templates",
+      "body": {
+        "title": "Take out trash",
+        "nature": "red",
+        "repeatRule": "FREQ=DAILY;INTERVAL=1",
+        "repeatRuleDtStart": "${ms:today}"
+      },
+      "expect_status": 201,
+      "capture": { "trash_tpl": "template.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${chores_month}/task-templates",
+      "body": {
+        "title": "Weekly review",
+        "content": "Look back at the week",
+        "repeatRule": "FREQ=WEEKLY;INTERVAL=1",
+        "repeatRuleDtStart": "${ms:today}",
+        "time": "17:00",
+        "durationMinutes": 45
+      },
+      "expect_status": 201,
+      "capture": { "review_tpl": "template.id" }
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/task-templates/${review_tpl}",
+      "body": { "assignee": "${user.owner}" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/task-templates/${review_tpl}/checklist-items",
+      "body": { "content": "Inbox zero" },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${plumber}/convert-to-template",
+      "body": { "repeatRule": "FREQ=MONTHLY;INTERVAL=1", "repeatRuleDtStart": "${ms:today+1}" },
+      "capture": { "plumber_tpl": "template.id" }
+    },
+    {
+      "why": "periodic recurring generation runs on each space's first call after a start (old-ido sets a one-day interval), so it happens here and nowhere else",
+      "restart": true
+    },
+    {
+      "why": "REST template creation generated today's instances at once, before review got its assignee, so both took the project's default (partner)",
+      "mcp": "get_project",
+      "args": { "projectId": "${chores}" },
+      "expect_text": ["- [ ] Take out trash (", "- [ ] Weekly review ("]
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${packing}/convert-to-note",
+      "capture": { "packing_note": "note.id" }
+    },
+    {
+      "mcp": "add_comments",
+      "args": {
+        "comments": [
+          { "itemId": "${milk}", "text": "Get the **2 l** one" },
+          { "itemId": "${packing_note}", "text": "Add sunscreen" }
+        ]
+      },
+      "capture": { "milk_comment": "comment", "packing_comment": { "title": "comment", "nth": 2 } }
+    },
+    {
+      "as": "partner",
+      "mcp": "add_comments",
+      "args": {
+        "spaceId": "${space.home}",
+        "comments": [{ "itemId": "${milk}", "text": "Oat is fine too", "replyToId": "${milk_comment}" }]
+      }
+    },
+    {
+      "mcp": "update_comments",
+      "args": { "updates": [{ "id": "${packing_comment}", "text": "Add sunscreen and a hat" }] }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/mindmaps",
+      "body": { "title": "Ideas map" },
+      "expect_status": 201,
+      "capture": { "mindmap": "mindmap.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/mindmaps/${mindmap}/nodes",
+      "body": { "title": "Grow tomatoes" },
+      "expect_status": 201,
+      "capture": { "mind_node": "node.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/attachments?name=receipt.txt&mimeType=text/plain&parentType=task&parentId=${milk}",
+      "raw": "synthetic receipt: 2 l milk\n",
+      "expect_status": 201,
+      "capture": { "receipt": "attachment.id" }
+    },
+    {
+      "as": "partner",
+      "mcp": "create_tasks",
+      "args": {
+        "spaceId": "${space.home}",
+        "tasks": [{ "title": "Partner errand", "date": "${today}", "nature": "green" }]
+      },
+      "capture": { "errand": "Partner errand" }
+    },
+    {
+      "as": "partner",
+      "mcp": "update_tasks",
+      "args": { "spaceId": "${space.home}", "updates": [{ "id": "${errand}", "assignee": "${email.owner}" }] },
+      "expect_text": ["for owner@example.test"]
+    },
+    {
+      "why": "a viewer cannot write",
+      "as": "guest",
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${inbox_section}/tasks",
+      "body": { "title": "Not allowed" },
+      "expect_status": 403
+    },
+    {
+      "as": "helper",
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${inbox_section}/tasks",
+      "body": { "title": "Helper task", "nature": "red" },
+      "expect_status": 201,
+      "capture": { "helper_task": "task.id" }
+    },
+    { "why": "the REST subset ido-api uses (PLAN §4)", "rest": "GET /api/v1/spaces" },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${helper_task}/schedule",
+      "body": { "date": "${today}", "placement": { "kind": "first" } }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${errand}/move",
+      "body": { "projectSectionId": "${chores_week}", "placement": { "kind": "before", "anchorId": "${sink}" } }
+    },
+    { "rest": "GET /api/v1/spaces/${space.home}/daily-lists/${today}/items" },
+    { "rest": "GET /api/v1/spaces/${space.home}/sections/${chores_week}/items" },
+    {
+      "mcp": "delete_tasks",
+      "args": { "ids": ["${trip}"] }
+    },
+    {
+      "why": "a deleted project's tasks go to the trash",
+      "mcp": "delete_projects",
+      "args": { "ids": ["${hiring}"] }
+    },
+    {
+      "mcp": "delete_projects",
+      "args": { "ids": ["${inbox}"] },
+      "expect": "error"
+    },
+    {
+      "why": "a project holding templates can't be deleted",
+      "mcp": "delete_projects",
+      "args": { "ids": ["${chores}"] },
+      "expect": "error"
+    },
+    {
+      "mcp": "delete_folders",
+      "args": { "ids": ["${archive}"] }
+    },
+    {
+      "mcp": "update_projects",
+      "args": {
+        "updates": [
+          { "id": "${website}", "title": "Website v2", "icon": "🚀" },
+          { "id": "${garden}", "parentId": null }
+        ]
+      }
+    },
+    {
+      "mcp": "update_folders",
+      "args": { "updates": [{ "id": "${work}", "title": "Work stuff" }] }
+    },
+    {
+      "why": "the agenda spans at most 62 days",
+      "mcp": "get_agenda",
+      "args": { "from": "${today}", "to": "${today+62}" },
+      "expect": "error"
+    },
+    {
+      "why": "write batches are all or nothing",
+      "mcp": "update_tasks",
+      "args": {
+        "updates": [
+          { "id": "${milk}", "title": "Never applied" },
+          { "id": "00000000-0000-4000-8000-000000000000", "title": "Missing" }
+        ]
+      },
+      "expect": "error"
+    },
+    {
+      "mcp": "create_tasks",
+      "args": { "tasks": [{ "title": "Nowhere", "sectionId": "00000000-0000-4000-8000-000000000001" }] },
+      "expect": "error"
+    },
+    {
+      "as": "partner",
+      "mcp": "create_project",
+      "args": {
+        "spaceId": "${space.studio}",
+        "title": "Studio work",
+        "sections": [{ "title": "Now", "tasks": [{ "title": "Sketch logo", "date": "${today}" }] }]
+      }
+    },
+    { "mcp": "list_projects" },
+    { "mcp": "get_project", "args": { "projectId": "${inbox}" } },
+    { "mcp": "get_project", "args": { "projectId": "${website}" } },
+    { "mcp": "get_project", "args": { "projectId": "${chores}" } },
+    { "mcp": "get_project", "args": { "projectId": "${garden}" } },
+    {
+      "mcp": "get_agenda",
+      "args": { "from": "${today-3}", "to": "${today+6}", "includeDone": true }
+    },
+    { "mcp": "get_agenda", "args": { "from": "${today}", "to": "${today+13}" } },
+    {
+      "as": "partner",
+      "mcp": "get_agenda",
+      "args": { "spaceId": "${space.home}", "from": "${today}", "to": "${today}", "includeStash": false }
+    },
+    {
+      "mcp": "get_items",
+      "args": { "ids": ["${milk}", "${review_tpl}", "${packing_note}", "${trip}", "${sink}"] }
+    },
+    { "why": "templates aren't indexed: the converted plumber task drops out", "mcp": "search", "args": { "query": "plumb" } },
+    { "mcp": "search", "args": { "query": "plant" } },
+    { "mcp": "search", "args": { "query": "milk", "limit": 5 } },
+    { "mcp": "search", "args": { "query": "pack" } },
+    { "mcp": "search", "args": { "query": "zzzz" } },
+    { "rest": "GET /api/v1/spaces/${space.home}/projects/${chores}" }
+  ]
+}

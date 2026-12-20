@@ -1,0 +1,19 @@
+[package]
+name = "iwilldo-migrate"
+description = "Reads the Ido fork's HyperDB SQLite files for `import-wbd` (M0: the reader; M1 maps it to IWillDo entities and the legacy archive)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Exact pin: docs/adr/0001-toolchain-and-pins.md
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[[bin]]
+name = "wbd-inspect"
+path = "src/bin/wbd-inspect.rs"
+
+[lints]
+workspace = true
