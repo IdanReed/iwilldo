@@ -1,0 +1,19 @@
+[package]
+name = "iwilldo-store"
+description = "SQLite storage: DeviceStore (outbox, cursors, local change feed, prefs) and ServerStore (users, spaces, members, invites, agents, per-space logs, server and dataset ids)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+iwilldo-domain = { path = "../domain" }
+iwilldo-sync = { path = "../sync" }
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "backup"] }
+serde_json = "1"
+
+[dev-dependencies]
+proptest = "1.12"
+tempfile = "3.27"
+
+[lints]
+workspace = true

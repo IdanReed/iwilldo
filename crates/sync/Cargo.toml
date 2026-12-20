@@ -1,0 +1,17 @@
+[package]
+name = "iwilldo-sync"
+description = "Offline-first replication: hybrid logical clocks, per-field LWW registers per space, merge, validation and the /api/v1/sync wire types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+iwilldo-domain = { path = "../domain" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+proptest = "1.12"
+
+[lints]
+workspace = true
