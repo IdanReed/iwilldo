@@ -18,7 +18,9 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog; cancel with `~/.claude/skil
 | S4 old-Ido harness + HyperDB reader | agent | merged | done | 656458a; T1 40/40 at merge (15 migrate tests), old-ido-contract check (selftest 9/9, 64-step script identical after normalisation, tools/list 19 tools); `nix run .#wbd-diff` stub green; fixtures/wbd/m0-first (7 SQLite files, 581 rows) |
 | R0 fork survey (docs/fork, test inventory) | agent | merged | done | 80032f1: docs/fork/*.md (10 docs), docs/test-port.md 928 rows; MCP tools/list 19/19 match live |
 | M1 contract: domain | orchestrator | main | done | 05372a9 + 6f… (query::upcoming delegate); ADR 0002, deviations order-1..sync-1; T1 on main 56/56 |
-| M1 contract: sync + store | orchestrator | main | in progress | next: crates/sync (Hlc copy, Change, SpaceReplica, wire types, validate) and crates/store signatures |
+| M1 contract: sync + store | orchestrator | main | done | 4b4d8fd; T1 on main 60/60 |
+| M1 A-sync (sync + store) | agent | worktree | running (agent a12f9404306ef9309) | brief docs/briefs/m1-a-sync.md |
+| M1 A-migrate (importer + archive) | agent | — | waiting for a slot | brief docs/briefs/m1-a-migrate.md |
 | M1 A-domain-core | agent | worktree | running (agent a108bdd2054a401b4) | brief docs/briefs/m1-a-domain-core.md |
 | M1 A-domain-rec | agent | worktree | running (agent a9734ee2e5eafbfb6) | brief docs/briefs/m1-a-domain-rec.md |
 | S3 Android drag | agent | worktree | running, resumed after the limit (agent a13aceef236a0b8c1) | from main 090a9a3 (S2-mobile skeleton merged early); emulator port 5584; brief docs/briefs/m0-s3-android-drag.md |
@@ -43,6 +45,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog; cancel with `~/.claude/skil
 
 ## Log
 
+- 2026-12-20: sync/store contract merged (4b4d8fd, T1 60/60); A-sync launched; A-migrate waits for a free slot (5 running: S2-desktop, S3, A-domain-core, A-domain-rec, A-sync).
 - 2026-12-20 (after the limit reset): resumed S2-desktop, S3, S4. S4 merged. M1 domain contract merged (T1 56/56); A-domain-core and A-domain-rec launched.
 - 2026-12-20: **Usage limit hit.** S2-mobile merged (main). R0 merged. Still running: S2-desktop (a10425486a58060a9), S3 (a13aceef236a0b8c1), S4 (a6682f2b2c47c3caa) — resume via SendMessage if stopped. M1 contract WIP on branch m1-contract-wip. Decisions taken for the contract (to record in ADR 0002 + deviations): recurrence = fork's catch-up (no look-ahead rows; upcoming = projections), fork instance-id formula, deterministic generated values/stamps (`Hlc::generated`), daily-or-coarser rules only, generated description empty (fork), checklist copy ids uuidv5; project/section delete = trash tasks + refuse templates/inbox everywhere; move dialog appends; Today+overdue and roll-overdue are new; fork keymap wins where PLAN §5 conflicts (PLAN extras kept); MemberProfile has email; server TZ `IWILLDO_TZ` default UTC.
 - 2026-12-20: S2-mobile's first three commits (ffi crate, boltffi/android nix, Android Gradle skeleton) merged early as 090a9a3 so S3 can start; T1 on main 25/25 + all checks. S3 launched.
