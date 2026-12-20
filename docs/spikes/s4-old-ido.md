@@ -12,6 +12,13 @@ fixture set, `fixtures/wbd/m0-first`, is committed. Two fresh runs of the script
 identical normalised transcripts, so `nix run .#wbd-diff` (the M0 T4 stub)
 replays it against the committed fixture.
 
+R0's source survey (`docs/fork/`) and these runs agree wherever they overlap.
+This report is the empirical side: what the running image does and stores.
+The source-level detail with line references is in `docs/fork/mcp.md`
+(transport, tools), `docs/fork/recurrence.md` §4.3 (the generation window),
+`docs/fork/assignees-and-members.md` §6 (the member-profile reset) and
+`docs/fork/data-model.md`.
+
 ## 1. Running the fork
 
 `nix run .#old-ido -- up` (see `tools/old-ido/old_ido.py`):
