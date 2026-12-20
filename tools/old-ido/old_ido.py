@@ -79,18 +79,14 @@ FORK_TOOLS = {
 }
 STEP_KINDS = ("mcp", "rest", "trpc", "rpc", "sleep", "restart")
 
-UUID_RE = re.compile(
-    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
-)
+UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
 PLACEHOLDER_RE = re.compile(r"\$\{([^}]+)\}")
 DATE_EXPR_RE = re.compile(r"^(ms:)?today(?:([+-])(\d+))?$")
 ISO_DATETIME_RE = re.compile(
     r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?"
 )
 UTC_MINUTE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\b")
-DATE_RE = re.compile(
-    r"\b(\d{4})-(\d{2})-(\d{2})\b(?P<wd> (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b)?"
-)
+DATE_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b(?P<wd> (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b)?")
 EPOCH_MS_MIN = 946_684_800_000  # 2000-01-01
 EPOCH_MS_MAX = 7_258_118_400_000  # 2200-01-01
 
@@ -122,9 +118,7 @@ def default_instance() -> str:
 
 class Paths:
     def __init__(self, instance: str | None, state_dir: str | None):
-        self.instance = (
-            instance or os.environ.get("IWILLDO_OLD_IDO_INSTANCE") or default_instance()
-        )
+        self.instance = instance or os.environ.get("IWILLDO_OLD_IDO_INSTANCE") or default_instance()
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", self.instance):
             raise HarnessError(f"bad instance name {self.instance!r}")
         base = state_dir or os.environ.get("IWILLDO_OLD_IDO_STATE")
@@ -148,7 +142,7 @@ class Paths:
 
 
 def docker(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(["docker", *args], capture_output=True, text=True)
+    result = subprocess.run(["docker", *args], check=False, capture_output=True, text=True)
     if check and result.returncode != 0:
         raise HarnessError(
             f"docker {' '.join(args[:2])} failed: {result.stderr.strip() or result.stdout.strip()}"
@@ -223,9 +217,7 @@ def wait_healthy(container: str, base: str, timeout: float = 90.0) -> None:
             pass
         if container_status(container) not in ("running", "created"):
             tail = docker("logs", "--tail", "40", container, check=False)
-            raise HarnessError(
-                f"container stopped while starting:\n{tail.stdout}{tail.stderr}"
-            )
+            raise HarnessError(f"container stopped while starting:\n{tail.stdout}{tail.stderr}")
         time.sleep(0.25)
     raise HarnessError(f"{base}/api/health not ready after {timeout:.0f}s")
 
@@ -279,9 +271,7 @@ def parse_json(body: bytes) -> Any:
 
 
 def trpc(base: str, procedure: str, payload: Any, token: str | None = None) -> Any:
-    status, _, body = http(
-        "POST", f"{base}/api/trpc/{procedure}", token=token, json_body=payload
-    )
+    status, _, body = http("POST", f"{base}/api/trpc/{procedure}", token=token, json_body=payload)
     doc = parse_json(body)
     if status != 200 or not isinstance(doc, dict) or "error" in doc:
         raise HarnessError(f"tRPC {procedure} failed ({status}): {short(doc)}")
@@ -364,10 +354,19 @@ def provision(base: str, cast: dict[str, Any]) -> dict[str, Any]:
             invite = trpc(
                 base,
                 "sharing.invite",
-                {"spaceId": space_id, "email": users[member["user"]]["email"], "role": member["role"]},
+                {
+                    "spaceId": space_id,
+                    "email": users[member["user"]]["email"],
+                    "role": member["role"],
+                },
                 owner["token"],
             )
-            trpc(base, "sharing.acceptInvite", {"token": invite["token"]}, users[member["user"]]["token"])
+            trpc(
+                base,
+                "sharing.acceptInvite",
+                {"token": invite["token"]},
+                users[member["user"]]["token"],
+            )
             members[member["user"]] = member["role"]
         for pending in spec.get("pending_invites", []):
             trpc(
@@ -387,10 +386,14 @@ def provision(base: str, cast: dict[str, Any]) -> dict[str, Any]:
     # Names and colours reach each space's member_profiles; one space call per
     # member records the profile even where the profile update did not.
     for entry in users.values():
-        trpc(base, "updateProfile", {"name": entry["name"], "color": entry["color"]}, entry["token"])
+        trpc(
+            base, "updateProfile", {"name": entry["name"], "color": entry["color"]}, entry["token"]
+        )
     for space in spaces.values():
         for key in space["members"]:
-            status, doc = rest(base, "GET", f"/api/v1/spaces/{space['id']}/projects", users[key]["token"])
+            status, doc = rest(
+                base, "GET", f"/api/v1/spaces/{space['id']}/projects", users[key]["token"]
+            )
             if status != 200:
                 raise HarnessError(f"space read as {key} failed ({status}): {short(doc)}")
 
@@ -406,7 +409,11 @@ def identities(state: dict[str, Any]) -> dict[str, Any]:
                 "email": user["email"],
                 "name": user["name"],
                 "color": user["color"],
-                **({"agent": {"id": user["agent"]["id"], "name": user["agent"]["name"]}} if "agent" in user else {}),
+                **(
+                    {"agent": {"id": user["agent"]["id"], "name": user["agent"]["name"]}}
+                    if "agent" in user
+                    else {}
+                ),
             }
             for key, user in state["users"].items()
         },
@@ -420,7 +427,7 @@ def identities(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def today_utc() -> dt.date:
-    return dt.datetime.now(dt.timezone.utc).date()
+    return dt.datetime.now(dt.UTC).date()
 
 
 def identity_vars(state: dict[str, Any]) -> dict[str, Any]:
@@ -444,7 +451,7 @@ def date_expr(name: str, today: dt.date) -> Any:
     offset = int(match.group(3) or 0) * (-1 if match.group(2) == "-" else 1)
     day = today + dt.timedelta(days=offset)
     if match.group(1):
-        midnight = dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc)
+        midnight = dt.datetime(day.year, day.month, day.day, tzinfo=dt.UTC)
         return int(midnight.timestamp() * 1000)
     return day.isoformat()
 
@@ -566,11 +573,17 @@ class Runner:
             args = substitute(step.get("args", {}), self.lookup)
             self.rpc_id += 1
             status, doc = mcp_rpc(
-                self.base, token, "tools/call", {"name": step["mcp"], "arguments": args}, self.rpc_id
+                self.base,
+                token,
+                "tools/call",
+                {"name": step["mcp"], "arguments": args},
+                self.rpc_id,
             )
             result = (doc or {}).get("result") or {}
             is_error = status != 200 or "error" in (doc or {}) or bool(result.get("isError"))
-            text = "\n".join(c.get("text", "") for c in result.get("content", []) if c.get("type") == "text")
+            text = "\n".join(
+                c.get("text", "") for c in result.get("content", []) if c.get("type") == "text"
+            )
             if "error" in (doc or {}):
                 text = json.dumps(doc["error"], ensure_ascii=False)
             record.update(tool=step["mcp"], args=args, status=status, is_error=is_error, text=text)
@@ -582,7 +595,9 @@ class Runner:
             self.rpc_id += 1
             status, doc = mcp_rpc(self.base, token, step["rpc"], params, self.rpc_id)
             is_error = status != 200 or "error" in (doc or {})
-            record.update(method=step["rpc"], params=params, status=status, is_error=is_error, response=doc)
+            record.update(
+                method=step["rpc"], params=params, status=status, is_error=is_error, response=doc
+            )
             self.check(step, record, is_error, json.dumps(doc))
         elif kind == "rest":
             method, path = step["rest"].split(" ", 1)
@@ -618,7 +633,9 @@ class Runner:
         expect = step.get("expect", "ok")
         if (expect == "error") != is_error:
             what = record.get("tool") or record.get("method")
-            raise HarnessError(f"{what}: expected {expect}, got {'error' if is_error else 'ok'}: {short(text)}")
+            raise HarnessError(
+                f"{what}: expected {expect}, got {'error' if is_error else 'ok'}: {short(text)}"
+            )
         for needle in step.get("expect_text", []):
             if needle not in text:
                 raise HarnessError(f"expected text {needle!r} missing from: {short(text, 800)}")
@@ -666,7 +683,7 @@ class Normaliser:
         if isinstance(value, bool) or value is None:
             return value
         if isinstance(value, int) and EPOCH_MS_MIN <= value <= EPOCH_MS_MAX:
-            moment = dt.datetime.fromtimestamp(value / 1000, dt.timezone.utc)
+            moment = dt.datetime.fromtimestamp(value / 1000, dt.UTC)
             if moment.time() == dt.time(0):
                 return f"<ms:{self.relative(moment.date())[1:-1]}>"
             return "<epoch-ms>"
@@ -677,7 +694,9 @@ class Normaliser:
         return value
 
 
-def normalise_steps(steps: list[dict[str, Any]], names: dict[str, str], today: dt.date) -> list[Any]:
+def normalise_steps(
+    steps: list[dict[str, Any]], names: dict[str, str], today: dt.date
+) -> list[Any]:
     norm = Normaliser(names, today)
     out = []
     for step in steps:
@@ -721,7 +740,10 @@ def copy_db(src: Path, dst: Path) -> None:
     target = sqlite3.connect(dst)
     try:
         source.backup(target)
+        # No WAL, and small pages: each of the ~40 mostly empty tables and
+        # their indexes would otherwise take whole 4 KiB pages.
         target.execute("PRAGMA journal_mode=DELETE")
+        target.execute("PRAGMA page_size=1024")
         target.execute("VACUUM")
     finally:
         target.close()
@@ -747,7 +769,9 @@ def dump(paths: Paths, out: Path, leave_stopped: bool = False) -> dict[str, Any]
     if (paths.data / "attachments").is_dir():
         shutil.copytree(paths.data / "attachments", out / "attachments")
         attachments = sorted(
-            str(p.relative_to(out / "attachments")) for p in (out / "attachments").rglob("*") if p.is_file()
+            str(p.relative_to(out / "attachments"))
+            for p in (out / "attachments").rglob("*")
+            if p.is_file()
         )
     manifest = {
         "format": DUMP_FORMAT,
@@ -786,7 +810,7 @@ def cmd_up(paths: Paths, args: argparse.Namespace) -> int:
         image=IMAGE,
         base_url=base,
         data_dir=str(paths.data),
-        started_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        started_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
     )
     paths.state_file.write_text(json.dumps(state, indent=2) + "\n")
     paths.state_file.chmod(0o600)
@@ -808,7 +832,11 @@ def cmd_down(paths: Paths, _args: argparse.Namespace) -> int:
 
 def cmd_status(paths: Paths, _args: argparse.Namespace) -> int:
     status = container_status(paths.container)
-    report: dict[str, Any] = {"instance": paths.instance, "container": paths.container, "status": status}
+    report: dict[str, Any] = {
+        "instance": paths.instance,
+        "container": paths.container,
+        "status": status,
+    }
     if paths.state_file.exists():
         state = paths.load()
         report["base_url"] = state["base_url"]
@@ -866,10 +894,19 @@ def cmd_tools_list(paths: Paths, args: argparse.Namespace) -> int:
 def cmd_call(paths: Paths, args: argparse.Namespace) -> int:
     state = paths.load()
     runner = Runner(state)
-    step = {"mcp": args.tool, "args": json.loads(args.arguments or "{}"), "as": args.as_, "expect": "any"}
+    step = {
+        "mcp": args.tool,
+        "args": json.loads(args.arguments or "{}"),
+        "as": args.as_,
+        "expect": "any",
+    }
     step_args = substitute(step["args"], runner.lookup)
     status, doc = mcp_rpc(
-        state["base_url"], runner.token(args.as_, "mcp"), "tools/call", {"name": args.tool, "arguments": step_args}, 1
+        state["base_url"],
+        runner.token(args.as_, "mcp"),
+        "tools/call",
+        {"name": args.tool, "arguments": step_args},
+        1,
     )
     result = (doc or {}).get("result") or {}
     for content in result.get("content", []):
@@ -884,7 +921,11 @@ def cmd_rest(paths: Paths, args: argparse.Namespace) -> int:
     runner = Runner(state)
     body = substitute(json.loads(args.body), runner.lookup) if args.body else None
     status, doc = rest(
-        state["base_url"], args.method.upper(), substitute(args.path, runner.lookup), runner.token(args.as_, "rest"), body
+        state["base_url"],
+        args.method.upper(),
+        substitute(args.path, runner.lookup),
+        runner.token(args.as_, "rest"),
+        body,
     )
     print(status)
     print(json.dumps(doc, indent=2, ensure_ascii=False))
@@ -914,7 +955,9 @@ def run_script(state: dict[str, Any], script_path: Path) -> tuple[dict[str, Any]
             "rest_calls": counts["rest"],
             "trpc_calls": counts["trpc"],
             "rpc_calls": counts["rpc"],
-            "expected_errors": sum(1 for s in steps if s.get("is_error") or s.get("status", 200) >= 400),
+            "expected_errors": sum(
+                1 for s in steps if s.get("is_error") or s.get("status", 200) >= 400
+            ),
             "complete": failure is None,
         },
         "steps": steps,
@@ -936,17 +979,21 @@ def cmd_mcp(paths: Paths, args: argparse.Namespace) -> int:
     transcript, failure = run_script(state, script_path)
     out = args.out or str(paths.root / "transcripts" / f"{script_path.stem}.json")
     write_json(out, transcript)
-    summary = transcript["summary"]
-    print(
-        f"old-ido: {script_path.name}: {summary['steps']} steps "
-        f"({summary['mcp_calls']} MCP, {summary['rest_calls']} REST, {summary['trpc_calls']} tRPC, "
-        f"{summary['expected_errors']} expected errors) → {out}",
-        file=sys.stderr,
-    )
+    print_transcript_summary(transcript, out)
     if failure:
         log(f"FAILED at {failure}")
         return 1
     return 0
+
+
+def print_transcript_summary(transcript: dict[str, Any], out: str) -> None:
+    summary = transcript["summary"]
+    print(
+        f"old-ido: {transcript['script']}: {summary['steps']} steps "
+        f"({summary['mcp_calls']} MCP, {summary['rest_calls']} REST, {summary['trpc_calls']} tRPC, "
+        f"{summary['expected_errors']} expected errors) → {out}",
+        file=sys.stderr,
+    )
 
 
 def cmd_dump(paths: Paths, args: argparse.Namespace) -> int:
@@ -976,6 +1023,7 @@ def cmd_fixture(paths: Paths, args: argparse.Namespace) -> int:
         write_json(str(out / "tools-list.json"), tools_list(state))
         transcript, failure = run_script(state, Path(args.script))
         write_json(str(out / "mcp.json"), transcript)
+        print_transcript_summary(transcript, str(out / "mcp.json"))
         if failure:
             log(f"FAILED at {failure}")
             return 1
@@ -1005,10 +1053,21 @@ def cmd_compare(_paths: Paths | None, args: argparse.Namespace) -> int:
         if a == b:
             continue
         differences += 1
-        label = step.get("tool") or f"{step.get('method', '')} {step.get('path', step.get('procedure', ''))}"
+        label = (
+            step.get("tool")
+            or f"{step.get('method', '')} {step.get('path', step.get('procedure', ''))}"
+        )
         print(f"--- step {n}: {label}")
-        a_text = a["text"] if isinstance(a, dict) and "text" in a else json.dumps(a, indent=2, ensure_ascii=False)
-        b_text = b["text"] if isinstance(b, dict) and "text" in b else json.dumps(b, indent=2, ensure_ascii=False)
+        a_text = (
+            a["text"]
+            if isinstance(a, dict) and "text" in a
+            else json.dumps(a, indent=2, ensure_ascii=False)
+        )
+        b_text = (
+            b["text"]
+            if isinstance(b, dict) and "text" in b
+            else json.dumps(b, indent=2, ensure_ascii=False)
+        )
         for line in difflib.unified_diff(
             a_text.splitlines(), b_text.splitlines(), "expected", "actual", lineterm="", n=2
         ):
@@ -1027,7 +1086,9 @@ def compare_tools(expected: dict[str, Any], actual: dict[str, Any]) -> int:
     if a == b:
         print(f"old-ido compare: tools/list identical ({len(actual['tools'])} tools)")
         return 0
-    for line in difflib.unified_diff(a.splitlines(), b.splitlines(), "expected", "actual", lineterm=""):
+    for line in difflib.unified_diff(
+        a.splitlines(), b.splitlines(), "expected", "actual", lineterm=""
+    ):
         print(line)
     return 1
 
@@ -1070,7 +1131,9 @@ def validate_script(script: Any, known: set[str]) -> list[str]:
             problems.append(f"{where}: unknown identity {who!r}")
         if kind == "mcp" and step["mcp"] not in FORK_TOOLS:
             problems.append(f"{where}: {step['mcp']!r} is not one of the fork's tools")
-        if kind == "rest" and not re.fullmatch(r"(GET|POST|PUT|PATCH|DELETE) /api/\S+", step["rest"]):
+        if kind == "rest" and not re.fullmatch(
+            r"(GET|POST|PUT|PATCH|DELETE) /api/\S+", step["rest"]
+        ):
             problems.append(f"{where}: rest is `METHOD /api/...`, got {step['rest']!r}")
         if step.get("expect", "ok") not in ("ok", "error"):
             problems.append(f"{where}: expect is ok or error")
@@ -1078,13 +1141,17 @@ def validate_script(script: Any, known: set[str]) -> list[str]:
             problems.append(f"{where}: expect_text is a list")
         if kind == "restart" and step["restart"] is not True:
             problems.append(f"{where}: restart is `true`")
-        if kind == "sleep" and not (isinstance(step["sleep"], (int, float)) and 0 < step["sleep"] <= 10):
+        if kind == "sleep" and not (
+            isinstance(step["sleep"], (int, float)) and 0 < step["sleep"] <= 10
+        ):
             problems.append(f"{where}: sleep is 0..10 seconds")
         for name in placeholders(step):
             if name not in defined and date_expr(name, dt.date(2000, 1, 1)) is None:
                 problems.append(f"{where}: ${{{name}}} is not defined by then")
         for name, spec in step.get("capture", {}).items():
-            if kind == "mcp" and not (isinstance(spec, str) or (isinstance(spec, dict) and "title" in spec)):
+            if kind == "mcp" and not (
+                isinstance(spec, str) or (isinstance(spec, dict) and "title" in spec)
+            ):
                 problems.append(f"{where}: capture {name!r} needs a title")
             if kind in ("rest", "trpc") and not isinstance(spec, str):
                 problems.append(f"{where}: capture {name!r} is a dotted JSON path")
@@ -1131,6 +1198,70 @@ def cmd_validate(_paths: Paths | None, args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def cmd_selftest(_paths: Paths | None, _args: argparse.Namespace) -> int:
+    """Offline checks of the pieces scripts and T4 rely on (run in T1)."""
+    today = dt.date(2026, 12, 20)
+    a, b = "01a29489-99ee-79e2-b9d4-b18b205aeef4", "06cc68ce-b48d-5415-a3d3-e14fa34e91ec"
+    norm = Normaliser({a: "<milk>"}, today)
+    got = norm.text(
+        f"- [ ] Buy milk ({a}) · 2026-12-21 09:30 · in {b}\n## 2026-12-19 Sat · free\n2026-12-20 17:32 UTC"
+    )
+    want = "- [ ] Buy milk (<milk>) · <today+1> 09:30 · in <id:1>\n## <today-1> <weekday> · free\n<datetime>"
+    checks = [
+        (got == want, f"normalise text: {got!r}"),
+        (
+            norm.json({"createdAt": 1797724800000, "x": 1797788562326, "n": 5})
+            == {"createdAt": "<ms:today>", "x": "<epoch-ms>", "n": 5},
+            "normalise epoch ms",
+        ),
+        (date_expr("today-2", today) == "2026-12-18", "date expression"),
+        (date_expr("ms:today+1", today) == 1797811200000, "ms date expression"),
+        (
+            substitute(
+                {"d": "${today}", "s": "on ${today+1}", "n": "${ms:today}"},
+                lambda n: date_expr(n, today),
+            )
+            == {"d": "2026-12-20", "s": "on 2026-12-21", "n": 1797724800000},
+            "substitute",
+        ),
+        (
+            capture_from_text(
+                f"- Inbox ({b}) [inbox]\n  - section: Inbox ({a})", {"title": "Inbox", "nth": 2}
+            )
+            == a,
+            "capture nth",
+        ),
+        (
+            capture_from_text(f"# Homework ({b})\n## Work ({a})", "Work") == a,
+            "capture word boundary",
+        ),
+        (
+            capture_from_json(
+                {"projects": [{"isInbox": False, "id": "x"}, {"isInbox": True, "id": "y"}]},
+                "projects[isInbox=true].id",
+            )
+            == "y",
+            "capture json filter",
+        ),
+        (
+            validate_script(
+                {"steps": [{"mcp": "nope"}, {"mcp": "list_projects", "args": {"q": "${later}"}}]},
+                {"user.owner", "agent.owner"},
+            )
+            == [
+                "step 1: 'nope' is not one of the fork's tools",
+                "step 2: ${later} is not defined by then",
+            ],
+            "validate",
+        ),
+    ]
+    failed = [message for ok, message in checks if not ok]
+    for message in failed:
+        print(f"selftest FAILED: {message}")
+    print(f"old-ido selftest: {len(checks) - len(failed)}/{len(checks)} passed")
+    return 1 if failed else 0
+
+
 def write_json(path: str | None, doc: Any) -> None:
     text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
     if path in (None, "-"):
@@ -1146,7 +1277,9 @@ def write_json(path: str | None, doc: Any) -> None:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="old-ido", description=__doc__.split("\n\n")[0])
     parser.add_argument("--instance", help="container/state name (default: per worktree)")
-    parser.add_argument("--state-dir", help="state directory (default: ~/.cache/iwilldo/old-ido/<instance>)")
+    parser.add_argument(
+        "--state-dir", help="state directory (default: ~/.cache/iwilldo/old-ido/<instance>)"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     up = sub.add_parser("up", help="start a fresh container and provision the cast")
@@ -1176,7 +1309,9 @@ def main(argv: list[str]) -> int:
 
     dmp = sub.add_parser("dump", help="copy the SQLite files and attachments consistently")
     dmp.add_argument("dir")
-    dmp.add_argument("--leave-stopped", action="store_true", help="don't restart the server afterwards")
+    dmp.add_argument(
+        "--leave-stopped", action="store_true", help="don't restart the server afterwards"
+    )
 
     fix = sub.add_parser("fixture", help="up, tools-list, mcp, dump and down, into DIR")
     fix.add_argument("script")
@@ -1184,13 +1319,16 @@ def main(argv: list[str]) -> int:
     fix.add_argument("--port", type=int)
     fix.add_argument("--cast", default=str(DEFAULT_CAST))
 
-    cmp_ = sub.add_parser("compare", help="diff two transcripts (or tools lists) after normalisation")
+    cmp_ = sub.add_parser(
+        "compare", help="diff two transcripts (or tools lists) after normalisation"
+    )
     cmp_.add_argument("expected")
     cmp_.add_argument("actual")
 
     val = sub.add_parser("validate", help="static check of op scripts")
     val.add_argument("scripts", nargs="+")
     val.add_argument("--cast", default=str(DEFAULT_CAST))
+    sub.add_parser("selftest", help="offline checks of the normaliser, captures and validation")
 
     args = parser.parse_args(argv)
     commands = {
@@ -1206,9 +1344,11 @@ def main(argv: list[str]) -> int:
         "fixture": cmd_fixture,
         "compare": cmd_compare,
         "validate": cmd_validate,
+        "selftest": cmd_selftest,
     }
     try:
-        paths = None if args.command in ("compare", "validate") else Paths(args.instance, args.state_dir)
+        offline = ("compare", "validate", "selftest")
+        paths = None if args.command in offline else Paths(args.instance, args.state_dir)
         return commands[args.command](paths, args)
     except HarnessError as error:
         log(f"error: {error}")

@@ -1,0 +1,2138 @@
+{
+  "format": "old-ido-transcript/1",
+  "script": "m0-first",
+  "description": "M0 first script: every kept MCP tool family, the REST subset ido-api uses, recurring templates, and the cut features the importer archives (notes, comments, mindmaps, attachments, times, durations), from four synthetic users in two spaces.",
+  "image": "ghcr.io/idanreed/ido:0.17.0-3@sha256:cb547657f5759c6f52d34353251f58dfd99f650737bb00e2c8200d0f4ad032ac",
+  "today": "2026-12-20",
+  "identities": {
+    "users": {
+      "owner": {
+        "id": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+        "email": "owner@example.test",
+        "name": "Olive",
+        "color": "teal",
+        "agent": {
+          "id": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+          "name": "Claude"
+        }
+      },
+      "partner": {
+        "id": "01a29493-9364-7767-9976-17fdbf3cad88",
+        "email": "partner@example.test",
+        "name": "Pat",
+        "color": "orange",
+        "agent": {
+          "id": "01a29493-9367-7600-9f4e-8c6a704d535e",
+          "name": "Codex"
+        }
+      },
+      "helper": {
+        "id": "01a29493-93a0-78e9-a5af-8ad28cd0ca6f",
+        "email": "helper@example.test",
+        "name": "Hal",
+        "color": null
+      },
+      "guest": {
+        "id": "01a29493-93d8-7de2-a3ea-57f842693d10",
+        "email": "guest@example.test",
+        "name": "Gus",
+        "color": "purple"
+      }
+    },
+    "retired_agents": [
+      {
+        "user": "owner",
+        "id": "01a29493-93db-74f1-b917-749b2f331764",
+        "name": "Retired bot"
+      }
+    ],
+    "spaces": {
+      "home": {
+        "id": "01a29493-93fc-7965-a5f5-751fb7a03022",
+        "name": "Home",
+        "owner": "owner",
+        "members": {
+          "owner": "owner",
+          "partner": "editor",
+          "helper": "admin",
+          "guest": "viewer"
+        },
+        "pending_invites": [
+          "pending@example.test"
+        ]
+      },
+      "studio": {
+        "id": "01a29493-94ce-733a-b3bd-a07a395e7e47",
+        "name": "Studio",
+        "owner": "partner",
+        "members": {
+          "partner": "owner"
+        },
+        "pending_invites": []
+      }
+    }
+  },
+  "vars": {
+    "user.owner": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+    "email.owner": "owner@example.test",
+    "agent.owner": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+    "user.partner": "01a29493-9364-7767-9976-17fdbf3cad88",
+    "email.partner": "partner@example.test",
+    "agent.partner": "01a29493-9367-7600-9f4e-8c6a704d535e",
+    "user.helper": "01a29493-93a0-78e9-a5af-8ad28cd0ca6f",
+    "email.helper": "helper@example.test",
+    "user.guest": "01a29493-93d8-7de2-a3ea-57f842693d10",
+    "email.guest": "guest@example.test",
+    "space.home": "01a29493-93fc-7965-a5f5-751fb7a03022",
+    "space.studio": "01a29493-94ce-733a-b3bd-a07a395e7e47",
+    "retired.owner": "01a29493-93db-74f1-b917-749b2f331764",
+    "inbox": "bb604ec2-3173-50ad-b988-8342569d3c3a",
+    "inbox_section": "50d692ef-441a-56be-93f8-e82b3b0c07c6",
+    "work": "01a29493-9550-7a9e-a628-ce040debf711",
+    "website": "01a29493-9553-7034-ae8a-dca3d721b0e6",
+    "backlog": "01a29493-955a-7e18-b4cb-22b923e3bec0",
+    "launch": "01a29493-9572-7dde-a053-20f4b498a86e",
+    "hiring": "01a29493-9573-779c-b71d-9b69095c1d71",
+    "hiring_week": "01a29493-9574-7c84-a920-0766ee2490bd",
+    "archive": "01a29493-9580-7613-89ee-4ca2ca750fe0",
+    "chores": "01a29493-9584-7f7b-b797-c1a3f09b5124",
+    "chores_week": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+    "chores_month": "01a29493-9586-7fab-aa9f-87be6523e745",
+    "chores_ideas": "01a29493-9586-7fab-aa9f-87bff6ab582e",
+    "garden": "01a29493-9590-718d-9afb-2949a2950f6d",
+    "beds": "01a29493-9595-77b2-95b9-1e1c94097e3e",
+    "mulch": "01a29493-9595-77b2-95b9-1e1d3c2552e5",
+    "milk": "01a29493-95a8-75cb-9fa2-ab172598faf5",
+    "plumber": "01a29493-95ad-73e2-a42d-9e944ea90e62",
+    "book": "01a29493-95b3-7c40-aef2-b65f66321e49",
+    "trip": "01a29493-95b6-7940-8b73-da3a948463f1",
+    "someday": "01a29493-95bc-76e4-9de1-3c219ffa0431",
+    "stashed": "01a29493-95be-7a9c-9078-6cf324224cf3",
+    "sink": "01a29493-95c3-7943-a3d6-899d73662a15",
+    "plants": "01a29493-95c5-7410-a75f-6a0433bfa1f1",
+    "gutters": "01a29493-95c7-735b-bd01-732433811746",
+    "packing": "01a29493-95c8-7e1e-9a45-47d9d330b333",
+    "job_ad": "01a29493-95cb-7dff-8c5c-527b173a3dec",
+    "milk_check": "01a29493-95ac-780b-a8a6-1b36afc298cc",
+    "trash_tpl": "01a29493-962e-7137-a775-ad6da9853c2d",
+    "review_tpl": "01a29493-963c-7ac3-9a56-8aba974e229a",
+    "plumber_tpl": "01a29493-9663-7745-a392-7488c8df805a",
+    "packing_note": "01a29493-9d9c-7f6b-b0b3-ba5f88a45730",
+    "milk_comment": "01a29493-9dbf-72aa-89c2-c2706a5d67d0",
+    "packing_comment": "01a29493-9dce-7326-9f37-b130d25ef451",
+    "mindmap": "01a29493-9e08-7292-8c7c-951d16113a90",
+    "mind_node": "01a29493-9e16-7c99-895a-4d4619c07862",
+    "receipt": "d1546548-8c47-46ea-ab25-add1475b86c3",
+    "errand": "01a29493-9e31-76b8-ae3b-d7319cdc2ef9",
+    "helper_task": "01a29493-9e4a-75f1-b95d-3bde1f0cf1a0"
+  },
+  "summary": {
+    "steps": 64,
+    "mcp_calls": 42,
+    "rest_calls": 21,
+    "trpc_calls": 0,
+    "rpc_calls": 0,
+    "expected_errors": 6,
+    "complete": true
+  },
+  "steps": [
+    {
+      "n": 1,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "list_projects",
+      "args": {},
+      "status": 200,
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (bb604ec2-3173-50ad-b988-8342569d3c3a) [inbox] · 0 todo\n  - section: Inbox (50d692ef-441a-56be-93f8-e82b3b0c07c6) · 0",
+      "normalized": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0"
+    },
+    {
+      "n": 2,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_folder",
+      "args": {
+        "title": "Work",
+        "projects": [
+          {
+            "title": "Website",
+            "icon": "🌐",
+            "sections": [
+              {
+                "title": "Backlog",
+                "tasks": [
+                  {
+                    "title": "Write copy",
+                    "nature": "red",
+                    "checklist": [
+                      "Draft",
+                      "Review"
+                    ]
+                  },
+                  {
+                    "title": "Pick fonts",
+                    "nature": "green",
+                    "date": "2026-12-22"
+                  }
+                ]
+              },
+              {
+                "title": "Launch"
+              }
+            ]
+          },
+          {
+            "title": "Hiring"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created folder:\nFolders and projects (todo counts):\n- Inbox (bb604ec2-3173-50ad-b988-8342569d3c3a) [inbox] · 0 todo\n  - section: Inbox (50d692ef-441a-56be-93f8-e82b3b0c07c6) · 0\n- folder: Work (01a29493-9550-7a9e-a628-ce040debf711)\n  - Website (01a29493-9553-7034-ae8a-dca3d721b0e6) · 2 todo\n    - section: Backlog (01a29493-955a-7e18-b4cb-22b923e3bec0) · 2\n    - section: Launch (01a29493-9572-7dde-a053-20f4b498a86e) · 0\n  - Hiring (01a29493-9573-779c-b71d-9b69095c1d71) · 0 todo\n    - section: Week (01a29493-9574-7c84-a920-0766ee2490bd) · 0\n    - section: Month (01a29493-9574-7c84-a920-0767c4a10d92) · 0\n    - section: Ideas (01a29493-9575-7207-950d-2907be70c27f) · 0",
+      "normalized": "Created folder:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0\n- folder: Work (<work>)\n  - Website (<website>) · 2 todo\n    - section: Backlog (<backlog>) · 2\n    - section: Launch (<launch>) · 0\n  - Hiring (<hiring>) · 0 todo\n    - section: Week (<hiring_week>) · 0\n    - section: Month (<id:1>) · 0\n    - section: Ideas (<id:2>) · 0"
+    },
+    {
+      "n": 3,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_folder",
+      "args": {
+        "title": "Archive",
+        "parentId": "01a29493-9550-7a9e-a628-ce040debf711"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created folder:\nFolders and projects (todo counts):\n- Inbox (bb604ec2-3173-50ad-b988-8342569d3c3a) [inbox] · 0 todo\n  - section: Inbox (50d692ef-441a-56be-93f8-e82b3b0c07c6) · 0\n- folder: Work (01a29493-9550-7a9e-a628-ce040debf711)\n  - folder: Archive (01a29493-9580-7613-89ee-4ca2ca750fe0)\n  - Website (01a29493-9553-7034-ae8a-dca3d721b0e6) · 2 todo\n    - section: Backlog (01a29493-955a-7e18-b4cb-22b923e3bec0) · 2\n    - section: Launch (01a29493-9572-7dde-a053-20f4b498a86e) · 0\n  - Hiring (01a29493-9573-779c-b71d-9b69095c1d71) · 0 todo\n    - section: Week (01a29493-9574-7c84-a920-0766ee2490bd) · 0\n    - section: Month (01a29493-9574-7c84-a920-0767c4a10d92) · 0\n    - section: Ideas (01a29493-9575-7207-950d-2907be70c27f) · 0",
+      "normalized": "Created folder:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0\n- folder: Work (<work>)\n  - folder: Archive (<archive>)\n  - Website (<website>) · 2 todo\n    - section: Backlog (<backlog>) · 2\n    - section: Launch (<launch>) · 0\n  - Hiring (<hiring>) · 0 todo\n    - section: Week (<hiring_week>) · 0\n    - section: Month (<id:1>) · 0\n    - section: Ideas (<id:2>) · 0"
+    },
+    {
+      "n": 4,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "title": "Home chores",
+        "icon": "🏠"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Home chores (01a29493-9584-7f7b-b797-c1a3f09b5124)\n## Week (01a29493-9585-7bd2-912b-2dcc6536ccce) · 0 items\n## Month (01a29493-9586-7fab-aa9f-87be6523e745) · 0 items\n## Ideas (01a29493-9586-7fab-aa9f-87bff6ab582e) · 0 items",
+      "normalized": "Created project:\n# Home chores (<chores>)\n## Week (<chores_week>) · 0 items\n## Month (<chores_month>) · 0 items\n## Ideas (<chores_ideas>) · 0 items"
+    },
+    {
+      "n": 5,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "title": "Garden",
+        "icon": "🌱",
+        "parentId": "01a29493-9584-7f7b-b797-c1a3f09b5124",
+        "sections": [
+          {
+            "title": "Beds",
+            "tasks": [
+              {
+                "title": "Mulch beds",
+                "nature": "green"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Garden (01a29493-9590-718d-9afb-2949a2950f6d)\n## Beds (01a29493-9595-77b2-95b9-1e1c94097e3e) · 1 items\n- [ ] Mulch beds (01a29493-9595-77b2-95b9-1e1d3c2552e5) · green",
+      "normalized": "Created project:\n# Garden (<garden>)\n## Beds (<beds>) · 1 items\n- [ ] Mulch beds (<mulch>) · green"
+    },
+    {
+      "n": 6,
+      "kind": "rest",
+      "why": "project colour and default assignee are set through REST only",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/projects/01a29493-9584-7f7b-b797-c1a3f09b5124",
+      "status": 200,
+      "response": {
+        "project": {
+          "id": "01a29493-9584-7f7b-b797-c1a3f09b5124",
+          "title": "Home chores",
+          "icon": "🏠",
+          "color": "blue",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": "01a29493-9364-7767-9976-17fdbf3cad88",
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+          "parentId": null,
+          "createdAt": 1797789029764
+        }
+      },
+      "body": {
+        "color": "blue",
+        "defaultAssignee": "01a29493-9364-7767-9976-17fdbf3cad88"
+      },
+      "normalized": {
+        "project": {
+          "id": "<chores>",
+          "title": "Home chores",
+          "icon": "🏠",
+          "color": "blue",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": "<user.partner>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "parentId": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 7,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_tasks",
+      "args": {
+        "tasks": [
+          {
+            "title": "Buy milk",
+            "nature": "green",
+            "date": "2026-12-20",
+            "checklist": [
+              "2% milk",
+              "Oat milk"
+            ]
+          },
+          {
+            "title": "Call plumber",
+            "nature": "red",
+            "date": "2026-12-21",
+            "time": "09:30",
+            "durationMinutes": 30
+          },
+          {
+            "title": "Read book",
+            "stash": true
+          },
+          {
+            "title": "Plan trip",
+            "content": "Pack **light**.\n\n- passport\n- charger",
+            "date": "2026-12-18"
+          },
+          {
+            "title": "Someday idea"
+          },
+          {
+            "title": "Stashed and scheduled",
+            "date": "2026-12-23",
+            "stash": true
+          },
+          {
+            "title": "Fix sink",
+            "nature": "red",
+            "sectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce"
+          },
+          {
+            "title": "Water plants",
+            "sectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce"
+          },
+          {
+            "title": "Clean gutters",
+            "sectionId": "01a29493-9586-7fab-aa9f-87be6523e745"
+          },
+          {
+            "title": "Packing list",
+            "content": "Becomes a note",
+            "sectionId": "01a29493-9586-7fab-aa9f-87bff6ab582e"
+          },
+          {
+            "title": "Post job ad",
+            "sectionId": "01a29493-9574-7c84-a920-0766ee2490bd"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created 11 tasks:\n- [ ] Buy milk (01a29493-95a8-75cb-9fa2-ab172598faf5) · 2026-12-20 · green · checklist 0/2 · in Inbox\n- [ ] Call plumber (01a29493-95ad-73e2-a42d-9e944ea90e62) · 2026-12-21 09:30 · red · 30m · in Inbox\n- [ ] Read book (01a29493-95b3-7c40-aef2-b65f66321e49) · stash · in Inbox\n- [ ] Plan trip (01a29493-95b6-7940-8b73-da3a948463f1) · 2026-12-18 · in Inbox\n- [ ] Someday idea (01a29493-95bc-76e4-9de1-3c219ffa0431) · in Inbox\n- [ ] Stashed and scheduled (01a29493-95be-7a9c-9078-6cf324224cf3) · 2026-12-23 · stash · in Inbox\n- [ ] Fix sink (01a29493-95c3-7943-a3d6-899d73662a15) · red · in Home chores / Week\n- [ ] Water plants (01a29493-95c5-7410-a75f-6a0433bfa1f1) · in Home chores / Week\n- [ ] Clean gutters (01a29493-95c7-735b-bd01-732433811746) · in Home chores / Month\n- [ ] Packing list (01a29493-95c8-7e1e-9a45-47d9d330b333) · in Home chores / Ideas\n- [ ] Post job ad (01a29493-95cb-7dff-8c5c-527b173a3dec) · in Hiring / Week",
+      "normalized": "Created 11 tasks:\n- [ ] Buy milk (<milk>) · <today> · green · checklist 0/2 · in Inbox\n- [ ] Call plumber (<plumber>) · <today+1> 09:30 · red · 30m · in Inbox\n- [ ] Read book (<book>) · stash · in Inbox\n- [ ] Plan trip (<trip>) · <today-2> · in Inbox\n- [ ] Someday idea (<someday>) · in Inbox\n- [ ] Stashed and scheduled (<stashed>) · <today+3> · stash · in Inbox\n- [ ] Fix sink (<sink>) · red · in Home chores / Week\n- [ ] Water plants (<plants>) · in Home chores / Week\n- [ ] Clean gutters (<gutters>) · in Home chores / Month\n- [ ] Packing list (<packing>) · in Home chores / Ideas\n- [ ] Post job ad (<job_ad>) · in Hiring / Week"
+    },
+    {
+      "n": 8,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "update_tasks",
+      "args": {
+        "updates": [
+          {
+            "id": "01a29493-95b6-7940-8b73-da3a948463f1",
+            "title": "Plan the trip",
+            "content": null
+          },
+          {
+            "id": "01a29493-95c3-7943-a3d6-899d73662a15",
+            "assignee": "partner@example.test"
+          },
+          {
+            "id": "01a29493-95c5-7410-a75f-6a0433bfa1f1",
+            "assignee": null
+          },
+          {
+            "id": "01a29493-95bc-76e4-9de1-3c219ffa0431",
+            "nature": "unknown"
+          },
+          {
+            "id": "01a29493-95ad-73e2-a42d-9e944ea90e62",
+            "durationMinutes": null
+          },
+          {
+            "id": "01a29493-95b3-7c40-aef2-b65f66321e49",
+            "nature": "green",
+            "content": "Chapter 3 next"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 6 tasks:\n- [ ] Plan the trip (01a29493-95b6-7940-8b73-da3a948463f1) · 2026-12-18 · in Inbox\n- [ ] Fix sink (01a29493-95c3-7943-a3d6-899d73662a15) · red · for partner@example.test · in Home chores / Week\n- [ ] Water plants (01a29493-95c5-7410-a75f-6a0433bfa1f1) · in Home chores / Week\n- [ ] Someday idea (01a29493-95bc-76e4-9de1-3c219ffa0431) · in Inbox\n- [ ] Call plumber (01a29493-95ad-73e2-a42d-9e944ea90e62) · 2026-12-21 09:30 · red · in Inbox\n- [ ] Read book (01a29493-95b3-7c40-aef2-b65f66321e49) · stash · green · in Inbox",
+      "normalized": "Updated 6 tasks:\n- [ ] Plan the trip (<trip>) · <today-2> · in Inbox\n- [ ] Fix sink (<sink>) · red · for partner@example.test · in Home chores / Week\n- [ ] Water plants (<plants>) · in Home chores / Week\n- [ ] Someday idea (<someday>) · in Inbox\n- [ ] Call plumber (<plumber>) · <today+1> 09:30 · red · in Inbox\n- [ ] Read book (<book>) · stash · green · in Inbox"
+    },
+    {
+      "n": 9,
+      "kind": "mcp",
+      "why": "done tasks sort by when they were toggled: milk first, then mulch",
+      "as": "owner",
+      "tool": "update_tasks",
+      "args": {
+        "updates": [
+          {
+            "id": "01a29493-95a8-75cb-9fa2-ab172598faf5",
+            "state": "done"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 1 tasks:\n- [x] Buy milk (01a29493-95a8-75cb-9fa2-ab172598faf5) · 2026-12-20 · green · checklist 0/2 · in Inbox",
+      "normalized": "Updated 1 tasks:\n- [x] Buy milk (<milk>) · <today> · green · checklist 0/2 · in Inbox"
+    },
+    {
+      "n": 10,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "update_tasks",
+      "args": {
+        "updates": [
+          {
+            "id": "01a29493-9595-77b2-95b9-1e1d3c2552e5",
+            "state": "done"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 1 tasks:\n- [x] Mulch beds (01a29493-9595-77b2-95b9-1e1d3c2552e5) · green · in Garden / Beds",
+      "normalized": "Updated 1 tasks:\n- [x] Mulch beds (<mulch>) · green · in Garden / Beds"
+    },
+    {
+      "n": 11,
+      "kind": "mcp",
+      "why": "gutters has no assignee, so its first schedule takes the project's default (partner)",
+      "as": "owner",
+      "tool": "schedule_tasks",
+      "args": {
+        "changes": [
+          {
+            "id": "01a29493-95c3-7943-a3d6-899d73662a15",
+            "date": "2026-12-20"
+          },
+          {
+            "id": "01a29493-95c5-7410-a75f-6a0433bfa1f1",
+            "date": "2026-12-21"
+          },
+          {
+            "id": "01a29493-95c7-735b-bd01-732433811746",
+            "date": "2026-12-25"
+          },
+          {
+            "id": "01a29493-95b3-7c40-aef2-b65f66321e49",
+            "stash": false
+          },
+          {
+            "id": "01a29493-95ad-73e2-a42d-9e944ea90e62",
+            "date": null
+          },
+          {
+            "id": "01a29493-95be-7a9c-9078-6cf324224cf3",
+            "date": "2026-12-24",
+            "time": "18:00"
+          },
+          {
+            "id": "01a29493-95bc-76e4-9de1-3c219ffa0431",
+            "stash": true
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Changed 7 tasks:\n- [ ] Fix sink (01a29493-95c3-7943-a3d6-899d73662a15) · 2026-12-20 · red · for partner@example.test · in Home chores / Week\n- [ ] Water plants (01a29493-95c5-7410-a75f-6a0433bfa1f1) · 2026-12-21 · in Home chores / Week\n- [ ] Clean gutters (01a29493-95c7-735b-bd01-732433811746) · 2026-12-25 · for partner@example.test · in Home chores / Month\n- [ ] Read book (01a29493-95b3-7c40-aef2-b65f66321e49) · green · in Inbox\n- [ ] Call plumber (01a29493-95ad-73e2-a42d-9e944ea90e62) · red · in Inbox\n- [ ] Stashed and scheduled (01a29493-95be-7a9c-9078-6cf324224cf3) · 2026-12-24 18:00 · stash · in Inbox\n- [ ] Someday idea (01a29493-95bc-76e4-9de1-3c219ffa0431) · stash · in Inbox",
+      "normalized": "Changed 7 tasks:\n- [ ] Fix sink (<sink>) · <today> · red · for partner@example.test · in Home chores / Week\n- [ ] Water plants (<plants>) · <today+1> · in Home chores / Week\n- [ ] Clean gutters (<gutters>) · <today+5> · for partner@example.test · in Home chores / Month\n- [ ] Read book (<book>) · green · in Inbox\n- [ ] Call plumber (<plumber>) · red · in Inbox\n- [ ] Stashed and scheduled (<stashed>) · <today+4> 18:00 · stash · in Inbox\n- [ ] Someday idea (<someday>) · stash · in Inbox"
+    },
+    {
+      "n": 12,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "move_tasks",
+      "args": {
+        "moves": [
+          {
+            "id": "01a29493-95bc-76e4-9de1-3c219ffa0431",
+            "sectionId": "01a29493-955a-7e18-b4cb-22b923e3bec0"
+          },
+          {
+            "id": "01a29493-95c5-7410-a75f-6a0433bfa1f1",
+            "sectionId": "01a29493-9595-77b2-95b9-1e1c94097e3e"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Moved 2 tasks:\n- [ ] Someday idea (01a29493-95bc-76e4-9de1-3c219ffa0431) · stash · in Website / Backlog\n- [ ] Water plants (01a29493-95c5-7410-a75f-6a0433bfa1f1) · 2026-12-21 · in Garden / Beds",
+      "normalized": "Moved 2 tasks:\n- [ ] Someday idea (<someday>) · stash · in Website / Backlog\n- [ ] Water plants (<plants>) · <today+1> · in Garden / Beds"
+    },
+    {
+      "n": 13,
+      "kind": "rest",
+      "as": "owner",
+      "method": "GET",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/tasks/01a29493-95a8-75cb-9fa2-ab172598faf5/checklist-items",
+      "status": 200,
+      "response": {
+        "checklistItems": [
+          {
+            "type": "checklistItem",
+            "id": "01a29493-95ac-780b-a8a6-1b36afc298cc",
+            "parentId": "01a29493-95a8-75cb-9fa2-ab172598faf5",
+            "parentType": "task",
+            "state": "todo",
+            "content": "2% milk",
+            "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+            "createdByAgent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+            "createdAt": 1797789029804,
+            "checkedAt": null
+          },
+          {
+            "type": "checklistItem",
+            "id": "01a29493-95ad-73e2-a42d-9e93ebe9b0c1",
+            "parentId": "01a29493-95a8-75cb-9fa2-ab172598faf5",
+            "parentType": "task",
+            "state": "todo",
+            "content": "Oat milk",
+            "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+            "createdByAgent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+            "createdAt": 1797789029805,
+            "checkedAt": null
+          }
+        ]
+      },
+      "normalized": {
+        "checklistItems": [
+          {
+            "type": "checklistItem",
+            "id": "<milk_check>",
+            "parentId": "<milk>",
+            "parentType": "task",
+            "state": "todo",
+            "content": "2% milk",
+            "createdBy": "<user.owner>",
+            "createdByAgent": "<agent.owner>",
+            "createdAt": "<epoch-ms>",
+            "checkedAt": null
+          },
+          {
+            "type": "checklistItem",
+            "id": "<id:3>",
+            "parentId": "<milk>",
+            "parentType": "task",
+            "state": "todo",
+            "content": "Oat milk",
+            "createdBy": "<user.owner>",
+            "createdByAgent": "<agent.owner>",
+            "createdAt": "<epoch-ms>",
+            "checkedAt": null
+          }
+        ]
+      }
+    },
+    {
+      "n": 14,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/checklist-items/01a29493-95ac-780b-a8a6-1b36afc298cc",
+      "status": 200,
+      "response": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "01a29493-95ac-780b-a8a6-1b36afc298cc",
+          "parentId": "01a29493-95a8-75cb-9fa2-ab172598faf5",
+          "parentType": "task",
+          "state": "done",
+          "content": "2% milk",
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+          "createdAt": 1797789029804,
+          "checkedAt": 1797789029927
+        }
+      },
+      "body": {
+        "state": "done"
+      },
+      "normalized": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "<milk_check>",
+          "parentId": "<milk>",
+          "parentType": "task",
+          "state": "done",
+          "content": "2% milk",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "createdAt": "<epoch-ms>",
+          "checkedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 15,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/tasks/01a29493-95a8-75cb-9fa2-ab172598faf5/checklist-items",
+      "status": 201,
+      "response": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "01a29493-962a-7153-824e-f2c19471d8cb",
+          "parentId": "01a29493-95a8-75cb-9fa2-ab172598faf5",
+          "parentType": "task",
+          "state": "todo",
+          "content": "Lactose free",
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": null,
+          "createdAt": 1797789029930,
+          "checkedAt": null
+        }
+      },
+      "body": {
+        "content": "Lactose free",
+        "placement": {
+          "kind": "first"
+        }
+      },
+      "normalized": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "<id:4>",
+          "parentId": "<milk>",
+          "parentType": "task",
+          "state": "todo",
+          "content": "Lactose free",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "checkedAt": null
+        }
+      }
+    },
+    {
+      "n": 16,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/sections/01a29493-9585-7bd2-912b-2dcc6536ccce/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29493-962e-7137-a775-ad6da9853c2d",
+          "title": "Take out trash",
+          "projectSectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+          "nature": "red",
+          "repeatRule": "FREQ=DAILY;INTERVAL=1",
+          "repeatRuleDtStart": 1797724800000,
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": null,
+          "createdAt": 1797789029934,
+          "lastGeneratedAt": 1797789029934
+        }
+      },
+      "body": {
+        "title": "Take out trash",
+        "nature": "red",
+        "repeatRule": "FREQ=DAILY;INTERVAL=1",
+        "repeatRuleDtStart": 1797724800000
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<trash_tpl>",
+          "title": "Take out trash",
+          "projectSectionId": "<chores_week>",
+          "nature": "red",
+          "repeatRule": "FREQ=DAILY;INTERVAL=1",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 17,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/sections/01a29493-9586-7fab-aa9f-87be6523e745/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29493-963c-7ac3-9a56-8aba974e229a",
+          "title": "Weekly review",
+          "content": "Look back at the week",
+          "projectSectionId": "01a29493-9586-7fab-aa9f-87be6523e745",
+          "nature": "unknown",
+          "repeatRule": "FREQ=WEEKLY;INTERVAL=1",
+          "repeatRuleDtStart": 1797724800000,
+          "time": "17:00",
+          "durationMinutes": 45,
+          "assignee": null,
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": null,
+          "createdAt": 1797789029948,
+          "lastGeneratedAt": 1797789029948
+        }
+      },
+      "body": {
+        "title": "Weekly review",
+        "content": "Look back at the week",
+        "repeatRule": "FREQ=WEEKLY;INTERVAL=1",
+        "repeatRuleDtStart": 1797724800000,
+        "time": "17:00",
+        "durationMinutes": 45
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<review_tpl>",
+          "title": "Weekly review",
+          "content": "Look back at the week",
+          "projectSectionId": "<chores_month>",
+          "nature": "unknown",
+          "repeatRule": "FREQ=WEEKLY;INTERVAL=1",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": "17:00",
+          "durationMinutes": 45,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 18,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/task-templates/01a29493-963c-7ac3-9a56-8aba974e229a",
+      "status": 200,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29493-963c-7ac3-9a56-8aba974e229a",
+          "title": "Weekly review",
+          "content": "Look back at the week",
+          "projectSectionId": "01a29493-9586-7fab-aa9f-87be6523e745",
+          "nature": "unknown",
+          "repeatRule": "FREQ=WEEKLY;INTERVAL=1",
+          "repeatRuleDtStart": 1797724800000,
+          "time": "17:00",
+          "durationMinutes": 45,
+          "assignee": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": null,
+          "createdAt": 1797789029948,
+          "lastGeneratedAt": 1797789029949
+        }
+      },
+      "body": {
+        "assignee": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<review_tpl>",
+          "title": "Weekly review",
+          "content": "Look back at the week",
+          "projectSectionId": "<chores_month>",
+          "nature": "unknown",
+          "repeatRule": "FREQ=WEEKLY;INTERVAL=1",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": "17:00",
+          "durationMinutes": 45,
+          "assignee": "<user.owner>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 19,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/task-templates/01a29493-963c-7ac3-9a56-8aba974e229a/checklist-items",
+      "status": 201,
+      "response": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "01a29493-965f-7299-9d39-556562eb7a62",
+          "parentId": "01a29493-963c-7ac3-9a56-8aba974e229a",
+          "parentType": "template",
+          "state": "todo",
+          "content": "Inbox zero",
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": null,
+          "createdAt": 1797789029983,
+          "checkedAt": null
+        }
+      },
+      "body": {
+        "content": "Inbox zero"
+      },
+      "normalized": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "<id:5>",
+          "parentId": "<review_tpl>",
+          "parentType": "template",
+          "state": "todo",
+          "content": "Inbox zero",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "checkedAt": null
+        }
+      }
+    },
+    {
+      "n": 20,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/tasks/01a29493-95ad-73e2-a42d-9e944ea90e62/convert-to-template",
+      "status": 200,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29493-9663-7745-a392-7488c8df805a",
+          "title": "Call plumber",
+          "projectSectionId": "50d692ef-441a-56be-93f8-e82b3b0c07c6",
+          "nature": "red",
+          "repeatRule": "FREQ=MONTHLY;INTERVAL=1",
+          "repeatRuleDtStart": 1797811200000,
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+          "createdAt": 1797789029806,
+          "lastGeneratedAt": 1797789029987
+        }
+      },
+      "body": {
+        "repeatRule": "FREQ=MONTHLY;INTERVAL=1",
+        "repeatRuleDtStart": 1797811200000
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<plumber_tpl>",
+          "title": "Call plumber",
+          "projectSectionId": "<inbox_section>",
+          "nature": "red",
+          "repeatRule": "FREQ=MONTHLY;INTERVAL=1",
+          "repeatRuleDtStart": "<ms:today+1>",
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 21,
+      "kind": "restart",
+      "why": "periodic recurring generation runs on each space's first call after a start (old-ido sets a one-day interval), so it happens here and nowhere else"
+    },
+    {
+      "n": 22,
+      "kind": "mcp",
+      "why": "REST template creation generated today's instances at once, before review got its assignee, so both took the project's default (partner)",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "01a29493-9584-7f7b-b797-c1a3f09b5124"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Home chores (01a29493-9584-7f7b-b797-c1a3f09b5124)\n## Week (01a29493-9585-7bd2-912b-2dcc6536ccce) · 3 items\n- [ ] Fix sink (01a29493-95c3-7943-a3d6-899d73662a15) · 2026-12-20 · red · for partner@example.test\n- template: Take out trash (01a29493-962e-7137-a775-ad6da9853c2d) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Take out trash (a21cbbf6-6414-53bd-82c2-1dafcdc84fec) · 2026-12-20 · red · for partner@example.test\n## Month (01a29493-9586-7fab-aa9f-87be6523e745) · 3 items\n- [ ] Clean gutters (01a29493-95c7-735b-bd01-732433811746) · 2026-12-25 · for partner@example.test\n- template: Weekly review (01a29493-963c-7ac3-9a56-8aba974e229a) · repeats FREQ=WEEKLY;INTERVAL=1\n- [ ] Weekly review (9597e341-da02-5da9-9181-11cd6acd61fa) · 2026-12-20 17:00 · 45m · for partner@example.test\n## Ideas (01a29493-9586-7fab-aa9f-87bff6ab582e) · 1 items\n- [ ] Packing list (01a29493-95c8-7e1e-9a45-47d9d330b333)",
+      "normalized": "# Home chores (<chores>)\n## Week (<chores_week>) · 3 items\n- [ ] Fix sink (<sink>) · <today> · red · for partner@example.test\n- template: Take out trash (<trash_tpl>) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Take out trash (<id:6>) · <today> · red · for partner@example.test\n## Month (<chores_month>) · 3 items\n- [ ] Clean gutters (<gutters>) · <today+5> · for partner@example.test\n- template: Weekly review (<review_tpl>) · repeats FREQ=WEEKLY;INTERVAL=1\n- [ ] Weekly review (<id:7>) · <today> 17:00 · 45m · for partner@example.test\n## Ideas (<chores_ideas>) · 1 items\n- [ ] Packing list (<packing>)"
+    },
+    {
+      "n": 23,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/tasks/01a29493-95c8-7e1e-9a45-47d9d330b333/convert-to-note",
+      "status": 200,
+      "response": {
+        "note": {
+          "type": "note",
+          "id": "01a29493-9d9c-7f6b-b0b3-ba5f88a45730",
+          "title": "Packing list",
+          "content": "Becomes a note",
+          "projectSectionId": "01a29493-9586-7fab-aa9f-87bff6ab582e",
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+          "createdAt": 1797789029832
+        }
+      },
+      "normalized": {
+        "note": {
+          "type": "note",
+          "id": "<packing_note>",
+          "title": "Packing list",
+          "content": "Becomes a note",
+          "projectSectionId": "<chores_ideas>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 24,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "add_comments",
+      "args": {
+        "comments": [
+          {
+            "itemId": "01a29493-95a8-75cb-9fa2-ab172598faf5",
+            "text": "Get the **2 l** one"
+          },
+          {
+            "itemId": "01a29493-9d9c-7f6b-b0b3-ba5f88a45730",
+            "text": "Add sunscreen"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Added 2 comments:\n- comment (01a29493-9dbf-72aa-89c2-c2706a5d67d0) on 01a29493-95a8-75cb-9fa2-ab172598faf5\n- comment (01a29493-9dce-7326-9f37-b130d25ef451) on 01a29493-9d9c-7f6b-b0b3-ba5f88a45730",
+      "normalized": "Added 2 comments:\n- comment (<milk_comment>) on <milk>\n- comment (<packing_comment>) on <packing_note>"
+    },
+    {
+      "n": 25,
+      "kind": "mcp",
+      "as": "partner",
+      "tool": "add_comments",
+      "args": {
+        "spaceId": "01a29493-93fc-7965-a5f5-751fb7a03022",
+        "comments": [
+          {
+            "itemId": "01a29493-95a8-75cb-9fa2-ab172598faf5",
+            "text": "Oat is fine too",
+            "replyToId": "01a29493-9dbf-72aa-89c2-c2706a5d67d0"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Added 1 comments:\n- comment (01a29493-9df5-7a6d-a821-d2f5ed3051e0) on 01a29493-95a8-75cb-9fa2-ab172598faf5",
+      "normalized": "Added 1 comments:\n- comment (<id:8>) on <milk>"
+    },
+    {
+      "n": 26,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "update_comments",
+      "args": {
+        "updates": [
+          {
+            "id": "01a29493-9dce-7326-9f37-b130d25ef451",
+            "text": "Add sunscreen and a hat"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 1 comments:\n- comment (01a29493-9dce-7326-9f37-b130d25ef451) on 01a29493-9d9c-7f6b-b0b3-ba5f88a45730",
+      "normalized": "Updated 1 comments:\n- comment (<packing_comment>) on <packing_note>"
+    },
+    {
+      "n": 27,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/mindmaps",
+      "status": 201,
+      "response": {
+        "mindmap": {
+          "type": "mindmap",
+          "id": "01a29493-9e08-7292-8c7c-951d16113a90",
+          "title": "Ideas map",
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": null,
+          "backgroundAttachmentId": null,
+          "createdAt": 1797789031944
+        }
+      },
+      "body": {
+        "title": "Ideas map"
+      },
+      "normalized": {
+        "mindmap": {
+          "type": "mindmap",
+          "id": "<mindmap>",
+          "title": "Ideas map",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "backgroundAttachmentId": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 28,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/mindmaps/01a29493-9e08-7292-8c7c-951d16113a90/nodes",
+      "status": 201,
+      "response": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "01a29493-9e16-7c99-895a-4d4619c07862",
+          "mindmapId": "01a29493-9e08-7292-8c7c-951d16113a90",
+          "parentId": "01a29493-9e08-7292-8c7c-951d16113a90",
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Grow tomatoes",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": null,
+          "createdAt": 1797789031958
+        }
+      },
+      "body": {
+        "title": "Grow tomatoes"
+      },
+      "normalized": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "<mind_node>",
+          "mindmapId": "<mindmap>",
+          "parentId": "<mindmap>",
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Grow tomatoes",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 29,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/attachments?name=receipt.txt&mimeType=text/plain&parentType=task&parentId=01a29493-95a8-75cb-9fa2-ab172598faf5",
+      "status": 201,
+      "response": {
+        "attachment": {
+          "id": "d1546548-8c47-46ea-ab25-add1475b86c3",
+          "name": "receipt.txt",
+          "mimeType": "text/plain",
+          "size": 28,
+          "sha256": "f3b7d8a04f7a2eac01e5a4259a1fbac4302ac3f02319521855107f60905aa10b",
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": null,
+          "createdAt": 1797789031975
+        }
+      },
+      "raw": "synthetic receipt: 2 l milk\n",
+      "normalized": {
+        "attachment": {
+          "id": "<receipt>",
+          "name": "receipt.txt",
+          "mimeType": "text/plain",
+          "size": 28,
+          "sha256": "f3b7d8a04f7a2eac01e5a4259a1fbac4302ac3f02319521855107f60905aa10b",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 30,
+      "kind": "mcp",
+      "as": "partner",
+      "tool": "create_tasks",
+      "args": {
+        "spaceId": "01a29493-93fc-7965-a5f5-751fb7a03022",
+        "tasks": [
+          {
+            "title": "Partner errand",
+            "date": "2026-12-20",
+            "nature": "green"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created 1 tasks:\n- [ ] Partner errand (01a29493-9e31-76b8-ae3b-d7319cdc2ef9) · 2026-12-20 · green · in Inbox",
+      "normalized": "Created 1 tasks:\n- [ ] Partner errand (<errand>) · <today> · green · in Inbox"
+    },
+    {
+      "n": 31,
+      "kind": "mcp",
+      "as": "partner",
+      "tool": "update_tasks",
+      "args": {
+        "spaceId": "01a29493-93fc-7965-a5f5-751fb7a03022",
+        "updates": [
+          {
+            "id": "01a29493-9e31-76b8-ae3b-d7319cdc2ef9",
+            "assignee": "owner@example.test"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 1 tasks:\n- [ ] Partner errand (01a29493-9e31-76b8-ae3b-d7319cdc2ef9) · 2026-12-20 · green · for owner@example.test · in Inbox",
+      "normalized": "Updated 1 tasks:\n- [ ] Partner errand (<errand>) · <today> · green · for owner@example.test · in Inbox"
+    },
+    {
+      "n": 32,
+      "kind": "rest",
+      "why": "a viewer cannot write",
+      "as": "guest",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/sections/50d692ef-441a-56be-93f8-e82b3b0c07c6/tasks",
+      "status": 403,
+      "response": {
+        "code": "FORBIDDEN",
+        "message": "You have view-only access to this space"
+      },
+      "body": {
+        "title": "Not allowed"
+      },
+      "normalized": {
+        "code": "FORBIDDEN",
+        "message": "You have view-only access to this space"
+      }
+    },
+    {
+      "n": 33,
+      "kind": "rest",
+      "as": "helper",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/sections/50d692ef-441a-56be-93f8-e82b3b0c07c6/tasks",
+      "status": 201,
+      "response": {
+        "task": {
+          "type": "task",
+          "id": "01a29493-9e4a-75f1-b95d-3bde1f0cf1a0",
+          "title": "Helper task",
+          "state": "todo",
+          "projectSectionId": "50d692ef-441a-56be-93f8-e82b3b0c07c6",
+          "nature": "red",
+          "createdBy": "01a29493-93a0-78e9-a5af-8ad28cd0ca6f",
+          "createdByAgent": null,
+          "createdAt": 1797789032010,
+          "lastToggledAt": 1797789032010,
+          "scheduledDate": null,
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": null
+        }
+      },
+      "body": {
+        "title": "Helper task",
+        "nature": "red"
+      },
+      "normalized": {
+        "task": {
+          "type": "task",
+          "id": "<helper_task>",
+          "title": "Helper task",
+          "state": "todo",
+          "projectSectionId": "<inbox_section>",
+          "nature": "red",
+          "createdBy": "<user.helper>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastToggledAt": "<epoch-ms>",
+          "scheduledDate": null,
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": null
+        }
+      }
+    },
+    {
+      "n": 34,
+      "kind": "rest",
+      "why": "the REST subset ido-api uses (PLAN §4)",
+      "as": "owner",
+      "method": "GET",
+      "path": "/api/v1/spaces",
+      "status": 200,
+      "response": {
+        "spaces": [
+          {
+            "id": "01a29493-93fc-7965-a5f5-751fb7a03022",
+            "name": "Home",
+            "role": "owner",
+            "createdAt": "2026-12-20T17:50:29.372Z",
+            "updatedAt": "2026-12-20T17:50:29.372Z"
+          }
+        ]
+      },
+      "normalized": {
+        "spaces": [
+          {
+            "id": "<space.home>",
+            "name": "Home",
+            "role": "owner",
+            "createdAt": "<datetime>",
+            "updatedAt": "<datetime>"
+          }
+        ]
+      }
+    },
+    {
+      "n": 35,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/tasks/01a29493-9e4a-75f1-b95d-3bde1f0cf1a0/schedule",
+      "status": 200,
+      "response": {
+        "task": {
+          "type": "task",
+          "id": "01a29493-9e4a-75f1-b95d-3bde1f0cf1a0",
+          "title": "Helper task",
+          "state": "todo",
+          "projectSectionId": "50d692ef-441a-56be-93f8-e82b3b0c07c6",
+          "nature": "red",
+          "createdBy": "01a29493-93a0-78e9-a5af-8ad28cd0ca6f",
+          "createdByAgent": null,
+          "createdAt": 1797789032010,
+          "lastToggledAt": 1797789032010,
+          "scheduledDate": "2026-12-20",
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": null
+        },
+        "date": "2026-12-20"
+      },
+      "body": {
+        "date": "2026-12-20",
+        "placement": {
+          "kind": "first"
+        }
+      },
+      "normalized": {
+        "task": {
+          "type": "task",
+          "id": "<helper_task>",
+          "title": "Helper task",
+          "state": "todo",
+          "projectSectionId": "<inbox_section>",
+          "nature": "red",
+          "createdBy": "<user.helper>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastToggledAt": "<epoch-ms>",
+          "scheduledDate": "<today>",
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": null
+        },
+        "date": "<today>"
+      }
+    },
+    {
+      "n": 36,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/tasks/01a29493-9e31-76b8-ae3b-d7319cdc2ef9/move",
+      "status": 200,
+      "response": {
+        "task": {
+          "type": "task",
+          "id": "01a29493-9e31-76b8-ae3b-d7319cdc2ef9",
+          "title": "Partner errand",
+          "state": "todo",
+          "projectSectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+          "nature": "green",
+          "createdBy": "01a29493-9364-7767-9976-17fdbf3cad88",
+          "createdByAgent": "01a29493-9367-7600-9f4e-8c6a704d535e",
+          "createdAt": 1797789031985,
+          "lastToggledAt": 1797789031985,
+          "scheduledDate": "2026-12-20",
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+        }
+      },
+      "body": {
+        "projectSectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+        "placement": {
+          "kind": "before",
+          "anchorId": "01a29493-95c3-7943-a3d6-899d73662a15"
+        }
+      },
+      "normalized": {
+        "task": {
+          "type": "task",
+          "id": "<errand>",
+          "title": "Partner errand",
+          "state": "todo",
+          "projectSectionId": "<chores_week>",
+          "nature": "green",
+          "createdBy": "<user.partner>",
+          "createdByAgent": "<agent.partner>",
+          "createdAt": "<epoch-ms>",
+          "lastToggledAt": "<epoch-ms>",
+          "scheduledDate": "<today>",
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": "<user.owner>"
+        }
+      }
+    },
+    {
+      "n": 37,
+      "kind": "rest",
+      "as": "owner",
+      "method": "GET",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/daily-lists/2026-12-20/items",
+      "status": 200,
+      "response": {
+        "items": [
+          {
+            "type": "task",
+            "id": "01a29493-9e4a-75f1-b95d-3bde1f0cf1a0",
+            "title": "Helper task",
+            "state": "todo",
+            "projectSectionId": "50d692ef-441a-56be-93f8-e82b3b0c07c6",
+            "nature": "red",
+            "createdBy": "01a29493-93a0-78e9-a5af-8ad28cd0ca6f",
+            "createdByAgent": null,
+            "createdAt": 1797789032010,
+            "lastToggledAt": 1797789032010,
+            "scheduledDate": "2026-12-20",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": null
+          },
+          {
+            "type": "task",
+            "id": "9597e341-da02-5da9-9181-11cd6acd61fa",
+            "title": "Weekly review",
+            "content": "",
+            "state": "todo",
+            "projectSectionId": "01a29493-9586-7fab-aa9f-87be6523e745",
+            "nature": "unknown",
+            "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+            "createdByAgent": null,
+            "createdAt": 1797724800000,
+            "lastToggledAt": 1797724800000,
+            "scheduledDate": "2026-12-20",
+            "scheduledTime": "17:00",
+            "durationMinutes": 45,
+            "coverAttachmentId": null,
+            "assignee": "01a29493-9364-7767-9976-17fdbf3cad88"
+          },
+          {
+            "type": "task",
+            "id": "a21cbbf6-6414-53bd-82c2-1dafcdc84fec",
+            "title": "Take out trash",
+            "content": "",
+            "state": "todo",
+            "projectSectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+            "nature": "red",
+            "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+            "createdByAgent": null,
+            "createdAt": 1797724800000,
+            "lastToggledAt": 1797724800000,
+            "scheduledDate": "2026-12-20",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "01a29493-9364-7767-9976-17fdbf3cad88"
+          },
+          {
+            "type": "task",
+            "id": "01a29493-95c3-7943-a3d6-899d73662a15",
+            "title": "Fix sink",
+            "state": "todo",
+            "projectSectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+            "nature": "red",
+            "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+            "createdByAgent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+            "createdAt": 1797789029827,
+            "lastToggledAt": 1797789029827,
+            "scheduledDate": "2026-12-20",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "01a29493-9364-7767-9976-17fdbf3cad88"
+          },
+          {
+            "type": "task",
+            "id": "01a29493-9e31-76b8-ae3b-d7319cdc2ef9",
+            "title": "Partner errand",
+            "state": "todo",
+            "projectSectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+            "nature": "green",
+            "createdBy": "01a29493-9364-7767-9976-17fdbf3cad88",
+            "createdByAgent": "01a29493-9367-7600-9f4e-8c6a704d535e",
+            "createdAt": 1797789031985,
+            "lastToggledAt": 1797789031985,
+            "scheduledDate": "2026-12-20",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+          }
+        ]
+      },
+      "normalized": {
+        "items": [
+          {
+            "type": "task",
+            "id": "<helper_task>",
+            "title": "Helper task",
+            "state": "todo",
+            "projectSectionId": "<inbox_section>",
+            "nature": "red",
+            "createdBy": "<user.helper>",
+            "createdByAgent": null,
+            "createdAt": "<epoch-ms>",
+            "lastToggledAt": "<epoch-ms>",
+            "scheduledDate": "<today>",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": null
+          },
+          {
+            "type": "task",
+            "id": "<id:7>",
+            "title": "Weekly review",
+            "content": "",
+            "state": "todo",
+            "projectSectionId": "<chores_month>",
+            "nature": "unknown",
+            "createdBy": "<user.owner>",
+            "createdByAgent": null,
+            "createdAt": "<ms:today>",
+            "lastToggledAt": "<ms:today>",
+            "scheduledDate": "<today>",
+            "scheduledTime": "17:00",
+            "durationMinutes": 45,
+            "coverAttachmentId": null,
+            "assignee": "<user.partner>"
+          },
+          {
+            "type": "task",
+            "id": "<id:6>",
+            "title": "Take out trash",
+            "content": "",
+            "state": "todo",
+            "projectSectionId": "<chores_week>",
+            "nature": "red",
+            "createdBy": "<user.owner>",
+            "createdByAgent": null,
+            "createdAt": "<ms:today>",
+            "lastToggledAt": "<ms:today>",
+            "scheduledDate": "<today>",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "<user.partner>"
+          },
+          {
+            "type": "task",
+            "id": "<sink>",
+            "title": "Fix sink",
+            "state": "todo",
+            "projectSectionId": "<chores_week>",
+            "nature": "red",
+            "createdBy": "<user.owner>",
+            "createdByAgent": "<agent.owner>",
+            "createdAt": "<epoch-ms>",
+            "lastToggledAt": "<epoch-ms>",
+            "scheduledDate": "<today>",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "<user.partner>"
+          },
+          {
+            "type": "task",
+            "id": "<errand>",
+            "title": "Partner errand",
+            "state": "todo",
+            "projectSectionId": "<chores_week>",
+            "nature": "green",
+            "createdBy": "<user.partner>",
+            "createdByAgent": "<agent.partner>",
+            "createdAt": "<epoch-ms>",
+            "lastToggledAt": "<epoch-ms>",
+            "scheduledDate": "<today>",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "<user.owner>"
+          }
+        ]
+      }
+    },
+    {
+      "n": 38,
+      "kind": "rest",
+      "as": "owner",
+      "method": "GET",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/sections/01a29493-9585-7bd2-912b-2dcc6536ccce/items",
+      "status": 200,
+      "response": {
+        "items": [
+          {
+            "type": "task",
+            "id": "01a29493-9e31-76b8-ae3b-d7319cdc2ef9",
+            "title": "Partner errand",
+            "state": "todo",
+            "projectSectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+            "nature": "green",
+            "createdBy": "01a29493-9364-7767-9976-17fdbf3cad88",
+            "createdByAgent": "01a29493-9367-7600-9f4e-8c6a704d535e",
+            "createdAt": 1797789031985,
+            "lastToggledAt": 1797789031985,
+            "scheduledDate": "2026-12-20",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+          },
+          {
+            "type": "task",
+            "id": "01a29493-95c3-7943-a3d6-899d73662a15",
+            "title": "Fix sink",
+            "state": "todo",
+            "projectSectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+            "nature": "red",
+            "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+            "createdByAgent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+            "createdAt": 1797789029827,
+            "lastToggledAt": 1797789029827,
+            "scheduledDate": "2026-12-20",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "01a29493-9364-7767-9976-17fdbf3cad88"
+          },
+          {
+            "type": "template",
+            "id": "01a29493-962e-7137-a775-ad6da9853c2d",
+            "title": "Take out trash",
+            "projectSectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+            "nature": "red",
+            "repeatRule": "FREQ=DAILY;INTERVAL=1",
+            "repeatRuleDtStart": 1797724800000,
+            "time": null,
+            "durationMinutes": null,
+            "assignee": null,
+            "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+            "createdByAgent": null,
+            "createdAt": 1797789029934,
+            "lastGeneratedAt": 1797789029935
+          },
+          {
+            "type": "task",
+            "id": "a21cbbf6-6414-53bd-82c2-1dafcdc84fec",
+            "title": "Take out trash",
+            "content": "",
+            "state": "todo",
+            "projectSectionId": "01a29493-9585-7bd2-912b-2dcc6536ccce",
+            "nature": "red",
+            "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+            "createdByAgent": null,
+            "createdAt": 1797724800000,
+            "lastToggledAt": 1797724800000,
+            "scheduledDate": "2026-12-20",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "01a29493-9364-7767-9976-17fdbf3cad88"
+          }
+        ]
+      },
+      "normalized": {
+        "items": [
+          {
+            "type": "task",
+            "id": "<errand>",
+            "title": "Partner errand",
+            "state": "todo",
+            "projectSectionId": "<chores_week>",
+            "nature": "green",
+            "createdBy": "<user.partner>",
+            "createdByAgent": "<agent.partner>",
+            "createdAt": "<epoch-ms>",
+            "lastToggledAt": "<epoch-ms>",
+            "scheduledDate": "<today>",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "<user.owner>"
+          },
+          {
+            "type": "task",
+            "id": "<sink>",
+            "title": "Fix sink",
+            "state": "todo",
+            "projectSectionId": "<chores_week>",
+            "nature": "red",
+            "createdBy": "<user.owner>",
+            "createdByAgent": "<agent.owner>",
+            "createdAt": "<epoch-ms>",
+            "lastToggledAt": "<epoch-ms>",
+            "scheduledDate": "<today>",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "<user.partner>"
+          },
+          {
+            "type": "template",
+            "id": "<trash_tpl>",
+            "title": "Take out trash",
+            "projectSectionId": "<chores_week>",
+            "nature": "red",
+            "repeatRule": "FREQ=DAILY;INTERVAL=1",
+            "repeatRuleDtStart": "<ms:today>",
+            "time": null,
+            "durationMinutes": null,
+            "assignee": null,
+            "createdBy": "<user.owner>",
+            "createdByAgent": null,
+            "createdAt": "<epoch-ms>",
+            "lastGeneratedAt": "<epoch-ms>"
+          },
+          {
+            "type": "task",
+            "id": "<id:6>",
+            "title": "Take out trash",
+            "content": "",
+            "state": "todo",
+            "projectSectionId": "<chores_week>",
+            "nature": "red",
+            "createdBy": "<user.owner>",
+            "createdByAgent": null,
+            "createdAt": "<ms:today>",
+            "lastToggledAt": "<ms:today>",
+            "scheduledDate": "<today>",
+            "scheduledTime": null,
+            "durationMinutes": null,
+            "coverAttachmentId": null,
+            "assignee": "<user.partner>"
+          }
+        ]
+      }
+    },
+    {
+      "n": 39,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "delete_tasks",
+      "args": {
+        "ids": [
+          "01a29493-95b6-7940-8b73-da3a948463f1"
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Moved 1 tasks to the trash.",
+      "normalized": "Moved 1 tasks to the trash."
+    },
+    {
+      "n": 40,
+      "kind": "mcp",
+      "why": "a deleted project's tasks go to the trash",
+      "as": "owner",
+      "tool": "delete_projects",
+      "args": {
+        "ids": [
+          "01a29493-9573-779c-b71d-9b69095c1d71"
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Deleted 1 projects; their tasks and notes are in the trash.",
+      "normalized": "Deleted 1 projects; their tasks and notes are in the trash."
+    },
+    {
+      "n": 41,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "delete_projects",
+      "args": {
+        "ids": [
+          "bb604ec2-3173-50ad-b988-8342569d3c3a"
+        ]
+      },
+      "status": 200,
+      "is_error": true,
+      "text": "Nothing was applied. Entry #1: the inbox cannot be deleted",
+      "normalized": "Nothing was applied. Entry #1: the inbox cannot be deleted"
+    },
+    {
+      "n": 42,
+      "kind": "mcp",
+      "why": "a project holding templates can't be deleted",
+      "as": "owner",
+      "tool": "delete_projects",
+      "args": {
+        "ids": [
+          "01a29493-9584-7f7b-b797-c1a3f09b5124"
+        ]
+      },
+      "status": 200,
+      "is_error": true,
+      "text": "Nothing was applied. Entry #1: project \"Home chores\" has recurring templates; delete or move them in the app first",
+      "normalized": "Nothing was applied. Entry #1: project \"Home chores\" has recurring templates; delete or move them in the app first"
+    },
+    {
+      "n": 43,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "delete_folders",
+      "args": {
+        "ids": [
+          "01a29493-9580-7613-89ee-4ca2ca750fe0"
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Deleted 1 folders.",
+      "normalized": "Deleted 1 folders."
+    },
+    {
+      "n": 44,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "update_projects",
+      "args": {
+        "updates": [
+          {
+            "id": "01a29493-9553-7034-ae8a-dca3d721b0e6",
+            "title": "Website v2",
+            "icon": "🚀"
+          },
+          {
+            "id": "01a29493-9590-718d-9afb-2949a2950f6d",
+            "parentId": null
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 2 projects:\nFolders and projects (todo counts):\n- Inbox (bb604ec2-3173-50ad-b988-8342569d3c3a) [inbox] · 3 todo\n  - section: Inbox (50d692ef-441a-56be-93f8-e82b3b0c07c6) · 3\n- Garden (01a29493-9590-718d-9afb-2949a2950f6d) · 1 todo\n  - section: Beds (01a29493-9595-77b2-95b9-1e1c94097e3e) · 1\n- Home chores (01a29493-9584-7f7b-b797-c1a3f09b5124) · 5 todo\n  - section: Week (01a29493-9585-7bd2-912b-2dcc6536ccce) · 3\n  - section: Month (01a29493-9586-7fab-aa9f-87be6523e745) · 2\n  - section: Ideas (01a29493-9586-7fab-aa9f-87bff6ab582e) · 0\n- folder: Work (01a29493-9550-7a9e-a628-ce040debf711)\n  - Website v2 (01a29493-9553-7034-ae8a-dca3d721b0e6) · 3 todo\n    - section: Backlog (01a29493-955a-7e18-b4cb-22b923e3bec0) · 3\n    - section: Launch (01a29493-9572-7dde-a053-20f4b498a86e) · 0",
+      "normalized": "Updated 2 projects:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 3 todo\n  - section: Inbox (<inbox_section>) · 3\n- Garden (<garden>) · 1 todo\n  - section: Beds (<beds>) · 1\n- Home chores (<chores>) · 5 todo\n  - section: Week (<chores_week>) · 3\n  - section: Month (<chores_month>) · 2\n  - section: Ideas (<chores_ideas>) · 0\n- folder: Work (<work>)\n  - Website v2 (<website>) · 3 todo\n    - section: Backlog (<backlog>) · 3\n    - section: Launch (<launch>) · 0"
+    },
+    {
+      "n": 45,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "update_folders",
+      "args": {
+        "updates": [
+          {
+            "id": "01a29493-9550-7a9e-a628-ce040debf711",
+            "title": "Work stuff"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 1 folders:\nFolders and projects (todo counts):\n- Inbox (bb604ec2-3173-50ad-b988-8342569d3c3a) [inbox] · 3 todo\n  - section: Inbox (50d692ef-441a-56be-93f8-e82b3b0c07c6) · 3\n- Garden (01a29493-9590-718d-9afb-2949a2950f6d) · 1 todo\n  - section: Beds (01a29493-9595-77b2-95b9-1e1c94097e3e) · 1\n- Home chores (01a29493-9584-7f7b-b797-c1a3f09b5124) · 5 todo\n  - section: Week (01a29493-9585-7bd2-912b-2dcc6536ccce) · 3\n  - section: Month (01a29493-9586-7fab-aa9f-87be6523e745) · 2\n  - section: Ideas (01a29493-9586-7fab-aa9f-87bff6ab582e) · 0\n- folder: Work stuff (01a29493-9550-7a9e-a628-ce040debf711)\n  - Website v2 (01a29493-9553-7034-ae8a-dca3d721b0e6) · 3 todo\n    - section: Backlog (01a29493-955a-7e18-b4cb-22b923e3bec0) · 3\n    - section: Launch (01a29493-9572-7dde-a053-20f4b498a86e) · 0",
+      "normalized": "Updated 1 folders:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 3 todo\n  - section: Inbox (<inbox_section>) · 3\n- Garden (<garden>) · 1 todo\n  - section: Beds (<beds>) · 1\n- Home chores (<chores>) · 5 todo\n  - section: Week (<chores_week>) · 3\n  - section: Month (<chores_month>) · 2\n  - section: Ideas (<chores_ideas>) · 0\n- folder: Work stuff (<work>)\n  - Website v2 (<website>) · 3 todo\n    - section: Backlog (<backlog>) · 3\n    - section: Launch (<launch>) · 0"
+    },
+    {
+      "n": 46,
+      "kind": "mcp",
+      "why": "the agenda spans at most 62 days",
+      "as": "owner",
+      "tool": "get_agenda",
+      "args": {
+        "from": "2026-12-20",
+        "to": "2027-02-20"
+      },
+      "status": 200,
+      "is_error": true,
+      "text": "from..to must span 1 to 62 days",
+      "normalized": "from..to must span 1 to 62 days"
+    },
+    {
+      "n": 47,
+      "kind": "mcp",
+      "why": "write batches are all or nothing",
+      "as": "owner",
+      "tool": "update_tasks",
+      "args": {
+        "updates": [
+          {
+            "id": "01a29493-95a8-75cb-9fa2-ab172598faf5",
+            "title": "Never applied"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000000",
+            "title": "Missing"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": true,
+      "text": "Nothing was applied. Entry #2: task 00000000-0000-4000-8000-000000000000 not found",
+      "normalized": "Nothing was applied. Entry #2: task <id:9> not found"
+    },
+    {
+      "n": 48,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_tasks",
+      "args": {
+        "tasks": [
+          {
+            "title": "Nowhere",
+            "sectionId": "00000000-0000-4000-8000-000000000001"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": true,
+      "text": "Nothing was applied. Entry #1: section 00000000-0000-4000-8000-000000000001 not found",
+      "normalized": "Nothing was applied. Entry #1: section <id:10> not found"
+    },
+    {
+      "n": 49,
+      "kind": "mcp",
+      "as": "partner",
+      "tool": "create_project",
+      "args": {
+        "spaceId": "01a29493-94ce-733a-b3bd-a07a395e7e47",
+        "title": "Studio work",
+        "sections": [
+          {
+            "title": "Now",
+            "tasks": [
+              {
+                "title": "Sketch logo",
+                "date": "2026-12-20"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Studio work (01a29493-9ecd-7d96-96a1-990264ea9fa0)\n## Now (01a29493-9ed2-78c4-91ba-f02af7716e31) · 1 items\n- [ ] Sketch logo (01a29493-9ed3-7618-801d-3816beae62f1) · 2026-12-20",
+      "normalized": "Created project:\n# Studio work (<id:11>)\n## Now (<id:12>) · 1 items\n- [ ] Sketch logo (<id:13>) · <today>"
+    },
+    {
+      "n": 50,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "list_projects",
+      "args": {},
+      "status": 200,
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (bb604ec2-3173-50ad-b988-8342569d3c3a) [inbox] · 3 todo\n  - section: Inbox (50d692ef-441a-56be-93f8-e82b3b0c07c6) · 3\n- Garden (01a29493-9590-718d-9afb-2949a2950f6d) · 1 todo\n  - section: Beds (01a29493-9595-77b2-95b9-1e1c94097e3e) · 1\n- Home chores (01a29493-9584-7f7b-b797-c1a3f09b5124) · 5 todo\n  - section: Week (01a29493-9585-7bd2-912b-2dcc6536ccce) · 3\n  - section: Month (01a29493-9586-7fab-aa9f-87be6523e745) · 2\n  - section: Ideas (01a29493-9586-7fab-aa9f-87bff6ab582e) · 0\n- folder: Work stuff (01a29493-9550-7a9e-a628-ce040debf711)\n  - Website v2 (01a29493-9553-7034-ae8a-dca3d721b0e6) · 3 todo\n    - section: Backlog (01a29493-955a-7e18-b4cb-22b923e3bec0) · 3\n    - section: Launch (01a29493-9572-7dde-a053-20f4b498a86e) · 0",
+      "normalized": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 3 todo\n  - section: Inbox (<inbox_section>) · 3\n- Garden (<garden>) · 1 todo\n  - section: Beds (<beds>) · 1\n- Home chores (<chores>) · 5 todo\n  - section: Week (<chores_week>) · 3\n  - section: Month (<chores_month>) · 2\n  - section: Ideas (<chores_ideas>) · 0\n- folder: Work stuff (<work>)\n  - Website v2 (<website>) · 3 todo\n    - section: Backlog (<backlog>) · 3\n    - section: Launch (<launch>) · 0"
+    },
+    {
+      "n": 51,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "bb604ec2-3173-50ad-b988-8342569d3c3a"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Inbox (bb604ec2-3173-50ad-b988-8342569d3c3a) [inbox]\n## Inbox (50d692ef-441a-56be-93f8-e82b3b0c07c6) · 4 items\n- template: Call plumber (01a29493-9663-7745-a392-7488c8df805a) · repeats FREQ=MONTHLY;INTERVAL=1\n- [ ] Read book (01a29493-95b3-7c40-aef2-b65f66321e49) · green\n- [ ] Stashed and scheduled (01a29493-95be-7a9c-9078-6cf324224cf3) · 2026-12-24 18:00 · stash\n- [ ] Helper task (01a29493-9e4a-75f1-b95d-3bde1f0cf1a0) · 2026-12-20 · red · by helper@example.test",
+      "normalized": "# Inbox (<inbox>) [inbox]\n## Inbox (<inbox_section>) · 4 items\n- template: Call plumber (<plumber_tpl>) · repeats FREQ=MONTHLY;INTERVAL=1\n- [ ] Read book (<book>) · green\n- [ ] Stashed and scheduled (<stashed>) · <today+4> 18:00 · stash\n- [ ] Helper task (<helper_task>) · <today> · red · by helper@example.test"
+    },
+    {
+      "n": 52,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "01a29493-9553-7034-ae8a-dca3d721b0e6"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Website v2 (01a29493-9553-7034-ae8a-dca3d721b0e6)\n## Backlog (01a29493-955a-7e18-b4cb-22b923e3bec0) · 3 items\n- [ ] Write copy (01a29493-955e-7499-8431-b53dfd11b4f9) · red · checklist 0/2\n- [ ] Pick fonts (01a29493-956a-785c-85f4-a950c8421c97) · 2026-12-22 · green\n- [ ] Someday idea (01a29493-95bc-76e4-9de1-3c219ffa0431) · stash\n## Launch (01a29493-9572-7dde-a053-20f4b498a86e) · 0 items",
+      "normalized": "# Website v2 (<website>)\n## Backlog (<backlog>) · 3 items\n- [ ] Write copy (<id:14>) · red · checklist 0/2\n- [ ] Pick fonts (<id:15>) · <today+2> · green\n- [ ] Someday idea (<someday>) · stash\n## Launch (<launch>) · 0 items"
+    },
+    {
+      "n": 53,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "01a29493-9584-7f7b-b797-c1a3f09b5124"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Home chores (01a29493-9584-7f7b-b797-c1a3f09b5124)\n## Week (01a29493-9585-7bd2-912b-2dcc6536ccce) · 4 items\n- [ ] Partner errand (01a29493-9e31-76b8-ae3b-d7319cdc2ef9) · 2026-12-20 · green · for you · by partner@example.test · via Codex\n- [ ] Fix sink (01a29493-95c3-7943-a3d6-899d73662a15) · 2026-12-20 · red · for partner@example.test\n- template: Take out trash (01a29493-962e-7137-a775-ad6da9853c2d) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Take out trash (a21cbbf6-6414-53bd-82c2-1dafcdc84fec) · 2026-12-20 · red · for partner@example.test\n## Month (01a29493-9586-7fab-aa9f-87be6523e745) · 3 items\n- [ ] Clean gutters (01a29493-95c7-735b-bd01-732433811746) · 2026-12-25 · for partner@example.test\n- template: Weekly review (01a29493-963c-7ac3-9a56-8aba974e229a) · repeats FREQ=WEEKLY;INTERVAL=1\n- [ ] Weekly review (9597e341-da02-5da9-9181-11cd6acd61fa) · 2026-12-20 17:00 · 45m · for partner@example.test\n## Ideas (01a29493-9586-7fab-aa9f-87bff6ab582e) · 1 items\n- note: Packing list (01a29493-9d9c-7f6b-b0b3-ba5f88a45730)",
+      "normalized": "# Home chores (<chores>)\n## Week (<chores_week>) · 4 items\n- [ ] Partner errand (<errand>) · <today> · green · for you · by partner@example.test · via Codex\n- [ ] Fix sink (<sink>) · <today> · red · for partner@example.test\n- template: Take out trash (<trash_tpl>) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Take out trash (<id:6>) · <today> · red · for partner@example.test\n## Month (<chores_month>) · 3 items\n- [ ] Clean gutters (<gutters>) · <today+5> · for partner@example.test\n- template: Weekly review (<review_tpl>) · repeats FREQ=WEEKLY;INTERVAL=1\n- [ ] Weekly review (<id:7>) · <today> 17:00 · 45m · for partner@example.test\n## Ideas (<chores_ideas>) · 1 items\n- note: Packing list (<packing_note>)"
+    },
+    {
+      "n": 54,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "01a29493-9590-718d-9afb-2949a2950f6d"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Garden (01a29493-9590-718d-9afb-2949a2950f6d)\n## Beds (01a29493-9595-77b2-95b9-1e1c94097e3e) · 1 items\n- [ ] Water plants (01a29493-95c5-7410-a75f-6a0433bfa1f1) · 2026-12-21",
+      "normalized": "# Garden (<garden>)\n## Beds (<beds>) · 1 items\n- [ ] Water plants (<plants>) · <today+1>"
+    },
+    {
+      "n": 55,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_agenda",
+      "args": {
+        "from": "2026-12-17",
+        "to": "2026-12-26",
+        "includeDone": true
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "## Overdue (scheduled before 2026-12-17)\n- none\n## 2026-12-17 Thu · free\n## 2026-12-18 Fri · free\n## 2026-12-19 Sat · free\n## 2026-12-20 Sun\n- [ ] Helper task (01a29493-9e4a-75f1-b95d-3bde1f0cf1a0) · 2026-12-20 · red · in Inbox · by helper@example.test\n- [ ] Weekly review (9597e341-da02-5da9-9181-11cd6acd61fa) · 2026-12-20 17:00 · 45m · for partner@example.test · in Home chores / Month\n- [ ] Take out trash (a21cbbf6-6414-53bd-82c2-1dafcdc84fec) · 2026-12-20 · red · for partner@example.test · in Home chores / Week\n- [x] Buy milk (01a29493-95a8-75cb-9fa2-ab172598faf5) · 2026-12-20 · green · checklist 1/3 · in Inbox\n- [ ] Fix sink (01a29493-95c3-7943-a3d6-899d73662a15) · 2026-12-20 · red · for partner@example.test · in Home chores / Week\n- [ ] Partner errand (01a29493-9e31-76b8-ae3b-d7319cdc2ef9) · 2026-12-20 · green · for you · in Home chores / Week · by partner@example.test · via Codex\n## 2026-12-21 Mon\n- [ ] Water plants (01a29493-95c5-7410-a75f-6a0433bfa1f1) · 2026-12-21 · in Garden / Beds\n## 2026-12-22 Tue\n- [ ] Pick fonts (01a29493-956a-785c-85f4-a950c8421c97) · 2026-12-22 · green · in Website v2 / Backlog\n## 2026-12-23 Wed · free\n## 2026-12-24 Thu\n- [ ] Stashed and scheduled (01a29493-95be-7a9c-9078-6cf324224cf3) · 2026-12-24 18:00 · stash · in Inbox\n## 2026-12-25 Fri\n- [ ] Clean gutters (01a29493-95c7-735b-bd01-732433811746) · 2026-12-25 · for partner@example.test · in Home chores / Month\n## 2026-12-26 Sat · free\n## Stash\n- [ ] Stashed and scheduled (01a29493-95be-7a9c-9078-6cf324224cf3) · 2026-12-24 18:00 · stash · in Inbox\n- [ ] Someday idea (01a29493-95bc-76e4-9de1-3c219ffa0431) · stash · in Website v2 / Backlog",
+      "normalized": "## Overdue (scheduled before <today-3>)\n- none\n## <today-3> <weekday> · free\n## <today-2> <weekday> · free\n## <today-1> <weekday> · free\n## <today> <weekday>\n- [ ] Helper task (<helper_task>) · <today> · red · in Inbox · by helper@example.test\n- [ ] Weekly review (<id:7>) · <today> 17:00 · 45m · for partner@example.test · in Home chores / Month\n- [ ] Take out trash (<id:6>) · <today> · red · for partner@example.test · in Home chores / Week\n- [x] Buy milk (<milk>) · <today> · green · checklist 1/3 · in Inbox\n- [ ] Fix sink (<sink>) · <today> · red · for partner@example.test · in Home chores / Week\n- [ ] Partner errand (<errand>) · <today> · green · for you · in Home chores / Week · by partner@example.test · via Codex\n## <today+1> <weekday>\n- [ ] Water plants (<plants>) · <today+1> · in Garden / Beds\n## <today+2> <weekday>\n- [ ] Pick fonts (<id:15>) · <today+2> · green · in Website v2 / Backlog\n## <today+3> <weekday> · free\n## <today+4> <weekday>\n- [ ] Stashed and scheduled (<stashed>) · <today+4> 18:00 · stash · in Inbox\n## <today+5> <weekday>\n- [ ] Clean gutters (<gutters>) · <today+5> · for partner@example.test · in Home chores / Month\n## <today+6> <weekday> · free\n## Stash\n- [ ] Stashed and scheduled (<stashed>) · <today+4> 18:00 · stash · in Inbox\n- [ ] Someday idea (<someday>) · stash · in Website v2 / Backlog"
+    },
+    {
+      "n": 56,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_agenda",
+      "args": {
+        "from": "2026-12-20",
+        "to": "2027-01-02"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "## Overdue (scheduled before 2026-12-20)\n- none\n## 2026-12-20 Sun\n- [ ] Helper task (01a29493-9e4a-75f1-b95d-3bde1f0cf1a0) · 2026-12-20 · red · in Inbox · by helper@example.test\n- [ ] Weekly review (9597e341-da02-5da9-9181-11cd6acd61fa) · 2026-12-20 17:00 · 45m · for partner@example.test · in Home chores / Month\n- [ ] Take out trash (a21cbbf6-6414-53bd-82c2-1dafcdc84fec) · 2026-12-20 · red · for partner@example.test · in Home chores / Week\n- [ ] Fix sink (01a29493-95c3-7943-a3d6-899d73662a15) · 2026-12-20 · red · for partner@example.test · in Home chores / Week\n- [ ] Partner errand (01a29493-9e31-76b8-ae3b-d7319cdc2ef9) · 2026-12-20 · green · for you · in Home chores / Week · by partner@example.test · via Codex\n## 2026-12-21 Mon\n- [ ] Water plants (01a29493-95c5-7410-a75f-6a0433bfa1f1) · 2026-12-21 · in Garden / Beds\n## 2026-12-22 Tue\n- [ ] Pick fonts (01a29493-956a-785c-85f4-a950c8421c97) · 2026-12-22 · green · in Website v2 / Backlog\n## 2026-12-23 Wed · free\n## 2026-12-24 Thu\n- [ ] Stashed and scheduled (01a29493-95be-7a9c-9078-6cf324224cf3) · 2026-12-24 18:00 · stash · in Inbox\n## 2026-12-25 Fri\n- [ ] Clean gutters (01a29493-95c7-735b-bd01-732433811746) · 2026-12-25 · for partner@example.test · in Home chores / Month\n## 2026-12-26 Sat · free\n## 2026-12-27 Sun · free\n## 2026-12-28 Mon · free\n## 2026-12-29 Tue · free\n## 2026-12-30 Wed · free\n## 2026-12-31 Thu · free\n## 2027-01-01 Fri · free\n## 2027-01-02 Sat · free\n## Stash\n- [ ] Stashed and scheduled (01a29493-95be-7a9c-9078-6cf324224cf3) · 2026-12-24 18:00 · stash · in Inbox\n- [ ] Someday idea (01a29493-95bc-76e4-9de1-3c219ffa0431) · stash · in Website v2 / Backlog",
+      "normalized": "## Overdue (scheduled before <today>)\n- none\n## <today> <weekday>\n- [ ] Helper task (<helper_task>) · <today> · red · in Inbox · by helper@example.test\n- [ ] Weekly review (<id:7>) · <today> 17:00 · 45m · for partner@example.test · in Home chores / Month\n- [ ] Take out trash (<id:6>) · <today> · red · for partner@example.test · in Home chores / Week\n- [ ] Fix sink (<sink>) · <today> · red · for partner@example.test · in Home chores / Week\n- [ ] Partner errand (<errand>) · <today> · green · for you · in Home chores / Week · by partner@example.test · via Codex\n## <today+1> <weekday>\n- [ ] Water plants (<plants>) · <today+1> · in Garden / Beds\n## <today+2> <weekday>\n- [ ] Pick fonts (<id:15>) · <today+2> · green · in Website v2 / Backlog\n## <today+3> <weekday> · free\n## <today+4> <weekday>\n- [ ] Stashed and scheduled (<stashed>) · <today+4> 18:00 · stash · in Inbox\n## <today+5> <weekday>\n- [ ] Clean gutters (<gutters>) · <today+5> · for partner@example.test · in Home chores / Month\n## <today+6> <weekday> · free\n## <today+7> <weekday> · free\n## <today+8> <weekday> · free\n## <today+9> <weekday> · free\n## <today+10> <weekday> · free\n## <today+11> <weekday> · free\n## <today+12> <weekday> · free\n## <today+13> <weekday> · free\n## Stash\n- [ ] Stashed and scheduled (<stashed>) · <today+4> 18:00 · stash · in Inbox\n- [ ] Someday idea (<someday>) · stash · in Website v2 / Backlog"
+    },
+    {
+      "n": 57,
+      "kind": "mcp",
+      "as": "partner",
+      "tool": "get_agenda",
+      "args": {
+        "spaceId": "01a29493-93fc-7965-a5f5-751fb7a03022",
+        "from": "2026-12-20",
+        "to": "2026-12-20",
+        "includeStash": false
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "## Overdue (scheduled before 2026-12-20)\n- none\n## 2026-12-20 Sun\n- [ ] Helper task (01a29493-9e4a-75f1-b95d-3bde1f0cf1a0) · 2026-12-20 · red · in Inbox · by helper@example.test\n- [ ] Weekly review (9597e341-da02-5da9-9181-11cd6acd61fa) · 2026-12-20 17:00 · 45m · for you · in Home chores / Month · by owner@example.test\n- [ ] Take out trash (a21cbbf6-6414-53bd-82c2-1dafcdc84fec) · 2026-12-20 · red · for you · in Home chores / Week · by owner@example.test\n- [ ] Fix sink (01a29493-95c3-7943-a3d6-899d73662a15) · 2026-12-20 · red · for you · in Home chores / Week · by owner@example.test · via Claude\n- [ ] Partner errand (01a29493-9e31-76b8-ae3b-d7319cdc2ef9) · 2026-12-20 · green · for owner@example.test · in Home chores / Week",
+      "normalized": "## Overdue (scheduled before <today>)\n- none\n## <today> <weekday>\n- [ ] Helper task (<helper_task>) · <today> · red · in Inbox · by helper@example.test\n- [ ] Weekly review (<id:7>) · <today> 17:00 · 45m · for you · in Home chores / Month · by owner@example.test\n- [ ] Take out trash (<id:6>) · <today> · red · for you · in Home chores / Week · by owner@example.test\n- [ ] Fix sink (<sink>) · <today> · red · for you · in Home chores / Week · by owner@example.test · via Claude\n- [ ] Partner errand (<errand>) · <today> · green · for owner@example.test · in Home chores / Week"
+    },
+    {
+      "n": 58,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_items",
+      "args": {
+        "ids": [
+          "01a29493-95a8-75cb-9fa2-ab172598faf5",
+          "01a29493-963c-7ac3-9a56-8aba974e229a",
+          "01a29493-9d9c-7f6b-b0b3-ba5f88a45730",
+          "01a29493-95b6-7940-8b73-da3a948463f1",
+          "01a29493-95c3-7943-a3d6-899d73662a15"
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "### Task\n- [x] Buy milk (01a29493-95a8-75cb-9fa2-ab172598faf5) · 2026-12-20 · green · checklist 1/3 · in Inbox\nchecklist:\n- [ ] Lactose free (01a29493-962a-7153-824e-f2c19471d8cb)\n- [ ] Oat milk (01a29493-95ad-73e2-a42d-9e93ebe9b0c1)\n- [x] 2% milk (01a29493-95ac-780b-a8a6-1b36afc298cc)\ncomments:\n- comment (01a29493-9dbf-72aa-89c2-c2706a5d67d0) · 2026-12-20 17:50 UTC · via you\n  Get the **2 l** one\n  - reply (01a29493-9df5-7a6d-a821-d2f5ed3051e0) · 2026-12-20 17:50 UTC · by partner@example.test · via Codex\n    Oat is fine too\n\n### Recurring template: Weekly review (01a29493-963c-7ac3-9a56-8aba974e229a)\nrepeats FREQ=WEEKLY;INTERVAL=1 at 17:00 · in Home chores / Month\ncontent:\nLook back at the week\nchecklist:\n- [ ] Inbox zero (01a29493-965f-7299-9d39-556562eb7a62)\n\n### Note: Packing list (01a29493-9d9c-7f6b-b0b3-ba5f88a45730)\nin Home chores / Ideas\ncontent:\nBecomes a note\ncomments:\n- comment (01a29493-9dce-7326-9f37-b130d25ef451) · 2026-12-20 17:50 UTC · via you · edited\n  Add sunscreen and a hat\n\n### Not found: 01a29493-95b6-7940-8b73-da3a948463f1\n\n### Task\n- [ ] Fix sink (01a29493-95c3-7943-a3d6-899d73662a15) · 2026-12-20 · red · for partner@example.test · in Home chores / Week",
+      "normalized": "### Task\n- [x] Buy milk (<milk>) · <today> · green · checklist 1/3 · in Inbox\nchecklist:\n- [ ] Lactose free (<id:4>)\n- [ ] Oat milk (<id:3>)\n- [x] 2% milk (<milk_check>)\ncomments:\n- comment (<milk_comment>) · <datetime> · via you\n  Get the **2 l** one\n  - reply (<id:8>) · <datetime> · by partner@example.test · via Codex\n    Oat is fine too\n\n### Recurring template: Weekly review (<review_tpl>)\nrepeats FREQ=WEEKLY;INTERVAL=1 at 17:00 · in Home chores / Month\ncontent:\nLook back at the week\nchecklist:\n- [ ] Inbox zero (<id:5>)\n\n### Note: Packing list (<packing_note>)\nin Home chores / Ideas\ncontent:\nBecomes a note\ncomments:\n- comment (<packing_comment>) · <datetime> · via you · edited\n  Add sunscreen and a hat\n\n### Not found: <trip>\n\n### Task\n- [ ] Fix sink (<sink>) · <today> · red · for partner@example.test · in Home chores / Week"
+    },
+    {
+      "n": 59,
+      "kind": "mcp",
+      "why": "templates aren't indexed: the converted plumber task drops out",
+      "as": "owner",
+      "tool": "search",
+      "args": {
+        "query": "plumb"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "No matches.",
+      "normalized": "No matches."
+    },
+    {
+      "n": 60,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "search",
+      "args": {
+        "query": "plant"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "- [ ] Water plants (01a29493-95c5-7410-a75f-6a0433bfa1f1) · 2026-12-21 · in Garden / Beds",
+      "normalized": "- [ ] Water plants (<plants>) · <today+1> · in Garden / Beds"
+    },
+    {
+      "n": 61,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "search",
+      "args": {
+        "query": "milk",
+        "limit": 5
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "- [x] Buy milk (01a29493-95a8-75cb-9fa2-ab172598faf5) · 2026-12-20 · green · checklist 1/3 · in Inbox",
+      "normalized": "- [x] Buy milk (<milk>) · <today> · green · checklist 1/3 · in Inbox"
+    },
+    {
+      "n": 62,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "search",
+      "args": {
+        "query": "pack"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "- note: Packing list (01a29493-9d9c-7f6b-b0b3-ba5f88a45730) · in Home chores / Ideas",
+      "normalized": "- note: Packing list (<packing_note>) · in Home chores / Ideas"
+    },
+    {
+      "n": 63,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "search",
+      "args": {
+        "query": "zzzz"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "No matches.",
+      "normalized": "No matches."
+    },
+    {
+      "n": 64,
+      "kind": "rest",
+      "as": "owner",
+      "method": "GET",
+      "path": "/api/v1/spaces/01a29493-93fc-7965-a5f5-751fb7a03022/projects/01a29493-9584-7f7b-b797-c1a3f09b5124",
+      "status": 200,
+      "response": {
+        "project": {
+          "id": "01a29493-9584-7f7b-b797-c1a3f09b5124",
+          "title": "Home chores",
+          "icon": "🏠",
+          "color": "blue",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": "01a29493-9364-7767-9976-17fdbf3cad88",
+          "createdBy": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+          "createdByAgent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+          "parentId": null,
+          "createdAt": 1797789029764
+        }
+      },
+      "normalized": {
+        "project": {
+          "id": "<chores>",
+          "title": "Home chores",
+          "icon": "🏠",
+          "color": "blue",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": "<user.partner>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "parentId": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    }
+  ]
+}
