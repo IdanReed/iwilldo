@@ -99,7 +99,7 @@ The importer should either require every space file to have been opened by the f
 | Inbox project | `"project/inbox"` | `apps/slices/src/space/projects.ts:151-157` |
 | Inbox section | `"projectCategory/inbox"` (historical namespace kept after the rename) | `apps/slices/src/space/projectSections.ts:95-103` |
 | Daily list of a date | `"dailyList/<yyyy-MM-dd>"` | `apps/slices/src/space/dailyLists.ts:272-286` |
-| Recurring instance | `"task/<templateId>_<epoch>"`, `epoch` a millisecond number (the occurrence), also stored as `templateDate` | `apps/slices/src/space/taskTemplates.ts:75-84,92-109` |
+| Recurring instance | `"task/<templateId>_<epoch>"`, `epoch` the occurrence's millisecond epoch in decimal, also stored as `templateDate`; for daily-or-coarser rules `Date.UTC(y, m-1, d)` of the local occurrence date, e.g. `"task/<tid>_1772582400000"` for 2026-03-04 (`recurrence.md` §4.1) | `apps/slices/src/space/taskTemplates.ts:75-84,92-109` |
 | Migrated entries | `"<dailyEntry|stashEntry>-identity-v2/<oldId>"` | `apps/slices/src/space/entryStorageMigration.ts:227` |
 
 Example: the inbox project of space `S` is `uuidv5("project/inbox", S)`. Daily **entries** and stash entries are *not* deterministic (uuidv7, `apps/slices/src/space/dailyEntries.ts:541`, `stashEntries.ts:468`); uniqueness per task is an index invariant instead ([§4.9](#49-daily-entries-daily_entries-type-dailyentry)).
@@ -419,5 +419,5 @@ Fields on kept tables:
 3. Pending `space_invites` are email/token based; PLAN's invites are by Authentik username. Drop them at import?
 4. Which space name wins at import when members renamed the space differently in their own lists? (Proposed: the owner's.)
 5. `nature` absent vs `"unknown"`: both exist in data (§4.8); the importer should normalise absent to `unknown`, but is there any reader that distinguishes them? (MCP output: see `mcp.md`.)
-6. `templateDate` is a millisecond epoch; the exact instant (UTC midnight vs local midnight, see the `toUTC`/`fromUTC` helpers at `apps/slices/src/space/taskTemplates.ts:122-130`) decides how it maps to a date. `recurrence.md` pins it down.
+6. ~~How `templateDate` maps to a date.~~ Resolved in `recurrence.md` §3–§4.1: for daily-or-coarser rules the epoch is `Date.UTC(y, m-1, d)` of the occurrence's **local** date, independent of the device's timezone (`apps/slices/src/space/taskTemplates.ts:153-158,221`), so `templateDate` → date is `format(new Date(templateDate), "yyyy-MM-dd")` in UTC. Sub-daily rules (HOURLY/MINUTELY, creatable through REST) use real instants and need a decision, since times are cut.
 7. Attachment references inside kept Markdown (`![x](wbd-attachment:<id>)`): keep as-is, rewrite to a link into the legacy archive, or strip?
