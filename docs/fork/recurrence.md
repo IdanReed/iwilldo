@@ -140,7 +140,7 @@ So **instance id = uuidv5(name = `"task/" + templateId + "_" + epochMs`, namespa
 | `orderToken` | `generateJitteredKeyBetween(template.orderToken, nextSibling?.orderToken)`: **right after the template** in its section (random jitter) | `createTaskAfterSectionItem`, `projectSectionItems.ts:398-422` |
 | `lastToggledAt`, `createdAt` | `epoch` (abstract midnight for daily+) | :104, :106 |
 | `nature` | `tmpl.nature`, then `createTask` defaults `?? "unknown"` | :105; `tasks.ts:314` |
-| `createdBy`/`createdByAgent` | `keepCreatedBy(tmpl)`; if the template has none, `createTask`'s `createdByField()` (the current user trait) applies | :107; `tasks.ts:312`; `traits/currentUser.ts:78-94` |
+| `createdBy`/`createdByAgent` | `keepCreatedBy(tmpl)`; if the template has none, `createTask`'s `createdByField()` (the current user trait) applies | :107; `tasks.ts:312`; `apps/slices/src/traits/currentUser.ts:38-54` |
 | `templateId`, `templateDate` | `tmpl.id`, `epoch` | :108-109 |
 | `durationMinutes` **[cut]**, `coverAttachmentId` **[cut]** | copied when set | :110-115 |
 | `assignee` | copied when not `undefined` (absent stays absent) | :116 |
