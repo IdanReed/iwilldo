@@ -106,6 +106,8 @@ let
       runtimeInputs = runtimeInputs ++ [
         pkgs.coreutils
         pkgs.git
+        pkgs.gnugrep
+        pkgs.gawk
       ];
       text = ''
         ${lib.concatStrings (lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg v}\n") sdkEnv)}
@@ -146,6 +148,28 @@ let
   gradleRun = ''
     gradle_run() {
       (cd "$repo/shells/android" && gradle --no-daemon --console=plain "$@")
+    }
+
+    # test_counts <label> <JUnit XML dir>: prints the pass counts of every
+    # <testsuite> in the directory (a connected run writes several suites per
+    # file); fails when there are none.
+    test_counts() {
+      local files tests failed
+      shopt -s nullglob
+      files=("$2"/*.xml)
+      shopt -u nullglob
+      if [ "''${#files[@]}" -eq 0 ]; then
+        echo "$1: no test results in $2" >&2
+        return 1
+      fi
+      # sum_attr <regex>: the sum of the matching attributes over every suite.
+      sum_attr() {
+        grep -ho '<testsuite [^>]*' "''${files[@]}" | grep -oE " ($1)=\"[0-9]*\"" |
+          grep -o '[0-9]*' | awk '{ s += $1 } END { print s + 0 }'
+      }
+      tests=$(sum_attr tests)
+      failed=$(sum_attr 'failures|errors')
+      echo "::: $1: $((tests - failed))/$tests passed"
     }
   '';
 
@@ -302,19 +326,9 @@ let
         export ANDROID_SERIAL="$serial"
         echo "::: gradle connectedDebugAndroidTest on $serial"
         gradle_run connectedDebugAndroidTest "$@"
-        results="$repo/shells/android/app/build/outputs/androidTest-results/connected/debug"
-        if compgen -G "$results/*.xml" >/dev/null; then
-          tests=0
-          failures=0
-          for f in "$results"/*.xml; do
-            t=$(grep -o -m1 'tests="[0-9]*"' "$f" | grep -o '[0-9]*' || echo 0)
-            x=$(grep -o -m1 'failures="[0-9]*"' "$f" | grep -o '[0-9]*' || echo 0)
-            tests=$((tests + t))
-            failures=$((failures + x))
-          done
-          echo "::: android-test-e2e: $tests instrumented tests, $failures failures"
-        fi
         echo "::: reports: $repo/shells/android/app/build/reports/androidTests/connected/"
+        test_counts "android-test-e2e (instrumented, $serial)" \
+          "$repo/shells/android/app/build/outputs/androidTest-results/connected/debug"
       '';
 
   # T2: JVM unit tests, then the APK.
@@ -323,16 +337,8 @@ let
     ${gradleRun}
     echo "::: gradle testDebugUnitTest assembleDebug"
     gradle_run testDebugUnitTest assembleDebug
-    results="$repo/shells/android/app/build/test-results/testDebugUnitTest"
-    tests=0
-    failures=0
-    for f in "$results"/*.xml; do
-      t=$(grep -o -m1 'tests="[0-9]*"' "$f" | grep -o '[0-9]*' || echo 0)
-      x=$(grep -o -m1 'failures="[0-9]*"' "$f" | grep -o '[0-9]*' || echo 0)
-      tests=$((tests + t))
-      failures=$((failures + x))
-    done
-    echo "::: android-verify-t2: $tests JVM unit tests, $failures failures; assembleDebug ok"
+    test_counts "android JVM unit tests" "$repo/shells/android/app/build/test-results/testDebugUnitTest"
+    echo "::: android assembleDebug: $(ls "$repo"/shells/android/app/build/outputs/apk/debug/*.apk)"
   '';
 
   app = drv: {
