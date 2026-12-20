@@ -1,0 +1,2 @@
+# `boltffi pack` stages JNI glue objects under ./target/boltffi (cwd-relative).
+/target/
