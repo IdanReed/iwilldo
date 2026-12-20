@@ -1,0 +1,58 @@
+{
+  "description": "Synthetic identities provisioned by `old-ido up`. Every credential is made up and only valid against the local throwaway container; nothing here exists on a live system.",
+  "users": [
+    {
+      "key": "owner",
+      "email": "owner@example.test",
+      "password": "synthetic-owner-pw",
+      "name": "Olive",
+      "color": "teal",
+      "agent": "Claude"
+    },
+    {
+      "key": "partner",
+      "email": "partner@example.test",
+      "password": "synthetic-partner-pw",
+      "name": "Pat",
+      "color": "orange",
+      "agent": "Codex"
+    },
+    {
+      "key": "helper",
+      "email": "helper@example.test",
+      "password": "synthetic-helper-pw",
+      "name": "Hal",
+      "color": null,
+      "agent": null
+    },
+    {
+      "key": "guest",
+      "email": "guest@example.test",
+      "password": "synthetic-guest-pw",
+      "name": "Gus",
+      "color": "purple",
+      "agent": null
+    }
+  ],
+  "retired_agents": [{ "user": "owner", "name": "Retired bot" }],
+  "spaces": [
+    {
+      "key": "home",
+      "owner": "owner",
+      "name": "Home",
+      "members": [
+        { "user": "partner", "role": "editor" },
+        { "user": "helper", "role": "admin" },
+        { "user": "guest", "role": "viewer" }
+      ],
+      "pending_invites": [{ "email": "pending@example.test", "role": "editor" }]
+    },
+    {
+      "key": "studio",
+      "owner": "partner",
+      "name": "Studio",
+      "members": [],
+      "pending_invites": []
+    }
+  ]
+}
