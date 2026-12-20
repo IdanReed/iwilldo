@@ -1,0 +1,24 @@
+[package]
+name = "iwilldo-desktop"
+description = "gpui desktop shell: renders the core's ViewModel, binds the shared keymap to core commands and reports drags as one gesture event"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "iwilldo-desktop"
+path = "src/main.rs"
+
+[dependencies]
+iwilldo-core = { path = "../core" }
+# Exact pins, moving together: docs/adr/0001-toolchain-and-pins.md
+gpui = "=0.3.0"
+# The Linux backends are opt-in on gpui_platform.
+gpui_platform = { version = "=0.3.0", features = ["wayland", "x11"] }
+gpui-component = "=1.0.0"
+
+[dev-dependencies]
+gpui = { version = "=0.3.0", features = ["test-support"] }
+
+[lints]
+workspace = true
