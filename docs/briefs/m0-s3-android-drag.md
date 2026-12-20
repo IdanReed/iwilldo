@@ -6,13 +6,13 @@ Read `docs/briefs/README.md` first. Then PLAN.md §5 ("Mobile"), §6 (T3), §9 M
 
 The PWA's failure is the reason for the rewrite: dragging tasks doesn't work on phones. Prove on the emulator that Compose can do it well: **long-press reorder**, and a **cross-day move through sticky day headers in one `LazyColumn`, with auto-scroll**, each reported to the core as one gesture. Plus a schedule sheet stub.
 
-You start from `main` after S2-mobile's Android skeleton merged: `shells/android` (Gradle, `:shared`, `:app`, the `Core` plumbing) and `nix/android.nix` exist and `nix run .#android-test-e2e` works.
+You start from `main` after S2-mobile's Android skeleton merged (commit 2c2c639): `shells/android` (Gradle, `:shared`, `:app`, `core/Core.kt`, `ui/TaskScreen.kt`) and `nix/android.nix` exist. S2-mobile is still running in parallel (it owns `crates/ffi`, `nix/android.nix` and the rest of `shells/android`, and is adding its instrumented round-trip test), so `nix run .#android-test-e2e` may still be maturing on main; if something in its files blocks you, report it rather than fixing it there.
 
 ## You own
 
-- `shells/android/app/src/main/java/com/idanreed/iwilldo/plan/` (new package: the plan list, drag state, schedule sheet stub)
-- `shells/android/app/src/androidTest/java/com/idanreed/iwilldo/plan/` (instrumented gesture tests)
-- `shells/android/app/src/test/java/com/idanreed/iwilldo/plan/` (JVM tests of drag math)
+- `shells/android/app/src/main/kotlin/com/idanreed/iwilldo/plan/` (new package: the plan list, drag state, schedule sheet stub)
+- `shells/android/app/src/androidTest/kotlin/com/idanreed/iwilldo/plan/` (instrumented gesture tests)
+- `shells/android/app/src/test/kotlin/com/idanreed/iwilldo/plan/` (JVM tests of drag math)
 - `docs/spikes/s3-android-drag.md`
 - Minimal, clearly separated edits to S2-mobile's files only where unavoidable (navigation entry to your screen, a dependency in the version catalog). List each one in your report.
 

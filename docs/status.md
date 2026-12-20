@@ -13,10 +13,10 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog; cancel with `~/.claude/skil
 | Track | Owner | Branch/worktree | State | Notes |
 |---|---|---|---|---|
 | S1 flake + workspace | orchestrator | main | done | efac0a7; T1 green (11/11 tests, clippy, fmt, nixfmt, statix, deadnix) |
-| S2-mobile (ffi, Android round trip, iOS on Linux) | agent | worktree | starting | brief docs/briefs/m0-s2-mobile.md |
-| S2-desktop (runtime, TUI, gpui, shared replica) | agent | worktree | starting | brief docs/briefs/m0-s2-desktop.md |
-| S4 old-Ido harness + HyperDB reader | agent | worktree | starting | brief docs/briefs/m0-s4-old-ido.md; image ghcr.io/idanreed/ido:0.17.0-3@sha256:cb5476… |
-| R0 fork survey (docs/fork, test inventory) | agent | worktree | starting | brief docs/briefs/m0-r0-fork-survey.md; feeds the M1 contract |
+| S2-mobile (ffi, Android round trip, iOS on Linux) | agent | worktree | running (agent aa64ef1ec8cc3bc0d) | brief docs/briefs/m0-s2-mobile.md |
+| S2-desktop (runtime, TUI, gpui, shared replica) | agent | worktree | running (agent a10425486a58060a9) | brief docs/briefs/m0-s2-desktop.md |
+| S4 old-Ido harness + HyperDB reader | agent | worktree | running (agent a6682f2b2c47c3caa) | brief docs/briefs/m0-s4-old-ido.md; image ghcr.io/idanreed/ido:0.17.0-3@sha256:cb5476… |
+| R0 fork survey (docs/fork, test inventory) | agent | worktree | running (agent a6cdcc14a8e25bab0) | brief docs/briefs/m0-r0-fork-survey.md; feeds the M1 contract |
 | S3 Android drag | agent | — | waiting | starts after S2-mobile's Android skeleton is merged; brief docs/briefs/m0-s3-android-drag.md |
 
 ## Gate checklist (M0)
