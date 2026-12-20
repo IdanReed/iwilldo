@@ -1,0 +1,55 @@
+[package]
+name = "iwilldo-ffi"
+description = "BoltFFI bridge over iwilldo-core for the mobile shells: an EffectRouter sends Store to a rusqlite worker thread and every other effect (Render, Http) to the shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# cdylib: host-side JVM tests / desktop; staticlib: what `boltffi pack`
+# links into the Android .so and what the iOS shell links (Swift on Linux,
+# xtool); lib: Rust tests.
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[[bin]]
+# Foreign type generation (Kotlin/Swift) for the shell-visible types, and
+# their facet registry as JSON.
+#   cargo run -p iwilldo-ffi --features codegen --bin codegen -- kotlin <out-dir>
+#   cargo run -p iwilldo-ffi --features codegen --bin codegen -- swift  <out-dir>
+#   cargo run -p iwilldo-ffi --features codegen --bin codegen -- schema <out.json>
+name = "codegen"
+required-features = ["codegen"]
+
+[features]
+# Name is load-bearing: `#[effect(facet_typegen)]` expands to
+# `#[cfg(feature = "facet_typegen")]` in *this* crate (Idid S2 gotcha 3).
+facet_typegen = [
+  "crux_core/facet_typegen",
+  "crux_http/facet_typegen",
+  "iwilldo-core/facet_typegen",
+]
+codegen = ["facet_typegen", "dep:facet_generate", "dep:serde_json"]
+
+[dependencies]
+iwilldo-core = { path = "../core" }
+# Exact pins: docs/adr/0001-toolchain-and-pins.md.
+# `boltffi` must equal the CLI version in nix/boltffi.nix (flake check
+# `boltffi-version-pin`).
+boltffi = "=0.29.3"
+crux_core = "=0.20.0"
+crux_http = { version = "=0.20.0", default-features = false }
+facet = "=0.46.5"
+# Not used directly: pins crux_core's typegen backend so `cargo update`
+# can't move it (crux_core 0.20.0 asks for ^0.19).
+facet_generate = { version = "=0.19.1", optional = true }
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+# codegen's `schema` mode (the facet registry as JSON).
+serde_json = { version = "1.0", optional = true }
+
+[dev-dependencies]
+crux_core = { version = "=0.20.0", features = ["testing"] }
+tempfile = "3.27"
+
+[lints]
+workspace = true

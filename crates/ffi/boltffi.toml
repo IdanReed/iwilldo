@@ -1,0 +1,35 @@
+# BoltFFI 0.29.3 config. Run `boltffi pack android` from this directory
+# (`nix run .#android-build` does). Outputs land in shells/android/generated/,
+# which is git-ignored.
+
+[package]
+name = "iwilldo_ffi"
+# The lib target's name (underscored); also the .so / loadLibrary name.
+crate = "iwilldo_ffi"
+version = "0.1.0"
+license = "AGPL-3.0-or-later"
+
+[targets.android]
+output = "../../shells/android/generated"
+min_sdk = 28
+# The toolchain (rust-toolchain.toml) only carries these two Android targets:
+# arm64 for phones, x86_64 for the emulator.
+architectures = ["arm64", "x86_64"]
+# Same NDK as AGP's default, so the SDK carries one NDK (nix/android.nix).
+ndk_version = "28.2.13676358"
+
+[targets.android.kotlin]
+package = "com.idanreed.iwilldo.shared"
+output = "../../shells/android/generated/kotlin"
+
+[targets.android.pack]
+output = "../../shells/android/generated/jniLibs"
+
+# Enabled for Swift codegen only, by shells/ios/boltffi.apple.toml (an
+# overlay): `boltffi pack apple` needs macOS (xcodebuild, lipo), so on Linux
+# the iOS staticlib is built with cargo (nix/ios.nix).
+[targets.apple]
+enabled = false
+
+[targets.wasm]
+enabled = false
