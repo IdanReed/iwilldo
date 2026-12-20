@@ -17,6 +17,7 @@
 //! [`Event::ReplicaChanged`].
 
 pub mod http;
+pub mod inline;
 pub mod lock;
 pub mod paths;
 pub mod store;
@@ -35,6 +36,7 @@ use crux_core::{Core, Request};
 use crux_http::protocol::{HttpRequest, HttpResult};
 use iwilldo_core::{Effect, Event, IWillDo, StoreOperation, StoreResult, ViewModel};
 
+pub use inline::InlineRuntime;
 pub use lock::SyncLock;
 pub use paths::replica_path;
 
