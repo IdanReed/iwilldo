@@ -341,9 +341,10 @@ let
     echo "::: android assembleDebug: $(ls "$repo"/shells/android/app/build/outputs/apk/debug/*.apk)"
   '';
 
-  app = drv: {
+  app = description: drv: {
     type = "app";
     program = lib.getExe drv;
+    meta = { inherit description; };
   };
 
   # The CLI and the runtime crate must be the same release.
@@ -373,9 +374,9 @@ in
   };
 
   apps = {
-    android-build = app androidBuild;
-    android-emulator = app androidEmulator;
-    android-test-e2e = app androidTestE2e;
+    android-build = app "Rust .so, Kotlin bindings and types, then gradle assembleDebug" androidBuild;
+    android-emulator = app "Boot the headless test emulator (-- stop to stop it)" androidEmulator;
+    android-test-e2e = app "Instrumented tests on the emulator against the real Rust core (T3)" androidTestE2e;
   };
 
   devShells.android = pkgs.mkShell (
