@@ -27,7 +27,7 @@ The order is Fastify's: `onRequest` (rate limit) → `preValidation` (the v1 hoo
    - For writers only (`canWrite(role)`, i.e. not `viewer`) it runs `generateDueRecurringTasks(db)`, **on GETs too** (`apps/api/src/http/v1.ts:101-116`). It is throttled per process per space DB to once every `WBD_TASK_GENERATION_INTERVAL_MS`, default `60000` (`apps/api/src/services/recurringTasks.ts:5-23`, `apps/api/src/env.ts:63`). It is skipped for `PATCH /task-templates/:templateId`. Errors are logged and swallowed.
    - Errors in role lookup or profile recording go through `sendError` with the fallback `"Failed to prepare space data"` (`apps/api/src/http/v1.ts:98-100`).
 3. **Validation errors** from zod in params, query or body: 400 `{"code":"BAD_REQUEST","message":<fastify validation message>}` (`apps/api/src/http/v1.ts:56-62`). The message text is Fastify's formatting of the zod issues and is not a stable contract.
-4. **Handler**: it re-authenticates (`authenticateRequest`) and returns 401 if there is no user. It then opens the space DB through `getSpaceDatabase` (`apps/api/src/services/databaseAccess.ts:191-203`), which re-checks access and wraps the DB with `currentUserTrait(userId)`.
+4. **Handler**: it re-authenticates (`authenticateRequest`) and returns 401 if there is no user. It then opens the space DB through `getSpaceDatabase` (`apps/api/src/services/databaseAccess.ts:102-114`), which re-checks access and wraps the DB with `currentUserTrait(userId)`.
 5. **`onResponse`**: analytics only (`apps/api/src/http/v1.ts:119-138`). Not relevant.
 
 ## 2. Authentication and authorization
@@ -37,9 +37,9 @@ The order is Fastify's: `onRequest` (rate limit) → `preValidation` (the v1 hoo
   - User API tokens are `uuidv7()` (`apps/api/src/slices/authSlice.ts:120,155`).
   - Agent tokens are `crypto.randomUUID()` (uuidv4) with `agentId` set (`apps/api/src/slices/agentsSlice.ts:71-81`).
 - **Both token kinds are accepted by v1.** Nothing in v1 rejects an agent token or requires one. Contrast `/api/mcp`, which refuses a token without `agentId` with `"This token is not an AI assistant's. Create one under Settings → API tokens and MCP → AI assistants."` (`apps/api/src/mcp/routes.ts:66`).
-- **No agent attribution in v1.** `AuthenticatedUser.agentId` is set (`apps/api/src/services/authentication.ts:7-15,61-68`), but `getSpaceDatabase` applies only `currentUserTrait(userId)` (`apps/api/src/services/databaseAccess.ts:201-202`). Rows created over REST get `createdBy = user`, never `createdByAgent`. The ido-tasks skill relies on this ("a REST-created task is not attributed to the assistant").
+- **No agent attribution in v1.** `AuthenticatedUser.agentId` is set (`apps/api/src/services/authentication.ts:7-15,61-68`), but `getSpaceDatabase` applies only `currentUserTrait(userId)` (`apps/api/src/services/databaseAccess.ts:112-113`). Rows created over REST get `createdBy = user`, never `createdByAgent`. The ido-tasks skill relies on this ("a REST-created task is not attributed to the assistant").
 - **Usage bookkeeping.** Each validation may upsert `lastUsedAt`/`lastUsedIp`/`lastUsedUserAgent`, at most once per `TOKEN_USAGE_WRITE_INTERVAL_MS = 5 * 60 * 1000`, unless the IP or user agent changed (`apps/api/src/slices/authSlice.ts:168-205`).
-- **Space access** (`getSpaceRole`, `apps/api/src/services/databaseAccess.ts:121-164`):
+- **Space access** (`getSpaceRole`, `apps/api/src/services/databaseAccess.ts:32-75`):
   - A `space_members` row for (space, user) supplies the role.
   - Otherwise, if the space DB is registered (`dbs` row) and `deletedAt` is set: 404 `Space not found`.
   - If it is registered to another user: 403.
@@ -71,9 +71,9 @@ export const ErrorResponseSchema = z
 | Error class (source) | Status | Body |
 |---|---|---|
 | no / invalid bearer (`unauthorized`, `apps/api/src/http/errors.ts:13-18`) | 401 | `{"code":"UNAUTHORIZED","message":"A valid bearer token is required"}` |
-| `SpaceReadOnlyError` (`apps/api/src/services/databaseAccess.ts:111-119`) | 403 | `{"code":"FORBIDDEN","message":"You have view-only access to this space"}` |
+| `SpaceReadOnlyError` (`apps/api/src/services/databaseAccess.ts:22-30`) | 403 | `{"code":"FORBIDDEN","message":"You have view-only access to this space"}` |
 | `SharingForbiddenError` | 403 | `{"code":"FORBIDDEN","message":<its message>}` |
-| `DatabaseAccessDeniedError` (`apps/api/src/services/databaseAccess.ts:104-109`) | 403 | `{"code":"FORBIDDEN","message":"You do not have access to this space"}` (fixed text; the class's own message `Access denied to space` is not sent) |
+| `DatabaseAccessDeniedError` (`apps/api/src/services/databaseAccess.ts:15-20`) | 403 | `{"code":"FORBIDDEN","message":"You do not have access to this space"}` (fixed text; the class's own message `Access denied to space` is not sent) |
 | `BadRequestError` (`apps/api/src/services/errors.ts:8-13`) | 400 | `{"code":"BAD_REQUEST","message":<message>}` |
 | `ResourceNotFoundError(resource)` (`apps/api/src/services/errors.ts:1-6`) | 404 | `{"code":"NOT_FOUND","message":"<resource> not found"}`, e.g. `"Task not found"`, `"Project section not found"`, `"Space not found"` |
 | `ConflictError` / `InvalidPlacementError` (`apps/api/src/services/errors.ts:15-27`) | 409 | `{"code":"CONFLICT","message":<message>}` |
@@ -220,9 +220,9 @@ export const ScheduleTaskBodySchema = z
 
 - `date` is a strict calendar date. The OpenAPI pattern includes leap-year rules (`apps/api/openapi.json`, path `/api/v1/spaces/{spaceId}/tasks/{taskId}/schedule`). There is no range bound beyond `YYYY`.
 - `time`: `TaskTimeSchema = z.string().regex(taskTimePattern, "Expected a 24-hour time in HH:mm format")` with `taskTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/` (`apps/api/src/http/schemas.ts:18-23`, `apps/slices/src/space/utils.ts:60`). `"9:00"` gives 400 (`apps/api/src/e2e/tasks.test.ts:291-300`).
-- `placement` defaults to `{kind: "last"}` (`apps/api/src/services/scheduling.ts:125`).
+- `placement` defaults to `{kind: "last"}` (`apps/api/src/services/scheduling.ts:27`).
 
-**Semantics** (`scheduleTask`, `apps/api/src/services/scheduling.ts:119-183`):
+**Semantics** (`scheduleTask`, `apps/api/src/services/scheduling.ts:21-85`):
 
 1. A missing task gives 404 `Task not found`. **There is no `done` check**: a completed task can be scheduled over REST, unlike move.
 2. `previousDate` is the current schedule date, if any. It is used only for analytics.
@@ -256,7 +256,7 @@ export const ScheduleTaskBodySchema = z
 ```
 
 - `date` echoes the requested date. `previousDate` is stripped before sending (`apps/api/src/http/v1/tasks.ts:425`).
-- **Quirk:** `task` is `toPublicTask(<task read before the write>, {date, time: entry?.time ?? null})` (`apps/api/src/services/scheduling.ts:135-139,178-182`). `scheduledDate`/`scheduledTime` are current, but **every other field is pre-write**. In particular a just-applied default `assignee` is *not* in the response; it shows up on the next read (the test re-reads with `getTask`, `apps/api/src/e2e/tasks.test.ts:344-348`).
+- **Quirk:** `task` is `toPublicTask(<task read before the write>, {date, time: entry?.time ?? null})` (`apps/api/src/services/scheduling.ts:37-41,80-84`). `scheduledDate`/`scheduledTime` are current, but **every other field is pre-write**. In particular a just-applied default `assignee` is *not* in the response; it shows up on the next read (the test re-reads with `getTask`, `apps/api/src/e2e/tasks.test.ts:344-348`).
 
 **Errors:**
 
