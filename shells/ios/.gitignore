@@ -1,0 +1,13 @@
+# Staged Rust staticlibs (nix run .#ios-build / .#swift-linux-test)
+/.rust/
+# nix run .#ios-codegen: facet types (SharedTypes, Serde), BoltFFI Swift
+# bindings, the type schema, and the C header next to the module map
+/Generated/
+/Sources/CIWillDoFFI/boltffi.h
+# The unsigned .ipa and the hand-assembled xcframework of nix run .#ios-build
+/out/
+# xtool / SwiftPM / sourcekit-lsp state
+/xtool/
+/.build/
+/.bsp/
+/.sourcekit-lsp/

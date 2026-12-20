@@ -1,0 +1,18 @@
+# BoltFFI 0.29.3 overlay for the iOS shell, merged over crates/ffi/boltffi.toml
+# (which keeps [targets.apple] disabled, so `boltffi pack android` never
+# touches Apple). `nix run .#ios-codegen` runs, from crates/ffi:
+#   boltffi generate swift --overlay <this file> -o shells/ios/Generated/IWillDoFFI
+# which writes the Swift bindings (CoreFfi, the CruxShell protocol) and the C
+# header (boltffi.h, moved next to the CIWillDoFFI module map). `boltffi pack
+# apple` needs macOS (xcodebuild, lipo), so on Linux the static library is
+# built with cargo and the xcframework, when one is needed, is assembled by
+# hand (nix/ios.nix, `ios-build`).
+[targets.apple]
+enabled = true
+deployment_target = "17.0"
+ios_architectures = ["arm64"]
+simulator_architectures = ["arm64"]
+
+[targets.apple.swift]
+# The clang module that carries boltffi.h (shells/ios/Sources/CIWillDoFFI).
+ffi_module_name = "CIWillDoFFI"

@@ -1,0 +1,16 @@
+# xtool project config (schema: xtool 1.24.0 Sources/PackLib/PackSchema.swift).
+# `xtool dev build --ipa` merges the plist below over xtool's defaults and
+# writes xtool/IWillDo.ipa; `nix run .#ios-build` copies it to out/IWillDo.ipa.
+version: 1
+bundleID: com.idanreed.iwilldo
+# Library product in Package.swift that becomes the app executable.
+product: IWillDo
+# Generated per configuration (ios-codegen writes both from
+# Support/IWillDo-Info*.plist, ios-build copies IWILLDO_IOS_CONFIGURATION's
+# here): only debug allows plain HTTP.
+infoPath: Generated/Info/IWillDo-Info.plist
+# No asset catalogs in xtool: a single PNG, copied to the bundle root and named
+# by CFBundleIconFile.
+iconPath: Resources/AppIcon.png
+# M0: no extensions yet. The read-only WidgetKit Today widget arrives in M3
+# (PLAN §5), as Idid's HabitsWidget does.
