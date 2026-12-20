@@ -83,7 +83,7 @@ impl LocalDate {
     /// 1900-01-01.
     pub const MIN: LocalDate = LocalDate(-25_567);
     /// 2199-12-31.
-    pub const MAX: LocalDate = LocalDate(83_965);
+    pub const MAX: LocalDate = LocalDate(84_005);
 
     /// `None` for an invalid date or one outside `MIN..=MAX`.
     pub fn from_ymd(y: i32, m: u32, d: u32) -> Option<LocalDate> {
@@ -223,7 +223,13 @@ mod tests {
         assert!(LocalDate::from_ymd(2200, 1, 1).is_none());
         assert!(LocalDate::from_ymd(2026, 2, 29).is_none());
         assert!(LocalDate::from_ymd(2024, 2, 29).is_some());
-        for bad in ["2026-3-04", "2026-03-4", "20260304", "2026-13-01", "+026-03-04"] {
+        for bad in [
+            "2026-3-04",
+            "2026-03-4",
+            "20260304",
+            "2026-13-01",
+            "+026-03-04",
+        ] {
             assert!(bad.parse::<LocalDate>().is_err(), "{bad}");
         }
     }
@@ -234,7 +240,10 @@ mod tests {
         assert_eq!(d.weekday(), Weekday::Sunday);
         assert_eq!(d.monday().to_string(), "2026-12-14");
         assert_eq!(d.monday().weekday(), Weekday::Monday);
-        assert_eq!(LocalDate::from_ymd(1970, 1, 1).unwrap().weekday(), Weekday::Thursday);
+        assert_eq!(
+            LocalDate::from_ymd(1970, 1, 1).unwrap().weekday(),
+            Weekday::Thursday
+        );
     }
 
     #[test]

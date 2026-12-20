@@ -11,6 +11,9 @@
 //! keep Idid's rules. Where no key fits between two bounds, `key_between`
 //! returns `None` and `plan_move` re-keys.
 
+/// An order key: compare as plain strings; ties are broken by id.
+pub type OrderKey = String;
+
 const DIGITS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 /// Longest key accepted or generated. Keys grow by about one digit per six
