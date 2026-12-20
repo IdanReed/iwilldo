@@ -11,14 +11,19 @@ path = "src/main.rs"
 
 [dependencies]
 iwilldo-core = { path = "../core" }
+iwilldo-runtime = { path = "../runtime" }
+iwilldo-config = { path = "../config" }
 # Exact pins, moving together: docs/adr/0001-toolchain-and-pins.md
 gpui = "=0.3.0"
 # The Linux backends are opt-in on gpui_platform.
 gpui_platform = { version = "=0.3.0", features = ["wayland", "x11"] }
 gpui-component = "=1.0.0"
+futures = "0.3"
+clap = { version = "4.5", features = ["derive"] }
 
 [dev-dependencies]
 gpui = { version = "=0.3.0", features = ["test-support"] }
+tempfile = "3.27"
 
 [lints]
 workspace = true

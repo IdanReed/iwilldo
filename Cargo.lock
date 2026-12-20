@@ -3952,10 +3952,15 @@ dependencies = [
 name = "iwilldo-desktop"
 version = "0.1.0"
 dependencies = [
+ "clap",
+ "futures",
  "gpui",
  "gpui-component",
  "gpui_platform",
+ "iwilldo-config",
  "iwilldo-core",
+ "iwilldo-runtime",
+ "tempfile",
 ]
 
 [[package]]
