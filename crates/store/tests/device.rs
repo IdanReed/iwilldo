@@ -688,6 +688,52 @@ fn reset_forgets_the_account_but_keeps_node_clock_and_prefs() {
 }
 
 #[test]
+fn an_edit_is_stamped_after_the_register_it_overwrites() {
+    // syncClock.test.ts:221 "stamps an edit after the clocks of the record
+    // it overwrites (update / delete / restore)": another process of the
+    // shared replica wrote a register with a clock this process never
+    // observed; once the feed is observed, this process's edit wins.
+    for op in ["update", "delete", "restore"] {
+        let dir = scratch_dir();
+        let path = dir.path().join("replica.db");
+        let space = id(0x5);
+        let t = id(0x7);
+        let mut other = DeviceStore::open(&path).unwrap();
+        let mut this = DeviceStore::open(&path).unwrap();
+        let node = this.load().unwrap().node;
+        let mut clock = HlcClock::restore(this.load().unwrap().last_hlc);
+        let since = this.local_seq().unwrap();
+        // The other process's clock runs far ahead.
+        let theirs = Hlc {
+            wall_ms: NOW + 3_600_000,
+            counter: 3,
+            node,
+        };
+        let mut seed = create_task(t, "theirs", theirs);
+        seed.push(task(t, TaskField::TrashedAt(Some(NOW)), theirs));
+        other.apply_local(space, &seed, theirs).unwrap();
+        for (_, c) in this.changes_since(since).unwrap().changes {
+            clock.observe(c.hlc, NOW);
+        }
+        let hlc = clock.tick(NOW);
+        assert!(hlc > theirs, "{op}");
+        let edit = match op {
+            "update" => title(t, "mine", hlc),
+            "delete" => task(t, TaskField::Deleted(true), hlc),
+            _ => task(t, TaskField::TrashedAt(None), hlc),
+        };
+        this.apply_local(space, std::slice::from_ref(&edit), clock.last())
+            .unwrap();
+        let r = replica_of(&this, space);
+        assert_eq!(
+            r.get(t, edit.field.key()).map(|r| &r.field),
+            Some(&edit.field),
+            "{op}"
+        );
+    }
+}
+
+#[test]
 fn the_cursor_moves_only_with_a_durable_apply() {
     // syncer.test.ts:869 "waits for durable download apply before
     // acknowledging the server": a response whose apply fails leaves both
