@@ -16,6 +16,14 @@
 //! sections' projects, checklists' parents, …), and the old id is remapped
 //! to the new one for every later step ([`History::resolve`]).
 //!
+//! Removing a project, a section or a folder — undoing its creation, or
+//! redoing its deletion — goes through the domain's delete rules on the
+//! current data (`ops::delete_projects`, `delete_sections`,
+//! `delete_folders`), since others may have put things in it since: their
+//! tasks go to the trash, a container holding a template refuses (the step
+//! stays, with a toast saying why), and children lift into its place
+//! (review M2 #3).
+//!
 //! As in the fork, a step is checked before it is replayed: every register
 //! it wrote must still hold what it wrote (what undo restored, for redo).
 //! Otherwise it was changed on another device: the step is dropped with a
@@ -24,9 +32,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crux_core::Command;
+use iwilldo_domain::ops::{self, Ctx};
 use iwilldo_domain::{
-    ChecklistField, ChecklistParent, Field, FieldKey, FolderField, Home, Id, Kind, ProjectField,
-    SectionField, SpaceData, SpaceId, TaskField, TemplateField, TemplateLink, Write,
+    ChecklistField, ChecklistParent, DomainResult, Field, FieldKey, FolderField, Home, Id, Kind,
+    ProjectField, SectionField, SpaceData, SpaceId, TaskField, TemplateField, TemplateLink, Write,
 };
 
 use super::{replica, strings, sync};
@@ -244,7 +253,17 @@ enum Direction {
     Redo,
 }
 
+/// Why a replay can't run.
+enum Refusal {
+    /// A register the step wrote changed since (the step is dropped).
+    Changed,
+    /// The domain's delete rules refuse it now (the step is kept).
+    Rule(String),
+}
+
 fn replay(model: &mut Model, step: Step, direction: Direction) -> Cmd {
+    let actor = super::actor(model);
+    let today = model.data.clock.today();
     let now = model.data.clock.stamp_now();
     // Fresh ids for what this replay re-creates (unused if it conflicts).
     let recreated: Vec<Id> = match direction {
@@ -260,31 +279,63 @@ fn replay(model: &mut Model, step: Step, direction: Direction) -> Cmd {
         .collect();
     let built = {
         let history = &model.data.history;
-        let data = &model.data.replica.spaces[&step.space].data;
+        let replica = &mut model.data.replica;
+        let data = &replica.spaces[&step.space].data;
         let map = history.mapping();
         let conflict = match direction {
             Direction::Undo => undo_conflicts(&step, data, history, &map),
             Direction::Redo => redo_conflicts(&step, data, history, &map),
         };
         if conflict {
-            None
+            Err(Refusal::Changed)
         } else {
             let map = history.mapping_with(&new_ids);
-            let mut writes = match direction {
-                Direction::Undo => undo_writes(&step, data, history, &map, &new_ids),
-                Direction::Redo => redo_writes(&step, data, history, &map, &new_ids),
+            let mut ids = replica::IdGen::new(&mut replica.ids, now, replica.process_node);
+            let mut ctx = Ctx {
+                now_ms: now,
+                today,
+                actor,
+                ids: &mut ids,
             };
-            writes.extend(checkpoints(data, &writes, &new_ids));
-            Some((writes, new_ids))
+            let writes = match direction {
+                Direction::Undo => undo_writes(&step, data, history, &map, &new_ids, &mut ctx),
+                Direction::Redo => redo_writes(&step, data, history, &map, &new_ids, &mut ctx),
+            };
+            writes
+                .map(|mut writes| {
+                    writes.extend(checkpoints(data, &writes, &new_ids));
+                    (writes, new_ids)
+                })
+                .map_err(|e| Refusal::Rule(e.message))
         }
     };
-    let Some((writes, new_ids)) = built else {
-        let text = match direction {
-            Direction::Undo => strings::UNDO_CONFLICT,
-            Direction::Redo => strings::REDO_CONFLICT,
-        };
-        model.data.toasts.show(text.to_owned(), false);
-        return Command::done();
+    let (writes, new_ids) = match built {
+        Ok(built) => built,
+        Err(Refusal::Changed) => {
+            let text = match direction {
+                Direction::Undo => strings::UNDO_CONFLICT,
+                Direction::Redo => strings::REDO_CONFLICT,
+            };
+            model.data.toasts.show(text.to_owned(), false);
+            return Command::done();
+        }
+        Err(Refusal::Rule(reason)) => {
+            // Nothing changed: the step stays where it was, so it can run
+            // once whatever blocks it is gone.
+            let verb = match direction {
+                Direction::Undo => "undo",
+                Direction::Redo => "redo",
+            };
+            model
+                .data
+                .toasts
+                .show(format!("Couldn't {verb}: {reason}"), false);
+            match direction {
+                Direction::Undo => model.data.history.push_undo(step),
+                Direction::Redo => model.data.history.push_redo(step),
+            }
+            return Command::done();
+        }
     };
     let space = step.space;
     match replica::local_batch(model, space, writes, now) {
@@ -362,17 +413,78 @@ fn redo_conflicts(
     changed || gone
 }
 
+/// The kinds whose removal follows the domain's delete rules.
+fn is_container(kind: Kind) -> bool {
+    matches!(kind, Kind::Project | Kind::Section | Kind::Folder)
+}
+
+/// The writes removing these containers (current ids) under the domain's
+/// delete rules, on the current data: their tasks go to the trash, a
+/// template in one refuses, nested nodes lift into their place. Projects
+/// first (with their sections), then other sections, then folders, each on
+/// the data the previous ones left. Tasks in `dropped` (tombstoned by the
+/// same replay) aren't trashed.
+fn delete_containers(
+    data: &SpaceData,
+    ctx: &mut Ctx,
+    ids: &BTreeSet<Id>,
+    dropped: &BTreeSet<Id>,
+) -> DomainResult<Vec<Write>> {
+    let of_kind = |kind: Kind, data: &SpaceData| -> Vec<Id> {
+        ids.iter()
+            .copied()
+            .filter(|id| data.kind_of(*id) == Some(kind))
+            .collect()
+    };
+    if !ids
+        .iter()
+        .any(|id| data.kind_of(*id).is_some_and(is_container))
+    {
+        return Ok(Vec::new());
+    }
+    let projects = of_kind(Kind::Project, data);
+    let folders = of_kind(Kind::Folder, data);
+    let mut work = data.clone();
+    let mut writes = Vec::new();
+    if !projects.is_empty() {
+        let w = ops::delete_projects(&work, ctx, &projects)?;
+        work.apply(&w);
+        writes.extend(w);
+    }
+    // Sections of a deleted project went with it.
+    let sections = of_kind(Kind::Section, &work);
+    if !sections.is_empty() {
+        let w = ops::delete_sections(&work, ctx, &sections)?;
+        work.apply(&w);
+        writes.extend(w);
+    }
+    let folders: Vec<Id> = folders
+        .into_iter()
+        .filter(|f| work.folders.contains_key(f))
+        .collect();
+    if !folders.is_empty() {
+        writes.extend(ops::delete_folders(&work, ctx, &folders)?);
+    }
+    writes.retain(|w| !dropped.contains(&w.id));
+    Ok(writes)
+}
+
 fn undo_writes(
     step: &Step,
     data: &SpaceData,
     history: &History,
     map: &BTreeMap<String, String>,
     new_ids: &BTreeMap<Id, Id>,
-) -> Vec<Write> {
+    ctx: &mut Ctx,
+) -> DomainResult<Vec<Write>> {
     let mut writes = Vec::new();
     for (old, new) in new_ids {
         writes.extend(rewrite_refs(data, *old, *new));
     }
+    // Created containers are deleted by the rules (below); everything else
+    // the step created is tombstoned.
+    let mut containers = BTreeSet::new();
+    let mut dropped = BTreeSet::new();
     for id in &step.created {
         if let Some(kind) = step
             .writes
@@ -380,8 +492,14 @@ fn undo_writes(
             .find(|w| w.id == *id)
             .map(|w| w.field.kind())
         {
+            let current = history.resolve(*id);
+            if is_container(kind) {
+                containers.insert(current);
+                continue;
+            }
+            dropped.insert(current);
             writes.push(Write {
-                id: history.resolve(*id),
+                id: current,
                 field: deleted_field(kind),
             });
         }
@@ -406,7 +524,8 @@ fn undo_writes(
             });
         }
     }
-    writes
+    writes.extend(delete_containers(data, ctx, &containers, &dropped)?);
+    Ok(writes)
 }
 
 fn redo_writes(
@@ -415,11 +534,24 @@ fn redo_writes(
     history: &History,
     map: &BTreeMap<String, String>,
     new_ids: &BTreeMap<Id, Id>,
-) -> Vec<Write> {
+    ctx: &mut Ctx,
+) -> DomainResult<Vec<Write>> {
     let mut writes = Vec::new();
     for (old, new) in new_ids {
         writes.extend(rewrite_refs(data, *old, *new));
     }
+    // Containers the step deleted are deleted again by the rules: others may
+    // have put things in them since undo brought them back. The step's own
+    // writes come after, so what it did itself (its trash times, its lifts)
+    // is re-applied as it was.
+    let containers: BTreeSet<Id> = step
+        .writes
+        .iter()
+        .filter(|w| w.field.deleted_value() == Some(true) && is_container(w.field.kind()))
+        .filter(|w| !step.created.contains(&w.id))
+        .map(|w| history.resolve(w.id))
+        .collect();
+    writes.extend(delete_containers(data, ctx, &containers, &BTreeSet::new())?);
     for w in &step.writes {
         let current = history.resolve(w.id);
         let id = if step.created.contains(&w.id) {
@@ -430,12 +562,15 @@ fn redo_writes(
         } else {
             current
         };
+        if containers.contains(&id) && w.field.deleted_value() == Some(true) {
+            continue;
+        }
         writes.push(Write {
             id,
             field: remap_field(&w.field, map),
         });
     }
-    writes
+    Ok(writes)
 }
 
 /// A re-created template must not generate again an occurrence one of its

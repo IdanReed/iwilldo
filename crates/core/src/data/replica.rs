@@ -86,10 +86,20 @@ impl IdState {
     }
 }
 
-struct IdGen<'a> {
+pub(crate) struct IdGen<'a> {
     state: &'a mut IdState,
     now_ms: i64,
     node: u64,
+}
+
+impl<'a> IdGen<'a> {
+    pub fn new(state: &'a mut IdState, now_ms: i64, node: u64) -> IdGen<'a> {
+        IdGen {
+            state,
+            now_ms,
+            node,
+        }
+    }
 }
 
 impl IdSource for IdGen<'_> {
