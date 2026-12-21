@@ -216,7 +216,7 @@ fn kind_conflicts_and_writes_to_tombstones_are_not_queued() {
         .unwrap();
     let tombstone = task(t, TaskField::Deleted(true), at(NOW + 2, 3));
     store
-        .apply_local(space, &[tombstone.clone()], at(NOW + 2, 3))
+        .apply_local(space, std::slice::from_ref(&tombstone), at(NOW + 2, 3))
         .unwrap();
     store
         .apply_local(space, &[title(t, "late", at(NOW + 3, 3))], at(NOW + 3, 3))
