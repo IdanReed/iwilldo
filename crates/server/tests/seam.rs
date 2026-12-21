@@ -1,0 +1,386 @@
+//! The seam MCP and REST build on (`read_space`, `write_space`, `now`,
+//! `spaces_of`) and the server's own writes: stamping, all or nothing,
+//! recurring generation, the trash purge.
+
+mod common;
+
+use std::time::Duration;
+
+use common::{Device, add_task, env, write};
+use iwilldo_domain::ops::{self, NewTask};
+use iwilldo_domain::{
+    Assignee, Creator, Field, Id, LocalDate, TaskField, TaskState, TemplateField, ids,
+};
+use iwilldo_server::Caller;
+use iwilldo_sync::Hlc;
+
+const DAY: Duration = Duration::from_secs(24 * 3600);
+
+#[tokio::test]
+async fn writes_are_stamped_by_the_server_and_reach_devices() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    let mut phone = Device::new(&alice, 1);
+    let local = phone.add_task(home.id, "From the phone");
+    phone.sync(&env).await;
+
+    let task = add_task(&env, &alice.caller(), home.id, "From MCP").await;
+    let data = iwilldo_server::read_space(env.state(), &alice.caller(), home.id)
+        .await
+        .unwrap();
+    assert_eq!(data.name, "Home");
+    assert_eq!(data.members.len(), 1);
+    assert_eq!(data.profiles.len(), 1);
+    assert_eq!(data.tasks[&task].title, "From MCP");
+    assert_eq!(
+        data.tasks[&task].created_by,
+        Creator {
+            user: Some(alice.id),
+            agent: None
+        }
+    );
+    let title = env
+        .server_register(
+            home.id,
+            task,
+            Field::Task(TaskField::Title(String::new())).key(),
+        )
+        .unwrap();
+    assert_eq!(title.hlc.node, env.state().node());
+    assert!(title.hlc.wall_ms >= env.clock.now_ms());
+
+    // A server edit wins over what it read, even a device stamp from a
+    // clock running ahead (within the day the server allows).
+    let ahead = env.clock.now_ms() + 3_600_000;
+    phone.edit_at(home.id, ahead, |data, ctx| {
+        ops::update_tasks(
+            data,
+            ctx,
+            &[(
+                local,
+                ops::TaskPatch {
+                    title: Some("Phone, an hour ahead".into()),
+                    ..Default::default()
+                },
+            )],
+        )
+    });
+    phone.sync(&env).await;
+    write(&env, &alice.caller(), home.id, move |data, ctx| {
+        ops::toggle_done(data, ctx, &[local])
+    })
+    .await
+    .unwrap();
+    let rename = env
+        .server_register(
+            home.id,
+            local,
+            Field::Task(TaskField::Title(String::new())).key(),
+        )
+        .unwrap();
+    let done = env
+        .server_register(
+            home.id,
+            local,
+            Field::Task(TaskField::State(TaskState::Todo)).key(),
+        )
+        .unwrap();
+    assert!(done.hlc > rename.hlc, "{:?} vs {:?}", done.hlc, rename.hlc);
+
+    phone.sync(&env).await;
+    let on_phone = phone.data(home.id);
+    assert_eq!(on_phone.tasks[&task].title, "From MCP");
+    assert_eq!(on_phone.tasks[&local].state, TaskState::Done);
+}
+
+#[tokio::test]
+async fn agents_are_recorded_as_creators() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    let agent = env
+        .state()
+        .store()
+        .create_agent(alice.id, "Claude", [7; 32], 0)
+        .unwrap();
+    let caller = Caller::Agent {
+        agent: agent.id,
+        user: alice.id,
+    };
+    let task = add_task(&env, &caller, home.id, "Via Claude").await;
+    let data = iwilldo_server::read_space(env.state(), &caller, home.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        data.tasks[&task].created_by,
+        Creator {
+            user: Some(alice.id),
+            agent: Some(agent.id)
+        }
+    );
+    assert_eq!(data.agents.len(), 1);
+    assert_eq!(
+        iwilldo_server::spaces_of(env.state(), &caller)
+            .await
+            .unwrap(),
+        vec![home.id]
+    );
+}
+
+#[tokio::test]
+async fn a_failed_or_invalid_operation_writes_nothing() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    let before = env.state().store().log_since(home.id, 0).unwrap();
+
+    // A domain error: its kind becomes the status, its message the text.
+    let missing = Id::v7(1, [1; 10]);
+    let err = write(&env, &alice.caller(), home.id, move |data, ctx| {
+        let created = ops::create_task(
+            data,
+            ctx,
+            NewTask {
+                title: "partial".into(),
+                ..NewTask::default()
+            },
+        )?;
+        let mut writes = created.writes;
+        writes.extend(ops::toggle_done(data, ctx, &[missing])?);
+        Ok(writes)
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(err.status, 404);
+    assert_eq!(err.message, format!("task {missing} not found"));
+    let err = write(&env, &alice.caller(), home.id, |data, ctx| {
+        Ok(ops::create_task(data, ctx, NewTask::default())?.writes)
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(err.status, 400);
+
+    // Writes the sync bounds refuse: 400, nothing applied.
+    let err = write(&env, &alice.caller(), home.id, |data, ctx| {
+        Ok(ops::create_task(
+            data,
+            ctx,
+            NewTask {
+                title: "x".repeat(2000),
+                ..NewTask::default()
+            },
+        )?
+        .writes)
+    })
+    .await
+    .unwrap_err();
+    assert_eq!((err.status, err.code.as_str()), (400, "invalid_change"));
+    assert_eq!(env.state().store().log_since(home.id, 0).unwrap(), before);
+
+    // An operation that changes nothing writes nothing (and still answers).
+    let answer = iwilldo_server::write_space(env.state(), &alice.caller(), home.id, |_, _| {
+        Ok((42, vec![]))
+    })
+    .await
+    .unwrap();
+    assert_eq!(answer, 42);
+    assert_eq!(env.state().store().log_since(home.id, 0).unwrap(), before);
+}
+
+#[tokio::test]
+async fn now_is_the_server_clock_in_iwilldo_tz() {
+    let env = env().await;
+    let (ms, today) = iwilldo_server::now(env.state());
+    assert_eq!(ms, env.clock.now_ms());
+    assert_eq!(today, LocalDate::from_utc_ms(ms).unwrap(), "UTC by default");
+}
+
+/// Upkeep before a read: the inbox comes back after a dataset reset; due
+/// recurring instances appear, stamped `Hlc::generated`, at most once a
+/// minute per space.
+#[tokio::test]
+async fn reads_generate_due_instances_once_a_minute() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    let task = add_task(&env, &alice.caller(), home.id, "Water the plants").await;
+    let template =
+        iwilldo_server::write_space(env.state(), &alice.caller(), home.id, move |data, ctx| {
+            let created = ops::convert_to_template(data, ctx, task, "FREQ=DAILY")?;
+            Ok((created.id, created.writes))
+        })
+        .await
+        .unwrap();
+    let (_, today) = iwilldo_server::now(env.state());
+    let instance = |date: LocalDate| ids::instance_id(home.id, template, date);
+
+    // The template's writes came after this minute's upkeep: none yet.
+    let data = iwilldo_server::read_space(env.state(), &alice.caller(), home.id)
+        .await
+        .unwrap();
+    assert!(!data.tasks.contains_key(&instance(today)));
+
+    env.clock.advance(Duration::from_secs(61));
+    let mut hints = env.state().subscribe();
+    let data = iwilldo_server::read_space(env.state(), &alice.caller(), home.id)
+        .await
+        .unwrap();
+    let generated = &data.tasks[&instance(today)];
+    assert_eq!(generated.title, "Water the plants");
+    assert_eq!(generated.template.unwrap().template, template);
+    let stamp = env
+        .server_register(
+            home.id,
+            instance(today),
+            Field::Task(TaskField::Title(String::new())).key(),
+        )
+        .unwrap()
+        .hlc;
+    assert_eq!(stamp, Hlc::generated(today));
+    let checkpoint = env
+        .server_register(
+            home.id,
+            template,
+            Field::Template(TemplateField::Checkpoint(today)).key(),
+        )
+        .unwrap();
+    assert_eq!(checkpoint.hlc.node, env.state().node());
+    assert_eq!(hints.try_recv().unwrap().space, home.id);
+
+    // The next day's occurrence, once that day has started.
+    let tomorrow = today.add_days(1);
+    env.clock.set(tomorrow.utc_midnight_ms() + 1000);
+    let data = iwilldo_server::read_space(env.state(), &alice.caller(), home.id)
+        .await
+        .unwrap();
+    assert!(data.tasks.contains_key(&instance(tomorrow)));
+    // Trashed instances are never regenerated.
+    write(&env, &alice.caller(), home.id, move |data, ctx| {
+        let instance = ids::instance_id(data.id, template, tomorrow);
+        ops::trash(data, ctx, &[instance])
+    })
+    .await
+    .unwrap();
+    env.clock.advance(Duration::from_secs(120));
+    let data = iwilldo_server::read_space(env.state(), &alice.caller(), home.id)
+        .await
+        .unwrap();
+    assert!(data.tasks[&instance(tomorrow)].trashed_at.is_some());
+}
+
+#[tokio::test]
+async fn generation_fills_the_projects_default_assignee() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    let inbox = ids::inbox_project_id(home.id);
+    let user = alice.id;
+    let task = add_task(&env, &alice.caller(), home.id, "Bins").await;
+    write(&env, &alice.caller(), home.id, move |data, ctx| {
+        let mut writes = ops::update_project(
+            data,
+            ctx,
+            inbox,
+            ops::ProjectPatch {
+                default_assignee: Some(Some(user)),
+                ..Default::default()
+            },
+        )?;
+        let after = data.applied(&writes);
+        writes.extend(ops::convert_to_template(&after, ctx, task, "FREQ=WEEKLY")?.writes);
+        Ok(writes)
+    })
+    .await
+    .unwrap();
+    env.clock.advance(Duration::from_secs(61));
+    let data = iwilldo_server::read_space(env.state(), &alice.caller(), home.id)
+        .await
+        .unwrap();
+    let instance = data.tasks.values().find(|t| t.template.is_some()).unwrap();
+    assert_eq!(instance.assignee, Assignee::User(alice.id));
+}
+
+#[tokio::test]
+async fn reads_restore_a_missing_inbox() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    env.state().store().reset_dataset().unwrap();
+    assert!(env.server_data(home.id).projects.is_empty());
+    let data = iwilldo_server::read_space(env.state(), &alice.caller(), home.id)
+        .await
+        .unwrap();
+    assert!(data.projects[&ids::inbox_project_id(home.id)].inbox);
+    assert!(
+        env.server_data(home.id)
+            .sections
+            .contains_key(&ids::inbox_section_id(home.id))
+    );
+}
+
+/// The 15-minute job tombstones tasks trashed more than 30 days ago in every
+/// space the server has seen, and devices receive the tombstones.
+#[tokio::test]
+async fn the_purge_job_tombstones_expired_trash() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    let old = add_task(&env, &alice.caller(), home.id, "Old").await;
+    let recent = add_task(&env, &alice.caller(), home.id, "Recent").await;
+    write(&env, &alice.caller(), home.id, move |data, ctx| {
+        ops::trash(data, ctx, &[old])
+    })
+    .await
+    .unwrap();
+    let mut phone = Device::new(&alice, 1);
+    phone.sync(&env).await;
+    assert!(phone.data(home.id).tasks[&old].trashed_at.is_some());
+
+    env.clock.advance(20 * DAY);
+    write(&env, &alice.caller(), home.id, move |data, ctx| {
+        ops::trash(data, ctx, &[recent])
+    })
+    .await
+    .unwrap();
+    // Exactly 30 days is kept (strict), a millisecond more is not.
+    env.clock.advance(10 * DAY);
+    assert_eq!(iwilldo_server::jobs::purge_trash(env.state()).await, 0);
+    env.clock.advance(Duration::from_millis(1));
+    let mut hints = env.state().subscribe();
+    assert_eq!(iwilldo_server::jobs::purge_trash(env.state()).await, 1);
+    assert_eq!(hints.try_recv().unwrap().space, home.id);
+    let data = env.server_data(home.id);
+    assert!(!data.tasks.contains_key(&old));
+    assert!(data.tombstones.contains(&old));
+    assert!(data.tasks[&recent].trashed_at.is_some());
+    assert_eq!(iwilldo_server::jobs::purge_trash(env.state()).await, 0);
+
+    phone.sync(&env).await;
+    assert!(!phone.data(home.id).tasks.contains_key(&old));
+}
+
+/// The job runs on its own every `IWILLDO_PURGE_INTERVAL_SECS`.
+#[tokio::test]
+async fn the_purge_job_runs_on_its_interval() {
+    let env = common::env_with(iwilldo_dev_oidc::Alg::RS256, |c| {
+        c.purge_interval = Duration::from_millis(200);
+    })
+    .await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    let old = add_task(&env, &alice.caller(), home.id, "Old").await;
+    write(&env, &alice.caller(), home.id, move |data, ctx| {
+        ops::trash(data, ctx, &[old])
+    })
+    .await
+    .unwrap();
+    env.clock.advance(31 * DAY);
+    let mut hints = env.state().subscribe();
+    let hint = tokio::time::timeout(Duration::from_secs(5), hints.recv())
+        .await
+        .expect("the job ran")
+        .unwrap();
+    assert_eq!(hint.space, home.id);
+    assert!(env.server_data(home.id).tombstones.contains(&old));
+}
