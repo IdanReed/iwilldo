@@ -311,10 +311,8 @@ async fn start_server(config: Config) -> Result<Running, Box<dyn std::error::Err
     iwilldo_server::start_with(
         config,
         store,
-        ServerOptions {
-            router: iwilldo_server::api_router,
-            ..ServerOptions::default()
-        },
+        // The whole HTTP surface, as deployed (MCP and REST included).
+        ServerOptions::default(),
     )
     .await
 }

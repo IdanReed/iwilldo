@@ -4394,6 +4394,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "iwilldo-testkit"
+version = "0.1.0"
+dependencies = [
+ "iwilldo-core",
+ "iwilldo-dev-oidc",
+ "iwilldo-domain",
+ "iwilldo-runtime",
+ "iwilldo-server",
+ "iwilldo-store",
+ "iwilldo-sync",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "iwilldo-tui"
 version = "0.1.0"
 dependencies = [
