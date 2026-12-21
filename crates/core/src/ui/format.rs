@@ -334,7 +334,10 @@ mod tests {
         let today = d("2026-12-20");
         let now = today.utc_midnight_ms() + 10 * 3_600_000;
         assert_eq!(local_date(now - DAY_MS, now, today), d("2026-12-19"));
-        assert_eq!(trashed(now - 3 * DAY_MS, now), "Deleted 3 days ago · 27 days left");
+        assert_eq!(
+            trashed(now - 3 * DAY_MS, now),
+            "Deleted 3 days ago · 27 days left"
+        );
         assert_eq!(initials("idan reed"), "IR");
         assert_eq!(initials(""), "?");
     }

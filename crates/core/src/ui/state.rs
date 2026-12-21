@@ -108,7 +108,10 @@ pub(crate) struct NewTaskAt {
 pub(crate) enum Dialog {
     /// The date picker for `rows` (`sheet`: the mobile schedule sheet's
     /// "Pick date…", which drops instead of scheduling).
-    Date { rows: Vec<RowRef>, sheet: bool },
+    Date {
+        rows: Vec<RowRef>,
+        sheet: bool,
+    },
     /// The project picker (move tasks and templates).
     Projects {
         rows: Vec<RowRef>,
@@ -131,7 +134,10 @@ pub(crate) enum Dialog {
         highlighted: u32,
     },
     /// The mobile schedule sheet for one row.
-    Sheet { row: RowRef, highlighted: u32 },
+    Sheet {
+        row: RowRef,
+        highlighted: u32,
+    },
     /// The repeat-rule editor: convert a task, or edit a template's rule.
     Rule {
         target: RuleTarget,
@@ -143,11 +149,12 @@ pub(crate) enum Dialog {
         project: Option<Id>,
         placement: Option<TreePlacement>,
         form: crate::event::ProjectForm,
-        error: Option<String>,
     },
     Confirm(ConfirmRequest),
     /// The quick-add preview (with `Editing { kind: Capture }`).
-    Capture { text: String },
+    Capture {
+        text: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,18 +202,20 @@ impl Clone for ConfirmAction {
         match self {
             // `Event` isn't `Clone` (it carries internal events); settings
             // events are, and only those are forwarded.
-            ConfirmAction::Forward(event) => ConfirmAction::Forward(Box::new(match event.as_ref() {
-                Event::Settings(e) => Event::Settings(e.clone()),
-                Event::App(e) => Event::App(e.clone()),
-                Event::Widget(e) => Event::Widget(e.clone()),
-                Event::Command { command } => Event::Command { command: *command },
-                Event::Nav(e) => Event::Nav(e.clone()),
-                Event::Dialog(e) => Event::Dialog(e.clone()),
-                Event::Edit(e) => Event::Edit(e.clone()),
-                Event::Pointer(e) => Event::Pointer(e.clone()),
-                Event::Capture { text } => Event::Capture { text: text.clone() },
-                Event::Internal(i) => Event::Internal(i.clone()),
-            })),
+            ConfirmAction::Forward(event) => {
+                ConfirmAction::Forward(Box::new(match event.as_ref() {
+                    Event::Settings(e) => Event::Settings(e.clone()),
+                    Event::App(e) => Event::App(e.clone()),
+                    Event::Widget(e) => Event::Widget(e.clone()),
+                    Event::Command { command } => Event::Command { command: *command },
+                    Event::Nav(e) => Event::Nav(e.clone()),
+                    Event::Dialog(e) => Event::Dialog(e.clone()),
+                    Event::Edit(e) => Event::Edit(e.clone()),
+                    Event::Pointer(e) => Event::Pointer(e.clone()),
+                    Event::Capture { text } => Event::Capture { text: text.clone() },
+                    Event::Internal(i) => Event::Internal(i.clone()),
+                }))
+            }
             ConfirmAction::Purge(ids) => ConfirmAction::Purge(ids.clone()),
             ConfirmAction::DeleteProject(id) => ConfirmAction::DeleteProject(*id),
             ConfirmAction::DeleteFolder(id) => ConfirmAction::DeleteFolder(*id),
@@ -309,10 +318,7 @@ fn ids(value: Option<String>) -> BTreeSet<Id> {
 }
 
 pub(crate) fn encode_ids(ids: &BTreeSet<Id>) -> String {
-    ids.iter()
-        .map(Id::to_string)
-        .collect::<Vec<_>>()
-        .join(",")
+    ids.iter().map(Id::to_string).collect::<Vec<_>>().join(",")
 }
 
 pub(crate) fn set_flag(h: &mut dyn Host, key: &str, on: bool) {

@@ -8,7 +8,7 @@ use crux_core::Command;
 use iwilldo_domain::drop::{self, DropSource, DropTarget, Edge as DomainEdge};
 use iwilldo_domain::ops::{self, Position, TaskPatch, TemplatePatch, TreePlacement};
 use iwilldo_domain::query;
-use iwilldo_domain::{ChecklistParent, Id, Nature, SpaceData, TaskState, Write};
+use iwilldo_domain::{Id, Nature, SpaceData, TaskState, Write};
 
 use crate::effects::PlatformOperation;
 use crate::event::{CommandId, DropAt, ListRef, PlanMode, RowRef, SettingsEvent, Source};
@@ -71,7 +71,7 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     }
     match h.ui().overlay {
         Some(Overlay::Settings | Overlay::Help) => return Cmd::done(),
-        Some(Overlay::Trash) => {
+        Some(Overlay::Trash)
             if !matches!(
                 command,
                 FocusDown
@@ -81,9 +81,9 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
                     | ToggleSelect
                     | RemoveFromList
                     | RestoreFromTrash
-            ) {
-                return Cmd::done();
-            }
+            ) =>
+        {
+            return Cmd::done();
         }
         _ => {}
     }
@@ -246,8 +246,7 @@ pub(crate) fn set_focus(h: &mut dyn Host, focus: Option<Focus>) {
         && matches!(
             rows::parse(&f.row),
             Some(Row::Task { at, .. }) if at != TaskList::Trash
-        )
-        | matches!(
+        ) | matches!(
             rows::parse(&f.row),
             Some(Row::Template(_) | Row::Upcoming { .. })
         )
@@ -284,7 +283,11 @@ fn extend(h: &mut dyn Host, screen: &Screen, down: bool) {
         focus_step(h, screen, Dir::Down);
         return;
     };
-    let Some(next) = (if down { screen.down(pos) } else { screen.up(pos) }) else {
+    let Some(next) = (if down {
+        screen.down(pos)
+    } else {
+        screen.up(pos)
+    }) else {
         return;
     };
     let anchor = h
@@ -471,9 +474,9 @@ pub(crate) fn select_source(h: &mut dyn Host, source: Source) {
 }
 
 fn toggle_stash(h: &mut dyn Host) {
-    let current = h
-        .space()
-        .map_or(prefs(h).source, |s| screen::resolve_source(s, &prefs(h).source));
+    let current = h.space().map_or(prefs(h).source, |s| {
+        screen::resolve_source(s, &prefs(h).source)
+    });
     if current == Source::Stash {
         let back = h.ui().previous_source.clone().unwrap_or(Source::Today);
         select_source(h, back);
@@ -666,7 +669,11 @@ fn schedule_today(h: &mut dyn Host, screen: &Screen) -> Cmd {
     .1
 }
 
-pub(crate) fn schedule_on(h: &mut dyn Host, rows: &[RowRef], date: Option<iwilldo_domain::LocalDate>) -> Cmd {
+pub(crate) fn schedule_on(
+    h: &mut dyn Host,
+    rows: &[RowRef],
+    date: Option<iwilldo_domain::LocalDate>,
+) -> Cmd {
     let ids = task_ids(rows);
     if ids.is_empty() {
         return Cmd::done();
@@ -736,25 +743,30 @@ fn stash(h: &mut dyn Host, screen: &Screen) -> Cmd {
 
 fn move_to_project(h: &mut dyn Host, screen: &Screen) {
     let rows = targets(h, screen);
-    if let [row] = rows.as_slice() {
-        match rows::parse(row) {
-            Some(Row::Project(id) | Row::Folder(id)) => {
-                if h.space().is_some_and(|s| id != rows::inbox(s)) {
-                    h.ui_mut().dialog = Some(Dialog::TreeParent {
-                        node: id,
-                        filter: String::new(),
-                        highlighted: 0,
-                    });
-                }
-                return;
-            }
-            _ => {}
+    if let [row] = rows.as_slice()
+        && let Some(Row::Project(id) | Row::Folder(id)) = rows::parse(row)
+    {
+        if h.space().is_some_and(|s| id != rows::inbox(s)) {
+            h.ui_mut().dialog = Some(Dialog::TreeParent {
+                node: id,
+                filter: String::new(),
+                highlighted: 0,
+            });
         }
+        return;
     }
     let items: Vec<RowRef> = rows
         .into_iter()
         .filter(|r| rows::parse(r).and_then(Row::item_id).is_some())
-        .filter(|r| !matches!(rows::parse(r), Some(Row::Task { at: TaskList::Trash, .. })))
+        .filter(|r| {
+            !matches!(
+                rows::parse(r),
+                Some(Row::Task {
+                    at: TaskList::Trash,
+                    ..
+                })
+            )
+        })
         .collect();
     if !items.is_empty() {
         h.ui_mut().dialog = Some(Dialog::Projects {
@@ -827,7 +839,15 @@ fn assign(h: &mut dyn Host, screen: &Screen) {
         .filter(|r| {
             matches!(
                 rows::parse(r),
-                Some(Row::Template(_)) | Some(Row::Task { at: TaskList::Section(_) | TaskList::Day(_) | TaskList::Overdue | TaskList::Stash | TaskList::Search, .. })
+                Some(Row::Template(_))
+                    | Some(Row::Task {
+                        at: TaskList::Section(_)
+                            | TaskList::Day(_)
+                            | TaskList::Overdue
+                            | TaskList::Stash
+                            | TaskList::Search,
+                        ..
+                    })
             )
         })
         .collect();
@@ -842,9 +862,7 @@ fn assign(h: &mut dyn Host, screen: &Screen) {
 
 fn roll_overdue(h: &mut dyn Host) -> Cmd {
     let today = h.today();
-    let n = h
-        .space()
-        .map_or(0, |s| query::overdue(s, today).len());
+    let n = h.space().map_or(0, |s| query::overdue(s, today).len());
     if n == 0 {
         return Cmd::done();
     }
@@ -1100,7 +1118,13 @@ fn moved_label(rows: &[RowRef], n: usize) -> String {
 
 /// Focus and selection follow moved rows into `landing` (the fork re-keys
 /// the selection to the rows' new keys in the target list).
-fn follow(h: &mut dyn Host, before: &Screen, moved: &[RowRef], landing: Option<ListKey>, pane: Option<Pane>) {
+fn follow(
+    h: &mut dyn Host,
+    before: &Screen,
+    moved: &[RowRef],
+    landing: Option<ListKey>,
+    pane: Option<Pane>,
+) {
     let after = screen::build(h);
     let relocate = |row: &RowRef| -> Option<(RowRef, Pane)> {
         let item = rows::item(&row.item)?;
@@ -1110,9 +1134,7 @@ fn follow(h: &mut dyn Host, before: &Screen, moved: &[RowRef], landing: Option<L
                 return Some((new, after.pane(p)));
             }
         }
-        after
-            .find(row, pane)
-            .map(|p| (row.clone(), after.pane(p)))
+        after.find(row, pane).map(|p| (row.clone(), after.pane(p)))
     };
     let selection: Vec<RowRef> = h.ui().selection.clone();
     if !selection.is_empty() {
@@ -1154,7 +1176,10 @@ fn move_tree_key(h: &mut dyn Host, id: Id, dir: Dir) -> Cmd {
         .filter(|n| n.parent == node.parent)
         .map(|n| n.id)
         .collect();
-    let at = siblings.iter().position(|&s| s == id).expect("among siblings");
+    let at = siblings
+        .iter()
+        .position(|&s| s == id)
+        .expect("among siblings");
     let placement = match dir {
         Dir::Up if at > 0 => TreePlacement::Beside {
             sibling: siblings[at - 1],
@@ -1431,11 +1456,6 @@ impl Chain {
             .map(|(_, w)| w)
             .collect()
     }
-}
-
-/// The checklist parent of a task or template id.
-pub(crate) fn parent_of(space: &SpaceData, id: Id) -> Option<ChecklistParent> {
-    rows::checklist_parent(space, id)
 }
 
 /// Whether a task row is todo.

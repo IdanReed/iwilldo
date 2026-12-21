@@ -4,7 +4,7 @@
 //! mobile schedule sheet, the repeat-rule editor, the project form and
 //! confirmations.
 
-use iwilldo_domain::drop::{self, DropTarget, Edge as DomainEdge};
+use iwilldo_domain::drop::{self, DropTarget};
 use iwilldo_domain::ops::{self, Position, ProjectPatch, TaskPatch, TemplatePatch, TreePlacement};
 use iwilldo_domain::query::{self, TreeKind};
 use iwilldo_domain::recurrence::{rule_text, validate_rule};
@@ -21,7 +21,9 @@ use super::format;
 use super::host::{Host, commit_with};
 use super::rows::{self, Item, ListKey, Row, TaskList, row_ref};
 use super::screen;
-use super::state::{ConfirmAction, ConfirmRequest, Dialog, EditTarget, Focus, Pane, RuleTarget, prefs};
+use super::state::{
+    ConfirmAction, ConfirmRequest, Dialog, EditTarget, Focus, Pane, RuleTarget, prefs,
+};
 
 /// Colour presets offered by the project form.
 pub(crate) const COLORS: [&str; 8] = [
@@ -84,9 +86,15 @@ pub(crate) enum Action {
     EditProject(Id),
     NewProject(TreePlacement),
     NewFolder(TreePlacement),
-    NewSection { project: Id, position: Position },
+    NewSection {
+        project: Id,
+        position: Position,
+    },
     RenameSection(Id),
-    MoveSection { section: Id, up: bool },
+    MoveSection {
+        section: Id,
+        up: bool,
+    },
     DeleteSection(Id),
     SelectSource(Source),
 }
@@ -382,10 +390,15 @@ fn menu(h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
         }
         _ => {}
     }
-    if parsed
-        .iter()
-        .all(|r| matches!(r, Row::Task { at: TaskList::Trash, .. }))
-    {
+    if parsed.iter().all(|r| {
+        matches!(
+            r,
+            Row::Task {
+                at: TaskList::Trash,
+                ..
+            }
+        )
+    }) {
         return trash_menu();
     }
     let any_task = !tasks.is_empty();
@@ -426,9 +439,12 @@ fn menu(h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
                 .is_some_and(|t| t.state == TaskState::Todo)
     });
     out.push(
-        Choice::new(if bulk { "Stash tasks" } else { "Stash task" }, Action::Command(Stash))
-            .hint(Stash)
-            .enabled(stashable),
+        Choice::new(
+            if bulk { "Stash tasks" } else { "Stash task" },
+            Action::Command(Stash),
+        )
+        .hint(Stash)
+        .enabled(stashable),
     );
     out.push(
         Choice::new("Schedule date", Action::Command(PickDate))
@@ -488,7 +504,12 @@ fn menu(h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
     if any_task {
         out.push(Choice::new(format::label(Trash), Action::Command(Trash)).hint(Trash));
     }
-    if !bulk && let Some(Row::Task { at: TaskList::Section(s), .. }) = single {
+    if !bulk
+        && let Some(Row::Task {
+            at: TaskList::Section(s),
+            ..
+        }) = single
+    {
         out.extend(section_menu(space, s));
     }
     if !bulk && let Some(Row::Template(id)) = single {
@@ -526,8 +547,11 @@ fn section_menu(space: &SpaceData, section: Id) -> Vec<Choice> {
         ),
         Choice::new("Rename section", Action::RenameSection(section)),
         Choice::new("Move section up", Action::MoveSection { section, up: true }).enabled(at > 0),
-        Choice::new("Move section down", Action::MoveSection { section, up: false })
-            .enabled(at + 1 < sections.len()),
+        Choice::new(
+            "Move section down",
+            Action::MoveSection { section, up: false },
+        )
+        .enabled(at + 1 < sections.len()),
         Choice::new("Delete section", Action::DeleteSection(section)),
     ]
 }
@@ -850,12 +874,16 @@ fn act(h: &mut dyn Host, dialog: &Dialog, action: Action) -> Cmd {
         }
         Action::ConvertToTask(id) => {
             let before = screen::build(h);
-            let (created, cmd) = commit_with(h, Some("Converted to a task".to_owned()), move |s, c| {
-                let created = ops::convert_to_task(s, c, id)?;
-                Ok((created.id, created.writes))
-            });
+            let (created, cmd) =
+                commit_with(h, Some("Converted to a task".to_owned()), move |s, c| {
+                    let created = ops::convert_to_task(s, c, id)?;
+                    Ok((created.id, created.writes))
+                });
             if let Some(task) = created
-                && let Some(section) = h.space().and_then(|s| s.tasks.get(&task)).map(|t| t.home.section)
+                && let Some(section) = h
+                    .space()
+                    .and_then(|s| s.tasks.get(&task))
+                    .map(|t| t.home.section)
             {
                 set_focus(
                     h,
@@ -885,7 +913,6 @@ fn act(h: &mut dyn Host, dialog: &Dialog, action: Action) -> Cmd {
                         .map(|u| u.to_string())
                         .unwrap_or_default(),
                 },
-                error: None,
             });
             Cmd::done()
         }
@@ -899,7 +926,10 @@ fn act(h: &mut dyn Host, dialog: &Dialog, action: Action) -> Cmd {
             Cmd::done()
         }
         Action::NewSection { project, position } => {
-            let row = rows.first().cloned().unwrap_or_else(|| row_ref(ListKey::Tree, Item::Placeholder));
+            let row = rows
+                .first()
+                .cloned()
+                .unwrap_or_else(|| row_ref(ListKey::Tree, Item::Placeholder));
             edit::new_section(h, row, project, position, pane);
             Cmd::done()
         }
@@ -954,7 +984,8 @@ fn confirmed(h: &mut dyn Host, action: ConfirmAction) -> Cmd {
         ConfirmAction::Forward(event) => return h.forward(*event),
         ConfirmAction::Purge(ids) => {
             let label = format!("Deleted {} forever", format::tasks(ids.len()));
-            h.commit(Some(label), Box::new(move |s, _| ops::purge(s, &ids))).1
+            h.commit(Some(label), Box::new(move |s, _| ops::purge(s, &ids)))
+                .1
         }
         ConfirmAction::DeleteProject(id) => {
             let title = h
@@ -1039,23 +1070,27 @@ fn refused(h: &mut dyn Host, check: Result<(), String>) -> bool {
 }
 
 pub(crate) fn confirm_delete_project(h: &mut dyn Host, id: Id) {
-    if refused(h, edit::check(h, |s, c| ops::delete_projects(s, c, &[id]))) {
+    let check = edit::check(h, |s, c| ops::delete_projects(s, c, &[id]));
+    if refused(h, check) {
         return;
     }
     let Some(space) = h.space() else {
         return;
     };
-    let project = &space.projects[&id];
-    let tasks = query::project_counts(space, id, h.today()).todo;
+    let message = format!(
+        "“{}” and its sections will be deleted; its {} go to the trash.",
+        space.projects[&id].title,
+        format::plural(
+            query::project_counts(space, id, h.today()).todo,
+            "open task",
+            "open tasks"
+        )
+    );
     ask(
         h,
         ConfirmRequest {
             title: "Delete project?".to_owned(),
-            message: format!(
-                "“{}” and its sections will be deleted; its {} go to the trash.",
-                project.title,
-                format::plural(tasks, "open task", "open tasks")
-            ),
+            message,
             confirm: "Delete".to_owned(),
             destructive: true,
             action: ConfirmAction::DeleteProject(id),
@@ -1084,27 +1119,28 @@ pub(crate) fn confirm_delete_folder(h: &mut dyn Host, id: Id) {
 }
 
 pub(crate) fn confirm_delete_section(h: &mut dyn Host, id: Id) {
-    if refused(h, edit::check(h, |s, c| ops::delete_sections(s, c, &[id]))) {
+    let check = edit::check(h, |s, c| ops::delete_sections(s, c, &[id]));
+    if refused(h, check) {
         return;
     }
     let Some(space) = h.space() else {
         return;
     };
-    let section = &space.sections[&id];
     let tasks = query::section_items(space, id)
         .todo
         .iter()
         .filter(|i| matches!(i, query::SectionItem::Task(_)))
         .count();
+    let message = format!(
+        "“{}” will be deleted; its {} go to the trash.",
+        space.sections[&id].title,
+        format::plural(tasks, "open task", "open tasks")
+    );
     ask(
         h,
         ConfirmRequest {
             title: "Delete section?".to_owned(),
-            message: format!(
-                "“{}” will be deleted; its {} go to the trash.",
-                section.title,
-                format::plural(tasks, "open task", "open tasks")
-            ),
+            message,
             confirm: "Delete".to_owned(),
             destructive: true,
             action: ConfirmAction::DeleteSection(id),
@@ -1136,7 +1172,10 @@ pub(crate) fn rrule(spec: &RuleSpec) -> String {
         RuleFreq::Monthly => "MONTHLY",
         RuleFreq::Yearly => "YEARLY",
     };
-    let mut parts = vec![format!("FREQ={freq}"), format!("INTERVAL={}", spec.interval)];
+    let mut parts = vec![
+        format!("FREQ={freq}"),
+        format!("INTERVAL={}", spec.interval),
+    ];
     match spec.freq {
         RuleFreq::Weekly if !spec.weekdays.is_empty() => {
             let mut days = spec.weekdays.clone();
@@ -1276,10 +1315,14 @@ fn submit_rule(h: &mut dyn Host, dialog: Dialog, rule: RuleSpec) -> Cmd {
     match target {
         RuleTarget::Task(id) => {
             let before = screen::build(h);
-            let (created, cmd) = commit_with(h, Some("Converted to a template".to_owned()), move |s, c| {
-                let created = ops::convert_to_template(s, c, id, &text)?;
-                Ok((created.id, created.writes))
-            });
+            let (created, cmd) = commit_with(
+                h,
+                Some("Converted to a template".to_owned()),
+                move |s, c| {
+                    let created = ops::convert_to_template(s, c, id, &text)?;
+                    Ok((created.id, created.writes))
+                },
+            );
             match created.and_then(|t| {
                 h.space()
                     .and_then(|s| s.templates.get(&t))
@@ -1392,6 +1435,8 @@ fn submit_project(h: &mut dyn Host, dialog: Dialog, form: ProjectForm) -> Cmd {
     }
 }
 
+/// `DialogVm::Project` has no error field: the form stays open and the
+/// error shows as a toast.
 fn keep(h: &mut dyn Host, dialog: Dialog, form: ProjectForm, message: String) -> Cmd {
     if let Dialog::Project {
         project, placement, ..
@@ -1401,9 +1446,9 @@ fn keep(h: &mut dyn Host, dialog: Dialog, form: ProjectForm, message: String) ->
             project,
             placement,
             form,
-            error: Some(message),
         });
     }
+    h.toast(message);
     Cmd::done()
 }
 
@@ -1420,9 +1465,14 @@ pub(crate) fn capture_preview(h: &dyn Host, text: &str) -> Vec<String> {
         Err(e) => vec![e.message],
         Ok(c) => {
             let mut out = vec![format!("Task: {}", c.title)];
-            let section = c.section.unwrap_or_else(|| iwilldo_domain::ids::inbox_section_id(space.id));
-            let home = match (space.sections.get(&section), space.project_of_section(section)) {
-                (Some(s), Some(p)) if p.inbox => p.title.clone(),
+            let section = c
+                .section
+                .unwrap_or_else(|| iwilldo_domain::ids::inbox_section_id(space.id));
+            let home = match (
+                space.sections.get(&section),
+                space.project_of_section(section),
+            ) {
+                (Some(_), Some(p)) if p.inbox => p.title.clone(),
                 (Some(s), Some(p)) => format!("{} › {}", p.title, s.title),
                 _ => "Inbox".to_owned(),
             };

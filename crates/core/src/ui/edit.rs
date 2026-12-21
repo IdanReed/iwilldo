@@ -4,7 +4,9 @@
 
 use crux_core::Command;
 use iwilldo_domain::capture::parse_capture;
-use iwilldo_domain::ops::{self, Ctx, NewProject, NewTask, Position, ProjectPatch, TaskPatch, TemplatePatch, TreePlacement};
+use iwilldo_domain::ops::{
+    self, Ctx, NewProject, NewTask, Position, ProjectPatch, TaskPatch, TemplatePatch, TreePlacement,
+};
 use iwilldo_domain::{ChecklistParent, Creator, DomainResult, Id, IdSource, SpaceData, Write};
 
 use crate::Cmd;
@@ -45,7 +47,14 @@ fn focused(h: &dyn Host) -> Option<Focus> {
     h.ui().focus.clone()
 }
 
-fn open(h: &mut dyn Host, kind: EditKind, row: RowRef, text: String, target: EditTarget, pane: Pane) {
+fn open(
+    h: &mut dyn Host,
+    kind: EditKind,
+    row: RowRef,
+    text: String,
+    target: EditTarget,
+    pane: Pane,
+) {
     h.ui_mut().editing = Some(Editing {
         kind,
         row,
@@ -145,11 +154,27 @@ pub(crate) fn new_next_to(h: &mut dyn Host, screen: &Screen, below: bool) {
             return;
         }
         Some(Row::Project(id)) if id == rows::inbox(space) => {
-            new_tree_node(h, &focus, TreePlacement::Under { parent: None, last: false }, false);
+            new_tree_node(
+                h,
+                &focus,
+                TreePlacement::Under {
+                    parent: None,
+                    last: false,
+                },
+                false,
+            );
             return;
         }
         Some(Row::Project(id) | Row::Folder(id)) => {
-            new_tree_node(h, &focus, TreePlacement::Beside { sibling: id, after: below }, false);
+            new_tree_node(
+                h,
+                &focus,
+                TreePlacement::Beside {
+                    sibling: id,
+                    after: below,
+                },
+                false,
+            );
             return;
         }
         Some(Row::TodayEntry) => {
@@ -232,16 +257,34 @@ fn new_in_list(h: &mut dyn Host, screen: &Screen, list: ListKey, focus: Focus) {
 }
 
 /// A new project (or folder) at `placement`.
-pub(crate) fn new_tree_node(h: &mut dyn Host, focus: &Focus, placement: TreePlacement, folder: bool) {
+pub(crate) fn new_tree_node(
+    h: &mut dyn Host,
+    focus: &Focus,
+    placement: TreePlacement,
+    folder: bool,
+) {
     let (kind, target) = if folder {
         (EditKind::NewFolder, EditTarget::NewFolder(placement))
     } else {
         (EditKind::NewProject, EditTarget::NewProject(placement))
     };
-    open(h, kind, focus.row.clone(), String::new(), target, focus.pane);
+    open(
+        h,
+        kind,
+        focus.row.clone(),
+        String::new(),
+        target,
+        focus.pane,
+    );
 }
 
-pub(crate) fn new_section(h: &mut dyn Host, row: RowRef, project: Id, position: Position, pane: Pane) {
+pub(crate) fn new_section(
+    h: &mut dyn Host,
+    row: RowRef,
+    project: Id,
+    position: Position,
+    pane: Pane,
+) {
     open(
         h,
         EditKind::NewSection,
@@ -348,7 +391,14 @@ pub(crate) fn edit_description(h: &mut dyn Host, screen: &Screen) {
         _ => return,
     };
     show_detail(h, focus.row.clone());
-    open(h, EditKind::Description, focus.row, text, target, Pane::Detail);
+    open(
+        h,
+        EditKind::Description,
+        focus.row,
+        text,
+        target,
+        Pane::Detail,
+    );
 }
 
 /// `c`: a new checklist item at the end of the task's or template's
@@ -400,7 +450,14 @@ pub(crate) fn open_capture(h: &mut dyn Host) {
         item: ItemRef::Placeholder,
     };
     let pane = h.ui().focus.as_ref().map_or(Pane::Plan, |f| f.pane);
-    open(h, EditKind::Capture, row, String::new(), EditTarget::Capture, pane);
+    open(
+        h,
+        EditKind::Capture,
+        row,
+        String::new(),
+        EditTarget::Capture,
+        pane,
+    );
     h.ui_mut().dialog = Some(Dialog::Capture {
         text: String::new(),
     });
@@ -439,7 +496,9 @@ pub(crate) fn check<T>(
         },
         ids: &mut ids,
     };
-    op(space, &mut ctx).map(|_| ()).map_err(|e| sentence(&e.message))
+    op(space, &mut ctx)
+        .map(|_| ())
+        .map_err(|e| sentence(&e.message))
 }
 
 fn sentence(message: &str) -> String {
@@ -456,10 +515,14 @@ fn sentence(message: &str) -> String {
 }
 
 fn fail(h: &mut dyn Host, message: String) -> Cmd {
+    set_error(h, message);
+    Cmd::done()
+}
+
+fn set_error(h: &mut dyn Host, message: String) {
     if let Some(editing) = h.ui_mut().editing.as_mut() {
         editing.error = Some(message);
     }
-    Cmd::done()
 }
 
 /// Validates with a dry run, then commits; the editor stays open with the
@@ -468,16 +531,21 @@ fn save<T: 'static>(
     h: &mut dyn Host,
     label: Option<String>,
     op: impl Fn(&SpaceData, &mut Ctx<'_>) -> DomainResult<(T, Vec<Write>)> + Clone,
-) -> Result<(Option<T>, Cmd), Cmd> {
+) -> Option<(Option<T>, Cmd)> {
     let probe = op.clone();
     if let Err(message) = check(h, probe) {
-        return Err(fail(h, message));
+        set_error(h, message);
+        return None;
     }
-    Ok(commit_with(h, label, op))
+    Some(commit_with(h, label, op))
 }
 
 fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
     let Some(editing) = h.ui().editing.clone() else {
+        // The quick-add popup always shows its capture line.
+        if h.capture_only() {
+            return capture(h, text);
+        }
         return Cmd::done();
     };
     let trimmed = text.trim().to_owned();
@@ -488,36 +556,48 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                 title: Some(trimmed),
                 ..TaskPatch::default()
             };
-            finish(h, save(h, None, move |s, c| {
-                Ok(((), ops::update_tasks(s, c, &[(id, patch.clone())])?))
-            }))
+            {
+                let result = save(h, None, move |s, c| {
+                    Ok(((), ops::update_tasks(s, c, &[(id, patch.clone())])?))
+                });
+                finish(h, result)
+            }
         }
         EditTarget::TemplateTitle(id) => {
             let patch = TemplatePatch {
                 title: Some(trimmed),
                 ..TemplatePatch::default()
             };
-            finish(h, save(h, None, move |s, c| {
-                Ok(((), ops::update_template(s, c, id, patch.clone())?))
-            }))
+            {
+                let result = save(h, None, move |s, c| {
+                    Ok(((), ops::update_template(s, c, id, patch.clone())?))
+                });
+                finish(h, result)
+            }
         }
         EditTarget::TaskDescription(id) => {
             let patch = TaskPatch {
                 description: Some(text.trim_end().to_owned()),
                 ..TaskPatch::default()
             };
-            finish(h, save(h, None, move |s, c| {
-                Ok(((), ops::update_tasks(s, c, &[(id, patch.clone())])?))
-            }))
+            {
+                let result = save(h, None, move |s, c| {
+                    Ok(((), ops::update_tasks(s, c, &[(id, patch.clone())])?))
+                });
+                finish(h, result)
+            }
         }
         EditTarget::TemplateDescription(id) => {
             let patch = TemplatePatch {
                 description: Some(text.trim_end().to_owned()),
                 ..TemplatePatch::default()
             };
-            finish(h, save(h, None, move |s, c| {
-                Ok(((), ops::update_template(s, c, id, patch.clone())?))
-            }))
+            {
+                let result = save(h, None, move |s, c| {
+                    Ok(((), ops::update_template(s, c, id, patch.clone())?))
+                });
+                finish(h, result)
+            }
         }
         EditTarget::NewTask(at) => {
             if trimmed.is_empty() {
@@ -536,8 +616,8 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                 let created = ops::create_task(s, c, new.clone())?;
                 Ok((created.id, created.writes))
             }) {
-                Ok(done) => done,
-                Err(cmd) => return cmd,
+                Some(done) => done,
+                None => return Cmd::done(),
             };
             h.ui_mut().editing = None;
             if let Some(id) = created {
@@ -554,7 +634,14 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                         stash: at.stash.map(|_| after),
                         ..at
                     };
-                    open(h, EditKind::NewTask, row, String::new(), EditTarget::NewTask(at), pane);
+                    open(
+                        h,
+                        EditKind::NewTask,
+                        row,
+                        String::new(),
+                        EditTarget::NewTask(at),
+                        pane,
+                    );
                 }
             }
             cmd
@@ -576,12 +663,15 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                 Ok(((), ops::edit_checklist_item(s, c, id, &trimmed)?))
             });
             let cmd = match result {
-                Ok((_, cmd)) => cmd,
-                Err(cmd) => return cmd,
+                Some((_, cmd)) => cmd,
+                None => return Cmd::done(),
             };
             h.ui_mut().editing = None;
             if next
-                && let Some(parent) = h.space().and_then(|s| s.checklist.get(&id)).map(|c| c.parent)
+                && let Some(parent) = h
+                    .space()
+                    .and_then(|s| s.checklist.get(&id))
+                    .map(|c| c.parent)
             {
                 open(
                     h,
@@ -606,8 +696,8 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                 let created = ops::add_checklist_item(s, c, parent, &trimmed, position)?;
                 Ok((created.id, created.writes))
             }) {
-                Ok(done) => done,
-                Err(cmd) => return cmd,
+                Some(done) => done,
+                None => return Cmd::done(),
             };
             h.ui_mut().editing = None;
             if let Some(id) = created {
@@ -634,18 +724,25 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                 title: Some(trimmed),
                 ..ProjectPatch::default()
             };
-            finish(h, save(h, None, move |s, c| {
-                Ok(((), ops::update_project(s, c, id, patch.clone())?))
-            }))
+            {
+                let result = save(h, None, move |s, c| {
+                    Ok(((), ops::update_project(s, c, id, patch.clone())?))
+                });
+                finish(h, result)
+            }
         }
-        EditTarget::FolderTitle(id) => finish(
-            h,
-            save(h, None, move |s, c| Ok(((), ops::rename_folder(s, c, id, &trimmed)?))),
-        ),
-        EditTarget::SectionTitle(id) => finish(
-            h,
-            save(h, None, move |s, c| Ok(((), ops::rename_section(s, c, id, &trimmed)?))),
-        ),
+        EditTarget::FolderTitle(id) => {
+            let result = save(h, None, move |s, c| {
+                Ok(((), ops::rename_folder(s, c, id, &trimmed)?))
+            });
+            finish(h, result)
+        }
+        EditTarget::SectionTitle(id) => {
+            let result = save(h, None, move |s, c| {
+                Ok(((), ops::rename_section(s, c, id, &trimmed)?))
+            });
+            finish(h, result)
+        }
         EditTarget::NewSection { project, position } => {
             if trimmed.is_empty() {
                 h.ui_mut().editing = None;
@@ -656,7 +753,7 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                 Ok((created.id, created.writes))
             });
             match result {
-                Ok((created, cmd)) => {
+                Some((created, cmd)) => {
                     h.ui_mut().editing = None;
                     if let Some(id) = created {
                         let row = row_ref(ListKey::Section(id), Item::Placeholder);
@@ -664,7 +761,7 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                     }
                     cmd
                 }
-                Err(cmd) => cmd,
+                None => Cmd::done(),
             }
         }
         EditTarget::NewProject(placement) | EditTarget::NewFolder(placement) => {
@@ -691,7 +788,7 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                 Ok((created.id, created.writes))
             });
             match result {
-                Ok((created, cmd)) => {
+                Some((created, cmd)) => {
                     h.ui_mut().editing = None;
                     if let Some(id) = created {
                         let item = if folder {
@@ -706,20 +803,20 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                     }
                     cmd
                 }
-                Err(cmd) => cmd,
+                None => Cmd::done(),
             }
         }
         EditTarget::Capture => capture(h, text),
     }
 }
 
-fn finish(h: &mut dyn Host, result: Result<(Option<()>, Cmd), Cmd>) -> Cmd {
+fn finish(h: &mut dyn Host, result: Option<(Option<()>, Cmd)>) -> Cmd {
     match result {
-        Ok((_, cmd)) => {
+        Some((_, cmd)) => {
             h.ui_mut().editing = None;
             cmd
         }
-        Err(cmd) => cmd,
+        None => Cmd::done(),
     }
 }
 

@@ -387,16 +387,12 @@ fn source_lists(
                 list.todo = overdue;
                 lists.push(list);
             }
-            let upcoming = if space.templates.is_empty() {
-                Vec::new()
-            } else {
-                query::upcoming(space, today, today)
-            };
+            // Upcoming occurrences show in the plan only.
             lists.push(day_model(
                 space,
                 today,
                 &query::day_list(space, today),
-                &upcoming,
+                &[],
                 filter,
             ));
             lists
@@ -672,7 +668,13 @@ impl Screen {
 
     /// The drop a `Move*` makes for the rows `moving`, the focused one at
     /// `pos` (ADR 0003 §Focus geometry); `None` where nothing can move.
-    pub fn move_drop(&self, pos: Pos, moving: &[RowRef], dir: Dir, space: &SpaceData) -> Option<DropAt> {
+    pub fn move_drop(
+        &self,
+        pos: Pos,
+        moving: &[RowRef],
+        dir: Dir,
+        space: &SpaceData,
+    ) -> Option<DropAt> {
         let segment = self.segment(pos);
         if pos.row >= segment.movable {
             return None;
@@ -735,10 +737,7 @@ impl Screen {
                         _ => (None, pos.seg),
                     };
                     if let Some(day) = target_day {
-                        let col = self
-                            .columns
-                            .iter()
-                            .position(|c| c.weekday == Some(day))?;
+                        let col = self.columns.iter().position(|c| c.weekday == Some(day))?;
                         return Some(drop_at_index(&self.columns[col].segments[seg], pos.row));
                     }
                 }

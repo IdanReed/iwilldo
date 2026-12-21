@@ -123,10 +123,19 @@ pub(crate) enum TaskList {
 /// What a row means for commands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Row {
-    Task { id: Id, at: TaskList },
+    Task {
+        id: Id,
+        at: TaskList,
+    },
     Template(Id),
-    Upcoming { template: Id, date: LocalDate },
-    Checklist { id: Id, parent: Id },
+    Upcoming {
+        template: Id,
+        date: LocalDate,
+    },
+    Checklist {
+        id: Id,
+        parent: Id,
+    },
     Placeholder(ListKey),
     /// A tree project (the inbox included).
     Project(Id),
@@ -190,17 +199,6 @@ impl Row {
             Row::Task { id, .. } | Row::Template(id) => Some(id),
             _ => None,
         }
-    }
-
-    /// Day rows: in a day column or the overdue group.
-    pub fn is_day_row(self) -> bool {
-        matches!(
-            self,
-            Row::Task {
-                at: TaskList::Day(_) | TaskList::Overdue,
-                ..
-            }
-        )
     }
 
     pub fn is_stash_row(self) -> bool {
@@ -326,9 +324,7 @@ pub(crate) fn landing(space: &SpaceData, target: DropTarget) -> Option<ListKey> 
         DropTarget::Template(id) => ListKey::Section(space.templates.get(&id)?.home.section),
         DropTarget::DayEntry(id) => ListKey::Day(space.tasks.get(&id)?.day.as_ref()?.date),
         DropTarget::StashEntry(_) | DropTarget::Stash => ListKey::Stash,
-        DropTarget::Checklist(id) => {
-            ListKey::Checklist(space.checklist.get(&id)?.parent.id())
-        }
+        DropTarget::Checklist(id) => ListKey::Checklist(space.checklist.get(&id)?.parent.id()),
         DropTarget::TaskChecklist(id) | DropTarget::TemplateChecklist(id) => ListKey::Checklist(id),
         DropTarget::Section(id) => ListKey::Section(id),
         DropTarget::Project(id) => {
