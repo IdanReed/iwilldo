@@ -168,36 +168,41 @@ pub(crate) fn materialize(
     Ok(data)
 }
 
-/// [`crate::read_space`]'s body: (the data, the upkeep's new `seq`).
-pub(crate) fn read(
+/// What a read or write committed, whether or not it then failed: the
+/// upkeep commits on its own before the operation runs, so its `seq` must
+/// reach listeners even when the operation fails afterwards (review M2 #7).
+pub(crate) struct Outcome<T> {
+    pub result: Result<T, ApiFailure>,
+    /// The space's newest `seq` if anything was written.
+    pub seq: Option<u64>,
+}
+
+impl<T> Outcome<T> {
+    fn failed(e: ApiFailure, seq: Option<u64>) -> Outcome<T> {
+        Outcome {
+            result: Err(e),
+            seq,
+        }
+    }
+}
+
+/// The member check and the upkeep: (store, replica, info, the data after
+/// the upkeep, the upkeep's `seq`).
+type Upkept<'a> = (
+    std::sync::MutexGuard<'a, ServerStore>,
+    SpaceReplica,
+    SpaceInfo,
+    SpaceData,
+    Option<u64>,
+);
+
+fn prepare(
     inner: &Inner,
     user: UserId,
     space: SpaceId,
-) -> Result<(SpaceData, Option<u64>), ApiFailure> {
-    let (now_ms, today) = inner.now();
-    let mut store = inner.store();
-    require_member(&store, space, user)?;
-    inner.remember([space]);
-    let info = info(&store, space, user)?;
-    let mut replica = store.space_replica(space)?;
-    let data = materialize(&store, &replica, &info, user)?;
-    let seq = upkeep(inner, &mut store, &mut replica, &data, now_ms, today)?;
-    let data = match seq {
-        Some(_) => materialize(&store, &replica, &info, user)?,
-        None => data,
-    };
-    Ok((data, seq))
-}
-
-/// [`crate::write_space`]'s body: (the operation's value, the new `seq`).
-pub(crate) fn write<T>(
-    inner: &Inner,
-    caller: &Caller,
-    space: SpaceId,
-    op: impl FnOnce(&SpaceData, &mut Ctx) -> DomainResult<(T, Vec<Write>)>,
-) -> Result<(T, Option<u64>), ApiFailure> {
-    let user = caller.user();
-    let (now_ms, today) = inner.now();
+    now_ms: i64,
+    today: LocalDate,
+) -> Result<Upkept<'_>, ApiFailure> {
     let mut store = inner.store();
     require_member(&store, space, user)?;
     inner.remember([space]);
@@ -205,23 +210,67 @@ pub(crate) fn write<T>(
     let mut replica = store.space_replica(space)?;
     let data = materialize(&store, &replica, &info, user)?;
     let upkept = upkeep(inner, &mut store, &mut replica, &data, now_ms, today)?;
-    let data = match upkept {
-        Some(_) => materialize(&store, &replica, &info, user)?,
-        None => data,
+    Ok((store, replica, info, data, upkept))
+}
+
+/// [`crate::read_space`]'s body: the data, and the upkeep's `seq`.
+pub(crate) fn read(inner: &Inner, user: UserId, space: SpaceId) -> Outcome<SpaceData> {
+    let (now_ms, today) = inner.now();
+    let (store, replica, info, data, upkept) = match prepare(inner, user, space, now_ms, today) {
+        Ok(prepared) => prepared,
+        Err(e) => return Outcome::failed(e, None),
     };
-    let mut ids = ServerIds::new(now_ms);
-    let mut ctx = Ctx {
-        now_ms,
-        today,
-        actor: Creator {
-            user: Some(user),
-            agent: caller.agent(),
+    let result = match upkept {
+        Some(_) => materialize(&store, &replica, &info, user),
+        None => Ok(data),
+    };
+    Outcome {
+        result,
+        seq: upkept,
+    }
+}
+
+/// [`crate::write_space`]'s body: the operation's value, and the newest
+/// `seq` (the write's, else the upkeep's) even when the operation failed.
+pub(crate) fn write<T>(
+    inner: &Inner,
+    caller: &Caller,
+    space: SpaceId,
+    op: impl FnOnce(&SpaceData, &mut Ctx) -> DomainResult<(T, Vec<Write>)>,
+) -> Outcome<T> {
+    let user = caller.user();
+    let (now_ms, today) = inner.now();
+    let (mut store, mut replica, info, data, upkept) =
+        match prepare(inner, user, space, now_ms, today) {
+            Ok(prepared) => prepared,
+            Err(e) => return Outcome::failed(e, None),
+        };
+    let result = (|| {
+        let data = match upkept {
+            Some(_) => materialize(&store, &replica, &info, user)?,
+            None => data,
+        };
+        let mut ids = ServerIds::new(now_ms);
+        let mut ctx = Ctx {
+            now_ms,
+            today,
+            actor: Creator {
+                user: Some(user),
+                agent: caller.agent(),
+            },
+            ids: &mut ids,
+        };
+        let (value, writes) = op(&data, &mut ctx)?;
+        let seq = apply(inner, &mut store, &mut replica, Vec::new(), writes, now_ms)?;
+        Ok((value, seq))
+    })();
+    match result {
+        Ok((value, seq)) => Outcome {
+            result: Ok(value),
+            seq: seq.or(upkept),
         },
-        ids: &mut ids,
-    };
-    let (value, writes) = op(&data, &mut ctx)?;
-    let seq = apply(inner, &mut store, &mut replica, Vec::new(), writes, now_ms)?;
-    Ok((value, seq.or(upkept)))
+        Err(e) => Outcome::failed(e, upkept),
+    }
 }
 
 /// A new space owned by `owner`, with its inbox written by the server.

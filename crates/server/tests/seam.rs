@@ -296,6 +296,65 @@ async fn reads_generate_due_instances_once_a_minute() {
     assert!(data.tasks[&instance(tomorrow)].trashed_at.is_some());
 }
 
+/// The upkeep before a write commits on its own; when the write itself then
+/// fails, listeners still hear about the upkeep's writes (review M2 #7).
+#[tokio::test]
+async fn upkeep_committed_by_a_failing_write_is_announced() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    let task = add_task(&env, &alice.caller(), home.id, "Water the plants").await;
+    let template =
+        iwilldo_server::write_space(env.state(), &alice.caller(), home.id, move |data, ctx| {
+            let created = ops::convert_to_template(data, ctx, task, "FREQ=DAILY")?;
+            Ok((created.id, created.writes))
+        })
+        .await
+        .unwrap();
+    let (_, today) = iwilldo_server::now(env.state());
+    env.clock.advance(Duration::from_secs(61));
+    let before = env.state().store().log_since(home.id, 0).unwrap().0;
+    let mut hints = env.state().subscribe();
+
+    // A domain error after the upkeep generated today's instance.
+    let missing = Id::v7(1, [1; 10]);
+    let err =
+        iwilldo_server::write_space(env.state(), &alice.caller(), home.id, move |data, ctx| {
+            Ok(((), ops::toggle_done(data, ctx, &[missing])?))
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(err.status, 404);
+    let after = env.state().store().log_since(home.id, 0).unwrap().0;
+    assert!(after > before, "the upkeep wrote");
+    assert!(
+        env.server_data(home.id)
+            .tasks
+            .contains_key(&ids::instance_id(home.id, template, today))
+    );
+    let hint = hints.try_recv().expect("a hint for the upkeep's writes");
+    assert_eq!((hint.space, hint.seq), (home.id, after));
+
+    // A write the bounds refuse (400) on the next day: the same.
+    env.clock.set(today.add_days(1).utc_midnight_ms() + 1000);
+    let err = iwilldo_server::write_space(env.state(), &alice.caller(), home.id, move |_, _| {
+        Ok((
+            (),
+            vec![iwilldo_domain::Write {
+                id: task,
+                field: Field::Task(TaskField::Title("x".repeat(2000))),
+            }],
+        ))
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(err.status, 400);
+    let generated = env.state().store().log_since(home.id, 0).unwrap().0;
+    assert!(generated > after, "tomorrow's instance was generated");
+    let hint = hints.try_recv().expect("a hint for the upkeep's writes");
+    assert_eq!((hint.space, hint.seq), (home.id, generated));
+}
+
 #[tokio::test]
 async fn generation_fills_the_projects_default_assignee() {
     let env = env().await;

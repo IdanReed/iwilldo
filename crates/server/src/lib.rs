@@ -486,13 +486,13 @@ pub async fn read_space(
     space: SpaceId,
 ) -> Result<SpaceData, ApiFailure> {
     let user = caller.user();
-    let (data, upkeep) = state
-        .blocking(move |inner| space::read(inner, user, space))
+    let outcome = state
+        .blocking(move |inner| Ok(space::read(inner, user, space)))
         .await?;
-    if let Some(seq) = upkeep {
+    if let Some(seq) = outcome.seq {
         state.notify(space, seq);
     }
-    Ok(data)
+    outcome.result
 }
 
 /// The server's notion of now for a space operation: (Unix ms, local date
@@ -523,13 +523,15 @@ pub async fn write_space<T: Send + 'static>(
     + 'static,
 ) -> Result<T, ApiFailure> {
     let caller = caller.clone();
-    let (value, seq) = state
-        .blocking(move |inner| space::write(inner, &caller, space, op))
+    let outcome = state
+        .blocking(move |inner| Ok(space::write(inner, &caller, space, op)))
         .await?;
-    if let Some(seq) = seq {
+    // The upkeep commits before the operation runs: announce it even when
+    // the operation then fails.
+    if let Some(seq) = outcome.seq {
         state.notify(space, seq);
     }
-    Ok(value)
+    outcome.result
 }
 
 /// The whole HTTP surface: B2's routes plus `mcp::router` at `/api/mcp` and
