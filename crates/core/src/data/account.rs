@@ -315,14 +315,16 @@ fn keeps_alive(model: &Model) -> bool {
         && !(life.mobile() && !life.foreground)
 }
 
-/// The access token expires within the margin.
-fn stale(model: &Model) -> bool {
+/// The access token has expired: no use opening the stream with it. (Not
+/// the refresh margin, nor any slack: a token issued for less than that is
+/// fresh right after its refresh, and must not trigger another one.)
+fn expired(model: &Model) -> bool {
     model
         .data
         .account
         .session
         .as_ref()
-        .is_some_and(|s| s.expires_at <= model.data.clock.now_ms() + TOKEN_MARGIN_MS)
+        .is_some_and(|s| s.expires_at <= model.data.clock.now_ms())
 }
 
 /// Arms the refresh ahead of the token's expiry (`TOKEN_MARGIN_MS` before
@@ -355,13 +357,7 @@ pub(crate) fn on_refresh_due(refused: bool, model: &mut Model) -> Cmd {
     if !keeps_alive(model) {
         return Command::done();
     }
-    let expired = model
-        .data
-        .account
-        .session
-        .as_ref()
-        .is_some_and(|s| s.expires_at <= model.data.clock.now_ms());
-    if refused && !expired {
+    if refused && !expired(model) {
         return arm_refresh(model);
     }
     refresh_now(model)
@@ -391,7 +387,7 @@ pub(crate) fn listen(model: &mut Model) -> Cmd {
     if !keeps_alive(model) {
         return Command::done();
     }
-    if stale(model) {
+    if expired(model) {
         return refresh_now(model);
     }
     let Some(session) = &model.data.account.session else {
@@ -584,7 +580,7 @@ pub(crate) fn on_refusal_loaded(
         {
             account.adoptions += 1;
             account.session = Some(stored);
-            if stale(model) {
+            if expired(model) {
                 start_refresh(model)
             } else {
                 refreshed(model)

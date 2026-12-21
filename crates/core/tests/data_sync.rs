@@ -1047,7 +1047,7 @@ fn a_refused_refresh_adopts_the_session_another_process_stored() {
     assert!(listened_with(&shell, "access-9"));
 }
 
-/// The adopted session's access token is stale too: refresh again, with
+/// The adopted session's access token has expired too: refresh again, with
 /// the adopted refresh token.
 #[test]
 fn an_adopted_session_is_refreshed_with_its_own_refresh_token() {
@@ -1056,7 +1056,7 @@ fn an_adopted_session_is_refreshed_with_its_own_refresh_token() {
     let mut shell = Shell::new().with_local_space("Personal");
     shell.stored_session = Some(session(shell.now_ms + 30_000));
     let mut shell = shell.start();
-    let mut theirs = session(shell.now_ms + 20_000);
+    let mut theirs = session(shell.now_ms - 1_000);
     theirs.refresh_token = "refresh-9".to_owned();
     shell.stored_session = Some(theirs);
     server.script = vec![json_response(
