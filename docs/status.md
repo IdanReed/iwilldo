@@ -29,7 +29,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M2 B4 runtime + config + testkit + desktop shells | agent | merged | done | b0fb531; T1 832/832 (99 B4 tests); T2 3 steps incl. desktop-shot + desktop-wayland-e2e 4/4; **testkit 6/6 against the real server** (2 users + shared space + 2nd device = the gate; offline edits + restart; server restore; dataset reset; 2 processes on one replica + phone; token refresh rotation); shared replica worst 17–20 ms, 180/180 captures under 6 concurrent `iwilldo add`. Shells minimal (M3 C1/C2). Contract request: Feed carries the replica's outbox length (pending count across processes) → F2 |
 | M2 B5 mobile bridge (ffi + Android/iOS on the new core) | agent | merged | done | 446c0c6; ffi on iwilldo-core (6 shell effects, Store worker on DeviceStore incl. SyncRequest/ChangesSince/Reset, files_dir, seed_local_space); codegen 77 types; Android Core.kt + handlers + HomeScreen + plan drag on PointerEvent.Drop with ids; iOS IWillDoKit handlers + SwiftUI (parse-only); crates/spike deleted. ffi 20/20. Sign-in, widgets, share target, WorkManager, Roborazzi = M3 |
 | M2 review | agent | merged | done | 45262ab docs/reviews/m2.md: 8 findings — 1 high (desktop processes sign each other out on refresh rotation), 2 medium (SSE stops ~6 min after a refresh; undo/redo bypasses delete rules), 5 low |
-| M2 F2 fix round (M2 1–8, M1 #2, integration follow-ups) | agent | — | waiting for F1 to merge | brief docs/briefs/m2-f2-fixes.md |
+| M2 F2 fix round (M2 1–8, M1 #2, integration follow-ups) | agent | worktree | starting | brief docs/briefs/m2-f2-fixes.md |
 | M3 C1 TUI | agent | worktree | running (agent ad04bf8967b981f28) | brief docs/briefs/m3-c1-tui.md |
 | M3 C2 GUI | agent | worktree | running (agent a8ec6a49fb22b242d) | brief docs/briefs/m3-c2-gui.md |
 | M3 C3 Android | agent | worktree | running (agent a777edc5ce0b153a7) | brief docs/briefs/m3-c3-android.md |
@@ -55,7 +55,7 @@ PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake che
 - [x] Proptests green at 10k cases (129/129)
 - [x] Importer goldens pass + the ServerStore round trip (1856198)
 - [x] `/code-review high` on domain/sync/store/migrate: docs/reviews/m1.md (94e3b09): 11 findings — 1 high (orphans after concurrent deletes), 3 medium (clock skew blocks a device; re-key reverts concurrent moves; deep nesting stack overflow), 7 low
-- [ ] Fix round F1 (agent a34794b9745cf1a7c, brief docs/briefs/m1-f1-review-fixes.md): findings 1, 3–11; finding 2 (clock skew) → a later track after B2+B3 merge (server error with server time + device re-stamp of unsynced changes) → tag m1
+- [x] Fix round F1 merged (81bec19): findings 1, 3–11 fixed, each with a fail-before/pass-after test; T1 855/855; PROPTEST_CASES=10000 372/372 (327 s). Finding 2 (clock skew) carried to F2. **Tagged m1.**
 
 ## Gate checklist (M0) — done, tagged m0
 
@@ -79,6 +79,7 @@ PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake che
 
 ## Log
 
+- 2026-12-21: F1 merged (81bec19), deviations orphan-1/text-1/mig-8; T1 green; **tag m1**. F2 launched.
 - 2026-12-21: M2 review merged (45262ab). M3 started early (shell paths are disjoint from the fix rounds): C1–C4 launched. F2 brief written; F2 starts when F1 merges.
 - 2026-12-21: B5 merged (446c0c6), spike crate gone; T2 + T3 green on main (android 38/38, swift 30/30, desktop e2e 4/4, emulator 13/13).
 - 2026-12-21: B4 merged (b0fb531) + per-crate clippy fix; **T2 green on main**. M2 PLAN gate met (T1, T2, testkit convergence, T4). M2 review launched (agent a5e726377ba8499d5 → docs/reviews/m2.md).
