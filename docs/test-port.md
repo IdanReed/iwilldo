@@ -116,7 +116,7 @@ Notes for the porting tracks:
 | `apps/slices/src/common/richText.test.ts:121` | rich text markdown › links bare www. addresses securely and keeps them bare |  | reference | cut: Yjs; informs migrate if it must render `*Doc` states to Markdown |
 | `apps/slices/src/common/richText.test.ts:131` | rich text markdown › keeps reference-style link definitions as text |  | reference | cut: Yjs; informs migrate if it must render `*Doc` states to Markdown |
 | `apps/slices/src/common/richText.test.ts:147` | rich text markdown › reads attachment images as inline nodes and other images as links |  | skip | cut: attachments |
-| `apps/slices/src/common/richText.test.ts:177` | rich text markdown › renders plain text without markdown syntax |  | reference | plain-text rendering of Markdown (search/MCP outlines) |
+| `apps/slices/src/common/richText.test.ts:177` | rich text markdown › renders plain text without markdown syntax | `crates/domain/src/search/plain.rs` (unit) | ported | the Markdown → plain text step search indexes |
 | `apps/slices/src/common/richText.test.ts:191` | rich text docs › removes attachment references and keeps concurrent typing |  | skip | cut: Yjs rich text |
 | `apps/slices/src/common/richText.test.ts:208` | rich text docs › seeds the same markdown into identical documents |  | skip | cut: Yjs rich text |
 | `apps/slices/src/common/richText.test.ts:218` | rich text docs › merges concurrent edits from both sides |  | skip | cut: Yjs rich text |
@@ -131,7 +131,7 @@ Notes for the porting tracks:
 | `apps/slices/src/common/syncV4Migration.test.ts:126` | sync v4 clock migration › seeds the clock from persisted sync state when no changes remain |  | skip | fork-internal storage migration |
 | `apps/slices/src/common/syncV4Migration.test.ts:151` | sync v4 clock migration › upgrades the persistent pre-v4 indexes without hiding equal-clock rows |  | skip | fork-internal storage migration |
 | `apps/slices/src/space/assignees.test.ts:134` | task assignees › gives a task its project's owner when first scheduled, unless one was chosen | `crates/domain/tests/assignees.rs::a_task_gets_its_projects_owner_when_first_scheduled_unless_one_was_chosen` | ported |  |
-| `apps/slices/src/space/assignees.test.ts:160` | task assignees › gives generated tasks the template's assignee, or else the project's owner | `domain` | port (proposed) |  |
+| `apps/slices/src/space/assignees.test.ts:160` | task assignees › gives generated tasks the template's assignee, or else the project's owner | `crates/domain/tests/recurrence_templates.rs` | ported |  |
 | `apps/slices/src/space/assignees.test.ts:197` | task assignees › keeps the assignee when a task becomes a template and back | `domain` | port (proposed) | waits for A-domain-rec: `convert_to_template` validates the rule with `recurrence::validate_rule` (template → task half is in `crates/domain/tests/queries.rs`) |
 | `apps/slices/src/space/assignees.test.ts:214` | task assignees › assigns and clears every selected task and template | `crates/domain/tests/assignees.rs::assigns_and_clears_every_selected_task_and_template` | ported | bulk assign: tasks via `update_tasks`, templates via `update_template` |
 | `apps/slices/src/space/assignees.test.ts:232` | task assignees › round-trips assignees and project owners through a backup |  | skip | cut: JSON backup/restore (not in PLAN §0 kept list) |
@@ -348,25 +348,25 @@ Notes for the porting tracks:
 | `apps/slices/src/space/richTextItems.test.ts:52` | syncItemRichText › merges a written doc with edits only the stored doc has |  | skip | cut: Yjs rich text |
 | `apps/slices/src/space/richTextItems.test.ts:71` | syncItemRichText › omits cleared content |  | skip | cut: Yjs rich text |
 | `apps/slices/src/space/richTextItems.test.ts:82` | syncChecklistItemRichText › keeps checklist content inline, like a title |  | skip | cut: Yjs rich text |
-| `apps/slices/src/space/search.test.ts:202` | search tokens › tokenizes %j | `domain` | port (proposed) | search tokenizer |
-| `apps/slices/src/space/search.test.ts:220` | search tokens › counts repeated tokens | `domain` | port (proposed) | search tokenizer |
-| `apps/slices/src/space/search.test.ts:227` | search tokens › splits query runs of unsegmented scripts into pairs and phrases | `domain` | port (proposed) | search tokenizer |
+| `apps/slices/src/space/search.test.ts:202` | search tokens › tokenizes %j | `crates/domain/tests/search_fork.rs` | ported | verbatim table |
+| `apps/slices/src/space/search.test.ts:220` | search tokens › counts repeated tokens | `crates/domain/tests/search_fork.rs` | ported |  |
+| `apps/slices/src/space/search.test.ts:227` | search tokens › splits query runs of unsegmented scripts into pairs and phrases | `crates/domain/src/search/tokenize.rs` (unit) | ported | the parser is private |
 | `apps/slices/src/space/search.test.ts:245` | search index › indexes a stale tab's rename to %s from storage |  | skip | web multi-tab (leader tab, cross-tab channel) |
 | `apps/slices/src/space/search.test.ts:280` | search index › adds and renames tasks without reading storage in the action |  | skip | HyperDB internals |
 | `apps/slices/src/space/search.test.ts:308` | search index › keeps an item queued when it changes during a drain |  | skip | HyperDB internals |
 | `apps/slices/src/space/search.test.ts:338` | search index › keeps another tab's newer entry when a drain dequeues |  | skip | web multi-tab (leader tab, cross-tab channel) |
 | `apps/slices/src/space/search.test.ts:362` | search index › queues merges from other tabs too |  | skip | web multi-tab (leader tab, cross-tab channel) |
-| `apps/slices/src/space/search.test.ts:384` | search index › follows task edits, conversions, trash and restore | `domain` | port (proposed) | adapt: drop note conversion |
+| `apps/slices/src/space/search.test.ts:384` | search index › follows task edits, conversions, trash and restore | `crates/domain/tests/search_fork.rs` | ported | adapt: notes cut, so the conversion is task → template (the task is deleted) |
 | `apps/slices/src/space/search.test.ts:405` | search index › indexes topic nodes only |  | skip | cut: mindmaps |
-| `apps/slices/src/space/search.test.ts:445` | search index › keeps counts, lengths and totals equal to a rebuild | `domain` | port (proposed) | index stays equal to a rebuild |
+| `apps/slices/src/space/search.test.ts:445` | search index › keeps counts, lengths and totals equal to a rebuild | `crates/domain/tests/search_fork.rs` | ported | adapt: notes and mindmaps cut; also randomized in `crates/domain/tests/search_index.rs` |
 | `apps/slices/src/space/search.test.ts:475` | search index › builds the index once after migration %s |  | skip | fork-internal storage migration |
-| `apps/slices/src/space/search.test.ts:505` | search index › keeps totals exact when a change is indexed twice | `domain` | port (proposed) | index idempotence |
-| `apps/slices/src/space/search.test.ts:524` | searchSpace › requires every word as a prefix and ranks title matches first | `domain` | port (proposed) | search |
-| `apps/slices/src/space/search.test.ts:533` | searchSpace › ranks %s | `domain` | port (proposed) | search |
-| `apps/slices/src/space/search.test.ts:554` | searchSpace › ranks todo tasks before done ones, then newest first | `domain` | port (proposed) | search |
-| `apps/slices/src/space/search.test.ts:566` | searchSpace › finds substrings of CJK text but not pairs found apart | `domain` | port (proposed) | search |
-| `apps/slices/src/space/search.test.ts:575` | searchSpace › searches %s text | `domain` | port (proposed) | search |
-| `apps/slices/src/space/search.test.ts:608` | searchHighlights › marks %j for %j | `domain` | port (proposed) | search highlights |
+| `apps/slices/src/space/search.test.ts:505` | search index › keeps totals exact when a change is indexed twice | `crates/domain/tests/search_fork.rs` | ported |  |
+| `apps/slices/src/space/search.test.ts:524` | searchSpace › requires every word as a prefix and ranks title matches first | `crates/domain/tests/search_fork.rs` | ported |  |
+| `apps/slices/src/space/search.test.ts:533` | searchSpace › ranks %s | `crates/domain/tests/search_fork.rs` | ported |  |
+| `apps/slices/src/space/search.test.ts:554` | searchSpace › ranks todo tasks before done ones, then newest first | `crates/domain/tests/search_fork.rs` | ported |  |
+| `apps/slices/src/space/search.test.ts:566` | searchSpace › finds substrings of CJK text but not pairs found apart | `crates/domain/tests/search_fork.rs` | ported |  |
+| `apps/slices/src/space/search.test.ts:575` | searchSpace › searches %s text | `crates/domain/tests/search_fork.rs` | ported | Korean open-syllable cases included (no `search-1` deviation) |
+| `apps/slices/src/space/search.test.ts:608` | searchHighlights › marks %j for %j | `crates/domain/tests/search_fork.rs` | ported | `search::highlights` |
 | `apps/slices/src/space/selection.test.ts:134` | appHandleDropMany › keeps drops in order on %s %s %s | `crates/domain/tests/selection.rs::keeps_drops_in_order_in_sections` | ported |  |
 | `apps/slices/src/space/selection.test.ts:149` | appHandleDropMany › keeps drops in order on %s %s %s | `crates/domain/tests/selection.rs::keeps_drops_in_order_in_days` | ported |  |
 | `apps/slices/src/space/selection.test.ts:163` | appHandleDropMany › skips drops onto themselves and keeps the rest | `crates/domain/tests/selection.rs::skips_drops_onto_themselves_and_keeps_the_rest` | ported |  |
@@ -381,25 +381,25 @@ Notes for the porting tracks:
 | `apps/slices/src/space/stashEntries.test.ts:198` | stash task selectors › batch joins entries with tasks and applies state-specific ordering | `crates/domain/tests/ordering.rs::the_stash_orders_todo_by_key_and_done_by_toggle_time_then_id` | ported | adapt: no orphan entries (a stash position is a register of its task) |
 | `apps/slices/src/space/stashEntries.test.ts:239` | stash task selectors › rejects changing an entry taskId |  | skip | no DailyList/entry rows in IWillDo (day/stash are task registers, PLAN §3) |
 | `apps/slices/src/space/tables.test.ts:12` | storage identities › uses snake-case table names and camel-case model discriminators |  | skip | HyperDB internals |
-| `apps/slices/src/space/taskTemplates.test.ts:134` | taskTemplates timezone consistency › generates one task when the spring clock change maps two occurrences to one instant | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:168` | taskTemplates timezone consistency › generates tasks with the SAME IDs regardless of timezone | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:211` | taskTemplates timezone consistency › generates deterministic IDs despite 10-second clock drift between devices | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:253` | taskTemplates timezone consistency › generates deterministic IDs despite 10-second clock drift with MINUTELY rule | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:302` | taskTemplates timezone consistency › caps generation window to 2 weeks for a 10-minute rule after 1 year offline | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:338` | taskTemplates timezone consistency › generates daily tasks at day start (midnight local), not at template creation time | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:376` | taskTemplates timezone consistency › daily task at midnight is generated when local time passes midnight | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:416` | taskTemplates timezone consistency › daily task for next day is NOT generated before local midnight | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:451` | taskTemplates timezone consistency › finds daily tasks in a real-time range that crosses local midnight | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:483` | taskTemplates timezone consistency › generates tasks with the SAME IDs for MINUTELY rule across timezones | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:522` | taskTemplates timezone consistency › rejects reusing the source ID when converting between a task and a template | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:569` | taskTemplates timezone consistency › immediately generates today's task when converting a task to a template | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:640` | taskTemplates timezone consistency › keeps the checkpoint while nothing is due | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:675` | taskTemplates timezone consistency › advances the checkpoint whenever it generates a task | `domain` | port (proposed) | templates and recurrence |
-| `apps/slices/src/space/taskTemplates.test.ts:707` | taskTemplates timezone consistency › generates only the requested template | `domain` | port (proposed) | templates and recurrence |
+| `apps/slices/src/space/taskTemplates.test.ts:134` | taskTemplates timezone consistency › generates one task when the spring clock change maps two occurrences to one instant | `crates/domain/tests/recurrence_templates.rs` | ported | adapt (rec-4): HOURLY is rejected, so a rejection test |
+| `apps/slices/src/space/taskTemplates.test.ts:168` | taskTemplates timezone consistency › generates tasks with the SAME IDs regardless of timezone | `crates/domain/tests/recurrence_templates.rs` | ported |  |
+| `apps/slices/src/space/taskTemplates.test.ts:211` | taskTemplates timezone consistency › generates deterministic IDs despite 10-second clock drift between devices | `crates/domain/tests/recurrence_templates.rs` | ported |  |
+| `apps/slices/src/space/taskTemplates.test.ts:253` | taskTemplates timezone consistency › generates deterministic IDs despite 10-second clock drift with MINUTELY rule | `crates/domain/tests/recurrence_templates.rs` | ported | adapt (rec-4): MINUTELY is rejected, so a rejection test |
+| `apps/slices/src/space/taskTemplates.test.ts:302` | taskTemplates timezone consistency › caps generation window to 2 weeks for a 10-minute rule after 1 year offline | `crates/domain/tests/recurrence_templates.rs` | ported | adapt (rec-4): the 10-minute rule is rejected; the 2-week cap is checked with a daily rule |
+| `apps/slices/src/space/taskTemplates.test.ts:338` | taskTemplates timezone consistency › generates daily tasks at day start (midnight local), not at template creation time | `crates/domain/tests/recurrence_templates.rs` | ported |  |
+| `apps/slices/src/space/taskTemplates.test.ts:376` | taskTemplates timezone consistency › daily task at midnight is generated when local time passes midnight | `crates/domain/tests/recurrence_templates.rs` | ported |  |
+| `apps/slices/src/space/taskTemplates.test.ts:416` | taskTemplates timezone consistency › daily task for next day is NOT generated before local midnight | `crates/domain/tests/recurrence_templates.rs` | ported |  |
+| `apps/slices/src/space/taskTemplates.test.ts:451` | taskTemplates timezone consistency › finds daily tasks in a real-time range that crosses local midnight | `crates/domain/tests/recurrence_templates.rs` | ported | adapt (plan-2): the instant range becomes the local dates whose midnight it holds |
+| `apps/slices/src/space/taskTemplates.test.ts:483` | taskTemplates timezone consistency › generates tasks with the SAME IDs for MINUTELY rule across timezones | `crates/domain/tests/recurrence_templates.rs` | ported | adapt (rec-4): MINUTELY is rejected, so a rejection test |
+| `apps/slices/src/space/taskTemplates.test.ts:522` | taskTemplates timezone consistency › rejects reusing the source ID when converting between a task and a template | `domain` | port (proposed) | pending: `ops::convert_to_template`/`convert_to_task` (A-domain-core) need the "Conversion needs a new ID" guard; port after that merges (test drafted in the A-domain-rec report) |
+| `apps/slices/src/space/taskTemplates.test.ts:569` | taskTemplates timezone consistency › immediately generates today's task when converting a task to a template | `crates/domain/tests/recurrence_templates.rs` | ported | through `ops::convert_to_template`, then `recurrence::generate_template` (the caller generates after converting) |
+| `apps/slices/src/space/taskTemplates.test.ts:640` | taskTemplates timezone consistency › keeps the checkpoint while nothing is due | `crates/domain/tests/recurrence_templates.rs` | ported |  |
+| `apps/slices/src/space/taskTemplates.test.ts:675` | taskTemplates timezone consistency › advances the checkpoint whenever it generates a task | `crates/domain/tests/recurrence_templates.rs` | ported |  |
+| `apps/slices/src/space/taskTemplates.test.ts:707` | taskTemplates timezone consistency › generates only the requested template | `crates/domain/tests/recurrence_templates.rs` | ported | via `recurrence::generate_template` |
 | `apps/slices/src/space/taskTime.test.ts:121` | task time and duration › gives generated tasks the template time and duration |  | skip | cut: times/durations |
 | `apps/slices/src/space/taskTime.test.ts:141` | task time and duration › reads dated entries with their tasks for the requested dates only | `domain` | port (proposed) | agenda query by dates; adapt: drop time |
-| `apps/slices/src/space/taskTime.test.ts:165` | task time and duration › projects upcoming template occurrences exactly as generation creates them | `domain` | port (proposed) | upcoming template occurrences match generation; adapt: drop time |
-| `apps/slices/src/space/taskTime.test.ts:215` | task time and duration › puts late-evening sub-daily occurrences on their local day | `domain` | port (proposed) | sub-daily occurrences land on their local day; adapt: drop time |
+| `apps/slices/src/space/taskTime.test.ts:165` | task time and duration › projects upcoming template occurrences exactly as generation creates them | `crates/domain/tests/recurrence_templates.rs` | ported | adapt (plan-2): no template time |
+| `apps/slices/src/space/taskTime.test.ts:215` | task time and duration › puts late-evening sub-daily occurrences on their local day | `crates/domain/tests/recurrence_templates.rs` | ported | adapt (rec-4): HOURLY is rejected, so a rejection test |
 | `apps/slices/src/space/taskTime.test.ts:263` | task time and duration › ignores the template time for sub-daily rules |  | skip | cut: times/durations |
 | `apps/slices/src/space/taskTime.test.ts:287` | task time and duration › keeps the time across reschedules and drops it when unscheduled |  | skip | cut: times/durations |
 | `apps/slices/src/space/taskTime.test.ts:344` | task time and duration › carries time and duration over when a task becomes a template |  | skip | cut: times/durations |

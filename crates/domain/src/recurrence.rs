@@ -21,14 +21,26 @@
 //! - day = the date, key = [`instance_day_key`] (top of the day);
 //! - `created_at = toggled_at = date.utc_midnight_ms()`, created_by = the
 //!   template's creator, template link = `(template, date)`.
+//!
+//! Rules are read as the fork's `rrule@2.8.1` reads them and expanded with
+//! the `rrule` crate over the fork's "abstract UTC days" (DTSTART = the
+//! template's start date at 00:00 UTC), so an occurrence's date doesn't
+//! depend on any time zone. Only "today" does, and the caller passes it.
+
+mod rule;
+mod text;
 
 use crate::date::LocalDate;
-use crate::error::DomainResult;
-use crate::fields::Write;
-use crate::ids::Id;
-use crate::model::Template;
-use crate::order_key::OrderKey;
+use crate::error::{DomainError, DomainResult};
+use crate::fields::{ChecklistField, Field, TaskField, TemplateField, Write};
+use crate::ids::{Id, instance_checklist_id, instance_id};
+use crate::model::{
+    Assignee, ChecklistItem, ChecklistParent, DayPlacement, Home, TaskState, Template, TemplateLink,
+};
+use crate::order_key::{MAX_KEY_LEN, OrderKey};
 use crate::space::SpaceData;
+
+use rule::Rule;
 
 /// The fork's `MAX_GENERATION_WINDOW_MS` (look-back cap for catch-up).
 pub const GENERATION_WINDOW_DAYS: i32 = 14;
@@ -36,13 +48,23 @@ pub const GENERATION_WINDOW_DAYS: i32 = 14;
 /// The fork's `defaultRule`.
 pub const DEFAULT_RULE: &str = "FREQ=DAILY;INTERVAL=1";
 
+const INVALID_RULE: &str = "Invalid RFC 5545 recurrence rule";
+
+fn parse(rule: &str) -> DomainResult<Rule> {
+    Rule::new(rule).ok_or_else(|| DomainError::invalid(INVALID_RULE))
+}
+
 /// Parses `rule` (with or without an `RRULE:` prefix; any DTSTART in it is
 /// ignored) and requires FREQ to be DAILY, WEEKLY, MONTHLY or YEARLY
 /// (times are cut, PLAN §0). `Invalid("Invalid RFC 5545 recurrence rule")`
 /// otherwise. `UNTIL` is an inclusive local date (deviation `rec-3`).
+///
+/// Also rejected, as times of day: `BYHOUR`, `BYMINUTE`, `BYSECOND`; and the
+/// combinations RFC 5545 forbids that the `rrule` crate refuses (e.g.
+/// `BYMONTHDAY` with `WEEKLY`, `BYYEARDAY` below `YEARLY`, zero or
+/// out-of-range `BY…` values), which rrule.js expanded loosely.
 pub fn validate_rule(rule: &str) -> DomainResult<()> {
-    let _ = rule;
-    todo!("A-domain")
+    parse(rule).map(|_| ())
 }
 
 /// The template's occurrence dates in `from..=to`, from its `start` on.
@@ -51,30 +73,64 @@ pub fn occurrences(
     from: LocalDate,
     to: LocalDate,
 ) -> DomainResult<Vec<LocalDate>> {
-    let _ = (template, from, to);
-    todo!("A-domain")
+    Ok(parse(&template.rule)?.dates(template.start, from, to))
 }
 
-/// A human-readable rule ("every day", "every week on Monday, Wednesday").
+/// A human-readable rule ("every day", "every week on Monday, Wednesday"):
+/// rrule.js's `toText`, as the fork showed it. A rule that doesn't parse is
+/// returned as written.
 pub fn rule_text(rule: &str) -> String {
-    let _ = rule;
-    todo!("A-domain")
+    match rule::parse(rule) {
+        Some(parts) => text::to_text(&parts),
+        None => rule.trim().to_owned(),
+    }
 }
+
+/// Base-62 digits without `'0'`, so suffixes never end a key in `'0'`.
+const SUFFIX_DIGITS: &[u8; 61] = b"123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const SUFFIX_LEN: usize = 3;
 
 /// The section key of the instance for `date`: strictly after
 /// `template_key`, and before any key that doesn't extend `template_key`;
 /// later dates sort closer to the template.
+///
+/// It is `template_key` plus a fixed-width suffix counting down from the
+/// last representable date. A template key too long to extend within
+/// `MAX_KEY_LEN` is returned as is (the instance ties with its template and
+/// sorts next to it by id).
 pub fn instance_home_key(template_key: &str, date: LocalDate) -> OrderKey {
-    let _ = (template_key, date);
-    todo!("A-domain")
+    if template_key.len() + SUFFIX_LEN > MAX_KEY_LEN {
+        return template_key.to_owned();
+    }
+    let mut n = LocalDate::MAX.days_since_epoch() - date.days_since_epoch();
+    let mut suffix = [0u8; SUFFIX_LEN];
+    for digit in suffix.iter_mut().rev() {
+        *digit = SUFFIX_DIGITS[n.rem_euclid(61) as usize];
+        n = n.div_euclid(61);
+    }
+    let mut key = template_key.to_owned();
+    key.push_str(std::str::from_utf8(&suffix).expect("ascii"));
+    key
 }
+
+const DAY_PREFIX: &str = "00";
 
 /// The day-list key of a generated instance: before every key the plain
 /// key functions generate for that day ("top of the day"), ordered among
 /// generated instances by their template's key.
+///
+/// It is `"00"` plus the template key without its trailing `'0'`s (fork
+/// keys such as `a0` end in one; dropping them keeps the order and keeps the
+/// key from ending in `'0'`), cut to `MAX_KEY_LEN`. Plain keys start at `V`
+/// and only reach `00` after about ten insertions in front of each other.
 pub fn instance_day_key(template_key: &str) -> OrderKey {
-    let _ = template_key;
-    todo!("A-domain")
+    let room = MAX_KEY_LEN - DAY_PREFIX.len();
+    let body = template_key.get(..room).unwrap_or(template_key);
+    let body = body.trim_end_matches('0');
+    if body.is_empty() {
+        return format!("{DAY_PREFIX}1");
+    }
+    format!("{DAY_PREFIX}{body}")
 }
 
 /// One generated instance.
@@ -102,12 +158,182 @@ pub struct GenerationRun {
 /// template's checkpoint day on, whose instance id the space doesn't know,
 /// by (date, template key, template id).
 pub fn upcoming(space: &SpaceData, from: LocalDate, to: LocalDate) -> Vec<crate::query::Upcoming> {
-    let _ = (space, from, to);
-    todo!("A-domain")
+    let mut found: Vec<(LocalDate, &OrderKey, Id, Id)> = Vec::new();
+    for template in space.templates.values() {
+        let Ok(rule) = parse(&template.rule) else {
+            continue;
+        };
+        for date in rule.dates(template.start, from.max(template.checkpoint), to) {
+            let id = instance_id(space.id, template.id, date);
+            if !space.knows(id) {
+                found.push((date, &template.home.key, template.id, id));
+            }
+        }
+    }
+    found.sort();
+    found
+        .into_iter()
+        .map(|(date, _, template, id)| crate::query::Upcoming { template, date, id })
+        .collect()
 }
 
 /// Every due instance of every template.
 pub fn generate_due(space: &SpaceData, today: LocalDate) -> GenerationRun {
-    let _ = (space, today);
-    todo!("A-domain")
+    let mut run = GenerationRun::default();
+    for template in space.templates.values() {
+        generate_into(space, template, today, &mut run);
+    }
+    run
+}
+
+/// [`generate_due`] for one template (the fork's `generateTasksForTemplate`,
+/// run after a template is created, edited or converted from a task). An
+/// unknown template generates nothing.
+pub fn generate_template(space: &SpaceData, template: Id, today: LocalDate) -> GenerationRun {
+    let mut run = GenerationRun::default();
+    if let Some(template) = space.templates.get(&template) {
+        generate_into(space, template, today, &mut run);
+    }
+    run
+}
+
+fn generate_into(
+    space: &SpaceData,
+    template: &Template,
+    today: LocalDate,
+    run: &mut GenerationRun,
+) {
+    let Ok(rule) = parse(&template.rule) else {
+        run.skipped.push(template.id);
+        return;
+    };
+    let from = template
+        .checkpoint
+        .max(today.add_days(-GENERATION_WINDOW_DAYS));
+    let before = run.instances.len();
+    for date in rule.dates(template.start, from, today) {
+        let id = instance_id(space.id, template.id, date);
+        if space.knows(id) {
+            continue;
+        }
+        run.instances.push(Generated {
+            template: template.id,
+            date,
+            id,
+            writes: instance_writes(space, template, date, id),
+        });
+    }
+    if run.instances.len() > before {
+        run.checkpoints.push(Write {
+            id: template.id,
+            field: Field::Template(TemplateField::Checkpoint(today)),
+        });
+    }
+}
+
+/// The template's own assignee, else its project's default, else unset
+/// (the fork copies the template's, then `assignProjectDefaultOwner` fills
+/// an absent one when the entry is created).
+fn instance_assignee(space: &SpaceData, template: &Template) -> Assignee {
+    match template.assignee {
+        Assignee::Unset => space
+            .project_of_section(template.home.section)
+            .and_then(|p| p.default_assignee)
+            .map_or(Assignee::Unset, Assignee::User),
+        set => set,
+    }
+}
+
+fn instance_writes(space: &SpaceData, template: &Template, date: LocalDate, id: Id) -> Vec<Write> {
+    let ms = date.utc_midnight_ms();
+    let task = |field| Write {
+        id,
+        field: Field::Task(field),
+    };
+    let mut writes = vec![
+        task(TaskField::CreatedAt(ms)),
+        task(TaskField::Home(Home {
+            section: template.home.section,
+            key: instance_home_key(&template.home.key, date),
+        })),
+        task(TaskField::Title(template.title.clone())),
+        task(TaskField::Description(String::new())),
+        task(TaskField::State(TaskState::Todo)),
+        task(TaskField::Nature(template.nature)),
+        task(TaskField::Day(Some(DayPlacement {
+            date,
+            key: instance_day_key(&template.home.key),
+        }))),
+        task(TaskField::Assignee(instance_assignee(space, template))),
+        task(TaskField::ToggledAt(ms)),
+        task(TaskField::Template(Some(TemplateLink {
+            template: template.id,
+            date,
+        }))),
+        task(TaskField::CreatedBy(template.created_by)),
+    ];
+    let mut items: Vec<&ChecklistItem> = space
+        .checklist
+        .values()
+        .filter(|item| item.parent == ChecklistParent::Template(template.id))
+        .collect();
+    items.sort_by(|a, b| (&a.key, a.id).cmp(&(&b.key, b.id)));
+    for item in items {
+        let copy = instance_checklist_id(space.id, id, item.id);
+        let field = |field| Write {
+            id: copy,
+            field: Field::Checklist(field),
+        };
+        writes.extend([
+            field(ChecklistField::CreatedAt(ms)),
+            field(ChecklistField::Parent(ChecklistParent::Task(id))),
+            field(ChecklistField::Text(item.text.clone())),
+            field(ChecklistField::Done(false)),
+            field(ChecklistField::CheckedAt(None)),
+            field(ChecklistField::Key(item.key.clone())),
+            field(ChecklistField::CreatedBy(item.created_by)),
+        ]);
+    }
+    writes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(s: &str) -> LocalDate {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn home_keys_extend_the_template_key_counting_down() {
+        let t = "a0";
+        let k1 = instance_home_key(t, d("2026-03-01"));
+        let k2 = instance_home_key(t, d("2026-03-02"));
+        assert!(t < k2.as_str() && k2 < k1, "{k1} {k2}");
+        assert!(k1.starts_with(t) && !k1.ends_with('0'));
+        assert!(k1.as_str() < "a1");
+        let first = instance_home_key("V", LocalDate::MAX);
+        let last = instance_home_key("V", LocalDate::MIN);
+        assert_eq!(first, "V111");
+        assert!(first < last && last.len() == 4);
+        let long = "z".repeat(MAX_KEY_LEN - 2);
+        assert_eq!(instance_home_key(&long, d("2026-03-01")), long);
+    }
+
+    #[test]
+    fn day_keys_sit_on_top_and_follow_template_order() {
+        let keys = ["0V", "1", "V", "a0", "a00V", "a01", "a0V", "a1", "Zz"];
+        let mut sorted = keys;
+        sorted.sort_unstable();
+        let mapped: Vec<String> = sorted.iter().map(|k| instance_day_key(k)).collect();
+        assert!(mapped.windows(2).all(|w| w[0] < w[1]), "{mapped:?}");
+        for k in &mapped {
+            // Below what four plain insertions on top of "V" produce.
+            assert!(k.as_str() < "0V", "{k}");
+            assert!(!k.ends_with('0'));
+        }
+        assert_eq!(instance_day_key("a0"), "00a");
+        assert!(instance_day_key(&"z".repeat(MAX_KEY_LEN)).len() <= MAX_KEY_LEN);
+    }
 }
