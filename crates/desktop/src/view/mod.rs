@@ -347,6 +347,17 @@ impl MainView {
         }
     }
 
+    /// The keys this window binds to `command` (what help and tooltips
+    /// show).
+    pub fn config_keys(&self, command: CommandId) -> Vec<String> {
+        self.config
+            .keymap
+            .keys_for(command)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
     /// The description editor, while it's open.
     pub fn description_editor(&self) -> Option<Entity<TextareaState>> {
         match &self.form.as_ref()?.kind {
