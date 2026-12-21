@@ -375,8 +375,8 @@ async fn the_purge_job_runs_on_its_interval() {
     })
     .await
     .unwrap();
-    env.clock.advance(31 * DAY);
     let mut hints = env.state().subscribe();
+    env.clock.advance(31 * DAY);
     let hint = tokio::time::timeout(Duration::from_secs(5), hints.recv())
         .await
         .expect("the job ran")
