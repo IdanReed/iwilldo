@@ -185,7 +185,10 @@ async fn not_found() -> Response {
 /// `{"ok":true}` (unauthenticated, like the fork) while the database
 /// answers; 503 `{"ok":false}` otherwise.
 async fn health(State(state): State<SharedState>) -> Response {
-    match state.blocking(|inner| Ok(inner.store().server_id()?)).await {
+    match state
+        .blocking(|inner| Ok(inner.store().health_check()?))
+        .await
+    {
         Ok(_) => Json(json!({ "ok": true })).into_response(),
         Err(e) => {
             tracing::error!(error = %e.message, "health check failed");

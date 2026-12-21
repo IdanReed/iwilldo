@@ -369,6 +369,7 @@ impl From<StoreError> for ApiFailure {
         match e {
             StoreError::NotFound(what) => ApiFailure::not_found(format!("{what} not found")),
             StoreError::Conflict(message) => ApiFailure::conflict(message),
+            StoreError::Invalid(e) => ApiFailure::bad_request("invalid_change", e.to_string()),
             e @ (StoreError::Sqlite(_) | StoreError::TooNew(_)) => {
                 tracing::error!(error = %e, "store failed");
                 ApiFailure::internal("storage error")
