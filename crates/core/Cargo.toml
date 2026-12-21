@@ -9,6 +9,11 @@ license.workspace = true
 # Name is load-bearing: crates that derive facet types for typegen forward
 # `facet_typegen` to crux_core (Idid S2 gotcha 3).
 facet_typegen = ["crux_core/facet_typegen", "crux_http/facet_typegen"]
+# The fake shell (`iwilldo_core::testing`): an in-memory DeviceStore, a fixed
+# clock, scripted auth, parked HTTP and a fake server. Enabled for this
+# crate's integration tests by the dev-dependency on itself below; other
+# crates' tests (testkit, shells) may enable it too.
+testing = []
 
 [dependencies]
 iwilldo-domain = { path = "../domain" }
@@ -22,6 +27,8 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 [dev-dependencies]
+# Integration tests (`tests/*.rs`) use the fake shell.
+iwilldo-core = { path = ".", features = ["testing"] }
 crux_core = { version = "=0.20.0", features = ["testing"] }
 insta = { version = "1", features = ["json"] }
 

@@ -1,0 +1,56 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "account": {
+    "signed_in": {
+      "name": "Idan",
+      "email": "idan@example.com",
+      "color": "blue"
+    }
+  },
+  "server_url": "https://iwilldo.svc.idanreed.com",
+  "issuer": null,
+  "space": {
+    "name": "Home",
+    "is_owner": true,
+    "members": [
+      {
+        "user": "01900000-0000-7000-8000-0000000000a1",
+        "chip": {
+          "label": "Idan",
+          "short": "I",
+          "color": "blue"
+        },
+        "email": "idan@example.com",
+        "is_owner": true,
+        "is_you": true
+      },
+      {
+        "user": "01900000-0000-7000-8000-0000000000b2",
+        "chip": {
+          "label": "Noa",
+          "short": "N",
+          "color": "pink"
+        },
+        "email": "noa@example.com",
+        "is_owner": false,
+        "is_you": false
+      }
+    ],
+    "invites": [
+      "dana"
+    ]
+  },
+  "tokens": [
+    {
+      "agent": "01900000-0000-7000-8000-000000009001",
+      "name": "Claude Code",
+      "created": "Created 20 Dec 2026"
+    }
+  ],
+  "new_token": "iwd_secret_1",
+  "theme": "system",
+  "about": "IWillDo 0.1.0",
+  "error": null
+}

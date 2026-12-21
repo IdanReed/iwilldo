@@ -1,0 +1,8 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "state": "offline",
+  "label": "Offline · 4 changes waiting",
+  "pending": 4
+}

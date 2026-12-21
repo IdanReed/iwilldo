@@ -1,0 +1,10 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "id": "01900000-0000-7000-8000-000000050002",
+  "name": "Home",
+  "shared": true,
+  "yours_only": false,
+  "others": []
+}

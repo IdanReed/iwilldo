@@ -1,0 +1,11 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "confirm": {
+    "title": "Sign out?",
+    "message": "This device forgets its copy of your spaces. 4 changes haven't synced yet and will be lost.",
+    "confirm": "Sign out",
+    "destructive": true
+  }
+}

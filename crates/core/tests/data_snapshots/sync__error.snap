@@ -1,0 +1,8 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "state": "error",
+  "label": "Sync failed: HTTP 500 · 4 changes waiting",
+  "pending": 4
+}

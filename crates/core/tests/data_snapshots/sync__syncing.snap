@@ -1,0 +1,8 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "state": "syncing",
+  "label": "Syncing…",
+  "pending": 8
+}

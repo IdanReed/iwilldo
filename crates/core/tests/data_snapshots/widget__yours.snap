@@ -1,0 +1,28 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "title": "Today · Sun 20 Dec",
+  "rows": [
+    {
+      "task": "01a29352-b201-7000-80ab-cdef01234567",
+      "title": "Pay rent",
+      "done": false,
+      "nature": "red"
+    },
+    {
+      "task": "01a29352-b202-7000-80ab-cdef01234567",
+      "title": "Call the plumber",
+      "done": false,
+      "nature": "unknown"
+    },
+    {
+      "task": "01a29352-b203-7000-80ab-cdef01234567",
+      "title": "Water plants",
+      "done": true,
+      "nature": "green"
+    }
+  ],
+  "overdue": "1 overdue",
+  "empty": ""
+}

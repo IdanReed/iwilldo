@@ -1,0 +1,8 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "message": "Task \"Old\" was trashed",
+  "undo": true,
+  "id": 1
+}

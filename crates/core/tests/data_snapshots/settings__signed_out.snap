@@ -1,0 +1,14 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "account": "signed_out",
+  "server_url": "https://iwilldo.svc.idanreed.com",
+  "issuer": null,
+  "space": null,
+  "tokens": [],
+  "new_token": null,
+  "theme": "system",
+  "about": "IWillDo 0.1.0",
+  "error": null
+}
