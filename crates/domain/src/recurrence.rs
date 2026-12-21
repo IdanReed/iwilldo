@@ -19,6 +19,8 @@
 //! - home = the template's section, key = [`instance_home_key`] (right after
 //!   the template; later occurrences closer to it, as in the fork);
 //! - day = the date, key = [`instance_day_key`] (top of the day);
+//! - both keys end in a tag of the template's id, so instances of templates
+//!   with equal keys never tie (a tie forces a re-key, review M1 #3);
 //! - `created_at = toggled_at = date.utc_midnight_ms()`, created_by = the
 //!   template's creator, template link = `(template, date)`.
 //!
@@ -89,17 +91,38 @@ pub fn rule_text(rule: &str) -> String {
 /// Base-62 digits without `'0'`, so suffixes never end a key in `'0'`.
 const SUFFIX_DIGITS: &[u8; 61] = b"123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const SUFFIX_LEN: usize = 3;
+/// Digits of [`template_tag`].
+const TAG_LEN: usize = 4;
 
-/// The section key of the instance for `date`: strictly after
+/// A short, deterministic tag of a template id: [`TAG_LEN`] digits of
+/// [`SUFFIX_DIGITS`] from a 64-bit FNV-1a hash of its bytes. Appended to
+/// generated keys so instances of templates with equal keys don't tie
+/// (61⁴ ≈ 14 million values; a collision only costs a small re-key).
+fn template_tag(template: Id) -> [u8; TAG_LEN] {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in template.0.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let mut tag = [0u8; TAG_LEN];
+    for digit in &mut tag {
+        *digit = SUFFIX_DIGITS[(hash % 61) as usize];
+        hash /= 61;
+    }
+    tag
+}
+
+/// The section key of `template`'s instance for `date`: strictly after
 /// `template_key`, and before any key that doesn't extend `template_key`;
 /// later dates sort closer to the template.
 ///
-/// It is `template_key` plus a fixed-width suffix counting down from the
-/// last representable date. A template key too long to extend within
-/// `MAX_KEY_LEN` is returned as is (the instance ties with its template and
-/// sorts next to it by id).
-pub fn instance_home_key(template_key: &str, date: LocalDate) -> OrderKey {
-    if template_key.len() + SUFFIX_LEN > MAX_KEY_LEN {
+/// It is `template_key`, a fixed-width suffix counting down from the last
+/// representable date, then the template's tag (so two templates with equal
+/// keys never give their instances equal keys). A template key too long to
+/// extend within `MAX_KEY_LEN` is returned as is (the instance ties with its
+/// template and sorts next to it by id).
+pub fn instance_home_key(template_key: &str, template: Id, date: LocalDate) -> OrderKey {
+    if template_key.len() + SUFFIX_LEN + TAG_LEN > MAX_KEY_LEN {
         return template_key.to_owned();
     }
     let mut n = LocalDate::MAX.days_since_epoch() - date.days_since_epoch();
@@ -110,27 +133,48 @@ pub fn instance_home_key(template_key: &str, date: LocalDate) -> OrderKey {
     }
     let mut key = template_key.to_owned();
     key.push_str(std::str::from_utf8(&suffix).expect("ascii"));
+    key.push_str(std::str::from_utf8(&template_tag(template)).expect("ascii"));
     key
 }
 
 const DAY_PREFIX: &str = "00";
+/// Ends the escaped template key; sorts below every escaped digit.
+const DAY_TERMINATOR: &str = "00";
 
-/// The day-list key of a generated instance: before every key the plain
+/// The day-list key of `template`'s instances: before every key the plain
 /// key functions generate for that day ("top of the day"), ordered among
-/// generated instances by their template's key.
+/// generated instances by their template's key, and never equal for two
+/// templates (review M1 #3: ties force re-keys, which rewrite other rows'
+/// `day` registers).
 ///
-/// It is `"00"` plus the template key without its trailing `'0'`s (fork
-/// keys such as `a0` end in one; dropping them keeps the order and keeps the
-/// key from ending in `'0'`), cut to `MAX_KEY_LEN`. Plain keys start at `V`
-/// and only reach `00` after about ten insertions in front of each other.
-pub fn instance_day_key(template_key: &str) -> OrderKey {
-    let room = MAX_KEY_LEN - DAY_PREFIX.len();
-    let body = template_key.get(..room).unwrap_or(template_key);
-    let body = body.trim_end_matches('0');
-    if body.is_empty() {
-        return format!("{DAY_PREFIX}1");
+/// It is `"00"`, the template key with each `'0'` written `"01"`, the
+/// terminator `"00"`, then the template's tag. The escape keeps the
+/// template keys' order strict even for keys that extend each other with
+/// `'0'`s (`a` < `a0` < `a00V`, as fork keys do), the terminator sorts below
+/// any escaped digit, and the tag (never `'0'`) breaks ties between equal
+/// template keys and keeps the key from ending in `'0'`. A template key
+/// whose escape doesn't fit within `MAX_KEY_LEN` is cut (only the tag then
+/// orders such instances). Plain keys start at `V` and only reach `00` after
+/// about ten insertions in front of each other.
+pub fn instance_day_key(template_key: &str, template: Id) -> OrderKey {
+    let room = MAX_KEY_LEN - DAY_PREFIX.len() - DAY_TERMINATOR.len() - TAG_LEN;
+    let mut key = String::with_capacity(MAX_KEY_LEN);
+    key.push_str(DAY_PREFIX);
+    for c in template_key.chars() {
+        let escaped = if c == '0' { "01" } else { "" };
+        let width = if c == '0' { 2 } else { c.len_utf8() };
+        if key.len() - DAY_PREFIX.len() + width > room {
+            break;
+        }
+        if escaped.is_empty() {
+            key.push(c);
+        } else {
+            key.push_str(escaped);
+        }
     }
-    format!("{DAY_PREFIX}{body}")
+    key.push_str(DAY_TERMINATOR);
+    key.push_str(std::str::from_utf8(&template_tag(template)).expect("ascii"));
+    key
 }
 
 /// One generated instance.
@@ -254,7 +298,7 @@ fn instance_writes(space: &SpaceData, template: &Template, date: LocalDate, id: 
         task(TaskField::CreatedAt(ms)),
         task(TaskField::Home(Home {
             section: template.home.section,
-            key: instance_home_key(&template.home.key, date),
+            key: instance_home_key(&template.home.key, template.id, date),
         })),
         task(TaskField::Title(template.title.clone())),
         task(TaskField::Description(String::new())),
@@ -262,7 +306,7 @@ fn instance_writes(space: &SpaceData, template: &Template, date: LocalDate, id: 
         task(TaskField::Nature(template.nature)),
         task(TaskField::Day(Some(DayPlacement {
             date,
-            key: instance_day_key(&template.home.key),
+            key: instance_day_key(&template.home.key, template.id),
         }))),
         task(TaskField::Assignee(instance_assignee(space, template))),
         task(TaskField::ToggledAt(ms)),
@@ -305,35 +349,64 @@ mod tests {
         s.parse().unwrap()
     }
 
+    fn tid(n: u128) -> Id {
+        Id(uuid::Uuid::from_u128(n))
+    }
+
+    fn tag(n: u128) -> String {
+        String::from_utf8(template_tag(tid(n)).to_vec()).unwrap()
+    }
+
     #[test]
     fn home_keys_extend_the_template_key_counting_down() {
         let t = "a0";
-        let k1 = instance_home_key(t, d("2026-03-01"));
-        let k2 = instance_home_key(t, d("2026-03-02"));
+        let k1 = instance_home_key(t, tid(1), d("2026-03-01"));
+        let k2 = instance_home_key(t, tid(1), d("2026-03-02"));
         assert!(t < k2.as_str() && k2 < k1, "{k1} {k2}");
         assert!(k1.starts_with(t) && !k1.ends_with('0'));
         assert!(k1.as_str() < "a1");
-        let first = instance_home_key("V", LocalDate::MAX);
-        let last = instance_home_key("V", LocalDate::MIN);
-        assert_eq!(first, "V111");
-        assert!(first < last && last.len() == 4);
+        let first = instance_home_key("V", tid(1), LocalDate::MAX);
+        let last = instance_home_key("V", tid(1), LocalDate::MIN);
+        assert_eq!(first, format!("V111{}", tag(1)));
+        assert!(first < last && last.len() == 4 + TAG_LEN);
         let long = "z".repeat(MAX_KEY_LEN - 2);
-        assert_eq!(instance_home_key(&long, d("2026-03-01")), long);
+        assert_eq!(instance_home_key(&long, tid(1), d("2026-03-01")), long);
+        // Equal template keys: the tag tells the instances apart.
+        assert_ne!(
+            instance_home_key("V", tid(1), d("2026-03-01")),
+            instance_home_key("V", tid(2), d("2026-03-01"))
+        );
     }
 
     #[test]
     fn day_keys_sit_on_top_and_follow_template_order() {
-        let keys = ["0V", "1", "V", "a0", "a00V", "a01", "a0V", "a1", "Zz"];
+        let keys = ["0V", "1", "V", "a", "a0", "a00V", "a01", "a0V", "a1", "Zz"];
         let mut sorted = keys;
         sorted.sort_unstable();
-        let mapped: Vec<String> = sorted.iter().map(|k| instance_day_key(k)).collect();
+        // Whatever the templates' tags, the order follows their keys.
+        let mapped: Vec<String> = sorted
+            .iter()
+            .enumerate()
+            .map(|(i, k)| instance_day_key(k, tid(1000 - i as u128)))
+            .collect();
         assert!(mapped.windows(2).all(|w| w[0] < w[1]), "{mapped:?}");
         for k in &mapped {
             // Below what four plain insertions on top of "V" produce.
             assert!(k.as_str() < "0V", "{k}");
             assert!(!k.ends_with('0'));
+            assert!(crate::order_key::is_valid_key(k), "{k}");
         }
-        assert_eq!(instance_day_key("a0"), "00a");
-        assert!(instance_day_key(&"z".repeat(MAX_KEY_LEN)).len() <= MAX_KEY_LEN);
+        assert_eq!(instance_day_key("a0", tid(7)), format!("00a0100{}", tag(7)));
+        for long in ["z".repeat(MAX_KEY_LEN), "0".repeat(MAX_KEY_LEN)] {
+            let k = instance_day_key(&long, tid(1));
+            assert!(
+                k.len() <= MAX_KEY_LEN && crate::order_key::is_valid_key(&k),
+                "{k}"
+            );
+        }
+        // Equal template keys never tie.
+        let tags: std::collections::BTreeSet<String> =
+            (0..200).map(|n| instance_day_key("V", tid(n))).collect();
+        assert_eq!(tags.len(), 200);
     }
 }

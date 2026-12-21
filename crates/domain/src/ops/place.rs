@@ -145,8 +145,10 @@ pub(crate) fn index_of(
 }
 
 /// The keys that put `moved` at index `to` of `list` (indexing the list
-/// without `moved`): usually one, every row's on a tie or exhausted keys,
-/// and none when `moved` already sits there between its neighbours.
+/// without `moved`): usually one; on a tie or exhausted keys, also those of
+/// the smallest run of rows around `to` that makes room (`plan_move_by`), so
+/// no other row's register is rewritten; none when `moved` already sits
+/// there between its neighbours.
 pub(crate) fn place(list: &[(Id, &str)], moved: Id, to: usize) -> Vec<(Id, String)> {
     if let Some(at) = list.iter().position(|(id, _)| *id == moved)
         && at == to

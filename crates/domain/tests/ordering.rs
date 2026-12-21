@@ -752,7 +752,7 @@ fn updates_are_all_or_nothing_and_a_state_change_stamps_the_toggle_time() {
 }
 
 #[test]
-fn moves_between_fork_keys_write_one_key_and_ties_rekey_the_list() {
+fn moves_between_fork_keys_write_one_key_and_ties_rekey_the_tied_run() {
     let mut env = Env::default();
     // Imported fork keys: `a0`, `a0Xk9`, `a1`.
     let fork = space()
@@ -776,11 +776,14 @@ fn moves_between_fork_keys_write_one_key_and_ties_rekey_the_list() {
     );
 
     // Two rows that tie (concurrent offline inserts): placing between them
-    // re-keys the list, in its shown order.
+    // re-keys the smallest run that makes room (review M1 #3): one side of
+    // the tie, here `p` (the run reaching furthest towards the start), and
+    // the moved row. `q` keeps its key, and so does `r` further down.
     let tied = space()
         .with_section(section("s", "p", "a"))
         .with_task(task("p", "s", "V"))
         .with_task(task("q", "s", "V"))
+        .with_task(task("r", "s", "k"))
         .with_task(task("m", "other", "V"));
     let writes = move_to_section(
         &tied,
@@ -790,6 +793,11 @@ fn moves_between_fork_keys_write_one_key_and_ties_rekey_the_list() {
         Position::After(id("p")),
     )
     .unwrap();
-    assert_eq!(writes.len(), 3);
-    assert_eq!(section_order(&tied.applied(&writes), "s"), ["p", "m", "q"]);
+    let mut touched: Vec<String> = writes.iter().map(|w| name(w.id)).collect();
+    touched.sort();
+    assert_eq!(touched, ["m", "p"]);
+    assert_eq!(
+        section_order(&tied.applied(&writes), "s"),
+        ["p", "m", "q", "r"]
+    );
 }

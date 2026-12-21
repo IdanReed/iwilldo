@@ -11,7 +11,9 @@
 //! - A creation writes `CreatedAt = ctx.now_ms`, `CreatedBy = ctx.actor`, the
 //!   required registers, and every field that differs from the defaults.
 //! - Order keys come from `order_key::plan_move` over the destination list
-//!   as displayed (todo items; ties by id), so a move is usually one write.
+//!   as displayed (todo items; ties by id), so a move is usually one write;
+//!   a tie or exhausted keys re-key only the smallest run of rows around
+//!   the insertion point that makes room (review M1 #3).
 //!   The key bounds also count the list's done and trashed rows (which keep
 //!   their keys), so a new key never ties with one of them; a move that
 //!   leaves an item where it already is writes nothing.
