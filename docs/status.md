@@ -51,6 +51,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Log
 
+- 2026-12-21 ~01:30: usage limit stopped all 5 agents (A-sync, A-migrate, B3, B1a, B1b); resumed each by message after the reset, worktrees intact (B1a/B1b told to commit immediately: they had no commits).
 - 2026-12-20: A-domain-rec merged (642108b); orchestrator added the conversion-id guard (taskTemplates:522). T1 on main 310/310. B1b launched. Domain complete; waiting on A-sync's report and A-migrate.
 - 2026-12-20: A-domain-core merged (f978008), T1 green. B1a launched.
 - 2026-12-20: M2 contract merged into main (spike core → crates/spike). A-sync must rebase over `pub mod api;` in crates/sync/src/lib.rs.
