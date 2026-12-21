@@ -90,7 +90,7 @@ let
     unset WAYLAND_DISPLAY DISPLAY SWAYSOCK I3SOCK
     export XDG_RUNTIME_DIR="$work/run" HOME="$work/home"
     export XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_STATE_HOME="$work/state"
-    mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+    mkdir -m 700 "$XDG_RUNTIME_DIR"
     mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
     export FONTCONFIG_FILE=${fontsConf}
     export VK_DRIVER_FILES=${lavapipe} VK_ICD_FILENAMES=${lavapipe}
