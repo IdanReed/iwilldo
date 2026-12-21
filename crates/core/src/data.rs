@@ -15,7 +15,8 @@
 //! [`confirm_dialog`]/[`answer_confirm`] (settings confirmations),
 //! [`refresh_settings`] (load the token and invite lists when Settings
 //! opens), [`current_id`] (ids re-created by undo/redo), [`commit_in`],
-//! [`toast_with_undo`], [`member_chip`] and [`search_index`].
+//! [`toast_with_undo`], [`member_chip`], [`search_index`], [`utc_offset_ms`]
+//! and [`local_date`].
 //!
 //! Internals live in private modules under `data/`: `replica` (spaces,
 //! batches, merges, generation), `undo`, `lifecycle` (start, clock,
@@ -244,6 +245,17 @@ pub fn today(model: &Model) -> LocalDate {
 
 pub fn now_ms(model: &Model) -> i64 {
     model.data.clock.now_ms()
+}
+
+/// The shell zone's UTC offset at the last clock reading (ms).
+pub fn utc_offset_ms(model: &Model) -> i64 {
+    model.data.clock.offset_ms()
+}
+
+/// The local date of a Unix-ms instant in the shell's zone (for labels
+/// such as "Created … · 3 Dec" and "Deleted 3 days ago").
+pub fn local_date(model: &Model, ms: i64) -> LocalDate {
+    format::local_date(ms, model.data.clock.offset_ms())
 }
 
 /// The signed-in user and the acting creator (for `Ctx::actor`).

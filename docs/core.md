@@ -89,7 +89,7 @@ Per device, never synced, 100 steps each way (the fork's limit). Every committed
 The core is two halves (ADR 0003): `crate::data` (lifecycle, the replica, undo, generation, auth, sync, settings, widgets, toasts) and `crate::ui` (navigation, commands, editing, dialogs, drops and the whole view model). `ui` changes data only through `data`:
 
 - **Writes:** `data::commit(model, label, op)` runs a domain operation on the current space with a fresh `Ctx` (ids, `now`, `today`, the actor) and commits its writes as one undoable batch; `label` is the toast (with Undo), `None` for none. On `Err` nothing changes and the error is toasted. `commit_in` does the same in another space; `undo`, `redo`; `toast(model, text)`; `toast_with_undo` for flows that commit several batches.
-- **Reads:** `space`, `space_id`, `today`, `now_ms`, `actor`, `me`, `yours_only`, `platform`, `search(model, query, limit)` / `search_index`, `member_chip(model, user)`, `current_id(model, id)`.
+- **Reads:** `space`, `space_id`, `today`, `now_ms`, `utc_offset_ms`, `local_date(model, ms)`, `actor`, `me`, `yours_only`, `platform` (`capture_only`, `kind`, `debug`), `search(model, query, limit)` / `search_index` (the replica's index, updated with every batch), `member_chip(model, user)`, `current_id(model, id)`.
 - **View-model parts:** `phase`, `theme_vm`, `space_vm`, `sync_vm`, `settings_vm`, `toast_vm`, `widget_vm`, `confirm_dialog` (show it over any dialog of `ui`'s; answer with `answer_confirm(model, confirmed)`).
 - **Lifecycle:** `is_ready`; `defer(model, event)` keeps a `ui` event that arrived before the replica (`Capture` from `iwilldo add`) until it is ready.
 - **Preferences:** `pref(model, key)` / `set_pref(model, key, value)`, persisted with `Store::SetPref` after the update. `data::keys` lists the keys the data half reads (`space`, `yours_only`, `theme`, `server_url`, `issuer`, `me`, `last_sync_ms`); `ui` keeps its own under a `ui.` prefix.
@@ -108,4 +108,4 @@ The data half's tests are `crates/core/tests/data_*.rs`; their insta snapshots a
 
 ## Commands, focus and view models (B1b)
 
-*(B1b adds: the command set by row, focus geometry and moves, pointer drops, editing, dialogs, search, trash and help, mobile select mode and the schedule sheet, quick capture, and the view-model fixtures in `fixtures/viewmodels/`.)*
+The `ui` half's guide (the command set by row, focus geometry and moves, pointer drops, editing, dialogs, search, trash and help, mobile select mode and the schedule sheet, quick capture, and the view-model fixtures in `fixtures/viewmodels/`) is `docs/core-ui.md`, to be folded in here.
