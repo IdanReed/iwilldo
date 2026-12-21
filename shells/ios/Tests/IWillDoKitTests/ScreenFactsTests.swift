@@ -307,7 +307,7 @@ final class ScreenFactsTests: XCTestCase {
             XCTAssertTrue(s.detailPushed)
             XCTAssertEqual(d.facts.map(\.label), ["Home", "Day", ""])
             XCTAssertEqual(d.checklist.items.first.map { if case .header(let h) = $0 { return h.subtitle } else { return "" } }, "1/3")
-            XCTAssertEqual(d.editTitle, .command(command: .editTitle))
+            XCTAssertEqual(d.editTitle, [d.vm.row.focusEvent, .command(command: .editTitle)], "refocus the detail's row, then edit")
             XCTAssertEqual(d.actions.last?.destructive, true)
         },
         "overlay__help": { s in

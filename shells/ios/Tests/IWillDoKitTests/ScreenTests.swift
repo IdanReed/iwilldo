@@ -169,9 +169,14 @@ final class ScreenTests: XCTestCase {
     }
 
     private func checkActions(_ name: String, _ screen: AppScreen) {
-        let actions = (screen.detail?.actions ?? []) + (screen.selectBar?.actions ?? [])
-        for action in actions {
+        for action in screen.selectBar?.actions ?? [] {
             XCTAssertEqual(action.event, .command(command: action.vm.command), name)
+        }
+        if let detail = screen.detail {
+            // The detail's buttons act on its own row, whatever has the focus.
+            for action in detail.actions {
+                XCTAssertEqual(detail.run(action), [detail.vm.row.focusEvent, .command(command: action.vm.command)], name)
+            }
         }
     }
 

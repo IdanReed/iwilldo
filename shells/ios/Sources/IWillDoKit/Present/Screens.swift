@@ -181,20 +181,26 @@ public struct DetailScreen: Hashable {
         return facts
     }
 
-    /// Tapping the title edits it; the description, likewise. Both act on
-    /// the focused row, which opening the detail focused.
-    public var editTitle: Event { .command(command: .editTitle) }
-    public var editDescription: Event { .command(command: .editDescription) }
-    public var addChecklistItem: Event { .command(command: .addChecklistItem) }
+    /// The detail's buttons run commands, which act on the focused row. A tap
+    /// in the checklist moves the focus to an item, so every button first
+    /// focuses the detail's own row again (as opening the detail did), then
+    /// runs its command.
+    public func run(_ command: CommandId) -> Gesture { vm.row.run(command) }
+    public func run(_ action: ActionModel) -> Gesture { run(action.vm.command) }
+
+    /// Tapping the title edits it; the description, likewise.
+    public var editTitle: Gesture { run(.editTitle) }
+    public var editDescription: Gesture { run(.editDescription) }
+    public var addChecklistItem: Gesture { run(.addChecklistItem) }
 
     /// The nature picker (tasks and templates): must, nice, none. The
     /// labels are the core's help labels for the same commands.
-    public var natureChoices: [(label: String, nature: NatureVm, event: Event)] {
+    public var natureChoices: [(label: String, nature: NatureVm, gesture: Gesture)] {
         guard vm.kind == .task || vm.kind == .template else { return [] }
         return [
-            ("Must do", .red, .command(command: .natureRed)),
-            ("Nice to do", .green, .command(command: .natureGreen)),
-            ("Clear nature", .unknown, .command(command: .natureUnknown)),
+            ("Must do", .red, run(.natureRed)),
+            ("Nice to do", .green, run(.natureGreen)),
+            ("Clear nature", .unknown, run(.natureUnknown)),
         ]
     }
 }

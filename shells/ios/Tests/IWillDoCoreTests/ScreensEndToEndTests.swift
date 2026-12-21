@@ -1,0 +1,344 @@
+import Foundation
+import IWillDoCore
+import IWillDoTestSupport
+import XCTest
+
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// The matrix rows driven through the screens' own mappings against the
+/// real core (iwilldo-ffi over `DeviceStore`): every gesture below is what a
+/// SwiftUI view sends from `AppScreen`, and every check reads `AppScreen`.
+/// Noon UTC, Sunday 2026-12-20; the plan shows 14 – 27 December.
+final class ScreensEndToEndTests: XCTestCase {
+    private var dir: TempDir!
+    private var databasePath: String { dir.path + "/data/iwilldo.db" }
+    private var filesDir: String { dir.path + "/files" }
+    private let today = "2026-12-20"
+    private let tomorrow = "2026-12-21"
+
+    override func setUp() {
+        dir = TempDir()
+    }
+
+    override func tearDown() {
+        dir.remove()
+    }
+
+    private func launch(seed: Bool = true, widgets: WidgetsHandler = WidgetsHandler()) -> TestShell {
+        if seed { XCTAssertFalse(DevTools.seedLocalSpace(databasePath: databasePath, name: "Personal").isEmpty) }
+        let path = databasePath
+        let files = filesDir
+        let shell = TestShell(widgets: widgets) { processEffects in
+            FfiBridge(databasePath: path, filesDir: files, processEffects: processEffects)
+        }
+        shell.executor.sync { shell.core.start(filesDir: files, debug: true) }
+        XCTAssertTrue(shell.wait { $0.phase != .loading })
+        return shell
+    }
+
+    private func capture(_ shell: TestShell, _ texts: String...) {
+        for text in texts {
+            let title = text.components(separatedBy: " @")[0].components(separatedBy: " +")[0]
+            shell.send(.capture(text: text))
+            XCTAssertTrue(shell.wait { $0.toast?.message.contains("“\(title)”") == true }, title)
+        }
+    }
+
+    private func titles(_ shell: TestShell, on date: String) -> [String] {
+        shell.view.tasks(on: date).map(\.0)
+    }
+
+    private func planIndex(_ shell: TestShell, _ title: String, on date: String) -> Int? {
+        shell.screen.plan.list.items.firstIndex { $0.row?.title == title && $0.row?.row.list == .day(date: date) }
+    }
+
+    private func headerIndex(_ shell: TestShell, _ date: String) -> Int {
+        shell.screen.plan.list.items.firstIndex { $0.id == "header/day:\(date)" }!
+    }
+
+    private func choose(_ shell: TestShell, _ label: String) throws {
+        guard case .choose(let dialog)? = shell.screen.dialog else { return XCTFail("a list dialog") }
+        let choice = try XCTUnwrap(dialog.choices.first { $0.label == label }, label)
+        shell.send(try XCTUnwrap(choice.event, "\(label) is enabled"))
+    }
+
+    // MARK: Plan: drag across a day header
+
+    func testDraggingPastADayHeaderMovesTheTaskToThatDay() throws {
+        let shell = launch()
+        defer { shell.close() }
+        capture(shell, "a @today", "b @today", "x @tomorrow", "y @tomorrow")
+        let b = try XCTUnwrap(planIndex(shell, "b", on: today))
+        let x = try XCTUnwrap(planIndex(shell, "x", on: tomorrow))
+        // b dropped in the gap below x: one gesture, one event.
+        let drop = try XCTUnwrap(shell.screen.plan.list.drop(from: b, to: x + 1))
+        shell.send(drop)
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.tomorrow).map(\.0) == ["x", "b", "y"] })
+        XCTAssertEqual(titles(shell, on: today), ["a"])
+        XCTAssertNotNil(shell.screen.toast?.undo, "a move offers Undo")
+
+        // Into an empty day, through its header.
+        let a = try XCTUnwrap(planIndex(shell, "a", on: today))
+        let empty = headerIndex(shell, "2026-12-23")
+        shell.send(try XCTUnwrap(shell.screen.plan.list.drop(from: a, to: empty + 1)))
+        XCTAssertTrue(shell.wait { $0.tasks(on: "2026-12-23").map(\.0) == ["a"] })
+
+        // The snackbar's Undo puts it back.
+        shell.send(try XCTUnwrap(shell.screen.toast?.undo))
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.today).map(\.0) == ["a"] })
+    }
+
+    // MARK: the schedule sheet
+
+    func testASwipeOpensTheScheduleSheetAndAChoiceMovesTheTask() throws {
+        let shell = launch()
+        defer { shell.close() }
+        capture(shell, "Read Dune +stash")
+        shell.send(.nav(.selectSource(source: .stash)))
+        XCTAssertTrue(shell.wait { $0.sources.selected == .stash })
+        let row = try XCTUnwrap(shell.screen.sources.lists.rows.first { $0.title == "Read Dune" })
+        shell.send(try XCTUnwrap(row.swipe))
+        XCTAssertTrue(shell.wait { if case .choose? = $0.dialog { return true } else { return false } })
+        guard case .choose(let sheet)? = shell.screen.dialog else { return XCTFail("the schedule sheet") }
+        XCTAssertEqual(sheet.title, "Read Dune")
+        XCTAssertTrue(sheet.choices.contains { $0.label == "Pick date…" })
+        try choose(shell, "Tomorrow")
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.tomorrow).map(\.0) == ["Read Dune"] })
+        XCTAssertNil(shell.screen.dialog)
+    }
+
+    // MARK: select mode and bulk actions
+
+    func testSelectModeTapsToggleAndTheBarRunsOnTheSelection() throws {
+        let shell = launch()
+        defer { shell.close() }
+        capture(shell, "a @today", "b @today", "c @today")
+        shell.send(Chrome.select)
+        XCTAssertTrue(shell.wait { $0.layout.selectMode })
+        for title in ["a", "c"] {
+            let row = try XCTUnwrap(shell.screen.plan.list.rows.first { $0.title == title })
+            shell.send(row.tap(selectMode: true))
+        }
+        XCTAssertTrue(shell.wait { $0.selection.count == 2 })
+        let bar = try XCTUnwrap(shell.screen.selectBar)
+        XCTAssertEqual(bar.label, "2 selected")
+        let stash = try XCTUnwrap(bar.actions.first { $0.vm.command == .stash && $0.enabled })
+        shell.send(stash.event)
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.today).map(\.0) == ["b"] }, "stashing a day row unschedules it")
+        shell.send(.nav(.selectSource(source: .stash)))
+        XCTAssertTrue(shell.wait { Set($0.listed.map(\.0)) == ["a", "c"] })
+        // Shake (or the menu): undo.
+        shell.send(ShakeUndo.undo)
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.today).map(\.0) == ["a", "b", "c"] })
+        shell.send(SelectBar.done)
+        XCTAssertTrue(shell.wait { !$0.layout.selectMode })
+    }
+
+    func testCopyAndPasteFromAContextMenu() throws {
+        let shell = launch()
+        defer { shell.close() }
+        capture(shell, "a @today", "b @tomorrow")
+        let a = try XCTUnwrap(shell.screen.plan.list.rows.first { $0.title == "a" })
+        shell.send(a.row.run(.cut))
+        XCTAssertTrue(shell.wait { $0.selection.clipboard != nil })
+        XCTAssertEqual(shell.screen.chrome.clipboard, "1 cut")
+        let b = try XCTUnwrap(shell.screen.plan.list.rows.first { $0.title == "b" })
+        shell.send(b.row.run(.paste))
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.tomorrow).map(\.0) == ["b", "a"] })
+    }
+
+    // MARK: create, edit, complete, nature, checklists
+
+    func testQuickAddPreviewsAndCreates() throws {
+        let shell = launch()
+        defer { shell.close() }
+        shell.send(Chrome.quickAdd)
+        XCTAssertTrue(shell.wait { $0.editing?.kind == .capture })
+        let editor = try XCTUnwrap(shell.screen.editor)
+        shell.send(try XCTUnwrap(editor.typed("Call mum @tomorrow !r")))
+        XCTAssertTrue(shell.wait { AppScreen($0).editor?.preview?.contains("On: Tomorrow") == true })
+        shell.send(editor.submit("Call mum @tomorrow !r"))
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.tomorrow).map(\.0) == ["Call mum"] })
+        XCTAssertNil(shell.screen.editor)
+        XCTAssertEqual(shell.screen.plan.list.rows.first { $0.title == "Call mum" }?.nature, Palette.color("red", dark: false))
+    }
+
+    func testTheDetailEditsTitleNatureAndChecklist() throws {
+        let shell = launch()
+        defer { shell.close() }
+        capture(shell, "Vacuum @today")
+        let row = try XCTUnwrap(shell.screen.plan.list.rows.first { $0.title == "Vacuum" })
+        shell.send(row.tap(selectMode: false))
+        XCTAssertTrue(shell.wait { $0.detail?.title == "Vacuum" })
+        var detail = try XCTUnwrap(shell.screen.detail)
+
+        shell.send(detail.editTitle)
+        XCTAssertTrue(shell.wait { $0.editing?.kind == .title })
+        shell.send(try XCTUnwrap(shell.screen.editor).submit("Vacuum upstairs"))
+        XCTAssertTrue(shell.wait { $0.detail?.title == "Vacuum upstairs" })
+
+        detail = try XCTUnwrap(shell.screen.detail)
+        shell.send(detail.natureChoices[0].gesture)
+        XCTAssertTrue(shell.wait { $0.detail?.nature == .red })
+
+        shell.send(detail.addChecklistItem)
+        XCTAssertTrue(shell.wait { $0.editing?.kind == .newChecklistItem })
+        let item = try XCTUnwrap(shell.screen.editor)
+        shell.send(try XCTUnwrap(item.submitAndNext("Bedroom")))
+        XCTAssertTrue(shell.wait { $0.editing?.kind == .newChecklistItem && $0.detail?.checklist.rows.count == 1 })
+        shell.send(try XCTUnwrap(shell.screen.editor).submit("Hallway"))
+        XCTAssertTrue(shell.wait { $0.detail?.checklist.rows.map(\.title) == ["Bedroom", "Hallway"] })
+
+        // Reorder: Hallway above Bedroom.
+        detail = try XCTUnwrap(shell.screen.detail)
+        let hallway = try XCTUnwrap(detail.checklist.items.firstIndex { $0.row?.title == "Hallway" })
+        shell.send(try XCTUnwrap(detail.checklist.drop(from: hallway, to: 1)))
+        XCTAssertTrue(shell.wait { $0.detail?.checklist.rows.map(\.title) == ["Hallway", "Bedroom"] })
+        // Tick Hallway: done items go last ("1/2").
+        detail = try XCTUnwrap(shell.screen.detail)
+        shell.send(try XCTUnwrap(detail.checklist.rows[0].toggleDone))
+        XCTAssertTrue(shell.wait { view in
+            view.detail?.checklist.rows.map { "\($0.title) \($0.done)" } == ["Bedroom false", "Hallway true"]
+                && view.detail?.checklist.subtitle == "1/2"
+        })
+
+        // Done from the detail's action, then back.
+        detail = try XCTUnwrap(shell.screen.detail)
+        let done = try XCTUnwrap(detail.actions.first { $0.vm.command == .toggleDone })
+        shell.send(detail.run(done))
+        XCTAssertTrue(shell.wait { $0.detail?.done == true })
+        shell.send(AppScreen.back)
+        XCTAssertTrue(shell.wait { $0.detail == nil })
+    }
+
+    // MARK: recurring templates
+
+    func testConvertingATaskToATemplateThroughTheRuleForm() throws {
+        let shell = launch()
+        defer { shell.close() }
+        capture(shell, "Take out the trash @today")
+        let row = try XCTUnwrap(shell.screen.plan.list.rows.first { $0.title == "Take out the trash" })
+        shell.send(row.row.run(.convertToTemplate))
+        XCTAssertTrue(shell.wait { if case .rule? = $0.dialog { return true } else { return false } })
+        guard case .rule(var form)? = shell.screen.dialog else { return XCTFail("the rule form") }
+        form.freq = .weekly
+        form.weekdays = [0, 3]
+        shell.send(form.submit)
+        XCTAssertTrue(shell.wait { $0.dialog == nil })
+        shell.send(.nav(.selectSource(source: .inbox)))
+        XCTAssertTrue(shell.wait { view in
+            AppScreen(view).sources.lists.rows.contains { $0.kind == .template && $0.title == "Take out the trash" }
+        })
+        // Upcoming occurrences show in the plan, read-only.
+        XCTAssertTrue(shell.screen.plan.list.rows.contains { $0.isUpcoming && $0.dragKey == nil })
+    }
+
+    // MARK: search and trash
+
+    func testSearchGoesToTheTaskAndTheTrashRestores() throws {
+        let shell = launch()
+        defer { shell.close() }
+        capture(shell, "Paint the fence", "Pay rent @today")
+        shell.send(Chrome.search)
+        XCTAssertTrue(shell.wait { if case .search? = $0.overlay { return true } else { return false } })
+        guard case .search(let search)? = shell.screen.overlay else { return XCTFail("search") }
+        shell.send(search.typed("pai"))
+        XCTAssertTrue(shell.wait { view in
+            if case .search(let s)? = AppScreen(view).overlay { return s.results.map(\.title) == ["Paint the fence"] }
+            return false
+        })
+        XCTAssertEqual(shell.screen.modalHost, .overlay)
+        shell.send(OverlayModel.close)
+        XCTAssertTrue(shell.wait { $0.overlay == nil })
+
+        let rent = try XCTUnwrap(shell.screen.plan.list.rows.first { $0.title == "Pay rent" })
+        shell.send(rent.row.run(.trash))
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.today).isEmpty })
+        shell.send(Chrome.trash)
+        XCTAssertTrue(shell.wait { view in
+            if case .trash(let t)? = AppScreen(view).overlay { return t.rows.map(\.title) == ["Pay rent"] }
+            return false
+        })
+        guard case .trash(let trash)? = shell.screen.overlay else { return XCTFail("trash") }
+        shell.send(trash.rows[0].restore)
+        XCTAssertTrue(shell.wait { view in
+            if case .trash(let t)? = AppScreen(view).overlay { return t.isEmpty }
+            return false
+        })
+        shell.send(OverlayModel.close)
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.today).map(\.0) == ["Pay rent"] })
+    }
+
+    // MARK: sources: tree, Today, roll overdue
+
+    func testSourcesSelectAndProjectsComeFromTheActionMenu() throws {
+        let shell = launch()
+        defer { shell.close() }
+        shell.send(shell.screen.setTab(.sources))
+        XCTAssertTrue(shell.wait { $0.layout.mobileTab == .sources })
+        let inbox = try XCTUnwrap(shell.screen.sources.entries.first { $0.title == "Inbox" })
+        shell.send(inbox.tap)
+        XCTAssertTrue(shell.wait { $0.sources.selected == .inbox })
+        // The inbox entry's action menu offers a new project.
+        shell.send(inbox.vm.row.run(.actionMenu))
+        XCTAssertTrue(shell.wait { if case .choose? = $0.dialog { return true } else { return false } })
+        guard case .choose(let menu)? = shell.screen.dialog else { return XCTFail("menu") }
+        let newProject = try XCTUnwrap(menu.choices.first { $0.label.hasPrefix("New project") && $0.enabled }, "\(menu.choices.map(\.label))")
+        shell.send(try XCTUnwrap(newProject.event))
+        XCTAssertTrue(shell.wait { $0.editing?.kind == .newProject })
+        shell.send(try XCTUnwrap(shell.screen.editor).submit("Garden"))
+        XCTAssertTrue(shell.wait { $0.sources.entries.contains { $0.title == "Garden" } })
+    }
+
+    // MARK: the Today widget and quick capture from outside
+
+    func testTheWidgetPayloadFollowsTodaysList() throws {
+        let store = WidgetStore(container: dir.url.appendingPathComponent("group"))
+        let shell = launch(widgets: WidgetsHandler(store: store))
+        defer { shell.close() }
+        capture(shell, "Buy milk @today", "Later @tomorrow")
+        XCTAssertTrue(shell.executor.wait { store.read()?.rows.map(\.title) == ["Buy milk"] })
+        let model = TodayWidgetModel(try XCTUnwrap(store.read()), dark: false)
+        XCTAssertTrue(model.title.hasPrefix("Today"), model.title)
+        // A widget's add button opens quick capture.
+        shell.send(DeepLink.capture.events)
+        XCTAssertTrue(shell.wait { $0.editing?.kind == .capture })
+    }
+
+    func testSharedTextIsCapturedOnForeground() throws {
+        let queue = CaptureQueue(container: dir.url.appendingPathComponent("group"))
+        try queue.enqueue(try XCTUnwrap(CaptureQueue.line(text: "Read this", url: "https://example.com/a")))
+        let shell = launch()
+        defer { shell.close() }
+        shell.executor.sync {
+            Lifecycle(systemDark: false, captures: queue) { shell.core.update($0) }.foreground(systemDark: false)
+        }
+        shell.send(.nav(.selectSource(source: .inbox)))
+        XCTAssertTrue(shell.wait { $0.listed.map(\.0) == ["Read this https://example.com/a"] })
+    }
+
+    // MARK: settings, theme, background sync
+
+    func testSettingsAndTheme() throws {
+        let shell = launch()
+        defer { shell.close() }
+        shell.send(Chrome.settings)
+        XCTAssertTrue(shell.wait { if case .settings? = $0.overlay { return true } else { return false } })
+        guard case .settings(let settings)? = shell.screen.overlay else { return XCTFail("settings") }
+        XCTAssertEqual(settings.account, .signedOut)
+        XCTAssertTrue(settings.serverEditable, "a debug build")
+        shell.send(settings.setTheme(.dark))
+        XCTAssertTrue(shell.wait { $0.theme.dark && $0.theme.choice == .dark })
+        XCTAssertTrue(shell.screen.dark)
+    }
+
+    func testABackgroundRefreshWhileSignedOutHasNothingToDo() {
+        let shell = launch()
+        defer { shell.close() }
+        var result: Bool?
+        shell.executor.sync { BackgroundSync(core: shell.core).run { result = $0 } }
+        XCTAssertTrue(shell.executor.wait { result == true })
+    }
+}
