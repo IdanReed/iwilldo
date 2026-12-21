@@ -19,8 +19,8 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | R0 fork survey (docs/fork, test inventory) | agent | merged | done | 80032f1: docs/fork/*.md (10 docs), docs/test-port.md 928 rows; MCP tools/list 19/19 match live |
 | M1 contract: domain | orchestrator | main | done | 05372a9 + 6f… (query::upcoming delegate); ADR 0002, deviations order-1..sync-1; T1 on main 56/56 |
 | M1 contract: sync + store | orchestrator | main | done | 4b4d8fd; T1 on main 60/60 |
-| M1 A-sync (sync + store) | agent | worktree | running (agent aaeb23e3b462f727d) | brief docs/briefs/m1-a-sync.md |
-| M1 A-migrate (importer + archive) | agent | merged | done | 21dd2bb; T1 343/343 at merge (48 migrate); fixtures m0-first, m1-nesting (7-level tree, every rule shape, trash, deleted space), m1-shared (4 members, 6 agents, plain tokens, invites, cut features); goldens for all 3; wbd-import (dry-run CLI) + wbd-fixtures apps; docs/migration.md; deviations mig-1..7, rec-4b refined. **Pending:** the ServerStore round-trip test after A-sync merges (A-migrate to resume or a follow-up) |
+| M1 A-sync (sync + store) | agent | merged | done | a52a12c; T1 541/541; **PROPTEST_CASES=10000: 129/129 passed** (convergence across restores 614 s, full sync round 472 s, dataset resets 406 s, isolation 124 s); fork change/entry-merge/HLC tests ported; local check: all 3 wbd fixtures import through ServerStore and materialise identically. Follow-up by the orchestrator: StoreError::Invalid, HLC counter carry, Store::SyncRequest; deviations trash-2, sync-2, hlc-2 |
+| M1 A-migrate (importer + archive) | agent | merged | done | 21dd2bb; T1 343/343 at merge (48 migrate); fixtures m0-first, m1-nesting (7-level tree, every rule shape, trash, deleted space), m1-shared (4 members, 6 agents, plain tokens, invites, cut features); goldens for all 3; wbd-import (dry-run CLI) + wbd-fixtures apps; docs/migration.md; deviations mig-1..7, rec-4b refined. **Pending:** ServerStore round-trip test — A-migrate resumed for it |
 | M2 contract (core events/commands/VMs/effects, management API, ADR 0003) | orchestrator | main | done | merged after m0; T1 on the branch 109/109. Spike core now `iwilldo-spike-core` (crates/spike), used by ffi/runtime/tui/desktop until B4/B5 move them. M2 briefs in docs/briefs/m2-*.md; tracks start as M1 lands (B1a/B1b/B2/B3 need domain+store bodies) |
 | M2 B3 MCP + REST + wbd-diff | agent | worktree | running (agent a10c9e273d82a2c48) | started early: protocol layer, renderers, runner against the fork; seam/domain wiring tested after M1 + B2 land |
 | M2 B1a core data half | agent | worktree | running (agent a391d345315ef3dfd) | brief docs/briefs/m2-b1a-core-data.md; B1b starts when testing.rs lands and a slot frees |
@@ -31,7 +31,14 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M1 A-domain-rec | agent | merged | done | 642108b; T1 309/309 at merge (216 domain); parity goldens from the fork's own code: rrule expansion 1,062 cases, toText 70, searchSpace 59 queries on 900 tasks (incl. the 500-row cap); proptests (idempotent generation, identical replicas, never regenerate known ids, index == rebuild). Test-port 30 ported (9 adapted), 7 skip; :522 ported by the orchestrator with the id guard. Deviations rec-4b, rec-2b, search-2. Additive API: recurrence::generate_template, search::highlights. Callers stamp Generated.writes with Hlc::generated(date) and checkpoints with their own tick |
 | S3 Android drag | agent | merged | done | d7ad723; T2 on branch: android JVM 30/30 + assembleDebug, swift 17/17; T3 12/12 on emulator-5584; PlanDragTest 20 runs 180/180; 5 mutation checks caught. Hand-rolled long-press detector (Initial pass), nearest-centre drop rule. M2 note: drops must carry ids (the M2 contract's Pointer::Drop does) |
 
-## Gate checklist (M0)
+## Gate checklist (M1)
+
+- [x] T1 green (541/541 on main after A-sync)
+- [x] Ported fork tests pass (domain 60+30 ported, sync/store rows ported; test-port.md)
+- [x] Proptests green at 10k cases (129/129)
+- [ ] Importer goldens pass (yes) + the ServerStore round trip (in progress) → then `/code-review high` on domain/sync/store/migrate and tag m1
+
+## Gate checklist (M0) — done, tagged m0
 
 - [x] T1 green (`nix flake check`): all checks passed on main c20f953
 - [x] Android: emulator round-trip instrumented test (S2: 3/3) and drag tests (S3: 9 gesture tests, 180/180 over 20 runs)
@@ -53,6 +60,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Log
 
+- 2026-12-21: A-sync merged (a52a12c) + contract follow-ups (StoreError::Invalid, HLC carry, Store::SyncRequest); T1 541/541. B1a, B2, B4 told; A-migrate resumed for the store round trip.
 - 2026-12-21: B1b part 1 merged (bfaeaf4), T1 green; B1a told B1b's seam additions.
 - 2026-12-21: A-migrate merged (21dd2bb), T1 green; deviations mig-1..7. B2 launched.
 - 2026-12-21 ~01:30: usage limit stopped all 5 agents (A-sync, A-migrate, B3, B1a, B1b); resumed each by message after the reset, worktrees intact (B1a/B1b told to commit immediately: they had no commits).
