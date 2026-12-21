@@ -142,9 +142,9 @@ pub(crate) fn local_date(ms: i64, now_ms: i64, today: LocalDate) -> LocalDate {
     LocalDate::from_utc_ms(ms + shift * DAY_MS).unwrap_or(today)
 }
 
-/// "Deleted 3 days ago · 27 days left".
-pub(crate) fn trashed(at: i64, now_ms: i64) -> String {
-    let days = ((now_ms - at).max(0) / DAY_MS) as usize;
+/// "Deleted 3 days ago · 27 days left" (calendar days on the device).
+pub(crate) fn trashed(at: i64, now_ms: i64, today: LocalDate) -> String {
+    let days = local_date(at, now_ms, today).days_until(today).max(0) as usize;
     let ago = match days {
         0 => "Deleted today".to_owned(),
         1 => "Deleted yesterday".to_owned(),
@@ -335,8 +335,12 @@ mod tests {
         let now = today.utc_midnight_ms() + 10 * 3_600_000;
         assert_eq!(local_date(now - DAY_MS, now, today), d("2026-12-19"));
         assert_eq!(
-            trashed(now - 3 * DAY_MS, now),
+            trashed(now - 3 * DAY_MS, now, today),
             "Deleted 3 days ago · 27 days left"
+        );
+        assert_eq!(
+            trashed(now - 11 * 3_600_000, now, today),
+            "Deleted yesterday · 29 days left"
         );
         assert_eq!(initials("idan reed"), "IR");
         assert_eq!(initials(""), "?");

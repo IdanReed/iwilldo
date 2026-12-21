@@ -497,7 +497,10 @@ fn action(command: CommandId, label: &str, enabled: bool) -> ActionVm {
 
 fn created(c: &Ctx, at: i64, by: Creator) -> String {
     let date = format::short_date(format::local_date(at, c.now, c.today), c.today);
-    let who = by.user.map(|u| member_name(c.space, u));
+    let who = by
+        .user
+        .filter(|u| c.space.profiles.iter().any(|p| p.user == *u))
+        .map(|u| member_name(c.space, u));
     let agent = by.agent.and_then(|a| {
         c.space
             .agents
@@ -877,7 +880,11 @@ fn overlay_vm(h: &dyn Host, c: Option<&Ctx>) -> Option<OverlayVm> {
                             row: r.clone(),
                             title: t.title.clone(),
                             done: t.state == TaskState::Done,
-                            subtitle: format::trashed(t.trashed_at.unwrap_or(c.now), c.now),
+                            subtitle: format::trashed(
+                                t.trashed_at.unwrap_or(c.now),
+                                c.now,
+                                c.today,
+                            ),
                             focused: is_focused(c, r, Pane::Overlay),
                             selected: c.ui.selection.contains(r),
                         })

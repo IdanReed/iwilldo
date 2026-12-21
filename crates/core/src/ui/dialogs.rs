@@ -288,6 +288,10 @@ fn sheet_choices(space: &SpaceData, today: LocalDate, row: &RowRef) -> Vec<Choic
         )
         .enabled(accepts(DropTarget::Day(date)))
     };
+    let stashed = rows::parse(row)
+        .and_then(Row::task)
+        .and_then(|id| space.tasks.get(&id))
+        .is_some_and(|t| t.stash.is_some());
     let mut out = vec![
         day("Today".to_owned(), today),
         day("Tomorrow".to_owned(), today.add_days(1)),
@@ -309,7 +313,7 @@ fn sheet_choices(space: &SpaceData, today: LocalDate, row: &RowRef) -> Vec<Choic
                 edge: Edge::Top,
             }),
         )
-        .enabled(accepts(DropTarget::Stash)),
+        .enabled(!stashed && accepts(DropTarget::Stash)),
     );
     let inbox = rows::inbox(space);
     let in_inbox = rows::parse(row)

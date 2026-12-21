@@ -65,7 +65,8 @@ pub(crate) struct World {
 }
 
 impl World {
-    /// Today is Wednesday 16 Dec 2026, noon UTC.
+    /// Today is Wednesday 16 Dec 2026; the world is built the day before
+    /// (noon UTC), and [`World::host`] runs at noon today.
     pub fn new() -> World {
         World::on(d("2026-12-16"))
     }
@@ -73,7 +74,7 @@ impl World {
     pub fn on(today: LocalDate) -> World {
         let mut space = SpaceData::new(Id::v5(Id::NIL, "space", "fixture"));
         space.name = "Personal".to_owned();
-        let now = today.utc_midnight_ms() + 12 * 3_600_000;
+        let now = today.utc_midnight_ms() - 12 * 3_600_000;
         space.apply(&ops::ensure_inbox(
             &space,
             now - 30 * iwilldo_domain::DAY_MS,
@@ -233,7 +234,7 @@ impl World {
             ui: Ui::default(),
             space: Some(self.space),
             today: self.today,
-            now: self.now,
+            now: self.now.max(self.today.utc_midnight_ms() + 12 * 3_600_000),
             me: Some(me()),
             prefs: BTreeMap::new(),
             undo: Vec::new(),
@@ -333,7 +334,6 @@ pub(crate) fn standard() -> (World, Standard) {
     w.task("Launch page", Some(w.sections(website)[0]));
     let old = w.task("Old idea", Some(home_month));
     w.trash(old);
-    w.now += 3 * iwilldo_domain::DAY_MS / 2;
     (
         w,
         Standard {
