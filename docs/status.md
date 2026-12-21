@@ -20,7 +20,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M1 contract: domain | orchestrator | main | done | 05372a9 + 6f… (query::upcoming delegate); ADR 0002, deviations order-1..sync-1; T1 on main 56/56 |
 | M1 contract: sync + store | orchestrator | main | done | 4b4d8fd; T1 on main 60/60 |
 | M1 A-sync (sync + store) | agent | merged | done | a52a12c; T1 541/541; **PROPTEST_CASES=10000: 129/129 passed** (convergence across restores 614 s, full sync round 472 s, dataset resets 406 s, isolation 124 s); fork change/entry-merge/HLC tests ported; local check: all 3 wbd fixtures import through ServerStore and materialise identically. Follow-up by the orchestrator: StoreError::Invalid, HLC counter carry, Store::SyncRequest; deviations trash-2, sync-2, hlc-2 |
-| M1 A-migrate (importer + archive) | agent | merged | done | 21dd2bb; T1 343/343 at merge (48 migrate); fixtures m0-first, m1-nesting (7-level tree, every rule shape, trash, deleted space), m1-shared (4 members, 6 agents, plain tokens, invites, cut features); goldens for all 3; wbd-import (dry-run CLI) + wbd-fixtures apps; docs/migration.md; deviations mig-1..7, rec-4b refined. **Pending:** ServerStore round-trip test — A-migrate resumed for it |
+| M1 A-migrate (importer + archive) | agent | merged | done | 21dd2bb + 1856198 (store round trip: all 3 fixtures through ServerStore::import_dataset + space_replica, validate incl. drift); T1 542/542; fixtures m0-first, m1-nesting, m1-shared with goldens; docs/migration.md; deviations mig-1..7 |
 | M2 contract (core events/commands/VMs/effects, management API, ADR 0003) | orchestrator | main | done | merged after m0; T1 on the branch 109/109. Spike core now `iwilldo-spike-core` (crates/spike), used by ffi/runtime/tui/desktop until B4/B5 move them. M2 briefs in docs/briefs/m2-*.md; tracks start as M1 lands (B1a/B1b/B2/B3 need domain+store bodies) |
 | M2 B3 MCP + REST + wbd-diff | agent | worktree | running (agent a10c9e273d82a2c48) | started early: protocol layer, renderers, runner against the fork; seam/domain wiring tested after M1 + B2 land |
 | M2 B1a core data half | agent | worktree | running (agent a391d345315ef3dfd) | brief docs/briefs/m2-b1a-core-data.md; B1b starts when testing.rs lands and a slot frees |
@@ -36,7 +36,8 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 - [x] T1 green (541/541 on main after A-sync)
 - [x] Ported fork tests pass (domain 60+30 ported, sync/store rows ported; test-port.md)
 - [x] Proptests green at 10k cases (129/129)
-- [ ] Importer goldens pass (yes) + the ServerStore round trip (in progress) → then `/code-review high` on domain/sync/store/migrate and tag m1
+- [x] Importer goldens pass + the ServerStore round trip (1856198)
+- [ ] `/code-review high` on domain/sync/store/migrate (reviewer agent aea5bcdeccd693dc0 → docs/reviews/m1.md) → fix round → tag m1
 
 ## Gate checklist (M0) — done, tagged m0
 
@@ -60,6 +61,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Log
 
+- 2026-12-21: A-migrate round trip merged (1856198), T1 green. M1 review launched. B2's worktree had an uncommitted merge of B3's branch (B2's own integration attempt; B3 confirmed not its); B2 told to abort and use a throwaway worktree; rule added to docs/briefs/README.md.
 - 2026-12-21: A-sync merged (a52a12c) + contract follow-ups (StoreError::Invalid, HLC carry, Store::SyncRequest); T1 541/541. B1a, B2, B4 told; A-migrate resumed for the store round trip.
 - 2026-12-21: B1b part 1 merged (bfaeaf4), T1 green; B1a told B1b's seam additions.
 - 2026-12-21: A-migrate merged (21dd2bb), T1 green; deviations mig-1..7. B2 launched.
