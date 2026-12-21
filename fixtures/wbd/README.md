@@ -17,6 +17,7 @@ tokens that only ever worked against that container.
 | `dump.json` | The cast's ids, emails and names (no secrets), and every table's row count per file. |
 | `mcp.json` | The transcript: each step's request, raw response and normalised response, plus `today` and the captured ids (`vars`). |
 | `tools-list.json` | The fork's MCP `initialize` result and `tools/list` (19 tools): the contract M2 B3 matches. |
+| `import/` | The importer's goldens: `import.json` (the normalised `ImportData`) and `archive/` (the legacy archive). `docs/migration.md` §6. |
 
 The directory mirrors the fork's storage directory, so it is what
 `iwilldo-server import-wbd` reads (`db/` plus `attachments/`).
@@ -60,21 +61,27 @@ The directory mirrors the fork's storage directory, so it is what
 - `old-ido-contract` (T1): each transcript still parses and normalises.
 - `nix run .#wbd-diff` (T4): the fork, run again, must answer the script
   exactly like `mcp.json` after normalisation, and its fresh dump must decode.
-- M1 A-migrate: importer goldens. M2 B3: the T4 runner's first case.
+- `crates/migrate` importer tests (T1): the goldens in each case's `import/`,
+  and what each case must import to (`tests/import_cases.rs`).
+- M2 B3: the T4 runner's first case.
 
 ## Regenerating
 
 Needs Docker on the host (the image is public on GHCR and pulled by digest).
 
 ```sh
+nix run .#wbd-fixtures -- m1-nesting               # one case, or none for all
+# or by hand:
 nix run .#old-ido -- fixture tools/old-ido/scripts/m0-first.json fixtures/wbd/m0-first
 nix run .#wbd-inspect -- fixtures/wbd/m0-first     # reader check
-cargo nextest run -p iwilldo-migrate                # in `nix develop`
+UPDATE_GOLDENS=1 cargo nextest run -p iwilldo-migrate   # in `nix develop`; review the diff
 ```
 
 `fixture` starts a fresh container, provisions the cast, runs the script,
 dumps, and removes the container. All ids, timestamps and the recording date
 change on every run; the normalised transcript does not (`old-ido compare`
-of two runs reports every step identical), and the reader tests look entities
-up by the names in `dump.json`, so they pass unchanged. Change the tests only
-when the script changes what the data holds.
+of two runs reports every step identical), and the reader and importer tests
+look entities up by the names in `dump.json` and their titles, so they pass
+unchanged. The importer goldens (`import/`) change with every run and are
+rewritten with `UPDATE_GOLDENS=1`. Change the tests only when the script
+changes what the data holds.

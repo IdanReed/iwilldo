@@ -866,6 +866,28 @@ impl<'a> SpaceImport<'a> {
     }
 
     fn push(&mut self, id: Id, field: Field) {
+        // Timestamps must be instants in 1900–2199, as sync validates them.
+        let instant = match &field {
+            Field::Folder(FolderField::CreatedAt(t))
+            | Field::Project(ProjectField::CreatedAt(t))
+            | Field::Section(SectionField::CreatedAt(t))
+            | Field::Task(
+                TaskField::CreatedAt(t) | TaskField::ToggledAt(t) | TaskField::TrashedAt(Some(t)),
+            )
+            | Field::Checklist(ChecklistField::CreatedAt(t) | ChecklistField::CheckedAt(Some(t)))
+            | Field::Template(TemplateField::CreatedAt(t)) => Some(*t),
+            _ => None,
+        };
+        if let Some(t) = instant {
+            let min = LocalDate::MIN.utc_midnight_ms();
+            let max = LocalDate::MAX.utc_midnight_ms() + iwilldo_domain::DAY_MS - 1;
+            if !(min..=max).contains(&t) {
+                let name = field.key().as_string();
+                self.problem(format!(
+                    "{id}: {name} {t} ms is not an instant in 1900–2199"
+                ));
+            }
+        }
         self.changes.push(Change {
             id,
             field,
