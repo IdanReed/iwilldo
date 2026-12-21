@@ -4401,10 +4401,12 @@ dependencies = [
  "crossterm",
  "insta",
  "iwilldo-config",
+ "iwilldo-core",
  "iwilldo-runtime",
- "iwilldo-spike-core",
+ "iwilldo-store",
  "libc",
  "ratatui",
+ "serde_json",
  "tempfile",
 ]
 

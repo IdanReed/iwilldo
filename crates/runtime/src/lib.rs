@@ -140,9 +140,11 @@ enum Msg {
     Http(Request<HttpRequest>, HttpResult, Option<SyncLock>),
     Time(Request<TimeOperation>, TimeResult),
     Auth(Request<AuthOperation>, AuthResult),
-    /// Reply once every request made so far (and everything it led to) has
+    /// Run once every request made so far (and everything it led to) has
     /// been answered (timers excepted).
-    Flush(Sender<()>),
+    WhenIdle(Box<dyn FnOnce() + Send>),
+    /// Run once no `Store` request is in flight.
+    WhenStored(Box<dyn FnOnce() + Send>),
     View(Sender<ViewModel>),
     /// Fire the held timers ([`Timers::Manual`]); replies how many.
     FireTimers(Sender<Vec<u64>>),
@@ -250,7 +252,9 @@ impl Runtime {
                         lock_dir,
                         sync_lock: None,
                         in_flight: 0,
-                        flushes: Vec::new(),
+                        store_in_flight: 0,
+                        idle: Vec::new(),
+                        stored: Vec::new(),
                     }
                     .serve(&rx, store_thread);
                 })
@@ -289,13 +293,30 @@ impl Runtime {
     }
 
     /// Blocks until every request made so far (and everything they led to)
-    /// has been answered, timers excepted: after `send(Capture)` +
-    /// `flush()`, the capture is in the replica.
+    /// has been answered, timers excepted (a sync round in progress
+    /// included).
     pub fn flush(&self) {
         let (tx, rx) = mpsc::channel();
-        if self.tx.send(Msg::Flush(tx)).is_ok() {
-            let _ = rx.recv();
-        }
+        self.when_idle(move || {
+            let _ = tx.send(());
+        });
+        let _ = rx.recv();
+    }
+
+    /// Calls `f` (on the core thread) once every request made so far has
+    /// been answered, timers excepted.
+    pub fn when_idle(&self, f: impl FnOnce() + Send + 'static) {
+        let _ = self.tx.send(Msg::WhenIdle(Box::new(f)));
+    }
+
+    /// Blocks until every `Store` request made so far has run: after the
+    /// core has handled an edit, it is in the replica file.
+    pub fn flush_store(&self) {
+        let (tx, rx) = mpsc::channel();
+        let _ = self.tx.send(Msg::WhenStored(Box::new(move || {
+            let _ = tx.send(());
+        })));
+        let _ = rx.recv();
     }
 
     /// The core's current view model.
@@ -385,7 +406,9 @@ struct CoreThread {
     sync_lock: Option<SyncLock>,
     /// Store, HTTP and auth requests not answered yet.
     in_flight: usize,
-    flushes: Vec<Sender<()>>,
+    store_in_flight: usize,
+    idle: Vec<Box<dyn FnOnce() + Send>>,
+    stored: Vec<Box<dyn FnOnce() + Send>>,
 }
 
 impl CoreThread {
@@ -404,9 +427,14 @@ impl CoreThread {
             if render {
                 self.shell.render(self.core.view());
             }
+            if self.store_in_flight == 0 {
+                for f in self.stored.drain(..) {
+                    f();
+                }
+            }
             if self.in_flight == 0 {
-                for flush in self.flushes.drain(..) {
-                    let _ = flush.send(());
+                for f in self.idle.drain(..) {
+                    f();
                 }
             }
         }
@@ -423,6 +451,7 @@ impl CoreThread {
             Msg::Event(event) => self.core.process_event(event),
             Msg::Store(mut request, result) => {
                 self.in_flight -= 1;
+                self.store_in_flight -= 1;
                 self.resolve(&mut request, result)
             }
             Msg::Http(mut request, result, lock) => {
@@ -440,8 +469,12 @@ impl CoreThread {
                 self.resolve(&mut request, result)
             }
             Msg::Time(mut request, result) => self.resolve(&mut request, result),
-            Msg::Flush(reply) => {
-                self.flushes.push(reply);
+            Msg::WhenIdle(f) => {
+                self.idle.push(f);
+                return false;
+            }
+            Msg::WhenStored(f) => {
+                self.stored.push(f);
                 return false;
             }
             Msg::View(reply) => {
@@ -513,6 +546,7 @@ impl CoreThread {
                 },
                 Effect::Store(request) => {
                     self.in_flight += 1;
+                    self.store_in_flight += 1;
                     let lock = if matches!(request.operation, StoreOperation::ApplyResponse { .. })
                     {
                         self.sync_lock.take()
