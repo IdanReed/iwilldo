@@ -146,7 +146,7 @@ fn open_hangul_range(c: char) -> Option<(char, char)> {
         return Some((char::from_u32(first)?, char::from_u32(first + 587)?));
     }
     if (FIRST_HANGUL_SYLLABLE..=LAST_HANGUL_SYLLABLE).contains(&code)
-        && (code - FIRST_HANGUL_SYLLABLE) % 28 == 0
+        && (code - FIRST_HANGUL_SYLLABLE).is_multiple_of(28)
     {
         return Some((c, char::from_u32(code + 27)?));
     }
@@ -362,8 +362,8 @@ pub(crate) fn highlights(text: &str, query: &str) -> Vec<(String, bool)> {
                 // never splits a Thai vowel off and half-width kana compose
                 // as they do in the index.
                 let mut clusters: Vec<(usize, usize)> = Vec::new();
-                for i in start..end {
-                    let nfkc: String = chars[i].to_string().nfkc().collect();
+                for (i, c) in chars.iter().enumerate().take(end).skip(start) {
+                    let nfkc: String = c.to_string().nfkc().collect();
                     match clusters.last_mut() {
                         Some(cluster) if STARTS_WITH_MARK.is_match(&nfkc) => cluster.1 = i + 1,
                         _ => clusters.push((i, i + 1)),
