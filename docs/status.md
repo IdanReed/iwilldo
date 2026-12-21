@@ -61,6 +61,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Log
 
+- 2026-12-21 ~06:30: second usage limit stopped all 5 (reviewer, B1b, B2, B3, B4); resumed each by message after the reset; worktrees intact, B2's stray merge gone.
 - 2026-12-21: B1a merged (b756828), T1 633/633; B1b resumed for part 2; B4 told.
 - 2026-12-21: A-migrate round trip merged (1856198), T1 green. M1 review launched. B2's worktree had an uncommitted merge of B3's branch (B2's own integration attempt; B3 confirmed not its); B2 told to abort and use a throwaway worktree; rule added to docs/briefs/README.md.
 - 2026-12-21: A-sync merged (a52a12c) + contract follow-ups (StoreError::Invalid, HLC carry, Store::SyncRequest); T1 541/541. B1a, B2, B4 told; A-migrate resumed for the store round trip.
