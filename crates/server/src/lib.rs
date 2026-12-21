@@ -447,9 +447,14 @@ pub(crate) async fn authenticate_user(
     let who = identity.clone();
     let user = state
         .blocking(move |inner| {
-            Ok(inner
+            match inner
                 .store()
-                .upsert_user(&who.sub, &who.username, &who.email)?)
+                .upsert_user(&who.sub, &who.username, &who.email, who.email_verified)
+            {
+                // An imported account whose email isn't verified yet.
+                Err(StoreError::Conflict(message)) => Err(ApiFailure::forbidden(message)),
+                other => Ok(other?),
+            }
         })
         .await?;
     Ok((user.id, identity))

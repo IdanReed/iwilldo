@@ -46,6 +46,9 @@ pub struct Identity {
     pub username: String,
     /// `email`, or empty.
     pub email: String,
+    /// `email_verified`, false when absent: an imported user binds by email
+    /// only when it is true (`ServerStore::upsert_user`).
+    pub email_verified: bool,
     /// `exp` (Unix seconds): `/api/v1/events` ends the stream then.
     pub expires_at: i64,
 }
@@ -136,6 +139,8 @@ struct Claims {
     preferred_username: Option<String>,
     #[serde(default)]
     email: Option<String>,
+    #[serde(default)]
+    email_verified: Option<bool>,
     /// The client the token was issued to. Access tokens only.
     #[serde(default)]
     azp: Option<String>,
@@ -228,6 +233,7 @@ impl Verifier {
             sub: claims.sub,
             username,
             email: claims.email.unwrap_or_default(),
+            email_verified: claims.email_verified.unwrap_or(false),
             expires_at: claims.exp,
         })
     }

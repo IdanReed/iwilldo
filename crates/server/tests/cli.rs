@@ -39,7 +39,7 @@ fn db(data_dir: &Path) -> PathBuf {
 fn seeded(dir: &Path) -> (Id, Id) {
     let mut store = ServerStore::open(&db(dir)).unwrap();
     let user = store
-        .upsert_user("sub-alice", "alice", "alice@example.com")
+        .upsert_user("sub-alice", "alice", "alice@example.com", true)
         .unwrap();
     let space = store.create_space(user.id, "Home").unwrap();
     (user.id, space.id)
