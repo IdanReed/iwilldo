@@ -38,3 +38,6 @@ Every intentional divergence from the behaviour of the Ido fork (`IdanReed/Ido` 
 | done-1 | Done tasks in a section | 5 shown plus "Show more" | All shown, under a per-section fold (persisted) | Simpler on every shell |
 | tmpl-1 | Template → task | No UI path (REST/MCP only) | `T` on a template edits its rule; the action menu offers "Convert to task" | PLAN §5 asks for both directions |
 | sel-1 | Selection size | Empty or at least 2 rows | Can hold one row (mobile select mode); commands act on the selection, else the focus | Mobile select mode |
+| trash-2 | Restore vs concurrent edits | Restoring re-inserts the snapshot; edits made to the trashed version are lost | Trash is the `trashed_at` register; a concurrent edit of another field (e.g. a title edited offline) survives restore | Per-register LWW (PLAN §3) |
+| sync-2 | Rival creations of one id | The earliest creation's values win per field; defaults lose to edits | Per-register LWW: the newer stamp wins, creation or edit. Rival creations only come from deterministic ids (recurring instances), stamped `Hlc::generated` with identical values; equal stamps break by value | PLAN §3; deterministic generation (rec-2) |
+| hlc-2 | Clock calibration | Client clocks are calibrated against server time | Stamps use the shell's wall clock; the server rejects stamps more than 1 day ahead | Idid's model |

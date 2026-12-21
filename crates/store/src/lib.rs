@@ -32,6 +32,9 @@ pub const SERVER_SCHEMA_VERSION: i64 = schema::latest_version(schema::Kind::Serv
 #[derive(Debug)]
 pub enum StoreError {
     Sqlite(String),
+    /// A change fails validation or conflicts with an id's kind: nothing was
+    /// written (an invalid change must never reach an outbox or a log).
+    Invalid(InvalidChange),
     /// The database's schema is newer than this build.
     TooNew(i64),
     NotFound(String),
@@ -45,6 +48,7 @@ impl fmt::Display for StoreError {
             StoreError::TooNew(v) => write!(f, "database schema {v} is newer than this build"),
             StoreError::NotFound(m) => write!(f, "{m} not found"),
             StoreError::Conflict(m) => f.write_str(m),
+            StoreError::Invalid(e) => write!(f, "{e}"),
         }
     }
 }
@@ -166,9 +170,7 @@ impl DeviceStore {
         last_hlc: Hlc,
     ) -> StoreResult<u64> {
         for change in changes {
-            change
-                .validate_shape()
-                .map_err(|e| StoreError::Conflict(e.to_string()))?;
+            change.validate_shape().map_err(StoreError::Invalid)?;
         }
         let tx = self
             .conn
@@ -701,9 +703,7 @@ impl ServerStore {
     /// Returns the space's new `seq`.
     pub fn apply_server_changes(&mut self, space: SpaceId, changes: &[Change]) -> StoreResult<u64> {
         for change in changes {
-            change
-                .validate_shape()
-                .map_err(|e| StoreError::Conflict(e.to_string()))?;
+            change.validate_shape().map_err(StoreError::Invalid)?;
         }
         let tx = self
             .conn
@@ -711,7 +711,7 @@ impl ServerStore {
         server::require_space(&tx, space)?;
         match server::check_kinds(&tx, changes.iter().map(|c| (space, c))) {
             Ok(()) => {}
-            Err(server::CheckError::Invalid(e)) => return Err(StoreError::Conflict(e.to_string())),
+            Err(server::CheckError::Invalid(e)) => return Err(StoreError::Invalid(e)),
             Err(server::CheckError::Store(e)) => return Err(e),
         }
         let seq = server::append(&tx, space, changes)?;

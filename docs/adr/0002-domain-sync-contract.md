@@ -26,7 +26,8 @@ UUIDs everywhere (`Id`), hyphenated lowercase on the wire. New rows are uuidv7 f
 - One LWW register per `(id, FieldKey)`; `Field` = `Folder|Project|Section|Task|Checklist|Template` × that kind's field enum (`crates/domain/src/fields.rs`). `home`, `day` and `stash` are single composite registers (PLAN §3).
 - An id has one kind. A change of another kind for a known id is invalid (the server rejects the request; devices drop it).
 - Merge: the newer HLC wins; **equal HLCs are broken by the value** (the larger canonical JSON wins), so every replica converges even when two replicas stamp the same HLC (deterministic generation).
-- `Deleted` registers merge as **true wins**, whatever the HLCs: a tombstone is final, and later writes to that id are ignored. The server may drop a tombstoned entity's other registers from its log.
+- `Deleted` registers merge as **true wins**, whatever the HLCs: a tombstone is final, and later writes to that id are ignored. When a tombstone wins, every replica drops the entity's other registers, so edits arriving before or after it end in the same state.
+- HLCs: an exhausted counter carries into the wall clock (+1 ms), as the fork does, so a skewed peer can't block a node's writes. Stores refuse invalid changes with `StoreError::Invalid`, all or nothing.
 - An entity materialises once its `CreatedAt` and its kind's required registers exist (`Kind::required`); missing optional registers take the fork's new-row defaults.
 
 ## Behaviour decisions (from the survey)
@@ -45,7 +46,7 @@ UUIDs everywhere (`Id`), hyphenated lowercase on the wire. New rows are uuidv7 f
 - **Response:** `{server_id, dataset_id, spaces: [{space, cursor, changes} | {space, forbidden: true}], memberships: [SpaceInfo], profiles: [MemberProfile], agents: [AgentProfile]}`. The response covers every space the caller is a member of (unknown ones from cursor 0) and marks requested spaces it isn't a member of as `forbidden` (the device drops that space's outbox and replica) instead of failing the whole request (refines PLAN's "403", so one revoked space can't block the rest).
 - **The server, per space, in one transaction:** validate (any invalid change → 400 for the whole request, nothing applied), merge by the register rules, append the winning changes to the space's log with a monotonic `seq`, keep only the newest winning change per register (so a pull from 0 is the state).
 - **Server id** (one per database, at the top level rather than per space, since the whole file is restored at once): Idid ADR 0004 Amendment 1's rules (crash/restore marker, cursor past the log's end, `rotate-server-id`). On a new server id the device re-queues its full state.
-- **Dataset id**: changes only on `import-wbd` / `reset-dataset`. On a new dataset id the device exports its unacknowledged outbox to a file (reported in the sync status), discards its replica and pulls from 0, without re-sending.
+- **Dataset id**: changes only on `import-wbd` / `reset-dataset`. The server doesn't merge a request that names an old dataset id; it serves it from 0 (A-sync). On a new dataset id the device exports its unacknowledged outbox to a file (reported in the sync status), discards its replica and pulls from 0, without re-sending.
 - **Validation** (`Change::validate(now)`, `validate_shape()`): titles ≤ 1 KiB, descriptions and other text ≤ 16 KiB, dates within `LocalDate` bounds, RRULEs parse and are daily or coarser, order keys valid (fork keys accepted), colours preset or `#rrggbb`, HLC with a node, ≤ 1 day ahead (`validate` only), counter not exhausted; ids are UUIDs. Server-owned data never arrives as changes.
 
 ## Store signatures

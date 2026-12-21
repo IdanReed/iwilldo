@@ -81,12 +81,28 @@ impl HlcClock {
         } else {
             0
         };
-        self.last = Hlc {
-            wall_ms: wall,
-            counter,
-            node: self.last.node,
-        };
+        self.last = Self::carry(wall, counter, self.last.node);
         self.last
+    }
+
+    /// `(wall, counter)` with an exhausted counter carried into the wall
+    /// clock, as the fork does: validation rejects `counter == u32::MAX`, so
+    /// a peer's stamp near the limit (up to a day ahead) must not leave this
+    /// node unable to stamp anything valid until real time passes it.
+    fn carry(wall_ms: i64, counter: u32, node: u64) -> Hlc {
+        if counter == u32::MAX {
+            Hlc {
+                wall_ms: wall_ms.saturating_add(1),
+                counter: 0,
+                node,
+            }
+        } else {
+            Hlc {
+                wall_ms,
+                counter,
+                node,
+            }
+        }
     }
 
     /// Merge a timestamp received from another replica.
@@ -98,11 +114,7 @@ impl HlcClock {
             (false, true) => remote.counter.saturating_add(1),
             (false, false) => 0,
         };
-        self.last = Hlc {
-            wall_ms: wall,
-            counter,
-            node: self.last.node,
-        };
+        self.last = Self::carry(wall, counter, self.last.node);
     }
 }
 
@@ -141,17 +153,29 @@ mod tests {
     }
 
     #[test]
-    fn counter_saturates_instead_of_overflowing() {
+    fn an_exhausted_counter_carries_into_the_wall_clock() {
         let mut c = HlcClock::new(1);
         let remote = Hlc {
             wall_ms: 5000,
-            counter: u32::MAX,
+            counter: u32::MAX - 1,
             node: 2,
         };
         c.observe(remote, 1000);
-        assert_eq!(c.last().counter, u32::MAX);
-        c.tick(1000);
-        assert_eq!(c.last().counter, u32::MAX);
+        assert_eq!((c.last().wall_ms, c.last().counter), (5001, 0));
+        assert!(c.last() > remote);
+        let next = c.tick(1000);
+        assert_eq!((next.wall_ms, next.counter), (5001, 1));
+        // Even a peer stamp at the limit never yields an invalid counter.
+        c.observe(
+            Hlc {
+                wall_ms: 9000,
+                counter: u32::MAX,
+                node: 2,
+            },
+            1000,
+        );
+        assert!(c.last().counter < u32::MAX);
+        assert!(c.tick(1000).counter < u32::MAX);
     }
 
     #[test]

@@ -191,7 +191,7 @@ fn invalid_local_changes_are_refused_and_nothing_is_written() {
     let bad = vec![title(id(1), "fine", h), title(id(2), &"x".repeat(2000), h)];
     assert!(matches!(
         store.apply_local(space, &bad, h),
-        Err(StoreError::Conflict(_))
+        Err(StoreError::Invalid(_))
     ));
     let snap = store.load().unwrap();
     assert_eq!(snap.outbox_len, 0);

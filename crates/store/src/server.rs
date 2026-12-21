@@ -790,9 +790,7 @@ pub(crate) fn import_dataset(
 ) -> StoreResult<ImportReport> {
     for (_, changes) in &data.spaces {
         for change in changes {
-            change
-                .validate_shape()
-                .map_err(|e| StoreError::Conflict(format!("import: {e}")))?;
+            change.validate_shape().map_err(StoreError::Invalid)?;
         }
     }
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -810,7 +808,7 @@ pub(crate) fn import_dataset(
         match check_kinds(&tx, space_changes.iter().map(|c| (info.id, c))) {
             Ok(()) => {}
             Err(CheckError::Invalid(e)) => {
-                return Err(StoreError::Conflict(format!("import: {e}")));
+                return Err(StoreError::Invalid(e));
             }
             Err(CheckError::Store(e)) => return Err(e),
         }

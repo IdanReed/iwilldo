@@ -16,7 +16,7 @@ use crux_core::{capability::Operation, macros::effect, render::RenderOperation};
 use crux_http::protocol::HttpRequest;
 use facet::Facet;
 use iwilldo_domain::{AgentProfile, MemberProfile, SpaceId, SpaceInfo};
-use iwilldo_sync::{Change, Hlc, SpaceReplica, SyncResponse};
+use iwilldo_sync::{Change, Hlc, SpaceReplica, SyncRequest, SyncResponse};
 use serde::{Deserialize, Serialize};
 
 use crate::view_model::TodayWidgetVm;
@@ -48,6 +48,12 @@ pub enum StoreOperation {
     },
     /// `DeviceStore::outbox`.
     Outbox { limit: usize },
+    /// `DeviceStore::sync_request`: the next round's request built from the
+    /// replica file (current cursors, ids, the oldest `limit` outbox
+    /// entries), so processes sharing one replica never send stale cursors.
+    /// Answers `StoreResult::Request`; ack the returned id after
+    /// `ApplyResponse`.
+    SyncRequest { limit: usize },
     /// `DeviceStore::ack`.
     Ack { up_to: i64 },
     /// `DeviceStore::apply_response` (the handler supplies the export dir).
@@ -96,6 +102,9 @@ pub enum StoreResult {
     Loaded(Box<Snapshot>),
     /// `(outbox id, space, change)`.
     Outbox(Vec<(i64, SpaceId, Change)>),
+    /// The request, and the last outbox id it carries (to `Ack` after the
+    /// response), if any.
+    Request(Box<SyncRequest>, Option<i64>),
     Responded(ResponseOutcome),
     /// `(new local_seq, changes, reload)`.
     Feed(u64, Vec<(SpaceId, Change)>, bool),

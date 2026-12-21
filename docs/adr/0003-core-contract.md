@@ -18,7 +18,7 @@ Status: accepted (2026-12-20). Builds on ADR 0001 (pins), ADR 0002 (domain/sync/
 | Effect | Handled by | Operations |
 |---|---|---|
 | `Render` | shell | — |
-| `Store` | **Rust** (ffi worker / runtime) | `Load`, `ApplyLocal`, `Outbox`, `Ack`, `ApplyResponse`, `ChangesSince`, `SetPref`, `Reset` (mirrors `DeviceStore`) |
+| `Store` | **Rust** (ffi worker / runtime) | `Load`, `ApplyLocal`, `Outbox`, `SyncRequest` (built from the file: use it for sync rounds), `Ack`, `ApplyResponse`, `ChangesSince`, `SetPref`, `Reset` (mirrors `DeviceStore`) |
 | `Http` | shell / runtime | sync, token refresh, the management API |
 | `Time` | shell / runtime | `Now {epoch_ms, utc_offset_ms}`, `After {millis}` (generation counters, never cancelled) |
 | `Auth` | shell / runtime | `Load`, `SignIn`, `Store`, `SignOut` (OIDC Auth Code + PKCE) |
