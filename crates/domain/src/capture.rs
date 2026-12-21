@@ -14,10 +14,10 @@
 //! - No `#`: the inbox. An empty title is an error.
 //!
 //! In detail:
-//! - A word is a token when it starts with `@`, `#`, `!` or `+` and has more
-//!   after it; for `!` and `+`, only when a letter follows (so `+1` and
-//!   `Wow!!` are title text). Sigils and keywords are case-insensitive;
-//!   weekdays may also be spelled out (`@monday`).
+//! - A word is a token when it starts with `@` or `#` followed by a letter
+//!   or digit (or, for `#`, a quote), or with `!` or `+` followed by a
+//!   letter; so `#,`, `+1`, `Wow!!` and `C#` are title text. Keywords are
+//!   case-insensitive; weekdays may also be spelled out (`@monday`).
 //! - In a `#` token, quotes group (`#"Home stuff"/"Week 2"`) and the first
 //!   unquoted `/` separates the section; `#Home/` means no section.
 //! - A project that matches nothing, or several projects equally, leaves the
@@ -297,9 +297,11 @@ pub fn parse_capture(input: &str, today: LocalDate, space: &SpaceData) -> Domain
         let mut chars = text.chars();
         let sigil = chars.next().expect("words are non-empty");
         let body = chars.as_str();
-        let next_is_letter = body.chars().next().is_some_and(char::is_alphabetic);
+        let next = body.chars().next();
+        let next_is_letter = next.is_some_and(char::is_alphabetic);
+        let next_is_alphanumeric = next.is_some_and(char::is_alphanumeric);
         match sigil {
-            '@' if !body.is_empty() => match parse_date(body, today) {
+            '@' if next_is_alphanumeric => match parse_date(body, today) {
                 Some(date) => {
                     replaced(
                         "date",
@@ -317,7 +319,7 @@ pub fn parse_capture(input: &str, today: LocalDate, space: &SpaceData) -> Domain
                     title.push(text);
                 }
             },
-            '#' if !body.is_empty() => {
+            '#' if next_is_alphanumeric || next == Some('"') => {
                 if word.unclosed {
                     capture.warnings.push(format!(
                         "{} has an unclosed quote; it stays in the title",
