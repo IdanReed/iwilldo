@@ -11,7 +11,6 @@ Status: accepted (2026-12-20). Builds on ADR 0001 (pins), ADR 0002 (domain/sync/
 | `iwilldo-runtime` | core, store, config | Desktop: performs every effect in process (Store, Http via reqwest, Time, Auth with a loopback redirect, Platform incl. SSE, Widgets no-op); the shared-replica watcher. |
 | `iwilldo-config` | core | `config.toml`: keymap (key or key sequence → `CommandId`), layout, theme, defaults. |
 | `iwilldo-server` | domain, sync, store | axum: `/api/v1/sync`, `/api/v1/events`, the management API, `/api/mcp`, the REST subset, `/api/health`; admin CLI; jobs. |
-| `iwilldo-spike-core` (`crates/spike`) | crux | The M0 spike core, kept only until its consumers (spike screens) are replaced in M3; then deleted. |
 
 ## Effects
 

@@ -1,5 +1,8 @@
 # The Android shell (`shells/android`)
 
+> **Status (M2 B5, 2026-12-21):** the Android shell now runs on `iwilldo-core` through the bridge (`CoreFfi(shell, dbPath, filesDir)`, the six shell effects Render/Http/Time/Auth/Platform/Widgets, `seedLocalSpace` for on-device tests, a minimal `HomeScreen` and the plan drag screen). Sections below that describe the M0 spike screen are out of date until M3 rewrites this guide; `docs/core.md` is the authoritative shell guide.
+
+
 A Compose app that renders the core's `ViewModel` and performs its shell-bound effects; it holds no behaviour (PLAN §2). M0 state: the spike screen from S2-mobile (`docs/spikes/s2-mobile.md`). Pins: ADR 0001 (Idid's ADR 0002 table: AGP 9.5.3, Gradle 9.9.2 from nixpkgs, JDK 21, Kotlin 2.4.21, Compose BOM 2026.11.01, compileSdk 37.2, minSdk 28, NDK 28.2.13676358).
 
 ## Layout

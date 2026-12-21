@@ -1,5 +1,8 @@
 # The iOS shell (`shells/ios`)
 
+> **Status (M2 B5, 2026-12-21):** the iOS shell now runs on `iwilldo-core` through the bridge (`CoreFfi(shell, dbPath, filesDir)`, the six shell effects Render/Http/Time/Auth/Platform/Widgets, `seedLocalSpace` for on-device tests, a minimal `HomeScreen` and the plan drag screen). Sections below that describe the M0 spike screen are out of date until M3 rewrites this guide; `docs/core.md` is the authoritative shell guide.
+
+
 The SwiftUI app for the partner's iPhone. Like the Android shell it renders the core's `ViewModel` and performs the core's shell-bound effects; it holds no behaviour (PLAN §2). It is built on Linux with xtool and installed with SideStore (PLAN §7, Idid's ADR 0003 and `docs/install-ios.md`). M0 state: the spike screen from S2-mobile (`docs/spikes/s2-mobile.md`); everything but SwiftUI is built and tested on Linux against the real core, and the SwiftUI code is only syntax-checked until the Darwin SDK is installed.
 
 ## Commands
