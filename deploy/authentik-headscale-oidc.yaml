@@ -1,0 +1,35 @@
+# BBS TARGET: headscale-vps/authentik/blueprints/custom/headscale-oidc.yaml
+#
+# Two hunks, Idid's idid-users shape. Why here and not in iwilldo-oidc.yaml:
+# idan's `groups:` list in this file REPLACES his memberships on every apply,
+# so his iwilldo-users membership has to be in that list, and the list's
+# !Find must resolve whenever this file applies (it is applied first by every
+# blueprint that requires it). So the group is declared beside
+# headscale-users (and idid-users). The partner, an invited user, is added to
+# the group once in the admin UI (docs/deploy.md, docs/install.md); nothing in
+# the repo rewrites her groups, so that membership persists.
+#
+# [CONFIRM] both anchors on the day: written from Idid's drafts, without
+# reading BBS.
+
+# ---------------------------------------------------------------------------
+# HUNK 1 — WHERE: in `entries:`, right after the `idid-users-group` entry
+# (else right after `headscale-users-group`), before the `# idan alone.`
+# comment and the Admin group.
+# ---------------------------------------------------------------------------
+
+  # IWillDo's users (iwilldo-oidc.yaml is bound to it): idan, declared
+  # below, and his partner, added by hand. Nobody else. Ido's own access
+  # (ido-oidc.yaml) is separate and unchanged.
+  - model: authentik_core.group
+    id: iwilldo-users-group
+    state: present
+    identifiers:
+      name: iwilldo-users
+
+# ---------------------------------------------------------------------------
+# HUNK 2 — WHERE: user-idan's `groups:` list, as its last item.
+# Eight-space indent.
+# ---------------------------------------------------------------------------
+
+        - !Find [authentik_core.group, [name, iwilldo-users]]
