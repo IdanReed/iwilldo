@@ -161,7 +161,12 @@ fn every_core_fixture_renders() {
         let text = screen(&render(&app, 200, 60));
         if vm.phase == Phase::Ready && vm.overlay.is_none() && vm.dialog.is_none() {
             for day in &vm.plan.days {
-                assert!(text.contains(&day.label), "{}: {}", path.display(), day.label);
+                assert!(
+                    text.contains(&day.label),
+                    "{}: {}",
+                    path.display(),
+                    day.label
+                );
             }
             if vm.layout.sources_visible {
                 for e in &vm.sources.entries {

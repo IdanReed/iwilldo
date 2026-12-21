@@ -130,9 +130,14 @@ fn draw_welcome(frame: &mut Frame, app: &App, area: Rect) {
         .keymap
         .hint(iwilldo_core::CommandId::OpenSettings);
     let text = vec![
-        Line::styled("Welcome to IWillDo", Style::new().add_modifier(Modifier::BOLD)),
+        Line::styled(
+            "Welcome to IWillDo",
+            Style::new().add_modifier(Modifier::BOLD),
+        ),
         Line::from(""),
-        Line::from(format!("Sign in from Settings ({settings}) to sync your tasks.")),
+        Line::from(format!(
+            "Sign in from Settings ({settings}) to sync your tasks."
+        )),
         Line::from(format!("{QUIT_KEY} quits.")),
     ];
     frame.render_widget(
@@ -230,7 +235,10 @@ fn list_lines(palette: &Palette, list: &ListVm, header: bool) -> Vec<Line<'stati
     let mut lines = Vec::new();
     if header {
         lines.push(Line::from(vec![
-            Span::styled(list.title.clone(), Style::new().add_modifier(Modifier::BOLD)),
+            Span::styled(
+                list.title.clone(),
+                Style::new().add_modifier(Modifier::BOLD),
+            ),
             Span::styled(format!("  {}", list.subtitle), palette.muted()),
         ]));
     }
@@ -306,7 +314,10 @@ fn row_line(palette: &Palette, row: &RowVm) -> Line<'static> {
         extras.push("↻".into());
     }
     if !extras.is_empty() {
-        spans.push(Span::styled(format!("  {}", extras.join(" · ")), palette.muted()));
+        spans.push(Span::styled(
+            format!("  {}", extras.join(" · ")),
+            palette.muted(),
+        ));
     }
     Line::from(spans)
 }
@@ -320,8 +331,11 @@ fn draw_plan(frame: &mut Frame, palette: &Palette, app: &App, area: Rect) {
         PlanMode::Today => vec![&plan.days[..plan.days.len().min(1)]],
         PlanMode::TwoWeeks => plan.days.chunks(7).collect(),
     };
-    let rows = Layout::vertical(vec![Constraint::Ratio(1, weeks.len().max(1) as u32); weeks.len()])
-        .split(inner);
+    let rows = Layout::vertical(vec![
+        Constraint::Ratio(1, weeks.len().max(1) as u32);
+        weeks.len()
+    ])
+    .split(inner);
     for (week, row_area) in weeks.iter().zip(rows.iter()) {
         let columns = Layout::horizontal(vec![
             Constraint::Ratio(1, week.len().max(1) as u32);
@@ -600,7 +614,10 @@ fn draw_bottom(frame: &mut Frame, app: &App, palette: &Palette, area: Rect) {
             Span::raw(text.clone()),
         ];
         if let Some(error) = app.vm.editing.as_ref().and_then(|e| e.error.clone()) {
-            spans.push(Span::styled(format!("  {error}"), Style::new().fg(palette.danger)));
+            spans.push(Span::styled(
+                format!("  {error}"),
+                Style::new().fg(palette.danger),
+            ));
         }
         frame.render_widget(Paragraph::new(Line::from(spans)), area);
         let x = area.x + (prompt.chars().count() + text.chars().count()) as u16;

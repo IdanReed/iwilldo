@@ -270,7 +270,10 @@ fn dialogs_answer_with_their_own_events() {
     assert!(char(&mut app, '9').is_empty());
     assert_eq!(
         sent(&char(&mut app, 'x')),
-        [format!("{:?}", Event::Dialog(DialogEvent::Date { date: None }))]
+        [format!(
+            "{:?}",
+            Event::Dialog(DialogEvent::Date { date: None })
+        )]
     );
 
     // List dialogs take commands; a filtered one takes letters as filter.

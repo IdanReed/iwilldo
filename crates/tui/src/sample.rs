@@ -55,7 +55,10 @@ pub fn list(list: ListRef, title: &str, rows: Vec<RowVm>) -> ListVm {
         rows
     };
     ListVm {
-        subtitle: format!("{} left", rows.iter().filter(|r| r.kind == RowKind::Task).count()),
+        subtitle: format!(
+            "{} left",
+            rows.iter().filter(|r| r.kind == RowKind::Task).count()
+        ),
         list,
         title: title.into(),
         rows,
@@ -103,12 +106,7 @@ pub fn ready() -> ViewModel {
     let mut today_entry = entry(Source::Today, "t", "Today", "2");
     today_entry.overdue = "1".into();
     today_entry.selected = true;
-    let mut home = entry(
-        Source::Project { id: "p1".into() },
-        "p1",
-        "Home",
-        "3",
-    );
+    let mut home = entry(Source::Project { id: "p1".into() }, "p1", "Home", "3");
     home.icon = "🏠".into();
     home.has_children = true;
     home.expanded = true;
@@ -137,7 +135,10 @@ pub fn ready() -> ViewModel {
     let mut today_list = list(today.clone(), "Today", vec![call.clone()]);
     today_list.done = vec![milk.clone()];
     vm.sources.selected = Source::Today;
-    vm.sources.lists = vec![list(ListRef::Overdue, "Overdue", vec![sink.clone()]), today_list];
+    vm.sources.lists = vec![
+        list(ListRef::Overdue, "Overdue", vec![sink.clone()]),
+        today_list,
+    ];
 
     vm.plan.mode = PlanMode::TwoWeeks;
     vm.plan.title = "14 – 27 Dec 2026".into();

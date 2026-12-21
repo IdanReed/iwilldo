@@ -231,7 +231,9 @@ impl App {
             let text = input.text.clone();
             match &input.target {
                 Target::Search => {
-                    out.push(Action::Send(Event::Nav(NavEvent::SearchQuery { query: text })));
+                    out.push(Action::Send(Event::Nav(NavEvent::SearchQuery {
+                        query: text,
+                    })));
                 }
                 // The capture preview and list filters follow every keystroke.
                 Target::Editor(EditKind::Capture, _) | Target::Filter => {

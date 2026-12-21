@@ -2,14 +2,7 @@
 //! captures a task (PLAN §5 quick-capture syntax) through the same runtime
 //! and exits once it is in the replica.
 
-use std::{
-    io,
-    path::Path,
-    process::ExitCode,
-    sync::mpsc,
-    thread,
-    time::Duration,
-};
+use std::{io, path::Path, process::ExitCode, sync::mpsc, thread, time::Duration};
 
 use clap::{Parser, Subcommand};
 use crossterm::{
@@ -24,6 +17,7 @@ use iwilldo_core::{
     Event, ViewModel,
     effects::PlatformOperation,
     event::{AppEvent, PlatformKind},
+    view_model::Phase,
 };
 use iwilldo_runtime::{Options, Profile, Runtime, Shell};
 
@@ -91,20 +85,30 @@ pub fn main() -> ExitCode {
 }
 
 enum AddMsg {
+    /// The core has loaded the replica.
+    Ready,
     Saved,
     Idle,
 }
 
 /// `iwilldo add`'s shell: a capture-only core says it is done with
 /// `CloseWindow`.
-struct AddShell(mpsc::Sender<AddMsg>);
+struct AddShell {
+    tx: mpsc::Sender<AddMsg>,
+    ready: bool,
+}
 
 impl Shell for AddShell {
-    fn render(&mut self, _: ViewModel) {}
+    fn render(&mut self, vm: ViewModel) {
+        if !self.ready && vm.phase != Phase::Loading {
+            self.ready = true;
+            let _ = self.tx.send(AddMsg::Ready);
+        }
+    }
 
     fn platform(&mut self, operation: &PlatformOperation) -> bool {
         if *operation == PlatformOperation::CloseWindow {
-            let _ = self.0.send(AddMsg::Saved);
+            let _ = self.tx.send(AddMsg::Saved);
             return true;
         }
         // No clipboard, browser or event stream for a one-shot capture.
@@ -112,33 +116,39 @@ impl Shell for AddShell {
     }
 }
 
-/// `iwilldo add`: `Start` + `Capture` in a capture-only process; success is
-/// the core's `CloseWindow`, then the write is flushed to the replica (a
-/// running TUI or GUI sees it within a second).
+/// `iwilldo add`: `Start`, then `Capture` once the replica is loaded, in a
+/// capture-only process; success is the core's `CloseWindow`, then the
+/// write is flushed to the replica (a running TUI or GUI sees it within a
+/// second). It doesn't wait for the network.
 fn add(profile: &Profile, text: String) -> Result<(), String> {
     let (tx, rx) = mpsc::channel();
     let mut options = Options::new(profile.clone(), PlatformKind::Tui);
     options.capture_only = true;
     options.watch = false;
-    let runtime = Runtime::start(options, AddShell(tx.clone())).map_err(|e| e.to_string())?;
+    let shell = AddShell {
+        tx: tx.clone(),
+        ready: false,
+    };
+    let runtime = Runtime::start(options, shell).map_err(|e| e.to_string())?;
     if let Some(e) = runtime.replica_error() {
         return Err(e.to_owned());
     }
     runtime.start_core();
-    runtime.send(Event::Capture { text });
-    // The verdict: saved, or everything settled without saving it.
-    runtime.when_idle(move || {
-        let _ = tx.send(AddMsg::Idle);
-    });
+    let mut text = Some(text);
     let saved = loop {
         match rx.recv_timeout(ADD_TIMEOUT) {
-            Ok(AddMsg::Saved) => break true,
-            Ok(AddMsg::Idle) => {
-                // Idle can come before a deferred capture ran only if the
-                // core never got ready; either way, nothing more will happen.
-                break false;
+            Ok(AddMsg::Ready) => {
+                if let Some(text) = text.take() {
+                    runtime.send(Event::Capture { text });
+                    // The verdict: saved, or everything settled without it.
+                    let tx = tx.clone();
+                    runtime.when_idle(move || {
+                        let _ = tx.send(AddMsg::Idle);
+                    });
+                }
             }
-            Err(_) => break false,
+            Ok(AddMsg::Saved) => break true,
+            Ok(AddMsg::Idle) | Err(_) => break false,
         }
     };
     runtime.flush_store();
@@ -179,9 +189,12 @@ fn tui(profile: &Profile, config: Option<&Path>) -> Result<(), String> {
     let (config, mut notices) = iwilldo_config::load_or_default(config);
     let (tx, rx) = mpsc::channel();
     let render_tx = tx.clone();
-    let runtime = Runtime::start(Options::new(profile.clone(), PlatformKind::Tui), move |vm| {
-        let _ = render_tx.send(UiMsg::Render(vm));
-    })
+    let runtime = Runtime::start(
+        Options::new(profile.clone(), PlatformKind::Tui),
+        move |vm| {
+            let _ = render_tx.send(UiMsg::Render(vm));
+        },
+    )
     .map_err(|e| e.to_string())?;
     if let Some(e) = runtime.replica_error() {
         notices.push(format!("replica: {e}"));

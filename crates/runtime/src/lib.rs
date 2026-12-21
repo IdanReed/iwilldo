@@ -23,6 +23,7 @@
 //! the replica changed, and a change becomes `AppEvent::ReplicaChanged`.
 
 pub mod auth;
+pub mod dev;
 pub mod http;
 pub mod inline;
 pub mod lock;
