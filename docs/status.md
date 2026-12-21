@@ -21,6 +21,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M1 contract: sync + store | orchestrator | main | done | 4b4d8fd; T1 on main 60/60 |
 | M1 A-sync (sync + store) | agent | worktree | running (agent aaeb23e3b462f727d) | brief docs/briefs/m1-a-sync.md |
 | M1 A-migrate (importer + archive) | agent | — | waiting for a slot | brief docs/briefs/m1-a-migrate.md |
+| M2 contract (core events/commands/VMs/effects, management API, ADR 0003) | orchestrator | branch m2-contract (worktree .claude/worktrees/orchestrator-m2) | drafted | 54bd5da + 9568d0e; spike core moved to crates/spike (`iwilldo-spike-core`), ffi repointed (25/25). Merge after S2-desktop + S3 merge: repoint runtime/tui/desktop to iwilldo-spike-core in the merge; then write M2 briefs (B1a core infra + ffi, B1b core screens/commands, B2 server, B3 MCP+REST+T4, B4 runtime+config+testkit+dev-oidc) |
 | M1 A-domain-core | agent | worktree | running (agent a022deaffef06bdc2) | brief docs/briefs/m1-a-domain-core.md |
 | M1 A-domain-rec | agent | worktree | running (agent a9bef8cd47fd2ce56) | brief docs/briefs/m1-a-domain-rec.md |
 | S3 Android drag | agent | worktree | running (agent a13aceef236a0b8c1, resumed after the pause) | from main 090a9a3 (S2-mobile skeleton merged early); emulator port 5584; brief docs/briefs/m0-s3-android-drag.md |
