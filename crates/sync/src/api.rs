@@ -79,3 +79,18 @@ pub struct ApiError {
     pub code: String,
     pub message: String,
 }
+
+/// The `code` of a sync 400 whose changes are stamped more than
+/// `MAX_CLOCK_DRIFT_MS` ahead of the server's clock (review M1 #2).
+pub const CLOCK_DRIFT: &str = "clock_drift";
+
+/// The body of that 400: the server's time, so the device can re-stamp its
+/// unsynced changes from it (`DeviceStore::restamp`) and send them again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClockDrift {
+    /// [`CLOCK_DRIFT`].
+    pub code: String,
+    pub message: String,
+    /// Unix ms.
+    pub server_time: i64,
+}

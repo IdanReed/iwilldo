@@ -359,6 +359,30 @@ impl DeviceStore {
         Ok(out)
     }
 
+    /// Recovers from a clock that ran more than a day fast (review M1 #2):
+    /// the server refused this device's changes (`clock_drift`) and said its
+    /// time, `server_now_ms`. In one transaction, every stamp the server
+    /// would refuse (more than `MAX_CLOCK_DRIFT_MS` ahead of it) — in the
+    /// outbox and in the registers those changes wrote — is replaced by a
+    /// fresh one from a clock reset to the server's time (just after the
+    /// newest stamp that stays), in the original order; the stored clock
+    /// goes back to the last of them; other processes reload. Lowering
+    /// stamps nobody else has seen is safe: the server never accepted them.
+    /// Returns how many registers and outbox entries were re-stamped.
+    pub fn restamp(&mut self, server_now_ms: i64) -> StoreResult<usize> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let m = device::meta(&tx)?;
+        let count = device::restamp(&tx, m.node, server_now_ms)?;
+        let mut seq = m.local_seq;
+        if count > 0 {
+            device::mark_reload(&tx, &mut seq)?;
+        }
+        tx.commit()?;
+        Ok(count)
+    }
+
     /// One device preference.
     pub fn pref(&self, key: &str) -> StoreResult<Option<String>> {
         device::pref(&self.conn, key)
