@@ -1,22 +1,29 @@
 [package]
 name = "iwilldo-runtime"
-description = "Desktop runtime: runs the core in process and performs every effect (Store on rusqlite, Http on reqwest, Render to the shell), plus the shared-replica watcher and the single-flight sync lock"
+description = "Desktop runtime: runs the core in process and performs every effect (Store on the shared DeviceStore replica, Http on reqwest with a single-flight sync lock, Time, Auth with an OIDC loopback redirect, Platform with the SSE client), plus the shared-replica watcher"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-iwilldo-spike-core = { path = "../spike" }
+iwilldo-core = { path = "../core" }
+iwilldo-store = { path = "../store" }
+iwilldo-sync = { path = "../sync" }
 # Exact pins: docs/adr/0001-toolchain-and-pins.md
 crux_core = "=0.20.0"
 crux_http = { version = "=0.20.0", default-features = false }
-rusqlite = { version = "=0.43.0", features = ["bundled"] }
 notify = { version = "9.0.1", default-features = false }
-reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls"] }
-tokio = { version = "1.54", features = ["rt-multi-thread"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls", "json"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "net", "time", "io-util", "macros", "sync"] }
 thiserror = "2"
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.4"
 
 [dev-dependencies]
+iwilldo-domain = { path = "../domain" }
 tempfile = "3.27"
 
 [lints]

@@ -1,0 +1,214 @@
+//! The core's `Time` effect: `Now` (the wall clock and the local zone's
+//! current offset) and `After` (single-shot timers the core never cancels).
+//!
+//! The [`Clock`] is the system's, or a [`ManualClock`] that tests set and
+//! advance (testkit devices share one, so their HLCs stay within the
+//! server's drift bound). Timers are real ([`Timers::Real`], a timer thread)
+//! or held until the test fires them ([`Timers::Manual`]).
+
+use std::{
+    cmp::Reverse,
+    collections::BinaryHeap,
+    sync::{
+        Arc,
+        atomic::{AtomicI64, Ordering},
+        mpsc::{self, RecvTimeoutError},
+    },
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use chrono::{Local, Offset, TimeZone};
+
+/// Where "now" comes from.
+#[derive(Clone, Debug, Default)]
+pub enum Clock {
+    /// The system clock, in the local zone (`TZ`, else `/etc/localtime`).
+    #[default]
+    System,
+    Manual(ManualClock),
+}
+
+impl Clock {
+    /// `(epoch_ms, utc_offset_ms)`: what `Time::Now` answers.
+    pub fn now(&self) -> (i64, i64) {
+        match self {
+            Clock::System => {
+                let ms = system_ms();
+                (ms, local_offset_ms(ms))
+            }
+            Clock::Manual(m) => (m.now_ms(), m.offset_ms()),
+        }
+    }
+}
+
+/// A clock tests set and advance, with a fixed UTC offset.
+#[derive(Clone, Debug)]
+pub struct ManualClock {
+    ms: Arc<AtomicI64>,
+    offset_ms: Arc<AtomicI64>,
+}
+
+impl ManualClock {
+    pub fn new(epoch_ms: i64, utc_offset_ms: i64) -> ManualClock {
+        ManualClock {
+            ms: Arc::new(AtomicI64::new(epoch_ms)),
+            offset_ms: Arc::new(AtomicI64::new(utc_offset_ms)),
+        }
+    }
+
+    /// At the system time, in UTC.
+    pub fn at_system_time() -> ManualClock {
+        ManualClock::new(system_ms(), 0)
+    }
+
+    pub fn now_ms(&self) -> i64 {
+        self.ms.load(Ordering::SeqCst)
+    }
+
+    pub fn offset_ms(&self) -> i64 {
+        self.offset_ms.load(Ordering::SeqCst)
+    }
+
+    pub fn set(&self, epoch_ms: i64) {
+        self.ms.store(epoch_ms, Ordering::SeqCst);
+    }
+
+    pub fn set_offset(&self, utc_offset_ms: i64) {
+        self.offset_ms.store(utc_offset_ms, Ordering::SeqCst);
+    }
+
+    pub fn advance(&self, by: Duration) {
+        self.ms.fetch_add(
+            i64::try_from(by.as_millis()).unwrap_or(i64::MAX),
+            Ordering::SeqCst,
+        );
+    }
+}
+
+/// Unix ms now.
+pub fn system_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The local zone's offset from UTC at `epoch_ms`, in ms (east positive).
+pub fn local_offset_ms(epoch_ms: i64) -> i64 {
+    Local
+        .timestamp_millis_opt(epoch_ms)
+        .single()
+        .map_or(0, |t| i64::from(t.offset().fix().local_minus_utc()) * 1000)
+}
+
+/// How `Time::After` timers fire.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Timers {
+    /// After the requested time, on a timer thread.
+    #[default]
+    Real,
+    /// Never on their own: held until the runtime is told to fire them
+    /// (`Runtime::fire_timers`), for tests that drive time.
+    Manual,
+}
+
+type Callback = Box<dyn FnOnce() + Send>;
+
+/// A thread running callbacks after their delay. Dropping it stops the
+/// thread; pending callbacks are dropped unrun.
+pub struct TimerThread {
+    tx: mpsc::Sender<(Instant, Callback)>,
+}
+
+impl TimerThread {
+    /// # Panics
+    /// If the thread can't be spawned.
+    pub fn start() -> TimerThread {
+        let (tx, rx) = mpsc::channel::<(Instant, Callback)>();
+        thread::Builder::new()
+            .name("iwilldo-timers".into())
+            .spawn(move || {
+                let mut due: BinaryHeap<Reverse<(Instant, u64)>> = BinaryHeap::new();
+                let mut callbacks = std::collections::HashMap::<u64, Callback>::new();
+                let mut next_id = 0u64;
+                loop {
+                    let now = Instant::now();
+                    while due.peek().is_some_and(|Reverse((at, _))| *at <= now) {
+                        let Reverse((_, id)) = due.pop().expect("peeked");
+                        if let Some(callback) = callbacks.remove(&id) {
+                            callback();
+                        }
+                    }
+                    let wait = due
+                        .peek()
+                        .map(|Reverse((at, _))| at.saturating_duration_since(now));
+                    let received = match wait {
+                        Some(wait) => rx.recv_timeout(wait),
+                        None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                    };
+                    match received {
+                        Ok((at, callback)) => {
+                            next_id += 1;
+                            due.push(Reverse((at, next_id)));
+                            callbacks.insert(next_id, callback);
+                        }
+                        Err(RecvTimeoutError::Timeout) => {}
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    }
+                }
+            })
+            .expect("spawn the timer thread");
+        TimerThread { tx }
+    }
+
+    /// Runs `callback` after `delay`.
+    pub fn after(&self, delay: Duration, callback: impl FnOnce() + Send + 'static) {
+        let _ = self.tx.send((Instant::now() + delay, Box::new(callback)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manual_clock_is_shared_and_advances() {
+        let clock = ManualClock::new(1_000, 3_600_000);
+        let shared = Clock::Manual(clock.clone());
+        assert_eq!(shared.now(), (1_000, 3_600_000));
+        clock.advance(Duration::from_secs(2));
+        clock.set_offset(-18_000_000);
+        assert_eq!(shared.now(), (3_000, -18_000_000));
+    }
+
+    #[test]
+    fn system_clock_is_now_with_an_offset_in_whole_minutes() {
+        let before = system_ms();
+        let (ms, offset) = Clock::System.now();
+        assert!(ms >= before && ms - before < 5_000);
+        assert_eq!(offset % 60_000, 0, "{offset}");
+        assert!(offset.abs() <= 14 * 3_600_000);
+    }
+
+    #[test]
+    fn timers_fire_in_order_after_their_delay() {
+        let timers = TimerThread::start();
+        let (tx, rx) = mpsc::channel();
+        let start = Instant::now();
+        for (label, ms) in [("late", 120), ("early", 30), ("middle", 60)] {
+            let tx = tx.clone();
+            timers.after(Duration::from_millis(ms), move || {
+                let _ = tx.send((label, start.elapsed()));
+            });
+        }
+        let fired: Vec<_> = (0..3)
+            .map(|_| rx.recv_timeout(Duration::from_secs(5)).unwrap())
+            .collect();
+        assert_eq!(
+            fired.iter().map(|(l, _)| *l).collect::<Vec<_>>(),
+            ["early", "middle", "late"]
+        );
+        assert!(fired[0].1 >= Duration::from_millis(30));
+        assert!(fired[2].1 >= Duration::from_millis(120));
+    }
+}
