@@ -7,51 +7,13 @@
 //! `UPDATE_GOLDENS=1 cargo nextest run -p iwilldo-migrate` rewrites them;
 //! review the diff before committing (`docs/migration.md` §Goldens).
 
+mod common;
+
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use common::{cases, import};
 use iwilldo_migrate::golden::import_json;
-use iwilldo_migrate::import::DEFAULT_IMPORT_NODE;
-use iwilldo_migrate::{ImportOptions, Migration, WbdDump, migrate};
-
-fn fixtures() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/wbd")
-}
-
-/// Every case directory (one holding `db/`).
-fn cases() -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = std::fs::read_dir(fixtures())
-        .expect("fixtures/wbd")
-        .map(|e| e.expect("entry").path())
-        .filter(|p| p.join("db").is_dir())
-        .collect();
-    out.sort();
-    out
-}
-
-/// The import time of a case: 09:00 UTC the day after it was recorded, so
-/// the recurring window covers the fixture's dates.
-fn options(case: &Path) -> ImportOptions {
-    let manifest: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(case.join("dump.json")).expect("dump.json"))
-            .expect("dump.json parses");
-    let day = manifest["dumped_at_today"]
-        .as_str()
-        .expect("dumped_at_today");
-    let midnight: iwilldo_domain::LocalDate = day.parse().expect("a date");
-    ImportOptions {
-        now_ms: midnight.utc_midnight_ms() + 33 * 3_600_000,
-        node: DEFAULT_IMPORT_NODE,
-        tz: chrono_tz::UTC,
-    }
-}
-
-pub fn import(case: &Path) -> (Migration, ImportOptions) {
-    let dump = WbdDump::open(case).expect("the dump opens");
-    let opts = options(case);
-    let migration = migrate(&dump, &opts).unwrap_or_else(|e| panic!("{}: {e}", case.display()));
-    (migration, opts)
-}
 
 fn walk(dir: &Path, base: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -98,7 +60,7 @@ fn every_case_matches_its_goldens() {
     let mut failures = Vec::new();
     for case in &cases {
         let name = case.file_name().unwrap().to_string_lossy().into_owned();
-        let (migration, opts) = import(case);
+        let (_, migration, opts) = import(case);
         let json = serde_json::to_string_pretty(&import_json(&migration.data, opts.stamp()))
             .expect("JSON")
             + "\n";
