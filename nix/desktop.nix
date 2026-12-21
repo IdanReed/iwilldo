@@ -520,7 +520,10 @@ let
       [ -s "$work/quick.ready" ] || { cat "$work/quick.log" >&2; fail "quick-add: the popup never showed its field"; }
       grep -q "^input line " "$work/quick.ready" || fail "quick-add: no field in the popup's layout"
       sleep 0.3
-      vnc type "Popup milk @today" pause 0.3 key enter
+      # Each vncdo run is a new VNC connection, and wayvnc gives the
+      # headless seat its virtual keyboard per connection: pause inside the
+      # connection so the popup binds the new keyboard before the first key.
+      vnc pause 0.5 type "Popup milk @today" pause 0.3 key enter
       for _ in $(seq 50); do
         if ! kill -0 "$quick_pid" 2>/dev/null; then break; fi
         sleep 0.1
