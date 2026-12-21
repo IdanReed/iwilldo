@@ -719,3 +719,73 @@ fn the_round_sends_every_held_space_with_its_cursor_and_the_ids() {
         server.spaces[&personal()].log.len() as u64
     );
 }
+
+#[test]
+fn a_refresh_answered_after_sign_out_never_touches_the_next_session() {
+    let mut shell = Shell::new().with_local_space("Personal");
+    shell.stored_session = Some(session(shell.now_ms + 30_000));
+    let mut shell = shell.start();
+    // The refresh for the old session is out.
+    assert_eq!(shell.http.len(), 1);
+    assert_eq!(shell.http[0].operation.url, TOKEN_ENDPOINT);
+    shell.send(Event::Settings(SettingsEvent::SignOut));
+    let command = data::answer_confirm(&mut shell.model, true);
+    shell.run(command);
+    let stale = shell.lose_http();
+    // Someone signs in again.
+    let mut fresh = session(shell.now_ms + 3_600_000);
+    fresh.access_token = "access-new".to_owned();
+    shell.sign_in_result = AuthResult::Session { session: fresh };
+    shell.send(Event::Settings(SettingsEvent::SignIn));
+    let new_requests = shell.lose_http();
+    assert!(new_requests.iter().all(|r| r.url != TOKEN_ENDPOINT));
+    // Now the old refresh's answer would have arrived: it was for the old
+    // account, so a later refresh can still start for the new one.
+    assert_eq!(stale.len(), 1);
+    assert_eq!(
+        shell.stored_session.as_ref().unwrap().access_token,
+        "access-new"
+    );
+    shell.send(Event::Settings(SettingsEvent::SyncNow));
+    assert!(
+        shell.http.iter().all(|r| r.operation.url != TOKEN_ENDPOINT),
+        "the new token is fresh: no refresh"
+    );
+}
+
+#[test]
+fn a_stale_refresh_reply_is_dropped() {
+    let mut shell = Shell::new().with_local_space("Personal");
+    shell.stored_session = Some(session(shell.now_ms + 30_000));
+    let mut shell = shell.start();
+    shell.send(Event::Settings(SettingsEvent::SignOut));
+    let command = data::answer_confirm(&mut shell.model, true);
+    shell.run(command);
+    let mut fresh = session(shell.now_ms + 3_600_000);
+    fresh.access_token = "access-new".to_owned();
+    shell.sign_in_result = AuthResult::Session { session: fresh };
+    shell.send(Event::Settings(SettingsEvent::SignIn));
+    // The old refresh answers last, with tokens for the old account.
+    shell.resolve_http(|r| {
+        if r.url == TOKEN_ENDPOINT {
+            json_response(
+                200,
+                &serde_json::json!({"access_token": "access-old", "expires_in": 300}),
+            )
+        } else {
+            status_response(503)
+        }
+    });
+    assert_eq!(
+        shell.stored_session.as_ref().unwrap().access_token,
+        "access-new"
+    );
+    assert_eq!(
+        data::settings_vm(&shell.model).account,
+        iwilldo_core::view_model::AccountVm::SignedIn {
+            name: "idan".to_owned(),
+            email: "idan@example.com".to_owned(),
+            color: None,
+        }
+    );
+}
