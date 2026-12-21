@@ -11,7 +11,7 @@
 //! read field and variant names from it (Idid docs/ios.md, "Codegen").
 //!
 //! It registers `iwilldo_ffi::Effect` (what crosses the FFI), not
-//! `iwilldo_spike_core::Effect`, so the Rust-handled `Store` gets no foreign type.
+//! `iwilldo_core::Effect`, so the Rust-handled `Store` gets no foreign type.
 //!
 //! facet_generate doesn't escape Swift keywords, so `swift` refuses to write
 //! types whose case or field names would be one (`Event::Import` would become
@@ -45,8 +45,8 @@ fn main() -> ExitCode {
 fn types() -> Result<CodeGenerator, Box<dyn Error>> {
     let mut registry = TypeRegistry::new();
     iwilldo_ffi::Effect::register_types(&mut registry)?
-        .register_type::<iwilldo_spike_core::Event>()?
-        .register_type::<iwilldo_spike_core::ViewModel>()?;
+        .register_type::<iwilldo_core::Event>()?
+        .register_type::<iwilldo_core::ViewModel>()?;
     Ok(registry.build()?)
 }
 
@@ -102,8 +102,12 @@ fn schema(out: &std::path::Path) -> Result<(), Box<dyn Error>> {
 
 /// Swift's reserved words (The Swift Programming Language, "Lexical
 /// Structure": keywords used in declarations, statements, expressions and
-/// types).
-const SWIFT_KEYWORDS: [&str; 46] = [
+/// types). `open` is left out: the book lists it with the declaration
+/// keywords, but the compiler only reserves it as a modifier, so `case open`
+/// and a field `open` compile (checked with Swift 6.4 on Linux;
+/// `CommandId::Open` relies on it, and `swift-linux-test` compiles every
+/// generated type).
+const SWIFT_KEYWORDS: [&str; 45] = [
     "associatedtype",
     "class",
     "deinit",
@@ -116,7 +120,6 @@ const SWIFT_KEYWORDS: [&str; 46] = [
     "inout",
     "internal",
     "let",
-    "open",
     "operator",
     "private",
     "precedencegroup",
@@ -233,6 +236,8 @@ mod tests {
         assert!(is_swift_keyword(&swift_name("default")));
         assert!(!is_swift_keyword(&swift_name("Toggle")));
         assert!(!is_swift_keyword(&swift_name("from")));
+        // Contextual: `case open` compiles.
+        assert!(!is_swift_keyword(&swift_name("Open")));
     }
 
     #[test]

@@ -230,8 +230,8 @@ mod tests {
 
     /// The core's request for `op`.
     fn store_request(op: StoreOperation) -> Request<StoreOperation> {
-        let mut command: Command<iwilldo_core::Effect, Event> = Command::request_from_shell(op)
-            .then_send(|_| Event::App(AppEvent::ReplicaChanged));
+        let mut command: Command<iwilldo_core::Effect, Event> =
+            Command::request_from_shell(op).then_send(|_| Event::App(AppEvent::ReplicaChanged));
         match command.effects().next().expect("one request") {
             iwilldo_core::Effect::Store(request) => request,
             other => panic!("expected a Store request, got {other:?}"),

@@ -222,7 +222,10 @@ impl Shell {
     fn next_http(&mut self) -> (EffectId, HttpRequest) {
         let deadline = Instant::now() + Duration::from_secs(10);
         while self.http.is_empty() {
-            assert!(Instant::now() < deadline, "timed out waiting for an Http request");
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for an Http request"
+            );
             self.pump(Duration::from_millis(20));
         }
         self.http.remove(0)
@@ -369,12 +372,7 @@ fn a_drop_names_rows_by_id_and_persists() {
     let dir = tempfile::tempdir().unwrap();
     let db = seeded(dir.path());
     let mut shell = Shell::open(&db, 1).launch();
-    for text in [
-        "a @today",
-        "b @today",
-        "x @tomorrow",
-        "y @tomorrow",
-    ] {
+    for text in ["a @today", "b @today", "x @tomorrow", "y @tomorrow"] {
         shell.capture(text);
     }
     let vm = shell.view();
@@ -483,7 +481,9 @@ fn an_unusable_database_runs_in_memory_and_says_so() {
     assert_ne!(vm.phase, Phase::Loading, "never stuck loading");
     let toast = vm.toast.expect("a toast");
     assert!(
-        toast.message.contains("Couldn't open this device's database"),
+        toast
+            .message
+            .contains("Couldn't open this device's database"),
         "{toast:?}"
     );
 }
@@ -493,7 +493,11 @@ fn an_unusable_database_runs_in_memory_and_says_so() {
 /// A server where the fixture user owns "Personal".
 fn server() -> FakeServer {
     let mut server = FakeServer::new(noon());
-    server.add_space(testing::fixture_id(0x7_0001), "Personal", &[testing::me_id()]);
+    server.add_space(
+        testing::fixture_id(0x7_0001),
+        "Personal",
+        &[testing::me_id()],
+    );
     server
 }
 
@@ -580,7 +584,10 @@ fn offline_edits_wait_and_a_replaced_dataset_exports_them_to_the_files_dir() {
     phone.fire_timers();
     let (id, request) = phone.next_http();
     assert!(request.url.ends_with("/api/v1/sync"), "{}", request.url);
-    phone.resolve(id, &HttpResult::Err(HttpError::Io("unreachable".to_owned())));
+    phone.resolve(
+        id,
+        &HttpResult::Err(HttpError::Io("unreachable".to_owned())),
+    );
     phone.wait("offline", |vm| {
         vm.sync.state == SyncState::Offline && vm.sync.pending > 0
     });
@@ -589,8 +596,9 @@ fn offline_edits_wait_and_a_replaced_dataset_exports_them_to_the_files_dir() {
     server.dataset_id = "dataset-2".to_owned();
     phone.server = Some(server);
     phone.settle(&Event::Settings(SettingsEvent::SyncNow));
+    // (Pending afterwards: the inbox the core re-creates in the new data.)
     phone.wait("the new dataset is in", |vm| {
-        vm.sync.state == SyncState::Idle && vm.sync.pending == 0
+        vm.sync.state == SyncState::Idle && vm.sync.label.contains("saved to")
     });
     // The unsynced edit was exported into the shell's files directory first.
     let exports: Vec<_> = std::fs::read_dir(&phone.files_dir)
@@ -604,7 +612,11 @@ fn offline_edits_wait_and_a_replaced_dataset_exports_them_to_the_files_dir() {
             .contains("Offline edit")
     );
     assert!(
-        phone.view().sync.label.contains(&*exports[0].to_string_lossy()),
+        phone
+            .view()
+            .sync
+            .label
+            .contains(&*exports[0].to_string_lossy()),
         "{}",
         phone.view().sync.label
     );

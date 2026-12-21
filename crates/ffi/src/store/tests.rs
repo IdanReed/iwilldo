@@ -80,7 +80,11 @@ fn every_operation_reaches_the_device_store() {
 
     // A space arrives with the first response.
     let space = id(1);
-    let outcome = apply_response(&mut store, response(space, 3, Vec::new(), "dataset-1"), first.last_hlc);
+    let outcome = apply_response(
+        &mut store,
+        response(space, 3, Vec::new(), "dataset-1"),
+        first.last_hlc,
+    );
     assert_eq!(outcome, ResponseOutcome::default());
 
     // A local edit: merged, queued, the feed moves.
@@ -113,13 +117,20 @@ fn every_operation_reaches_the_device_store() {
         ("server-1", "dataset-1")
     );
     assert_eq!(request.spaces.len(), 1);
-    assert_eq!((request.spaces[0].space, request.spaces[0].cursor), (space, 3));
-    assert_eq!(request.spaces[0].changes, [edit.clone()]);
+    assert_eq!(
+        (request.spaces[0].space, request.spaces[0].cursor),
+        (space, 3)
+    );
+    assert_eq!(request.spaces[0].changes, std::slice::from_ref(&edit));
     assert_eq!(last, Some(outbox[0].0));
 
     // The response is applied, then the batch acked.
     let theirs = title(id(3), "Work", hlc(99, 3_000));
-    apply_response(&mut store, response(space, 5, vec![theirs.clone()], "dataset-1"), mine);
+    apply_response(
+        &mut store,
+        response(space, 5, vec![theirs.clone()], "dataset-1"),
+        mine,
+    );
     assert_eq!(
         store.execute(&StoreOperation::Ack {
             up_to: last.unwrap()
@@ -187,7 +198,11 @@ fn a_new_dataset_exports_unsynced_changes_into_the_files_dir() {
     let mut store = Store::open(&dir.path().join("iwilldo.db"), &files);
     let first = loaded(store.execute(&StoreOperation::Load));
     let space = id(1);
-    apply_response(&mut store, response(space, 1, Vec::new(), "dataset-1"), first.last_hlc);
+    apply_response(
+        &mut store,
+        response(space, 1, Vec::new(), "dataset-1"),
+        first.last_hlc,
+    );
     let mine = hlc(first.node, 2_000);
     store.execute(&StoreOperation::ApplyLocal {
         space,
@@ -197,7 +212,11 @@ fn a_new_dataset_exports_unsynced_changes_into_the_files_dir() {
 
     // The server's data was replaced (`import-wbd`): the outbox is exported
     // before the replica is replaced.
-    let outcome = apply_response(&mut store, response(space, 0, Vec::new(), "dataset-2"), mine);
+    let outcome = apply_response(
+        &mut store,
+        response(space, 0, Vec::new(), "dataset-2"),
+        mine,
+    );
     assert!(outcome.dataset_changed);
     let (path, count) = outcome.exported.expect("an export");
     assert_eq!(count, 1);
@@ -238,7 +257,11 @@ fn an_invalid_local_change_is_an_error_and_writes_nothing() {
     let mut store = Store::open(&dir.path().join("iwilldo.db"), dir.path());
     let first = loaded(store.execute(&StoreOperation::Load));
     let space = id(1);
-    apply_response(&mut store, response(space, 1, Vec::new(), "dataset-1"), first.last_hlc);
+    apply_response(
+        &mut store,
+        response(space, 1, Vec::new(), "dataset-1"),
+        first.last_hlc,
+    );
     let mine = hlc(first.node, 2_000);
     // Titles are bounded (PLAN §3 validation).
     let result = store.execute(&StoreOperation::ApplyLocal {

@@ -64,10 +64,7 @@ impl Store {
             StoreOperation::Ack { up_to } => db.ack(*up_to).map(|()| StoreResult::Done),
             StoreOperation::ApplyResponse { response, last_hlc } => {
                 if let Err(e) = std::fs::create_dir_all(&self.files_dir) {
-                    return StoreResult::Error(format!(
-                        "create {}: {e}",
-                        self.files_dir.display()
-                    ));
+                    return StoreResult::Error(format!("create {}: {e}", self.files_dir.display()));
                 }
                 db.apply_response(response, *last_hlc, &self.files_dir)
                     .map(|o| {

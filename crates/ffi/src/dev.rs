@@ -101,7 +101,10 @@ mod tests {
         assert_eq!(snapshot.spaces.keys().copied().collect::<Vec<_>>(), [space]);
         assert_eq!(snapshot.memberships.len(), 1);
         assert_eq!(snapshot.memberships[0].name, "Personal");
-        assert_eq!((snapshot.server_id.as_str(), snapshot.dataset_id.as_str()), ("", ""));
+        assert_eq!(
+            (snapshot.server_id.as_str(), snapshot.dataset_id.as_str()),
+            ("", "")
+        );
         assert_eq!(snapshot.outbox_len, 0);
     }
 
