@@ -51,6 +51,7 @@
         ./nix/android.nix
         ./nix/ios.nix
         ./nix/desktop.nix
+        ./nix/tui.nix
         ./nix/server.nix
         ./nix/wbd.nix
       ];
