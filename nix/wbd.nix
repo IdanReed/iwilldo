@@ -6,7 +6,7 @@
 #   nix run .#old-ido -- dump DIR           consistent copy of its SQLite files
 #   nix run .#old-ido -- down               remove the container
 #   nix run .#old-ido -- fixture SCRIPT DIR all of the above into a fixture directory
-#   nix run .#wbd-diff                      T4; at M0 the stub below
+#   nix run .#wbd-diff -- --cases N         T4 (crates/wbd-diff; see t4 below)
 #   nix run .#wbd-inspect -- DIR            the HyperDB reader over a dump
 #   nix run .#wbd-import -- DIR [--archive D] the importer's dry run (docs/migration.md)
 #   nix run .#wbd-fixtures -- [CASE...]     regenerate fixtures/wbd/<case> from its script
@@ -107,22 +107,42 @@ let
     '';
   };
 
-  # T4 at M0: the fork answers the first script exactly as when the fixture
-  # was recorded (after normalisation), and the reader decodes a fresh dump.
-  # M2 B3 replaces this with generated cases against both servers.
+  # T4's runner (crates/wbd-diff): generated op scripts against the fork and
+  # IWillDo, normalised answers diffed, failures minimised into
+  # fixtures/wbd-diff (replayed by T1's rust-tests).
+  wbd-diff-runner = craneLib.buildPackage (
+    rust.commonArgs
+    // {
+      inherit (rust) cargoArtifacts;
+      pname = "wbd-diff";
+      cargoExtraArgs = "-p iwilldo-wbd-diff --bin wbd-diff";
+      doCheck = false;
+      meta.mainProgram = "wbd-diff";
+    }
+  );
+
+  # T4 (`nix run .#wbd-diff -- --cases N [--seed S] [--jobs J]`):
+  # 1. the harness still answers as when fixtures/wbd/m0-first was recorded
+  #    (tools/list and the scripted session), so the image hasn't drifted;
+  # 2. wbd-diff runs N generated cases against that container and IWillDo
+  #    (in process), writing any minimised failure to fixtures/wbd-diff in
+  #    the current checkout (IWILLDO_WBD_DIFF_FIXTURES overrides);
+  # 3. the reader decodes a fresh dump (the migration round trip, dump →
+  #    import-wbd → our MCP answers, joins here once B2's import-wbd lands).
   t4 = pkgs.writeShellApplication {
-    name = "wbd-t4-stub";
+    name = "wbd-diff-t4";
     runtimeInputs = [
       old-ido
       wbd-inspect
+      wbd-diff-runner
       pkgs.coreutils
+      pkgs.git
     ];
     text = ''
       fixture=${fixtures}/m0-first
       script=${tools}/scripts/m0-first.json
-      for arg in "$@"; do
-        echo "wbd-diff: the M0 stub ignores '$arg' (generated cases arrive with M2 B3)"
-      done
+      top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+      out=''${IWILLDO_WBD_DIFF_FIXTURES:-$top/fixtures/wbd-diff}
       work=$(mktemp -d "''${TMPDIR:-/tmp}/iwilldo-wbd-t4.XXXXXX")
       instance="t4-$$"
       run() { old-ido --instance "$instance" --state-dir "$work/state" "$@"; }
@@ -137,9 +157,10 @@ let
       run compare "$fixture/tools-list.json" "$work/tools-list.json"
       run mcp "$script" --out "$work/mcp.json"
       run compare "$fixture/mcp.json" "$work/mcp.json"
+      wbd-diff --fork-state "$work/state/state.json" --fixtures "$out" "$@"
       run dump "$work/dump" --leave-stopped
-      wbd-inspect "$work/dump"
-      echo "::: wbd-t4-stub: passed (tools/list, scripted session and fresh dump match fixtures/wbd/m0-first)"
+      wbd-inspect "$work/dump" >/dev/null
+      echo "::: wbd-diff-t4: the reader decodes a fresh dump"
     '';
   };
 
@@ -179,6 +200,7 @@ in
       wbd-inspect
       wbd-import
       wbd-fixtures
+      wbd-diff-runner
       ;
   };
 
@@ -191,6 +213,7 @@ in
     wbd-inspect = app wbd-inspect;
     wbd-import = app wbd-import;
     wbd-fixtures = app wbd-fixtures;
+    wbd-diff-runner = app wbd-diff-runner;
   };
 
   shellPackages = [ old-ido ];
