@@ -1,16 +1,20 @@
-# Track: desktop (M0 spike S2-desktop). The desktop binaries and the GUI's
-# non-hermetic checks:
+# Track: desktop (M0 spike S2-desktop, M2 B4). The desktop binaries and the
+# GUI's non-hermetic checks:
 #   packages.iwilldo            the TUI + CLI (`iwilldo`, `iwilldo add`)
 #   packages.iwilldo-desktop    the gpui app, wrapped with its runtime libraries
+#   Both carry on PATH (after the user's own) what the runtime shells out
+#   to: xdg-open (sign-in, links), wl-copy / xclip / xsel (the clipboard),
+#   secret-tool (the session in the Secret Service).
 #   nix run .#desktop-shot -- <out.png>
 #       the real app on a seeded temp replica under a headless sway on
 #       lavapipe; fails if it crashes or the capture is blank
 #   nix run .#desktop-wayland-e2e
 #       the real app under the same compositor, driven with real Wayland input
 #       (wayvnc's virtual pointer and keyboard, scripted with vncdotool): a
-#       drag between the lists, typing into the input, a key binding; checks
-#       the replica afterwards
-# verify.t2 runs both. The spike: docs/spikes/s2-desktop.md.
+#       source click, a drag from the sources pane onto today's plan column,
+#       typing a capture, a key binding; checks the replica afterwards
+#       (`iwilldo dev tasks`)
+# verify.t2 runs both. Guides: docs/runtime.md, docs/spikes/s2-desktop.md.
 {
   pkgs,
   lib,
@@ -44,6 +48,15 @@ let
     libxrandr
   ];
 
+  # Tools the runtime runs (suffixed: the user's own come first).
+  runtimeTools = with pkgs; [
+    xdg-utils
+    wl-clipboard
+    xclip
+    xsel
+    libsecret
+  ];
+
   iwilldo-desktop =
     pkgs.runCommand "iwilldo-desktop"
       {
@@ -53,13 +66,21 @@ let
       ''
         mkdir -p $out/bin
         makeWrapper ${bins}/bin/iwilldo-desktop $out/bin/iwilldo-desktop \
-          --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibs}
+          --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibs} \
+          --suffix PATH : ${lib.makeBinPath runtimeTools}
       '';
 
-  iwilldo = pkgs.runCommand "iwilldo" { meta.mainProgram = "iwilldo"; } ''
-    mkdir -p $out/bin
-    ln -s ${bins}/bin/iwilldo $out/bin/iwilldo
-  '';
+  iwilldo =
+    pkgs.runCommand "iwilldo"
+      {
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        meta.mainProgram = "iwilldo";
+      }
+      ''
+        mkdir -p $out/bin
+        makeWrapper ${bins}/bin/iwilldo $out/bin/iwilldo \
+          --suffix PATH : ${lib.makeBinPath runtimeTools}
+      '';
 
   # Pinned fonts (gpui's Linux UI font is IBM Plex Sans), so captures don't
   # depend on the machine.
@@ -124,7 +145,9 @@ let
     export WAYLAND_DISPLAY="''${sock##*/}" SWAYSOCK="$ipc"
 
     replica="$work/replica.db"
-    seed() { iwilldo add --replica "$replica" --list "$1" "$2"; }
+    # A space (what a first sync leaves), then captures in it.
+    iwilldo --replica "$replica" dev seed-space Personal
+    seed() { iwilldo add --replica "$replica" "$1"; }
 
     # start_app: launch the app and wait until it reports its layout.
     start_app() {
@@ -157,6 +180,17 @@ let
         [recurse(.nodes[]?, .floating_nodes[]?)
          | select(.app_id == "com.idanreed.iwilldo")][0]
         | "\(.rect.x + .window_rect.x) \(.rect.y + .window_rect.y)"'
+    }
+    # await_layout <line prefix>: until the painted layout has that element
+    # (the app rewrites the file whenever its layout changes).
+    await_layout() {
+      for _ in $(seq 100); do
+        if grep -q "^$1 " "$work/ready" 2>/dev/null; then return 0; fi
+        sleep 0.1
+      done
+      cat "$work/ready" >&2
+      echo "the layout never showed '$1'" >&2
+      exit 1
     }
     # center <layout line prefix>: output coordinates of that element's center.
     center() {
@@ -194,11 +228,11 @@ let
       out=''${1:?usage: desktop-shot <out.png>}
       out=$(realpath -m "$out")
       ${headless}
-      seed inbox "Buy milk"
-      seed inbox "Write the M0 spike report"
-      seed inbox "Book the dentist"
-      seed today "Call the plumber"
-      seed today "Water the plants"
+      seed "Buy milk"
+      seed "Write the M2 runtime report !g"
+      seed "Book the dentist @tomorrow"
+      seed "Call the plumber @today !r"
+      seed "Water the plants @today"
       start_app
       alive
       grim "$out"
@@ -218,17 +252,21 @@ let
     runtimeInputs = tools;
     text = ''
       ${headless}
-      seed inbox "alpha"
-      seed inbox "bravo"
-      seed today "delta"
+      seed "alpha"
+      seed "bravo"
+      seed "delta @today"
       start_app
-      list_of() { sqlite3 "$replica" "SELECT list FROM tasks WHERE title = '$1'"; }
-      done_of() { sqlite3 "$replica" "SELECT done FROM tasks WHERE title = '$1'"; }
+      # field <title> <n>: that task's nth column in `iwilldo dev tasks`
+      # (2 day, 3 day position, 4 done).
+      field() { iwilldo --replica "$replica" dev tasks | awk -F '\t' -v t="$1" -v n="$2" '$1 == t { print $n }'; }
+      day_list() { iwilldo --replica "$replica" dev tasks | awk -F '\t' -v d="$1" '$2 == d { print $1 }' | paste -sd, -; }
       fail() {
         echo "$1" >&2
         cat "$work/app.log" >&2
         exit 1
       }
+      today=$(field delta 2)
+      [ -n "$today" ] || fail "seeding: delta has no day"
       passed=0
 
       # Input: the headless seat has no devices, so wayvnc provides a
@@ -249,52 +287,63 @@ let
         sleep 0.1
       done
 
-      # 1. A pointer drag, alpha (Inbox) onto the lower half of delta
-      #    (Today): press, move past gpui's threshold, across, release.
-      read -r fx fy < <(center "row inbox 0")
-      read -r tx ty < <(center "row today 0")
-      ty=$((ty + 8))
+      # 1. A click on the Inbox source lists its tasks in the sources pane.
+      await_layout "row sources Inbox"
+      read -r sx sy < <(center "row sources Inbox")
+      vnc move "$sx" "$sy" pause 0.1 click 1 pause 0.3
+      await_layout "row sources alpha"
+      alive
+      echo "PASS a click on the Inbox source lists its tasks"
+      passed=$((passed + 1))
+
+      # 2. A pointer drag, alpha (sources) onto the lower half of delta
+      #    (today's plan column): press, move past gpui's threshold, across,
+      #    release. The core schedules alpha today, after delta.
+      read -r fx fy < <(center "row sources alpha")
+      read -r tx ty < <(center "row plan delta")
+      ty=$((ty + 7))
       vnc move "$fx" "$fy" pause 0.2 mousedown 1 pause 0.1 \
         move $((fx + 10)) "$fy" pause 0.1 \
         move $(((fx + tx) / 2)) $(((fy + ty) / 2)) pause 0.1 \
         move "$tx" "$ty" pause 0.3 mouseup 1
       for _ in $(seq 50); do
-        if [ "$(list_of alpha)" = today ]; then break; fi
+        if [ "$(day_list "$today")" = "delta,alpha" ]; then break; fi
         sleep 0.1
       done
       alive
-      order=$(sqlite3 "$replica" "SELECT group_concat(title, ',') FROM (SELECT title FROM tasks WHERE list = 'today' ORDER BY ord, id)")
-      [ "$order" = "delta,alpha" ] || fail "drag: expected Today = delta,alpha, got '$order'"
-      echo "PASS pointer drag Inbox -> Today (Today = $order)"
+      order=$(day_list "$today")
+      [ "$order" = "delta,alpha" ] || fail "drag: expected today = delta,alpha, got '$order'"
+      echo "PASS pointer drag from the sources onto today (today = $order)"
       passed=$((passed + 1))
 
-      # 2. Click the input, type, Enter.
+      # 3. Click the text line, type a capture, Enter.
       read -r ix iy < <(center "input")
       vnc move "$ix" "$iy" pause 0.1 click 1 pause 0.3 type "Typed on Wayland" pause 0.2 key enter
       for _ in $(seq 50); do
-        if [ "$(list_of 'Typed on Wayland')" = inbox ]; then break; fi
+        if [ -n "$(field 'Typed on Wayland' 1)" ]; then break; fi
         sleep 0.1
       done
       alive
-      [ "$(list_of 'Typed on Wayland')" = inbox ] || fail "typing: 'Typed on Wayland' never reached the Inbox"
-      echo "PASS typing into the input adds to the Inbox"
+      [ -n "$(field 'Typed on Wayland' 1)" ] || fail "typing: 'Typed on Wayland' was never captured"
+      echo "PASS typing into the line captures a task"
       passed=$((passed + 1))
 
-      # 3. A default key binding: click bravo (now Inbox row 0) to focus the
-      #    lists, then space toggles it done.
-      read -r bx by < <(center "row inbox 0")
+      # 4. A default key binding: click bravo to focus it, then space
+      #    toggles it done.
+      await_layout "row sources bravo"
+      read -r bx by < <(center "row sources bravo")
       vnc move "$bx" "$by" pause 0.1 click 1 pause 0.3 key space
       for _ in $(seq 50); do
-        if [ "$(done_of bravo)" = 1 ]; then break; fi
+        if [ "$(field bravo 4)" = 1 ]; then break; fi
         sleep 0.1
       done
       alive
-      [ "$(done_of bravo)" = 1 ] || fail "keymap: space did not toggle bravo"
+      [ "$(field bravo 4)" = 1 ] || fail "keymap: space did not toggle bravo"
       echo "PASS click + space toggles the focused task"
       passed=$((passed + 1))
       kill "$vnc_pid" 2>/dev/null || true
 
-      echo "desktop-wayland-e2e: $passed/3 passed"
+      echo "desktop-wayland-e2e: $passed/4 passed"
     '';
   };
 
@@ -311,7 +360,7 @@ let
       trap 'rm -f "$shot"' EXIT
       desktop-shot "$shot"
       desktop-wayland-e2e
-      echo "desktop t2: 2/2 steps passed (headless screenshot, Wayland input e2e)"
+      echo "desktop t2: 2/2 steps passed (headless screenshot, Wayland input e2e 4/4)"
     '';
   };
 

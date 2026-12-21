@@ -1,0 +1,18 @@
+---
+source: crates/tui/src/ui/tests.rs
+expression: "render(&app_with(vm), 100, 14).backend()"
+---
+"┌ Personal ─────────────┐┌ 14 – 27 Dec 2026 ───────────────────────────────────────────────────────┐"
+"│Today              2 !1││Mon 14 1 │Tue 15 0 l│Wed 16 1 │Thu 17 0 l│Fri 18 0 │Sat 19 0 l│Sun 20 0 l│"
+"│Inbox           ┌ Actions ───────────────────────────────────────────────────────┐     │    …     │"
+"│Stash           │  Toggle done  Space                                            │     │          │"
+"│▾ 🏠 Home       │  Schedule date  s                                              │     │          │" Hidden by multi-width symbols: [(4, " ")]
+"│                │  Restore  U                                                    │     │          │"
+"│Overdue  1 left └────────────────────────────────────────────────────────────────┘     │          │"
+"│[ ] ● Fix the sink  ove││Mon 21 0 │Tue 22 0 l│Wed 23 0 │Thu 24 0 l│Fri 25 0 │Sat 26 0 l│Sun 27 0 l│"
+"│                       ││    …    │    …     │    …    │    …     │    …    │    …     │    …     │"
+"│Today  1 left          ││         │          │         │          │         │          │          │"
+"│[ ] ● Call the plumber ││         │          │         │          │         │          │          │"
+"│[x] Buy milk           ││         │          │         │          │         │          │          │"
+"└───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘"
+"Synced just now · ? keys · q quit                                                                   "

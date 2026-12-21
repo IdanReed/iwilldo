@@ -1,6 +1,6 @@
 [package]
 name = "iwilldo-desktop"
-description = "gpui desktop shell: renders the core's ViewModel, binds the shared keymap to core commands and reports drags as one gesture event"
+description = "gpui desktop shell: renders the core's ViewModel, binds the shared keymap to core commands and reports drags as one Pointer::Drop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,7 +10,7 @@ name = "iwilldo-desktop"
 path = "src/main.rs"
 
 [dependencies]
-iwilldo-spike-core = { path = "../spike" }
+iwilldo-core = { path = "../core" }
 iwilldo-runtime = { path = "../runtime" }
 iwilldo-config = { path = "../config" }
 # Exact pins, moving together: docs/adr/0001-toolchain-and-pins.md

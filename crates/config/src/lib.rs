@@ -1,82 +1,189 @@
-//! `iwilldo-config`: the desktop config file, read by the TUI and the GUI.
+//! `iwilldo-config`: the desktop config file, read by the TUI and the GUI
+//! (PLAN §1 "Shared desktop config", §5 "Keyboard").
 //!
 //! ```toml
 //! # ~/.config/iwilldo/config.toml
 //! [keymap]
 //! x = "toggle_done"      # bind x as well as space
 //! space = "none"         # unbind a default
-//! "ctrl-n" = "focus_next"
+//! "g i" = "open_trash"   # a key sequence
+//!
+//! [layout]
+//! sources_width = 28     # percent of the window
+//! detail_width = 32
+//!
+//! [theme]
+//! accent = "blue"        # a terminal colour name, "#rrggbb" or "default"
+//! must = "#d14d41"
 //! ```
 //!
-//! `[keymap]` maps key strings to the core's command set
-//! ([`iwilldo_spike_core::CommandId`], by its serde name), on top of the defaults
-//! (the fork's shortcuts for the spike's commands). Key strings are
-//! `modifier-…-key`, with modifiers `ctrl`, `alt`, `shift`, `super` and a key
-//! that is one character or a named key (`space`, `enter`, `up`, `f1`, …),
-//! the syntax gpui's keymap uses too. Anything the file gets wrong is
-//! reported as an [`Issue`]; the rest of the file still applies.
+//! - `[keymap]` maps keys and key sequences to the core's command set
+//!   ([`iwilldo_core::CommandId`], by its serde name) on top of the defaults
+//!   ([`CommandId::default_keys`]: the fork's shortcuts plus PLAN §5's new
+//!   ones). Keys are `modifier-…-key` (gpui's syntax), sequences are keys
+//!   separated by spaces (`"g t"`). `"none"` removes a binding.
+//! - `[layout]` and `[theme]` are the shells' appearance; behaviour stays in
+//!   the core, so a config can't change what a command does.
+//! - Anything the file gets wrong is an [`Issue`], and the rest of the file
+//!   still applies; both shells show the issues.
 
+mod docs;
 mod key;
+mod keymap;
 
 use std::{
-    collections::BTreeMap,
     fmt,
     path::{Path, PathBuf},
 };
 
-use iwilldo_spike_core::CommandId;
+use iwilldo_core::CommandId;
 use serde::Deserialize;
 
-pub use key::{KeyError, canonical_key};
+pub use docs::doc;
+pub use key::{KeyError, MAX_SEQUENCE, canonical_key, canonical_sequence, display};
+pub use keymap::{Binding, HelpEntry, Keymap, Origin, Resolved, Sequencer};
 
 /// The value that removes a binding.
 pub const UNBIND: &str = "none";
 
-/// The default keymap: the fork's shortcuts for the spike's commands.
-pub const DEFAULT_KEYMAP: [(&str, CommandId); 9] = [
-    ("j", CommandId::FocusNext),
-    ("k", CommandId::FocusPrev),
-    ("h", CommandId::FocusOtherList),
-    ("l", CommandId::FocusOtherList),
-    ("ctrl-j", CommandId::MoveDown),
-    ("ctrl-k", CommandId::MoveUp),
-    ("ctrl-h", CommandId::MoveToOtherList),
-    ("ctrl-l", CommandId::MoveToOtherList),
-    ("space", CommandId::ToggleDone),
-];
-
+/// Everything `config.toml` sets.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Config {
     pub keymap: Keymap,
+    pub layout: Layout,
+    pub theme: Theme,
 }
 
-/// Canonical key string → command.
+/// `[layout]`: pane sizes, as percentages of the window's width.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Keymap {
-    bindings: BTreeMap<String, CommandId>,
+pub struct Layout {
+    /// The sources pane (Today, Inbox, Stash, projects).
+    pub sources_width: u16,
+    /// The detail pane (`v`).
+    pub detail_width: u16,
 }
 
-impl Default for Keymap {
+impl Layout {
+    /// The range a width may take.
+    pub const WIDTHS: std::ops::RangeInclusive<i64> = 10..=60;
+}
+
+impl Default for Layout {
     fn default() -> Self {
-        Keymap {
-            bindings: DEFAULT_KEYMAP
-                .iter()
-                .map(|(key, command)| ((*key).to_owned(), *command))
-                .collect(),
+        Layout {
+            sources_width: 25,
+            detail_width: 30,
         }
     }
 }
 
-impl Keymap {
-    /// The command bound to `key` (any spelling [`canonical_key`] accepts).
-    pub fn command_for(&self, key: &str) -> Option<CommandId> {
-        let key = canonical_key(key).ok()?;
-        self.bindings.get(&key).copied()
-    }
+/// A colour: the terminal's (or the GUI theme's) default, one of the 16
+/// terminal colours by name, or `#rrggbb`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Color {
+    #[default]
+    Default,
+    Named(NamedColor),
+    Rgb(u8, u8, u8),
+}
 
-    /// Every binding, as (canonical key, command), sorted by key.
-    pub fn bindings(&self) -> impl Iterator<Item = (&str, CommandId)> {
-        self.bindings.iter().map(|(k, c)| (k.as_str(), *c))
+/// The 16 terminal colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NamedColor {
+    Black,
+    Red,
+    Green,
+    Yellow,
+    Blue,
+    Magenta,
+    Cyan,
+    White,
+    BrightBlack,
+    BrightRed,
+    BrightGreen,
+    BrightYellow,
+    BrightBlue,
+    BrightMagenta,
+    BrightCyan,
+    BrightWhite,
+}
+
+impl NamedColor {
+    pub const ALL: [(&'static str, NamedColor); 16] = [
+        ("black", NamedColor::Black),
+        ("red", NamedColor::Red),
+        ("green", NamedColor::Green),
+        ("yellow", NamedColor::Yellow),
+        ("blue", NamedColor::Blue),
+        ("magenta", NamedColor::Magenta),
+        ("cyan", NamedColor::Cyan),
+        ("white", NamedColor::White),
+        ("bright_black", NamedColor::BrightBlack),
+        ("bright_red", NamedColor::BrightRed),
+        ("bright_green", NamedColor::BrightGreen),
+        ("bright_yellow", NamedColor::BrightYellow),
+        ("bright_blue", NamedColor::BrightBlue),
+        ("bright_magenta", NamedColor::BrightMagenta),
+        ("bright_cyan", NamedColor::BrightCyan),
+        ("bright_white", NamedColor::BrightWhite),
+    ];
+}
+
+impl Color {
+    /// `"default"`, a colour name (`"bright_blue"`, also `"bright-blue"` and
+    /// `"grey"`/`"gray"` for bright black) or `#rrggbb`.
+    pub fn parse(raw: &str) -> Option<Color> {
+        let lower = raw.trim().to_ascii_lowercase().replace('-', "_");
+        if lower == "default" {
+            return Some(Color::Default);
+        }
+        if let Some(hex) = lower.strip_prefix('#') {
+            if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                return None;
+            }
+            let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+            return Some(Color::Rgb(byte(0)?, byte(2)?, byte(4)?));
+        }
+        let lower = match lower.as_str() {
+            "grey" | "gray" => "bright_black",
+            other => other,
+        };
+        NamedColor::ALL
+            .iter()
+            .find(|(name, _)| *name == lower)
+            .map(|(_, c)| Color::Named(*c))
+    }
+}
+
+/// `[theme]`: colours for the shells' chrome. Every role defaults to the
+/// terminal palette (the TUI) or the GUI's theme; the light/dark choice is
+/// an in-app setting (the core's), not a config value.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Theme {
+    /// Focus, selection and links.
+    pub accent: Color,
+    /// Secondary text: subtitles, counts, done rows.
+    pub muted: Color,
+    /// Errors and config problems.
+    pub danger: Color,
+    /// The "must" nature marker (the fork's red).
+    pub must: Color,
+    /// The "nice" nature marker (the fork's green).
+    pub nice: Color,
+}
+
+impl Theme {
+    const ROLES: [&'static str; 5] = ["accent", "muted", "danger", "must", "nice"];
+
+    fn role_mut(&mut self, role: &str) -> Option<&mut Color> {
+        match role {
+            "accent" => Some(&mut self.accent),
+            "muted" => Some(&mut self.muted),
+            "danger" => Some(&mut self.danger),
+            "must" => Some(&mut self.must),
+            "nice" => Some(&mut self.nice),
+            _ => None,
+        }
     }
 }
 
@@ -89,9 +196,9 @@ pub enum Issue {
     Unreadable(String),
     /// A top-level key or table this version doesn't know.
     UnknownSetting(String),
-    /// `[keymap]` isn't a table.
+    /// A table (`[keymap]`, `[layout]`, `[theme]`) that isn't a table.
     NotATable(String),
-    /// A key string that isn't `modifier-…-key`.
+    /// A key string that isn't `modifier-…-key` (or a sequence of them).
     BadKey { key: String, reason: KeyError },
     /// A binding whose value isn't a command name (or `"none"`).
     UnknownCommand { key: String, command: String },
@@ -99,6 +206,15 @@ pub enum Issue {
     NotAString { key: String },
     /// Two spellings of one key (`"ctrl-j"` and `"Ctrl-J"`); the later one won.
     Duplicate { key: String },
+    /// `key` is bound and starts the longer sequences in `dropped`, which
+    /// could never be typed: they were removed (the shorter binding wins).
+    Shadowed { key: String, dropped: Vec<String> },
+    /// A `[layout]` or `[theme]` value out of range or of the wrong type.
+    BadValue {
+        setting: String,
+        value: String,
+        expected: String,
+    },
 }
 
 impl fmt::Display for Issue {
@@ -111,13 +227,26 @@ impl fmt::Display for Issue {
             Issue::BadKey { key, reason } => write!(f, "keymap: bad key {key:?}: {reason}"),
             Issue::UnknownCommand { key, command } => write!(
                 f,
-                "keymap: {key:?} = {command:?} is not a command (known: {}, or {UNBIND:?})",
-                command_names().join(", ")
+                "keymap: {key:?} = {command:?} is not a command (see `iwilldo keys`; or {UNBIND:?} to unbind)",
             ),
             Issue::NotAString { key } => {
                 write!(f, "keymap: {key:?} must be a command name in quotes")
             }
             Issue::Duplicate { key } => write!(f, "keymap: {key:?} is bound twice; the last wins"),
+            Issue::Shadowed { key, dropped } => write!(
+                f,
+                "keymap: {key:?} is bound, so {} can't be typed (removed; unbind {key:?} to use them)",
+                dropped
+                    .iter()
+                    .map(|d| format!("{d:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Issue::BadValue {
+                setting,
+                value,
+                expected,
+            } => write!(f, "{setting} = {value}: expected {expected} (ignored)"),
         }
     }
 }
@@ -127,6 +256,16 @@ impl fmt::Display for Issue {
 pub struct Loaded {
     pub config: Config,
     pub issues: Vec<Issue>,
+}
+
+impl Loaded {
+    /// The issues as lines to show, prefixed with the file's path.
+    pub fn notices(&self, path: &Path) -> Vec<String> {
+        self.issues
+            .iter()
+            .map(|i| format!("{}: {i}", path.display()))
+            .collect()
+    }
 }
 
 /// `$XDG_CONFIG_HOME/iwilldo/config.toml`, else
@@ -142,6 +281,19 @@ pub fn default_path() -> Option<PathBuf> {
             .map(|h| h.join(".config"))
     })?;
     Some(base.join("iwilldo").join("config.toml"))
+}
+
+/// Loads `path` (or the default path), returning the config and the notices
+/// to show. What both shells do at start.
+pub fn load_or_default(path: Option<&Path>) -> (Config, Vec<String>) {
+    match path.map(Path::to_path_buf).or_else(default_path) {
+        Some(path) => {
+            let loaded = load(&path);
+            let notices = loaded.notices(&path);
+            (loaded.config, notices)
+        }
+        None => (Config::default(), Vec::new()),
+    }
 }
 
 /// Loads the config at `path`. A missing file is the defaults, with no
@@ -172,52 +324,70 @@ pub fn parse(text: &str) -> Loaded {
         }
     };
     for (name, value) in table {
+        let toml::Value::Table(section) = value else {
+            if matches!(name.as_str(), "keymap" | "layout" | "theme") {
+                issues.push(Issue::NotATable(name));
+            } else {
+                issues.push(Issue::UnknownSetting(name));
+            }
+            continue;
+        };
         match name.as_str() {
-            "keymap" => match value {
-                toml::Value::Table(keymap) => {
-                    apply_keymap(&mut config.keymap, keymap, &mut issues);
-                }
-                _ => issues.push(Issue::NotATable(name)),
-            },
+            "keymap" => config.keymap.apply(section, &mut issues),
+            "layout" => apply_layout(&mut config.layout, section, &mut issues),
+            "theme" => apply_theme(&mut config.theme, section, &mut issues),
             _ => issues.push(Issue::UnknownSetting(name)),
         }
     }
     Loaded { config, issues }
 }
 
-fn apply_keymap(keymap: &mut Keymap, table: toml::Table, issues: &mut Vec<Issue>) {
-    let mut seen = std::collections::BTreeSet::new();
-    for (raw_key, value) in table {
-        let key = match canonical_key(&raw_key) {
-            Ok(key) => key,
-            Err(reason) => {
-                issues.push(Issue::BadKey {
-                    key: raw_key,
-                    reason,
-                });
+fn apply_layout(layout: &mut Layout, table: toml::Table, issues: &mut Vec<Issue>) {
+    for (name, value) in table {
+        let slot = match name.as_str() {
+            "sources_width" => &mut layout.sources_width,
+            "detail_width" => &mut layout.detail_width,
+            _ => {
+                issues.push(Issue::UnknownSetting(format!("layout.{name}")));
                 continue;
             }
         };
-        let toml::Value::String(name) = value else {
-            issues.push(Issue::NotAString { key: raw_key });
+        match value {
+            toml::Value::Integer(n) if Layout::WIDTHS.contains(&n) => {
+                *slot = u16::try_from(n).unwrap_or(*slot);
+            }
+            other => issues.push(Issue::BadValue {
+                setting: format!("layout.{name}"),
+                value: other.to_string(),
+                expected: format!(
+                    "a percentage from {} to {}",
+                    Layout::WIDTHS.start(),
+                    Layout::WIDTHS.end()
+                ),
+            }),
+        }
+    }
+}
+
+fn apply_theme(theme: &mut Theme, table: toml::Table, issues: &mut Vec<Issue>) {
+    for (name, value) in table {
+        let Some(slot) = theme.role_mut(&name) else {
+            issues.push(Issue::UnknownSetting(format!("theme.{name}")));
             continue;
         };
-        if !seen.insert(key.clone()) {
-            issues.push(Issue::Duplicate {
-                key: raw_key.clone(),
-            });
-        }
-        if name == UNBIND {
-            keymap.bindings.remove(&key);
-            continue;
-        }
-        match parse_command(&name) {
-            Some(command) => {
-                keymap.bindings.insert(key, command);
-            }
-            None => issues.push(Issue::UnknownCommand {
-                key: raw_key,
-                command: name,
+        match value.as_str().and_then(Color::parse) {
+            Some(color) => *slot = color,
+            None => issues.push(Issue::BadValue {
+                setting: format!("theme.{name}"),
+                value: value.to_string(),
+                expected: format!(
+                    "\"default\", \"#rrggbb\" or a colour name ({})",
+                    NamedColor::ALL
+                        .iter()
+                        .map(|(n, _)| *n)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
             }),
         }
     }
@@ -228,32 +398,38 @@ pub fn parse_command(name: &str) -> Option<CommandId> {
     CommandId::deserialize(toml::Value::String(name.to_owned())).ok()
 }
 
-/// Every command's serde name, for messages and help.
-pub fn command_names() -> Vec<&'static str> {
-    const ALL: [CommandId; 7] = [
-        CommandId::FocusNext,
-        CommandId::FocusPrev,
-        CommandId::FocusOtherList,
-        CommandId::ToggleDone,
-        CommandId::MoveUp,
-        CommandId::MoveDown,
-        CommandId::MoveToOtherList,
-    ];
-    ALL.iter().map(|c| command_name(*c)).collect()
+/// A command's serde name (what `[keymap]` values use).
+pub fn command_name(command: CommandId) -> &'static str {
+    // Every variant serializes as a string, so this always matches.
+    COMMAND_NAMES
+        .iter()
+        .find(|(c, _)| *c == command)
+        .map_or("", |(_, n)| n)
 }
 
-/// A command's serde name.
-pub fn command_name(command: CommandId) -> &'static str {
-    match command {
-        CommandId::FocusNext => "focus_next",
-        CommandId::FocusPrev => "focus_prev",
-        CommandId::FocusOtherList => "focus_other_list",
-        CommandId::ToggleDone => "toggle_done",
-        CommandId::MoveUp => "move_up",
-        CommandId::MoveDown => "move_down",
-        CommandId::MoveToOtherList => "move_to_other_list",
-    }
+/// Every command's serde name, in help order.
+pub fn command_names() -> Vec<&'static str> {
+    COMMAND_NAMES.iter().map(|(_, n)| *n).collect()
 }
+
+/// The theme roles `[theme]` accepts.
+pub fn theme_roles() -> &'static [&'static str] {
+    &Theme::ROLES
+}
+
+static COMMAND_NAMES: std::sync::LazyLock<Vec<(CommandId, &'static str)>> =
+    std::sync::LazyLock::new(|| {
+        CommandId::ALL
+            .iter()
+            .map(|c| {
+                let name = toml::Value::try_from(c)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .unwrap_or_default();
+                (*c, &*Box::leak(name.into_boxed_str()))
+            })
+            .collect()
+    });
 
 #[cfg(test)]
 mod tests;

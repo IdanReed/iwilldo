@@ -1,25 +1,60 @@
-use iwilldo_spike_core::CommandId;
+use iwilldo_core::CommandId;
 
-use crate::{Issue, KeyError, Keymap, canonical_key, command_names, load, parse, parse_command};
+use crate::{
+    Color, Issue, KeyError, Keymap, Layout, NamedColor, Origin, Resolved, Sequencer, canonical_key,
+    canonical_sequence, command_name, command_names, display, load, parse, parse_command,
+};
 
 #[test]
-fn defaults_are_the_forks_shortcuts() {
+fn defaults_are_the_cores_default_keys() {
     let keymap = Keymap::default();
+    // The fork's shortcuts (PLAN §5) and the new ones.
     for (key, command) in [
-        ("j", CommandId::FocusNext),
-        ("k", CommandId::FocusPrev),
-        ("h", CommandId::FocusOtherList),
-        ("l", CommandId::FocusOtherList),
+        ("j", CommandId::FocusDown),
+        ("k", CommandId::FocusUp),
+        ("h", CommandId::FocusLeft),
+        ("l", CommandId::FocusRight),
         ("ctrl-j", CommandId::MoveDown),
         ("ctrl-k", CommandId::MoveUp),
-        ("ctrl-h", CommandId::MoveToOtherList),
-        ("ctrl-l", CommandId::MoveToOtherList),
+        ("ctrl-h", CommandId::MoveLeft),
+        ("ctrl-l", CommandId::MoveRight),
         ("space", CommandId::ToggleDone),
+        ("o", CommandId::NewBelow),
+        ("O", CommandId::NewAbove),
+        ("shift-o", CommandId::NewAbove),
+        ("s", CommandId::PickDate),
+        ("S", CommandId::Stash),
+        ("T", CommandId::ConvertToTemplate),
+        ("d", CommandId::RemoveFromList),
+        ("x", CommandId::RemoveFromList),
+        ("/", CommandId::Search),
+        ("\\", CommandId::ToggleStash),
+        ("u", CommandId::Undo),
+        ("ctrl-r", CommandId::Redo),
+        ("ctrl-shift-z", CommandId::Redo),
+        ("?", CommandId::Help),
+        ("@", CommandId::Assign),
+        ("g t", CommandId::OpenTrash),
+        ("g s", CommandId::OpenSettings),
     ] {
         assert_eq!(keymap.command_for(key), Some(command), "{key}");
     }
-    assert_eq!(keymap.bindings().count(), 9);
-    assert_eq!(keymap.command_for("x"), None);
+    // Every default key of every command is bound to it: no two commands
+    // share a default key, and none was dropped as shadowed.
+    let mut count = 0;
+    for &command in CommandId::ALL {
+        for key in command.default_keys() {
+            assert_eq!(
+                keymap.command_for(key),
+                Some(command),
+                "{key} → {command:?}"
+            );
+            count += 1;
+        }
+    }
+    assert_eq!(keymap.bindings().count(), count);
+    assert!(keymap.bindings().all(|(_, b)| b.origin == Origin::Default));
+    assert_eq!(keymap.command_for("q"), None);
 }
 
 #[test]
@@ -27,6 +62,7 @@ fn an_empty_or_missing_file_is_the_defaults() {
     let loaded = parse("");
     assert_eq!(loaded.issues, []);
     assert_eq!(loaded.config.keymap, Keymap::default());
+    assert_eq!(loaded.config.layout, Layout::default());
 
     let dir = tempfile::tempdir().unwrap();
     let loaded = load(&dir.path().join("nope.toml"));
@@ -39,70 +75,119 @@ fn bindings_add_override_and_unbind() {
     let loaded = parse(
         r#"
         [keymap]
-        x = "toggle_done"
+        q = "toggle_done"
         j = "move_down"
         space = "none"
-        "Ctrl-N" = "focus_next"
+        "Ctrl-N" = "focus_down"
+        "g i" = "open_trash"
         "#,
     );
     assert_eq!(loaded.issues, []);
     let keymap = &loaded.config.keymap;
-    assert_eq!(keymap.command_for("x"), Some(CommandId::ToggleDone));
+    assert_eq!(keymap.command_for("q"), Some(CommandId::ToggleDone));
     assert_eq!(keymap.command_for("j"), Some(CommandId::MoveDown));
     assert_eq!(keymap.command_for("space"), None);
-    assert_eq!(keymap.command_for("ctrl-n"), Some(CommandId::FocusNext));
-    // Untouched defaults stay.
-    assert_eq!(keymap.command_for("k"), Some(CommandId::FocusPrev));
+    assert_eq!(keymap.command_for("ctrl-n"), Some(CommandId::FocusDown));
+    assert_eq!(keymap.command_for("g i"), Some(CommandId::OpenTrash));
+    // Untouched defaults stay, and remember where they came from.
+    assert_eq!(keymap.command_for("k"), Some(CommandId::FocusUp));
+    assert_eq!(keymap.command_for("g t"), Some(CommandId::OpenTrash));
+    let origin = |k: &str| {
+        keymap
+            .bindings()
+            .find(|(key, _)| *key == canonical_sequence(k).unwrap())
+            .map(|(_, b)| b.origin)
+    };
+    assert_eq!(origin("q"), Some(Origin::Config));
+    assert_eq!(origin("k"), Some(Origin::Default));
 }
 
 #[test]
 fn every_problem_is_reported_and_the_rest_applies() {
     let loaded = parse(
-        r#"
-        theme = "dark"
+        r##"
+        colour = "dark"
         [keymap]
-        x = "toggle_everything"
+        q = "toggle_everything"
         "hyper-q" = "toggle_done"
         "ctrl-" = "toggle_done"
+        "a b c d e" = "sync"
         y = 3
         z = "toggle_done"
-        "#,
+        [layout]
+        sources_width = 5
+        detail_width = "wide"
+        pane = 3
+        [theme]
+        accent = "chartreuse"
+        must = "#d14d41"
+        sparkle = "red"
+        "##,
     );
-    let keymap = &loaded.config.keymap;
-    assert_eq!(keymap.command_for("z"), Some(CommandId::ToggleDone));
-    assert_eq!(keymap.command_for("x"), None);
-    assert_eq!(keymap.command_for("y"), None);
+    let config = &loaded.config;
+    assert_eq!(config.keymap.command_for("z"), Some(CommandId::ToggleDone));
+    assert_eq!(config.keymap.command_for("q"), None);
+    // `y` keeps its default (copy): the bad value didn't apply.
+    assert_eq!(config.keymap.command_for("y"), Some(CommandId::Copy));
+    assert_eq!(config.layout, Layout::default());
+    assert_eq!(config.theme.accent, Color::Default);
+    assert_eq!(config.theme.must, Color::Rgb(0xd1, 0x4d, 0x41));
     let mut issues = loaded.issues.clone();
     issues.sort_by_key(|i| format!("{i:?}"));
+    let kinds: Vec<String> = issues
+        .iter()
+        .map(|i| {
+            format!("{i:?}")
+                .split([' ', '('])
+                .next()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
     assert_eq!(
-        issues,
+        kinds,
         [
-            Issue::BadKey {
-                key: "ctrl-".into(),
-                reason: KeyError::UnknownKey(String::new())
-            },
-            Issue::BadKey {
-                key: "hyper-q".into(),
-                reason: KeyError::UnknownModifier("hyper".into())
-            },
-            Issue::NotAString { key: "y".into() },
-            Issue::UnknownCommand {
-                key: "x".into(),
-                command: "toggle_everything".into()
-            },
-            Issue::UnknownSetting("theme".into()),
-        ]
+            "BadKey",
+            "BadKey",
+            "BadKey",
+            "BadValue",
+            "BadValue",
+            "BadValue",
+            "NotAString",
+            "UnknownCommand",
+            "UnknownSetting",
+            "UnknownSetting",
+            "UnknownSetting",
+        ],
+        "{issues:#?}"
     );
+    assert!(issues.contains(&Issue::BadKey {
+        key: "a b c d e".into(),
+        reason: KeyError::TooLong(5)
+    }));
+    assert!(issues.contains(&Issue::BadKey {
+        key: "hyper-q".into(),
+        reason: KeyError::UnknownModifier("hyper".into())
+    }));
+    assert!(issues.contains(&Issue::UnknownSetting("colour".into())));
+    assert!(issues.contains(&Issue::UnknownSetting("layout.pane".into())));
+    assert!(issues.contains(&Issue::UnknownSetting("theme.sparkle".into())));
     // Messages name what to fix.
     let message = Issue::UnknownCommand {
-        key: "x".into(),
+        key: "q".into(),
         command: "toggle_everything".into(),
     }
     .to_string();
     assert!(
-        message.contains("toggle_done") && message.contains("\"none\""),
+        message.contains("iwilldo keys") && message.contains("\"none\""),
         "{message}"
     );
+    let message = issues
+        .iter()
+        .find(|i| matches!(i, Issue::BadValue { setting, .. } if setting == "layout.sources_width"))
+        .unwrap()
+        .to_string();
+    assert!(message.contains("from 10 to 60"), "{message}");
 }
 
 #[test]
@@ -110,13 +195,44 @@ fn two_spellings_of_one_key_are_reported() {
     let loaded = parse(
         r#"
         [keymap]
-        "ctrl-x" = "move_up"
-        "Ctrl-X" = "move_down"
+        "ctrl-q" = "move_up"
+        "Ctrl-Q" = "move_down"
         "#,
     );
     assert_eq!(loaded.issues.len(), 1, "{:?}", loaded.issues);
     assert!(matches!(&loaded.issues[0], Issue::Duplicate { .. }));
-    assert!(loaded.config.keymap.command_for("ctrl-x").is_some());
+    assert!(loaded.config.keymap.command_for("ctrl-q").is_some());
+}
+
+#[test]
+fn a_key_that_starts_sequences_shadows_them() {
+    // Binding `g` alone would make `g t` and `g s` untypable: they go, and
+    // the user is told.
+    let loaded = parse("[keymap]\ng = \"help\"\n");
+    let keymap = &loaded.config.keymap;
+    assert_eq!(keymap.command_for("g"), Some(CommandId::Help));
+    assert_eq!(keymap.command_for("g t"), None);
+    assert_eq!(keymap.command_for("g s"), None);
+    assert_eq!(
+        loaded.issues,
+        [Issue::Shadowed {
+            key: "g".into(),
+            dropped: vec!["g s".into(), "g t".into()],
+        }]
+    );
+    assert!(loaded.issues[0].to_string().contains("unbind \"g\""));
+
+    // Sequences under a common prefix live together.
+    let loaded = parse("[keymap]\n\"g g\" = \"this_week\"\n");
+    assert_eq!(loaded.issues, []);
+    assert_eq!(
+        loaded.config.keymap.command_for("g g"),
+        Some(CommandId::ThisWeek)
+    );
+    assert_eq!(
+        loaded.config.keymap.command_for("g t"),
+        Some(CommandId::OpenTrash)
+    );
 }
 
 #[test]
@@ -127,9 +243,48 @@ fn bad_toml_keeps_the_defaults_and_says_so() {
 }
 
 #[test]
-fn keymap_must_be_a_table() {
-    let loaded = parse("keymap = 3");
-    assert_eq!(loaded.issues, [Issue::NotATable("keymap".into())]);
+fn sections_must_be_tables() {
+    let loaded = parse("keymap = 3\nlayout = \"wide\"\ntheme = []");
+    assert_eq!(
+        loaded.issues,
+        [
+            Issue::NotATable("keymap".into()),
+            Issue::NotATable("layout".into()),
+            Issue::NotATable("theme".into()),
+        ]
+    );
+}
+
+#[test]
+fn layout_and_theme_apply() {
+    let loaded = parse(
+        r##"
+        [layout]
+        sources_width = 30
+        detail_width = 40
+        [theme]
+        accent = "Bright-Blue"
+        muted = "grey"
+        danger = "default"
+        nice = "#00AA00"
+        "##,
+    );
+    assert_eq!(loaded.issues, []);
+    let config = &loaded.config;
+    assert_eq!(
+        config.layout,
+        Layout {
+            sources_width: 30,
+            detail_width: 40
+        }
+    );
+    assert_eq!(config.theme.accent, Color::Named(NamedColor::BrightBlue));
+    assert_eq!(config.theme.muted, Color::Named(NamedColor::BrightBlack));
+    assert_eq!(config.theme.danger, Color::Default);
+    assert_eq!(config.theme.nice, Color::Rgb(0, 0xaa, 0));
+    assert_eq!(config.theme.must, Color::Default);
+    assert_eq!(Color::parse("#12345"), None);
+    assert_eq!(Color::parse("#gg0000"), None);
 }
 
 #[test]
@@ -150,6 +305,8 @@ fn key_strings_have_one_canonical_spelling() {
         ("-", "-"),
         ("ctrl--", "ctrl--"),
         ("?", "?"),
+        ("@", "@"),
+        ("\\", "\\"),
         ("1", "1"),
     ] {
         assert_eq!(canonical_key(raw).as_deref(), Ok(canonical), "{raw}");
@@ -166,12 +323,118 @@ fn key_strings_have_one_canonical_spelling() {
 }
 
 #[test]
+fn sequences_are_canonical_chords() {
+    assert_eq!(canonical_sequence("g  T").as_deref(), Ok("g shift-t"));
+    assert_eq!(
+        canonical_sequence(" ctrl-x  Ctrl-S ").as_deref(),
+        Ok("ctrl-x ctrl-s")
+    );
+    assert_eq!(canonical_sequence("   "), Err(KeyError::Empty));
+    assert_eq!(canonical_sequence("a b c d").map(|s| s.len()), Ok(7));
+    assert_eq!(canonical_sequence("a b c d e"), Err(KeyError::TooLong(5)));
+    assert_eq!(
+        canonical_sequence("g banana"),
+        Err(KeyError::UnknownKey("banana".into()))
+    );
+}
+
+#[test]
+fn keys_display_like_the_cores_hints() {
+    for (canonical, shown) in [
+        ("ctrl-j", "Ctrl-j"),
+        ("space", "Space"),
+        ("shift-o", "O"),
+        ("ctrl-shift-z", "Ctrl-Z"),
+        ("g t", "g t"),
+        ("g shift-t", "g T"),
+        ("ctrl--", "Ctrl--"),
+        ("?", "?"),
+        ("shift-down", "Shift-Down"),
+    ] {
+        assert_eq!(display(canonical), shown, "{canonical}");
+    }
+}
+
+#[test]
+fn a_sequencer_waits_for_the_rest_of_a_sequence() {
+    let keymap = Keymap::default();
+    let mut seq = Sequencer::default();
+    assert_eq!(seq.feed(&keymap, "g"), Resolved::Pending);
+    assert_eq!(seq.pending().as_deref(), Some("g"));
+    assert_eq!(
+        seq.feed(&keymap, "t"),
+        Resolved::Command(CommandId::OpenTrash)
+    );
+    assert_eq!(seq.pending(), None);
+    assert_eq!(
+        seq.feed(&keymap, "j"),
+        Resolved::Command(CommandId::FocusDown)
+    );
+    // A key that doesn't continue the sequence is taken on its own.
+    assert_eq!(seq.feed(&keymap, "g"), Resolved::Pending);
+    assert_eq!(
+        seq.feed(&keymap, "j"),
+        Resolved::Command(CommandId::FocusDown)
+    );
+    assert_eq!(seq.feed(&keymap, "g"), Resolved::Pending);
+    assert_eq!(seq.feed(&keymap, "q"), Resolved::Unbound);
+    assert_eq!(seq.pending(), None);
+    assert_eq!(seq.feed(&keymap, "hyper-x"), Resolved::Unbound);
+    // Uppercase is shift, whichever way the shell spells it.
+    assert_eq!(
+        seq.feed(&keymap, "shift-s"),
+        Resolved::Command(CommandId::Stash)
+    );
+    assert_eq!(seq.feed(&keymap, "S"), Resolved::Command(CommandId::Stash));
+}
+
+#[test]
+fn help_lists_every_command_with_its_keys_and_doc() {
+    let loaded = parse("[keymap]\nq = \"toggle_done\"\n\"g i\" = \"open_trash\"\n");
+    let help = loaded.config.keymap.help();
+    assert_eq!(help.len(), CommandId::ALL.len());
+    let done = help
+        .iter()
+        .find(|e| e.command == CommandId::ToggleDone)
+        .unwrap();
+    assert_eq!(done.name, "toggle_done");
+    assert_eq!(done.keys, ["Space", "q"]);
+    assert!(done.doc.contains("done"));
+    let trash = help
+        .iter()
+        .find(|e| e.command == CommandId::OpenTrash)
+        .unwrap();
+    assert_eq!(trash.keys, ["g t", "g i"]);
+    assert!(
+        help.iter()
+            .all(|e| !e.doc.is_empty() && e.doc.ends_with('.'))
+    );
+    assert_eq!(loaded.config.keymap.hint(CommandId::FocusDown), "j / Down");
+    assert_eq!(Keymap::empty().hint(CommandId::FocusDown), "");
+}
+
+#[test]
+fn hints_in_view_models_follow_the_keymap() {
+    let loaded = parse("[keymap]\nspace = \"none\"\nq = \"toggle_done\"\n");
+    let mut actions = vec![iwilldo_core::view_model::ActionVm {
+        command: CommandId::ToggleDone,
+        label: "Toggle done".into(),
+        hint: "Space".into(),
+        enabled: true,
+    }];
+    loaded.config.keymap.fill_hints(&mut actions);
+    assert_eq!(actions[0].hint, "q");
+}
+
+#[test]
 fn every_command_round_trips_by_name() {
     let names = command_names();
-    assert_eq!(names.len(), 7);
+    assert_eq!(names.len(), CommandId::ALL.len());
     for name in names {
         let command = parse_command(name).unwrap_or_else(|| panic!("{name}"));
-        assert_eq!(crate::command_name(command), name);
+        assert_eq!(command_name(command), name);
     }
-    assert_eq!(parse_command("FocusNext"), None);
+    assert_eq!(command_name(CommandId::FocusDown), "focus_down");
+    assert_eq!(command_name(CommandId::RollOverdue), "roll_overdue");
+    assert_eq!(parse_command("FocusDown"), None);
 }

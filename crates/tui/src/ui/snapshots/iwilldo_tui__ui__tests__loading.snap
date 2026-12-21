@@ -1,10 +1,10 @@
 ---
-source: crates/tui/src/ui.rs
+source: crates/tui/src/ui/tests.rs
 expression: "render(&app, 60, 6).backend()"
 ---
 "┌──────────────────────────────────────────────────────────┐"
-"│loading…                                                  │"
+"│Loading…                                                  │"
 "│                                                          │"
 "└──────────────────────────────────────────────────────────┘"
-"keymap: bad key "hyper-q"                                   "
-"a add · q quit · j down · k up · h/l other list · space done"
+"config.toml: keymap: bad key "hyper-q"                      "
+"? keys · q quit                                             "

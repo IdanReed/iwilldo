@@ -1,0 +1,12 @@
+---
+source: crates/tui/src/ui/tests.rs
+expression: "render(&app_with(vm), 60, 8).backend()"
+---
+"┌ IWillDo ─────────────────────────────────────────────────┐"
+"│Welcome to IWillDo                                        │"
+"│                                                          │"
+"│Sign in from Settings (g s) to sync your tasks.           │"
+"│q quits.                                                  │"
+"│                                                          │"
+"└──────────────────────────────────────────────────────────┘"
+"Synced just now · ? keys · q quit                           "

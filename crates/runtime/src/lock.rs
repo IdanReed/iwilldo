@@ -1,6 +1,7 @@
 //! Single-flight sync across the processes sharing a replica: `sync.lock`
-//! next to the replica, held with `flock` (std's `File::try_lock`) for the
-//! duration of a sync. Nothing syncs yet (M0); this is the API.
+//! next to the replica, held with `flock` (std's `File::lock`) from a sync
+//! POST until its response is applied to the replica (see
+//! [`crate::http`]).
 
 use std::{
     fs::{File, OpenOptions, TryLockError},
@@ -19,12 +20,7 @@ pub struct SyncLock {
 }
 
 impl SyncLock {
-    /// Takes the lock in `dir` if no other process (or other open file in
-    /// this one) holds it.
-    ///
-    /// # Errors
-    /// If the lock file can't be created or locked for another reason.
-    pub fn try_acquire(dir: &Path) -> io::Result<Option<SyncLock>> {
+    fn open(dir: &Path) -> io::Result<(File, PathBuf)> {
         std::fs::create_dir_all(dir)?;
         let path = dir.join(LOCK_FILE);
         let file = OpenOptions::new()
@@ -32,11 +28,31 @@ impl SyncLock {
             .truncate(false)
             .write(true)
             .open(&path)?;
+        Ok((file, path))
+    }
+
+    /// Takes the lock in `dir` if no other process (or other open file in
+    /// this one) holds it.
+    ///
+    /// # Errors
+    /// If the lock file can't be created or locked for another reason.
+    pub fn try_acquire(dir: &Path) -> io::Result<Option<SyncLock>> {
+        let (file, path) = Self::open(dir)?;
         match file.try_lock() {
             Ok(()) => Ok(Some(SyncLock { _file: file, path })),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(e)) => Err(e),
         }
+    }
+
+    /// Takes the lock in `dir`, waiting for another holder to let go.
+    ///
+    /// # Errors
+    /// If the lock file can't be created or locked.
+    pub fn acquire(dir: &Path) -> io::Result<SyncLock> {
+        let (file, path) = Self::open(dir)?;
+        file.lock()?;
+        Ok(SyncLock { _file: file, path })
     }
 
     pub fn path(&self) -> &Path {
@@ -46,6 +62,12 @@ impl SyncLock {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        sync::mpsc,
+        thread,
+        time::{Duration, Instant},
+    };
+
     use super::*;
 
     #[test]
@@ -56,5 +78,27 @@ mod tests {
         assert_eq!(first.path(), dir.path().join(LOCK_FILE));
         drop(first);
         assert!(SyncLock::try_acquire(dir.path()).unwrap().is_some());
+    }
+
+    #[test]
+    fn acquire_waits_for_the_holder() {
+        let dir = tempfile::tempdir().unwrap();
+        let held = SyncLock::acquire(dir.path()).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let path = dir.path().to_path_buf();
+        let waiter = thread::spawn(move || {
+            let lock = SyncLock::acquire(&path).unwrap();
+            tx.send(Instant::now()).unwrap();
+            drop(lock);
+        });
+        assert!(
+            rx.recv_timeout(Duration::from_millis(100)).is_err(),
+            "must wait"
+        );
+        let released = Instant::now();
+        drop(held);
+        let got = rx.recv_timeout(Duration::from_secs(5)).expect("acquired");
+        assert!(got >= released);
+        waiter.join().unwrap();
     }
 }

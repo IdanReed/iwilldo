@@ -1,6 +1,6 @@
 [package]
 name = "iwilldo-tui"
-description = "ratatui shell and CLI, binary `iwilldo`: the TUI plus `iwilldo add`"
+description = "ratatui shell and CLI, binary `iwilldo`: the TUI plus `iwilldo add` and `iwilldo keys`"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,7 +10,7 @@ name = "iwilldo"
 path = "src/main.rs"
 
 [dependencies]
-iwilldo-spike-core = { path = "../spike" }
+iwilldo-core = { path = "../core" }
 iwilldo-runtime = { path = "../runtime" }
 iwilldo-config = { path = "../config" }
 # Exact pins: docs/adr/0001-toolchain-and-pins.md
@@ -19,7 +19,9 @@ crossterm = "=0.29.0"
 clap = { version = "4.5", features = ["derive"] }
 
 [dev-dependencies]
+iwilldo-store = { path = "../store" }
 insta = "1.49"
+serde_json = "1"
 tempfile = "3.27"
 libc = "0.2"
 

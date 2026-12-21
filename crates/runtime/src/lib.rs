@@ -1,74 +1,163 @@
 //! `iwilldo-runtime`: the desktop runtime every desktop process runs on (the
-//! TUI, the GUI, `iwilldo add`, tests).
+//! TUI, the GUI, `iwilldo add`, testkit devices). PLAN §1 "Desktop shells",
+//! ADR 0003 §Effects; `docs/runtime.md` is the guide.
 //!
-//! It runs [`iwilldo_spike_core::IWillDo`] in process (crux's [`Core`], no FFI) and
-//! performs every effect once:
+//! It runs [`iwilldo_core::IWillDo`] in process (crux's [`Core`], no FFI)
+//! and performs every effect once, for both Rust shells:
 //!
-//! - `Store` on rusqlite ([`store`]), at the profile's shared replica
-//!   ([`paths`]);
-//! - `Http` on reqwest ([`http`]);
-//! - `Render` by handing the new [`ViewModel`] to the shell's callback.
+//! | Effect | Here |
+//! |---|---|
+//! | `Render` | the shell's [`Shell::render`] gets the new [`ViewModel`] |
+//! | `Store` | [`store`]: `iwilldo_store::DeviceStore` on the profile's shared replica |
+//! | `Http` | [`http`]: reqwest (rustls); sync POSTs hold `sync.lock` |
+//! | `Time` | [`time`]: the [`Clock`] and timers |
+//! | `Auth` | [`auth`]: OIDC + PKCE on a loopback redirect; the session in [`session`] |
+//! | `Platform` | [`Shell::platform`] first, then [`platform`] (clipboard, `xdg-open`) and [`sse`] |
+//! | `Widgets` | ignored (no desktop widget) |
 //!
 //! **Threads.** One thread owns the core. The store worker owns the SQLite
-//! connection; the HTTP worker is a small tokio runtime. Workers send results
-//! back over the core thread's channel, and the core thread resolves them, so
-//! the core only ever runs on its own thread. The [`watch`]er asks the store
-//! worker to check for other processes' commits, and a foreign commit becomes
-//! [`Event::ReplicaChanged`].
+//! connection and runs requests in order; HTTP, auth and the event stream
+//! run on a small tokio runtime; timers on a timer thread. Results come back
+//! over the core thread's channel and the core thread resolves them, so the
+//! core only ever runs there. The [`watch`]er asks the store worker whether
+//! the replica changed, and a change becomes `AppEvent::ReplicaChanged`.
 
+pub mod auth;
+pub mod dev;
 pub mod http;
 pub mod inline;
 pub mod lock;
 pub mod paths;
+pub mod platform;
+pub mod session;
+pub mod sse;
 pub mod store;
+pub mod time;
 pub mod watch;
 
 use std::{
-    collections::hash_map::RandomState,
-    hash::{BuildHasher, Hasher},
-    path::{Path, PathBuf},
-    sync::mpsc::{self, Receiver, Sender},
+    collections::VecDeque,
+    path::PathBuf,
+    sync::{
+        Arc,
+        mpsc::{self, Receiver, Sender},
+    },
     thread::{self, JoinHandle},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
-use crux_core::{Core, Request};
+use crux_core::{Core, Request, RequestHandle};
 use crux_http::protocol::{HttpRequest, HttpResult};
-use iwilldo_spike_core::{Effect, Event, IWillDo, StoreOperation, StoreResult, ViewModel};
+use iwilldo_core::{
+    Effect, Event, IWillDo, ViewModel,
+    effects::{
+        AuthOperation, AuthResult, PlatformOperation, StoreOperation, StoreResult, TimeOperation,
+        TimeResult,
+    },
+    event::{AppEvent, PlatformInfo, PlatformKind},
+};
 
+pub use auth::{AuthOptions, Browser};
 pub use inline::InlineRuntime;
 pub use lock::SyncLock;
-pub use paths::replica_path;
+pub use paths::{Profile, replica_path};
+pub use session::{Keyring, SessionStorage};
+pub use time::{Clock, ManualClock, Timers};
 
-/// Something went wrong starting the runtime.
-#[derive(Debug, thiserror::Error)]
-pub enum RuntimeError {
-    #[error("can't open the replica at {path}: {source}")]
-    Replica {
-        path: PathBuf,
-        source: rusqlite::Error,
-    },
-    #[error("can't start the HTTP worker: {0}")]
-    Http(std::io::Error),
+/// What the runtime needs from its shell.
+pub trait Shell: Send + 'static {
+    /// A new view model (on the core thread).
+    fn render(&mut self, view: ViewModel);
+
+    /// Every `Platform` request, before the runtime performs it. Return true
+    /// when the shell performed it itself (the GUI's own clipboard, closing
+    /// the quick-add window); the runtime then skips it. `CloseWindow` is
+    /// only ever performed here.
+    fn platform(&mut self, operation: &PlatformOperation) -> bool {
+        let _ = operation;
+        false
+    }
 }
 
-/// The shell's render callback: called on the core thread with each new
-/// view model.
-pub type OnRender = Box<dyn FnMut(ViewModel) + Send>;
+impl<F: FnMut(ViewModel) + Send + 'static> Shell for F {
+    fn render(&mut self, view: ViewModel) {
+        self(view);
+    }
+}
 
+/// How to run a process of a profile.
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub profile: Profile,
+    pub kind: PlatformKind,
+    /// `iwilldo add` and the quick-add popup: capture only, no periodic
+    /// sync or event stream.
+    pub capture_only: bool,
+    /// Lets the core accept a server URL and issuer override (PLAN §4).
+    pub debug: bool,
+    pub system_dark: bool,
+    pub auth: AuthOptions,
+    pub clock: Clock,
+    pub timers: Timers,
+    /// Watch the replica for other processes' writes.
+    pub watch: bool,
+}
+
+impl Options {
+    /// A desktop process of `profile`: the system clock and timers, the
+    /// system browser, the session in the Secret Service or the profile's
+    /// 0600 file; debug builds allow the server override (and so does
+    /// `IWILLDO_DEBUG=1`).
+    pub fn new(profile: Profile, kind: PlatformKind) -> Options {
+        let storage = SessionStorage::Auto {
+            file: profile.session_file.clone(),
+            keyring: Keyring::new(&profile.name),
+        };
+        Options {
+            profile,
+            kind,
+            capture_only: false,
+            debug: cfg!(debug_assertions) || std::env::var("IWILLDO_DEBUG").is_ok_and(|v| v == "1"),
+            system_dark: false,
+            auth: AuthOptions::new(storage, Browser::System),
+            clock: Clock::System,
+            timers: Timers::Real,
+            watch: true,
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RuntimeError {
+    #[error("can't start the network worker: {0}")]
+    Net(String),
+}
+
+// Messages are moved once, from a worker to the core thread; boxing the
+// auth answers would buy nothing.
+#[allow(clippy::large_enum_variant)]
 enum Msg {
     Event(Event),
     Store(Request<StoreOperation>, StoreResult),
-    Http(Request<HttpRequest>, HttpResult),
-    /// Reply once every effect requested so far has completed.
-    Flush(Sender<()>),
+    Http(Request<HttpRequest>, HttpResult, Option<SyncLock>),
+    Time(Request<TimeOperation>, TimeResult),
+    Auth(Request<AuthOperation>, AuthResult),
+    /// Run once every request made so far (and everything it led to) has
+    /// been answered (timers excepted).
+    WhenIdle(Box<dyn FnOnce() + Send>),
+    /// Run once no `Store` request is in flight.
+    WhenStored(Box<dyn FnOnce() + Send>),
     View(Sender<ViewModel>),
+    /// Fire the held timers ([`Timers::Manual`]); replies how many.
+    FireTimers(Sender<Vec<u64>>),
+    /// The held timers' delays.
+    Timers(Sender<Vec<u64>>),
     Shutdown,
 }
 
 enum StoreJob {
-    Op(Request<StoreOperation>),
-    /// Did another connection commit? If so, tell the core.
+    /// A request, and the sync lock to release once it has run.
+    Op(Request<StoreOperation>, Option<SyncLock>),
+    /// Did the replica change? If so, tell the core.
     Check,
     /// Finish the jobs queued before this one, then stop. (Other senders,
     /// like the watcher's, may outlive the core thread.)
@@ -80,31 +169,40 @@ enum StoreJob {
 pub struct Runtime {
     tx: Sender<Msg>,
     core: Option<JoinHandle<()>>,
-    watcher: watch::ReplicaWatcher,
-    replica: PathBuf,
-    node: u64,
+    watcher: Option<watch::ReplicaWatcher>,
+    profile: Profile,
+    platform: PlatformInfo,
+    replica_error: Option<String>,
 }
 
 impl Runtime {
-    /// Opens the replica at `replica` and starts the core thread and the
-    /// workers. Send [`Event::Start`] (see [`Runtime::start_core`]) next.
+    /// Opens the profile's replica and starts the core thread and the
+    /// workers. Call [`Runtime::start_core`] next.
+    ///
+    /// A replica that can't be opened doesn't stop the runtime: the core
+    /// runs in memory and says so ([`Runtime::replica_error`]).
     ///
     /// # Errors
-    /// If the replica can't be opened or the HTTP worker can't start.
+    /// If the network worker can't start.
     ///
     /// # Panics
     /// If a thread can't be spawned.
-    pub fn start(
-        replica: &Path,
-        on_render: impl FnMut(ViewModel) + Send + 'static,
-    ) -> Result<Runtime, RuntimeError> {
-        let store = store::Store::open(replica).map_err(|source| RuntimeError::Replica {
-            path: replica.to_path_buf(),
-            source,
-        })?;
-        let http = http::HttpWorker::new().map_err(RuntimeError::Http)?;
-        let (tx, rx) = mpsc::channel::<Msg>();
+    pub fn start(options: Options, shell: impl Shell) -> Result<Runtime, RuntimeError> {
+        let net = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("iwilldo-net")
+            .enable_all()
+            .build()
+            .map_err(|e| RuntimeError::Net(e.to_string()))?;
+        let http_client = http::client().map_err(|e| RuntimeError::Net(e.to_string()))?;
+        let auth = auth::AuthHandler::new(options.auth.clone())
+            .map_err(|e| RuntimeError::Net(e.to_string()))?;
 
+        let profile = options.profile.clone();
+        let store = store::StoreHandler::open(&profile.replica, &profile.files_dir);
+        let replica_error = store.error().map(str::to_owned);
+
+        let (tx, rx) = mpsc::channel::<Msg>();
         let (store_tx, store_rx) = mpsc::channel::<StoreJob>();
         let store_thread = {
             let core_tx = tx.clone();
@@ -113,17 +211,31 @@ impl Runtime {
                 .spawn(move || store_worker(store, &store_rx, &core_tx))
                 .expect("spawn the store worker")
         };
-
-        let watcher = {
+        let watcher = options.watch.then(|| {
             let store_tx = store_tx.clone();
-            watch::watch(replica, move || {
+            watch::watch(&profile.replica, move || {
                 let _ = store_tx.send(StoreJob::Check);
             })
+        });
+
+        let platform = PlatformInfo {
+            kind: options.kind,
+            process_node: random_node(),
+            files_dir: profile.files_dir.to_string_lossy().into_owned(),
+            system_dark: options.system_dark,
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            debug: options.debug,
+            capture_only: options.capture_only,
         };
 
         let core = {
             let tx = tx.clone();
-            let on_render: OnRender = Box::new(on_render);
+            let lock_dir = profile.replica_dir().to_path_buf();
+            let clock = options.clock.clone();
+            let timers = match options.timers {
+                Timers::Real => TimerMode::Real(time::TimerThread::start()),
+                Timers::Manual => TimerMode::Manual(Vec::new()),
+            };
             thread::Builder::new()
                 .name("iwilldo-core".into())
                 .spawn(move || {
@@ -131,14 +243,21 @@ impl Runtime {
                         core: Core::new(),
                         tx,
                         store: store_tx,
-                        http,
-                        on_render,
+                        net,
+                        http: http_client,
+                        auth: Arc::new(auth),
+                        clock,
+                        timers,
+                        shell: Box::new(shell),
+                        events: None,
+                        lock_dir,
+                        sync_lock: None,
                         in_flight: 0,
-                        puts_in_flight: 0,
-                        stale_load: false,
-                        flushes: Vec::new(),
+                        store_in_flight: 0,
+                        idle: Vec::new(),
+                        stored: Vec::new(),
                     }
-                    .run(&rx, store_thread);
+                    .serve(&rx, store_thread);
                 })
                 .expect("spawn the core thread")
         };
@@ -147,8 +266,9 @@ impl Runtime {
             tx,
             core: Some(core),
             watcher,
-            replica: replica.to_path_buf(),
-            node: random_node(),
+            profile,
+            platform,
+            replica_error,
         })
     }
 
@@ -157,25 +277,47 @@ impl Runtime {
         let _ = self.tx.send(Msg::Event(event));
     }
 
-    /// Sends [`Event::Start`] with this process's node id.
+    /// Sends `AppEvent::Start` with this process's [`PlatformInfo`].
     pub fn start_core(&self) {
-        self.send(Event::Start { node: self.node });
+        self.send(Event::App(AppEvent::Start {
+            platform: self.platform.clone(),
+        }));
     }
 
-    /// This process's random node id (task ids minted here can't collide
-    /// with another process's).
-    pub fn node(&self) -> u64 {
-        self.node
+    /// What the core was told about this process.
+    pub fn platform(&self) -> &PlatformInfo {
+        &self.platform
     }
 
-    /// Blocks until every effect requested so far (and everything they led
-    /// to) has completed: after `send(Add)` + `flush()`, the write is
-    /// committed.
+    pub fn profile(&self) -> &Profile {
+        &self.profile
+    }
+
+    /// Blocks until every request made so far (and everything they led to)
+    /// has been answered, timers excepted (a sync round in progress
+    /// included).
     pub fn flush(&self) {
         let (tx, rx) = mpsc::channel();
-        if self.tx.send(Msg::Flush(tx)).is_ok() {
-            let _ = rx.recv();
-        }
+        self.when_idle(move || {
+            let _ = tx.send(());
+        });
+        let _ = rx.recv();
+    }
+
+    /// Calls `f` (on the core thread) once every request made so far has
+    /// been answered, timers excepted.
+    pub fn when_idle(&self, f: impl FnOnce() + Send + 'static) {
+        let _ = self.tx.send(Msg::WhenIdle(Box::new(f)));
+    }
+
+    /// Blocks until every `Store` request made so far has run: after the
+    /// core has handled an edit, it is in the replica file.
+    pub fn flush_store(&self) {
+        let (tx, rx) = mpsc::channel();
+        let _ = self.tx.send(Msg::WhenStored(Box::new(move || {
+            let _ = tx.send(());
+        })));
+        let _ = rx.recv();
     }
 
     /// The core's current view model.
@@ -188,14 +330,40 @@ impl Runtime {
         rx.recv().expect("core thread is running")
     }
 
-    pub fn replica(&self) -> &Path {
-        &self.replica
+    /// With [`Timers::Manual`]: fires every held timer (as if its time had
+    /// come) and returns their delays.
+    ///
+    /// # Panics
+    /// If the core thread has died.
+    pub fn fire_timers(&self) -> Vec<u64> {
+        let (tx, rx) = mpsc::channel();
+        self.tx
+            .send(Msg::FireTimers(tx))
+            .expect("core thread is running");
+        rx.recv().expect("core thread is running")
+    }
+
+    /// With [`Timers::Manual`]: the held timers' delays (ms).
+    ///
+    /// # Panics
+    /// If the core thread has died.
+    pub fn held_timers(&self) -> Vec<u64> {
+        let (tx, rx) = mpsc::channel();
+        self.tx
+            .send(Msg::Timers(tx))
+            .expect("core thread is running");
+        rx.recv().expect("core thread is running")
+    }
+
+    /// Why the replica couldn't be opened, if it couldn't.
+    pub fn replica_error(&self) -> Option<&str> {
+        self.replica_error.as_deref()
     }
 
     /// Why the inotify watcher isn't running, if it isn't (other processes'
     /// writes then show up within the fallback poll interval instead).
     pub fn watcher_degraded(&self) -> Option<&str> {
-        self.watcher.degraded.as_deref()
+        self.watcher.as_ref().and_then(|w| w.degraded.as_deref())
     }
 
     /// Takes the profile's single-flight sync lock, if no other process
@@ -204,12 +372,7 @@ impl Runtime {
     /// # Errors
     /// If the lock file can't be created or locked.
     pub fn try_sync_lock(&self) -> std::io::Result<Option<SyncLock>> {
-        let dir = self
-            .replica
-            .parent()
-            .filter(|d| !d.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        SyncLock::try_acquire(dir)
+        SyncLock::try_acquire(self.profile.replica_dir())
     }
 }
 
@@ -222,23 +385,35 @@ impl Drop for Runtime {
     }
 }
 
+enum TimerMode {
+    Real(time::TimerThread),
+    Manual(Vec<(u64, Request<TimeOperation>)>),
+}
+
 struct CoreThread {
     core: Core<IWillDo>,
     tx: Sender<Msg>,
     store: Sender<StoreJob>,
-    http: http::HttpWorker,
-    on_render: OnRender,
-    /// Store and HTTP requests not answered yet.
+    net: tokio::runtime::Runtime,
+    http: reqwest::Client,
+    auth: Arc<auth::AuthHandler>,
+    clock: Clock,
+    timers: TimerMode,
+    shell: Box<dyn Shell>,
+    /// The open event stream (`ListenEvents`).
+    events: Option<sse::Listener>,
+    lock_dir: PathBuf,
+    /// A sync POST's lock, until its response goes to the store.
+    sync_lock: Option<SyncLock>,
+    /// Store, HTTP and auth requests not answered yet.
     in_flight: usize,
-    puts_in_flight: usize,
-    /// A load was answered while one of our writes was still queued behind
-    /// it, so the loaded rows may lack that write.
-    stale_load: bool,
-    flushes: Vec<Sender<()>>,
+    store_in_flight: usize,
+    idle: Vec<Box<dyn FnOnce() + Send>>,
+    stored: Vec<Box<dyn FnOnce() + Send>>,
 }
 
 impl CoreThread {
-    fn run(mut self, rx: &Receiver<Msg>, store_thread: JoinHandle<()>) {
+    fn serve(mut self, rx: &Receiver<Msg>, store_thread: JoinHandle<()>) {
         'outer: while let Ok(first) = rx.recv() {
             // Drain whatever is queued before rendering once.
             let mut render = false;
@@ -251,18 +426,24 @@ impl CoreThread {
                 next = rx.try_recv().ok();
             }
             if render {
-                (self.on_render)(self.core.view());
+                self.shell.render(self.core.view());
+            }
+            if self.store_in_flight == 0 {
+                for f in self.stored.drain(..) {
+                    f();
+                }
             }
             if self.in_flight == 0 {
-                for flush in self.flushes.drain(..) {
-                    let _ = flush.send(());
+                for f in self.idle.drain(..) {
+                    f();
                 }
             }
         }
+        self.events = None;
         // Let queued writes finish before the process can exit.
         let _ = self.store.send(StoreJob::Stop);
         let _ = store_thread.join();
-        self.http.shutdown();
+        self.net.shutdown_background();
     }
 
     /// Handles one message; true if the core asked to render.
@@ -271,80 +452,192 @@ impl CoreThread {
             Msg::Event(event) => self.core.process_event(event),
             Msg::Store(mut request, result) => {
                 self.in_flight -= 1;
-                let was_put = matches!(request.operation, StoreOperation::Put { .. });
-                if was_put {
-                    self.puts_in_flight -= 1;
-                } else if self.puts_in_flight > 0 {
-                    self.stale_load = true;
-                }
-                let mut effects = self
-                    .core
-                    .resolve(&mut request, result)
-                    .expect("store requests resolve once");
-                if was_put && self.puts_in_flight == 0 && self.stale_load {
-                    // The spike core replaces its rows with whatever a load
-                    // returns, so a load answered before our own write landed
-                    // would hide that write until the next reload: reload now.
-                    self.stale_load = false;
-                    effects.extend(self.core.process_event(Event::ReplicaChanged));
-                }
-                effects
+                self.store_in_flight -= 1;
+                self.resolve(&mut request, result)
             }
-            Msg::Http(mut request, result) => {
+            Msg::Http(mut request, result, lock) => {
                 self.in_flight -= 1;
-                self.core
-                    .resolve(&mut request, result)
-                    .expect("http requests resolve once")
+                let effects = self.resolve(&mut request, result);
+                // Released when its response is applied (see `route`), or
+                // now if the core applies none.
+                self.sync_lock = lock;
+                let render = self.run(effects);
+                self.sync_lock = None;
+                return render;
             }
-            Msg::Flush(reply) => {
-                self.flushes.push(reply);
+            Msg::Auth(mut request, result) => {
+                self.in_flight -= 1;
+                self.resolve(&mut request, result)
+            }
+            Msg::Time(mut request, result) => self.resolve(&mut request, result),
+            Msg::WhenIdle(f) => {
+                self.idle.push(f);
+                return false;
+            }
+            Msg::WhenStored(f) => {
+                self.stored.push(f);
                 return false;
             }
             Msg::View(reply) => {
                 let _ = reply.send(self.core.view());
                 return false;
             }
+            Msg::FireTimers(reply) => {
+                let held = match &mut self.timers {
+                    TimerMode::Manual(held) => std::mem::take(held),
+                    TimerMode::Real(_) => Vec::new(),
+                };
+                let _ = reply.send(held.iter().map(|(ms, _)| *ms).collect());
+                let mut effects = Vec::new();
+                for (_, mut request) in held {
+                    effects.extend(self.resolve(&mut request, TimeResult::Elapsed));
+                }
+                effects
+            }
+            Msg::Timers(reply) => {
+                let held = match &self.timers {
+                    TimerMode::Manual(held) => held.iter().map(|(ms, _)| *ms).collect(),
+                    TimerMode::Real(_) => Vec::new(),
+                };
+                let _ = reply.send(held);
+                return false;
+            }
             Msg::Shutdown => unreachable!("handled by run"),
         };
+        self.run(effects)
+    }
+
+    fn resolve<Op>(&mut self, request: &mut Request<Op>, output: Op::Output) -> Vec<Effect>
+    where
+        Op: crux_core::capability::Operation,
+    {
+        self.core
+            .resolve(request, output)
+            .expect("requests resolve once")
+    }
+
+    /// Routes effects (and what synchronous answers lead to); true if the
+    /// core asked to render.
+    fn run(&mut self, effects: Vec<Effect>) -> bool {
+        let mut queue: VecDeque<Effect> = effects.into();
         let mut render = false;
-        for effect in effects {
-            render |= self.route(effect);
+        while let Some(effect) = queue.pop_front() {
+            match effect {
+                Effect::Render(_) => render = true,
+                Effect::Time(mut request) => match request.operation {
+                    TimeOperation::Now => {
+                        let (epoch_ms, utc_offset_ms) = self.clock.now();
+                        queue.extend(self.resolve(
+                            &mut request,
+                            TimeResult::Now {
+                                epoch_ms,
+                                utc_offset_ms,
+                            },
+                        ));
+                    }
+                    TimeOperation::After { millis } => match &mut self.timers {
+                        TimerMode::Real(timers) => {
+                            let tx = self.tx.clone();
+                            timers.after(std::time::Duration::from_millis(millis), move || {
+                                let _ = tx.send(Msg::Time(request, TimeResult::Elapsed));
+                            });
+                        }
+                        TimerMode::Manual(held) => held.push((millis, request)),
+                    },
+                },
+                Effect::Store(request) => {
+                    self.in_flight += 1;
+                    self.store_in_flight += 1;
+                    let lock = if matches!(request.operation, StoreOperation::ApplyResponse { .. })
+                    {
+                        self.sync_lock.take()
+                    } else {
+                        None
+                    };
+                    let _ = self.store.send(StoreJob::Op(request, lock));
+                }
+                Effect::Http(request) => {
+                    self.in_flight += 1;
+                    let tx = self.tx.clone();
+                    let client = self.http.clone();
+                    let lock_dir =
+                        http::is_sync_post(&request.operation).then(|| self.lock_dir.clone());
+                    self.net.spawn(async move {
+                        let (result, lock) = match lock_dir {
+                            Some(dir) => http::perform_sync(&client, &request.operation, dir).await,
+                            None => (http::perform(&client, &request.operation).await, None),
+                        };
+                        let _ = tx.send(Msg::Http(request, result, lock));
+                    });
+                }
+                Effect::Auth(request) => {
+                    self.in_flight += 1;
+                    let tx = self.tx.clone();
+                    let auth = Arc::clone(&self.auth);
+                    let now_ms = self.clock.now().0;
+                    self.net.spawn(async move {
+                        let result = auth.perform(request.operation.clone(), now_ms).await;
+                        let _ = tx.send(Msg::Auth(request, result));
+                    });
+                }
+                Effect::Platform(mut request) => {
+                    self.platform(&request.operation);
+                    if !matches!(request.handle, RequestHandle::Never) {
+                        queue.extend(self.resolve(&mut request, ()));
+                    }
+                }
+                Effect::Widgets(mut request) => {
+                    if !matches!(request.handle, RequestHandle::Never) {
+                        queue.extend(self.resolve(&mut request, ()));
+                    }
+                }
+            }
         }
         render
     }
 
-    fn route(&mut self, effect: Effect) -> bool {
-        match effect {
-            Effect::Render(_) => return true,
-            Effect::Store(request) => {
-                self.in_flight += 1;
-                if matches!(request.operation, StoreOperation::Put { .. }) {
-                    self.puts_in_flight += 1;
-                }
-                let _ = self.store.send(StoreJob::Op(request));
-            }
-            Effect::Http(request) => {
-                self.in_flight += 1;
-                let tx = self.tx.clone();
-                let operation = request.operation.clone();
-                self.http.spawn(operation, move |result| {
-                    let _ = tx.send(Msg::Http(request, result));
-                });
-            }
+    fn platform(&mut self, operation: &PlatformOperation) {
+        if self.shell.platform(operation) {
+            return;
         }
-        false
+        match operation {
+            PlatformOperation::OpenUrl { url } => {
+                let _ = auth::xdg_open(url);
+            }
+            PlatformOperation::CopyText { text } => {
+                let _ = platform::copy_text(text);
+            }
+            PlatformOperation::ListenEvents { url, bearer } => {
+                let tx = self.tx.clone();
+                // Replaces (and so closes) the previous stream.
+                self.events = Some(sse::listen(
+                    self.net.handle(),
+                    url.clone(),
+                    bearer.clone(),
+                    move |hint| {
+                        let _ = tx.send(Msg::Event(Event::App(AppEvent::ServerHint {
+                            space: hint.space.to_string(),
+                            seq: hint.seq,
+                        })));
+                    },
+                ));
+            }
+            PlatformOperation::StopEvents => self.events = None,
+            PlatformOperation::Haptic | PlatformOperation::CloseWindow => {}
+        }
     }
 }
 
-fn store_worker(mut store: store::Store, rx: &Receiver<StoreJob>, core: &Sender<Msg>) {
+fn store_worker(mut store: store::StoreHandler, rx: &Receiver<StoreJob>, core: &Sender<Msg>) {
     let mut queued = None;
     loop {
         let Some(job) = queued.take().or_else(|| rx.recv().ok()) else {
             return;
         };
         match job {
-            StoreJob::Op(request) => {
+            StoreJob::Op(request, lock) => {
                 let result = store.execute(&request.operation);
+                drop(lock);
                 let _ = core.send(Msg::Store(request, result));
             }
             StoreJob::Stop => return,
@@ -356,24 +649,80 @@ fn store_worker(mut store: store::Store, rx: &Receiver<StoreJob>, core: &Sender<
                         break;
                     }
                 }
-                if store.foreign_commit().unwrap_or(false) {
-                    let _ = core.send(Msg::Event(Event::ReplicaChanged));
+                if store.foreign_commit() {
+                    let _ = core.send(Msg::Event(Event::App(AppEvent::ReplicaChanged)));
                 }
             }
         }
     }
 }
 
-/// A random per-process node id.
-fn random_node() -> u64 {
-    let mut hasher = RandomState::new().build_hasher();
-    hasher.write_u32(std::process::id());
-    hasher.write_u128(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos()),
-    );
-    hasher.finish()
+/// A view model for before the core's first render (phase `Loading`,
+/// everything empty), for shells to start from.
+pub fn loading_view() -> ViewModel {
+    use iwilldo_core::{
+        event::{MobileTab, PlanMode, Source, ThemeChoice},
+        view_model::{
+            LayoutVm, Phase, PlanVm, SelectionVm, SourcesVm, SyncState, SyncVm, ThemeVm,
+            TodayWidgetVm,
+        },
+    };
+    ViewModel {
+        phase: Phase::Loading,
+        theme: ThemeVm {
+            choice: ThemeChoice::System,
+            dark: false,
+        },
+        space: None,
+        sources: SourcesVm {
+            entries: Vec::new(),
+            selected: Source::Today,
+            lists: Vec::new(),
+        },
+        plan: PlanVm {
+            mode: PlanMode::TwoWeeks,
+            title: String::new(),
+            days: Vec::new(),
+        },
+        detail: None,
+        editing: None,
+        dialog: None,
+        overlay: None,
+        layout: LayoutVm {
+            sources_visible: true,
+            detail_visible: false,
+            zen: false,
+            mobile_tab: MobileTab::Plan,
+            select_mode: false,
+        },
+        selection: SelectionVm {
+            focus: None,
+            label: String::new(),
+            count: 0,
+            actions: Vec::new(),
+            clipboard: None,
+        },
+        sync: SyncVm {
+            state: SyncState::SignedOut,
+            label: String::new(),
+            pending: 0,
+        },
+        toast: None,
+        widget: TodayWidgetVm {
+            title: String::new(),
+            rows: Vec::new(),
+            overdue: String::new(),
+            empty: String::new(),
+        },
+    }
+}
+
+/// A random per-process HLC node for the ids this process mints.
+pub fn random_node() -> u64 {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes).expect("OS randomness");
+    // Below 2^63 and never 0 (reserved for generated stamps).
+    (u64::from_le_bytes(bytes) >> 1).max(1)
 }
 
 #[cfg(test)]
