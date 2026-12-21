@@ -475,6 +475,11 @@ impl Device {
         Arc::strong_count(&self.processes) == 1
     }
 
+    /// The stored session (the runtime keeps refreshed ones here).
+    pub fn session(&self) -> Option<iwilldo_core::effects::AuthSession> {
+        self.sessions.load().expect("the session storage")
+    }
+
     pub fn replica(&self) -> &Path {
         &self.replica
     }

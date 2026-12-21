@@ -7,6 +7,29 @@
 use iwilldo_core::{CommandId, event::Source};
 use iwilldo_testkit::TestEnv;
 
+/// Access tokens shorter-lived than the core's refresh margin: every round
+/// refreshes first, through the runtime's HTTP and the issuer's rotating
+/// refresh tokens, one refresh at a time, and the refreshed session is
+/// stored.
+#[test]
+fn short_lived_tokens_are_refreshed_and_sync_goes_on() {
+    let env = TestEnv::start();
+    env.oidc.issuer.set_access_token_ttl(30);
+    let laptop = env.device("alice", "laptop");
+    let desktop = env.device("alice", "desktop");
+    for i in 0..3 {
+        let before = laptop.session().expect("signed in");
+        laptop.capture(&format!("task {i}"));
+        env.converge(&[&laptop, &desktop]);
+        let after = laptop.session().expect("still signed in");
+        assert_ne!(after.access_token, before.access_token, "refreshed");
+        assert_ne!(after.refresh_token, before.refresh_token, "rotated");
+        assert!(after.expires_at >= before.expires_at);
+    }
+    assert_eq!(env.oidc.issuer.refresh_reuse_detected(), 0);
+    assert!(desktop.all_titles().contains("task 2"));
+}
+
 /// The M2 gate: two clients and the server converge. Two users share a
 /// space (an invite by username), each also on a second device; every one
 /// of them edits.
