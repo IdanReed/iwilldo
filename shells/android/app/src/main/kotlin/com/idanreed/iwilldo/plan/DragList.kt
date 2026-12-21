@@ -2,26 +2,24 @@ package com.idanreed.iwilldo.plan
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -32,70 +30,71 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.Modifiers
 import com.idanreed.iwilldo.shared.PointerEvent
+import com.idanreed.iwilldo.shared.RowKind
+import com.idanreed.iwilldo.shared.RowRef
 import com.idanreed.iwilldo.shared.RowVm
-import com.idanreed.iwilldo.shared.ViewModel
-import com.idanreed.iwilldo.ui.DialogHost
-import com.idanreed.iwilldo.ui.ToastBar
+import com.idanreed.iwilldo.ui.EmptyRow
+import com.idanreed.iwilldo.ui.EmptyRowHeight
+import com.idanreed.iwilldo.ui.Icons
+import com.idanreed.iwilldo.ui.LocalExtraColors
+import com.idanreed.iwilldo.ui.RowActions
+import com.idanreed.iwilldo.ui.TaskRow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** The finger this close to the list's top or bottom edge scrolls it. */
 private val AutoScrollZone = 72.dp
 
-/** A day's "No tasks" row (fixed: the drag math counts it, see [retarget]). */
-private val EmptyRowHeight = 44.dp
-
 /** Auto-scroll speed with the finger at the edge, per second. */
 private val AutoScrollMaxSpeed = 1_400.dp
 
+/** What a list's sticky header shows besides its title (from the core's `ListVm`/`DayVm`). */
+data class HeaderInfo(
+    val subtitle: String = "",
+    val dim: Boolean = false,
+    /** A header button: (label, event), e.g. the overdue group's "Roll to today". */
+    val action: Pair<String, Event>? = null,
+    /** The list's placeholder row: a tap on "No tasks" adds a task there. */
+    val placeholder: RowRef? = null,
+    /** The section whose done tasks fold (`PointerEvent.ToggleExpanded`). */
+    val foldId: String? = null,
+)
+
 /**
- * The plan's drag screen (S3's, on the M2 core): the core's two-week plan as
- * one `LazyColumn` with a sticky header per day (PLAN §5 Mobile). Long-press
- * a task and drag it: the row lifts and follows the finger, the others make
- * room, the list auto-scrolls near its edges, and crossing a day's header
- * moves the target into that day. The drop is one `PointerEvent.Drop` to the
- * core. A tap opens the core's schedule sheet (`PointerEvent.Swipe`; the
- * swipe gesture itself comes with M3), the checkbox toggles done.
+ * Lists as one `LazyColumn` with a sticky header per list (PLAN §5 Mobile:
+ * the plan's days, or a source's sections). Long-press a task and drag it:
+ * the row lifts and follows the finger, the others make room, the list
+ * auto-scrolls near its edges, and crossing a header moves the target into
+ * that list. The drop is one `PointerEvent.Drop` to the core (the dragged
+ * row, or the selection it belongs to); the core decides what it means.
+ * A tap opens the detail (in select mode it toggles the row), the checkbox
+ * toggles done, a swipe or the calendar button opens the schedule sheet.
  */
 @Composable
-fun PlanScreen(view: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().safeDrawingPadding()) {
-        Column(Modifier.fillMaxSize()) {
-            Text(
-                view.plan.title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("plan-title"),
-            )
-            PlanList(planLists(view.plan.days), send, modifier = Modifier.weight(1f))
-        }
-        ToastBar(view.toast, send, Modifier.align(Alignment.BottomCenter))
-    }
-    DialogHost(view.dialog, send)
-}
-
-@Composable
-internal fun PlanList(
+fun DragList(
     lists: List<PlanList>,
     send: (Event) -> Unit,
+    tag: String,
     modifier: Modifier = Modifier,
+    headers: Map<String, HeaderInfo> = emptyMap(),
+    selectMode: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
+    bottomPadding: androidx.compose.ui.unit.Dp = 88.dp,
 ) {
     val controller = remember(listState) { PlanDragController(listState) }
     val density = LocalDensity.current
@@ -103,9 +102,11 @@ internal fun PlanList(
     val currentSend by rememberUpdatedState(send)
     val session = controller.session
     val rows = planRows(lists, controller.preview)
+    val selection = lists.flatMap { l -> l.tasks.filter { it.selected }.map { it.row } }
     SideEffect {
         controller.rows = rows
         controller.lists = lists
+        controller.selection = selection
         controller.zonePx = with(density) { AutoScrollZone.toPx() }
         controller.emptyPx = with(density) { EmptyRowHeight.roundToPx() }
         controller.maxSpeedPx = with(density) { AutoScrollMaxSpeed.toPx() }
@@ -130,11 +131,31 @@ internal fun PlanList(
         if (autoScroll != 0) controller.autoScroll()
     }
 
+    fun actionsFor(row: RowVm): RowActions =
+        RowActions(
+            toggle =
+                if (row.kind == RowKind.TASK || row.kind == RowKind.CHECKLISTITEM) {
+                    { send(Event.Pointer(PointerEvent.ToggleDone(row.row))) }
+                } else {
+                    null
+                },
+            tap = {
+                send(
+                    Event.Pointer(
+                        if (selectMode) PointerEvent.Click(row.row, Modifiers(range = false, toggle = false))
+                        else PointerEvent.Activate(row.row)
+                    )
+                )
+            },
+            schedule = if (row.kind == RowKind.TASK && !selectMode) ({ send(Event.Pointer(PointerEvent.Swipe(row.row))) }) else null,
+        )
+
     Box(modifier.clipToBounds()) {
         LazyColumn(
             state = listState,
+            contentPadding = PaddingValues(bottom = bottomPadding),
             modifier =
-                Modifier.fillMaxSize().testTag("plan-list").pointerInput(controller) {
+                Modifier.fillMaxSize().testTag(tag).pointerInput(controller) {
                     detectLongPressDrag(
                         onStart = { at ->
                             controller.start(at).also { started ->
@@ -154,35 +175,34 @@ internal fun PlanList(
                 when (row) {
                     is PlanRow.Header ->
                         stickyHeader(key = row.key, contentType = "header") {
-                            PlanHeader(row, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+                            ListHeader(row, headers[row.day], send, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
                         }
                     is PlanRow.Task ->
                         item(key = row.key, contentType = "task") {
-                            val task = row.row
                             TaskRow(
-                                task = task,
+                                task = row.row,
+                                actions = actionsFor(row.row),
                                 slot = session != null && session.taskId == row.id && !session.settled,
-                                onToggle = { send(Event.Pointer(PointerEvent.ToggleDone(task.row))) },
-                                onClick = { send(Event.Pointer(PointerEvent.Swipe(task.row))) },
                                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                             )
                         }
                     is PlanRow.Empty ->
                         item(key = row.key, contentType = "empty") {
-                            Box(
-                                contentAlignment = Alignment.CenterStart,
-                                modifier =
-                                    Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
-                                        .fillMaxWidth()
-                                        .height(EmptyRowHeight)
-                                        .padding(horizontal = 16.dp)
-                                        .testTag("empty:${row.day}"),
-                            ) {
-                                Text(
-                                    "No tasks",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            val placeholder = headers[row.day]?.placeholder
+                            EmptyRow(
+                                row.day,
+                                onTap = placeholder?.let { p -> { send(Event.Pointer(PointerEvent.Activate(p))) } },
+                                modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+                            )
+                        }
+                    is PlanRow.Extra ->
+                        item(key = row.key, contentType = "extra") {
+                            val extra = row.extra
+                            val task = extra.row
+                            if (task != null) {
+                                TaskRow(task = task, actions = actionsFor(task), modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+                            } else {
+                                FoldRow(extra.label.orEmpty(), headers[row.day]?.foldId, send, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
                             }
                         }
                 }
@@ -195,74 +215,59 @@ internal fun PlanList(
 }
 
 @Composable
-private fun PlanHeader(row: PlanRow.Header, modifier: Modifier = Modifier) {
+private fun ListHeader(row: PlanRow.Header, info: HeaderInfo?, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .background(colors.surfaceContainer)
+                .padding(start = 16.dp, end = 8.dp)
+                .height(36.dp)
                 .testTag("header:${row.day}"),
     ) {
         Text(
             row.title,
             style = MaterialTheme.typography.titleSmall,
-            color = if (row.isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color =
+                when {
+                    row.isToday -> colors.primary
+                    info?.dim == true -> colors.onSurfaceVariant
+                    else -> colors.onSurface
+                },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            row.count.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/** A task in the list. While it's being dragged its place shows an empty slot. */
-@Composable
-private fun TaskRow(task: RowVm, slot: Boolean, onToggle: () -> Unit, onClick: () -> Unit, modifier: Modifier) {
-    val background =
-        when {
-            slot -> MaterialTheme.colorScheme.surfaceVariant
-            task.focused -> MaterialTheme.colorScheme.secondaryContainer
-            else -> MaterialTheme.colorScheme.surface
-        }
-    Box(modifier.background(background).clickable(onClick = onClick).testTag("task:${task.title}")) {
-        TaskRowContent(task, onToggle, Modifier.alpha(if (slot) 0f else 1f))
-    }
-}
-
-@Composable
-private fun TaskRowContent(task: RowVm, onToggle: (() -> Unit)?, modifier: Modifier = Modifier) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 12.dp),
-    ) {
-        Checkbox(checked = task.done, onCheckedChange = onToggle?.let { toggle -> { toggle() } })
-        Text(
-            task.title,
-            style = MaterialTheme.typography.bodyLarge,
-            textDecoration = if (task.done) TextDecoration.LineThrough else TextDecoration.None,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 4.dp),
-        )
-        Grip()
-    }
-}
-
-/** Two columns of three dots: the row can be dragged (long press anywhere on it). */
-@Composable
-private fun Grip() {
-    val color = MaterialTheme.colorScheme.outline
-    Canvas(Modifier.size(width = 12.dp, height = 18.dp)) {
-        val r = 1.5.dp.toPx()
-        for (col in 0..1) {
-            for (line in 0..2) {
-                drawCircle(color, r, Offset(size.width * (0.25f + 0.5f * col), size.height * (line + 0.5f) / 3f))
+        info?.action?.let { (label, event) ->
+            TextButton(onClick = { send(event) }, modifier = Modifier.testTag("header-action:${row.day}")) {
+                Text(label, style = MaterialTheme.typography.labelMedium)
             }
         }
+        Text(
+            info?.subtitle?.takeIf { it.isNotEmpty() } ?: row.count.takeIf { it > 0 }?.toString().orEmpty(),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp),
+        )
+    }
+}
+
+/** "3 done ▸": a section's folded done tasks. */
+@Composable
+private fun FoldRow(label: String, foldId: String?, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier.fillMaxWidth()
+                .then(if (foldId != null) Modifier.clickable { send(Event.Pointer(PointerEvent.ToggleExpanded(foldId))) } else Modifier)
+                .padding(horizontal = 16.dp)
+                .height(36.dp)
+                .testTag("fold:$label"),
+    ) {
+        Icon(Icons.ChevronRight, null, tint = LocalExtraColors.current.muted, modifier = Modifier.padding(end = 6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = LocalExtraColors.current.muted)
     }
 }
 
@@ -283,7 +288,7 @@ private fun DragOverlay(task: RowVm, top: () -> Float) {
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .testTag("drag-overlay")
     ) {
-        TaskRowContent(task, onToggle = null)
+        TaskRow(task, RowActions(), tag = null)
     }
 }
 

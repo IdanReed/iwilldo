@@ -1,0 +1,186 @@
+package com.idanreed.iwilldo.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import com.idanreed.iwilldo.shared.CommandId
+import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.Modifiers
+import com.idanreed.iwilldo.shared.NavEvent
+import com.idanreed.iwilldo.shared.OverlayVm
+import com.idanreed.iwilldo.shared.PointerEvent
+import com.idanreed.iwilldo.shared.TrashRowVm
+import com.idanreed.iwilldo.shared.ViewModel
+
+/** A full-screen view over the panes (search, trash, settings, help). */
+@Composable
+fun OverlayScreen(overlay: OverlayVm, vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    when (overlay) {
+        is OverlayVm.Search -> SearchScreen(overlay, send, modifier)
+        is OverlayVm.Trash -> TrashScreen(overlay, vm, send, modifier)
+        is OverlayVm.Settings -> SettingsScreen(overlay.value, vm, send, modifier)
+        is OverlayVm.Help -> HelpScreen(overlay, send, modifier)
+    }
+}
+
+@Composable
+fun OverlayTopBar(title: String, send: (Event) -> Unit, actions: @Composable () -> Unit = {}) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp)) {
+            IconButton(onClick = { send(Event.Nav(NavEvent.Back)) }, modifier = Modifier.testTag("overlay-back")) {
+                Icon(Icons.Back, contentDescription = "Back")
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).testTag("overlay-title"))
+            actions()
+        }
+    }
+}
+
+/** Search (PLAN §5): every keystroke is `NavEvent.SearchQuery`; a tap on a hit goes to the task. */
+@Composable
+private fun SearchScreen(search: OverlayVm.Search, send: (Event) -> Unit, modifier: Modifier) {
+    var query by remember { mutableStateOf(search.query) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Column(modifier.fillMaxSize().testTag("overlay:search")) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                IconButton(onClick = { send(Event.Nav(NavEvent.Back)) }, modifier = Modifier.testTag("overlay-back")) {
+                    Icon(Icons.Back, contentDescription = "Back")
+                }
+                TextField(
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        send(Event.Nav(NavEvent.SearchQuery(it)))
+                    },
+                    placeholder = { Text("Search tasks") },
+                    singleLine = true,
+                    colors =
+                        TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                        ),
+                    modifier = Modifier.weight(1f).focusRequester(focus).testTag("search-field"),
+                )
+            }
+        }
+        if (search.note.isNotEmpty()) {
+            Text(
+                search.note,
+                style = MaterialTheme.typography.bodySmall,
+                color = LocalExtraColors.current.muted,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("search-note"),
+            )
+        }
+        LazyColumn(Modifier.weight(1f).testTag("search-results")) {
+            items(search.results, key = { it.row.item.toString() }) { row ->
+                TaskRow(
+                    row,
+                    RowActions(
+                        toggle = { send(Event.Pointer(PointerEvent.ToggleDone(row.row))) },
+                        tap = { send(Event.Pointer(PointerEvent.Activate(row.row))) },
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/** The trash: restore or delete forever (after the core's confirmation). */
+@Composable
+private fun TrashScreen(trash: OverlayVm.Trash, vm: ViewModel, send: (Event) -> Unit, modifier: Modifier) {
+    fun on(row: TrashRowVm, command: CommandId) {
+        send(Event.Pointer(PointerEvent.Click(row.row, Modifiers(range = false, toggle = false))))
+        send(Event.Command(command))
+    }
+    Column(modifier.fillMaxSize().testTag("overlay:trash")) {
+        OverlayTopBar("Trash", send)
+        LazyColumn(Modifier.weight(1f)) {
+            items(trash.rows, key = { it.row.item.toString() }) { row ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .background(if (row.selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+                            .clickable {
+                                send(Event.Pointer(PointerEvent.Click(row.row, Modifiers(range = false, toggle = vm.layout.selectMode))))
+                            }
+                            .heightIn(min = RowHeight)
+                            .padding(start = 16.dp, end = 4.dp)
+                            .testTag("trash:${row.title}"),
+                ) {
+                    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                        Text(
+                            inlineMarkdown(row.title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            textDecoration = if (row.done) TextDecoration.LineThrough else TextDecoration.None,
+                        )
+                        Text(row.subtitle, style = ChipText, color = LocalExtraColors.current.muted)
+                    }
+                    TextButton(onClick = { on(row, CommandId.RESTOREFROMTRASH) }, modifier = Modifier.testTag("restore:${row.title}")) { Text("Restore") }
+                    TextButton(onClick = { on(row, CommandId.REMOVEFROMLIST) }, modifier = Modifier.testTag("purge:${row.title}")) {
+                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+        Text(
+            trash.note,
+            style = MaterialTheme.typography.bodySmall,
+            color = LocalExtraColors.current.muted,
+            modifier = Modifier.padding(16.dp).testTag("trash-note"),
+        )
+    }
+}
+
+/** The command list. Android has no keymap; the hints are the desktop's default keys. */
+@Composable
+private fun HelpScreen(help: OverlayVm.Help, send: (Event) -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxSize().testTag("overlay:help")) {
+        OverlayTopBar("Help", send)
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            for (group in help.groups) {
+                item(key = "group:${group.title}") {
+                    Text(group.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                }
+                items(group.commands, key = { "${group.title}:${it.command}" }) { action ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Text(action.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text(action.hint, style = ChipText, color = LocalExtraColors.current.muted)
+                    }
+                }
+            }
+        }
+    }
+}

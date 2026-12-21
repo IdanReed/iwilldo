@@ -1,23 +1,13 @@
 package com.idanreed.iwilldo.core
 
-import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
 import com.idanreed.iwilldo.BuildConfig
-import com.idanreed.iwilldo.effects.AuthEffects
-import com.idanreed.iwilldo.effects.HttpEffects
-import com.idanreed.iwilldo.effects.PlatformEffects
-import com.idanreed.iwilldo.effects.ServerEvents
-import com.idanreed.iwilldo.effects.SessionStore
-import com.idanreed.iwilldo.effects.TimeEffects
-import com.idanreed.iwilldo.effects.WidgetEffects
 import com.idanreed.iwilldo.shared.AppEvent
 import com.idanreed.iwilldo.shared.CoreFfi
 import com.idanreed.iwilldo.shared.CruxShell
@@ -29,38 +19,31 @@ import com.idanreed.iwilldo.shared.Requests
 import com.idanreed.iwilldo.shared.ViewModel
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The shell's side of the Crux bridge (docs/core.md): it sends events,
- * performs the shell-bound effects (`Render`, `Http`, `Time`, `Auth`,
- * `Platform`, `Widgets`) and exposes the current [ViewModel] as Compose
- * state. No behaviour lives here; `Store` never shows up (Rust handles it on
- * its own worker thread, over `DeviceStore`). Crux 0.20 generates no
- * shell-side Core class, so this is hand-written (Idid S2 gotcha 1).
+ * hands every shell-bound effect (`Render`, `Http`, `Time`, `Auth`,
+ * `Platform`, `Widgets`) to [Effects], and exposes the current [ViewModel]
+ * as a [StateFlow] and as Compose state. No behaviour lives here; `Store`
+ * never shows up (Rust handles it on its own worker thread, over
+ * `DeviceStore`). Crux 0.20 generates no shell-side Core class, so this is
+ * hand-written (Idid S2 gotcha 1).
  *
- * One Rust core per activity's [AndroidViewModel] scope (M2): it survives
- * configuration changes, and finishing the activity closes it, which flushes
- * its pending writes. The next launch opens a new core on the same file. The
- * activity reports `Foreground`/`Background` from its lifecycle.
+ * **One per process**, owned by [com.idanreed.iwilldo.IWillDoApp]: the
+ * activities, the share target, the Quick Settings tile, the widget and the
+ * background sync all talk to the same Rust core. Process death ends it;
+ * tests restart it with `IWillDoApp.restartCore`.
  *
  * Threading: effects may arrive on Rust worker threads, and during
  * [CoreFfi.update] itself, so they are always posted to the main thread and
- * handled there; [update] may be called from any thread.
+ * handled there (the shell never re-enters the FFI from inside `update`);
+ * [update] may be called from any thread.
  */
-class Core(application: Application) : AndroidViewModel(application) {
+class Core(context: Context, dbPath: String, private val effects: Effects) {
     private val main = Handler(Looper.getMainLooper())
-    private val http = HttpEffects()
-    private val time = TimeEffects()
-    private val auth = AuthEffects.of(SessionStore(application))
-    private val platform =
-        PlatformEffects(
-            application,
-            ServerEvents(HttpEffects.defaultClient()) { hint ->
-                update(Event.App(AppEvent.ServerHint(hint.space, hint.seq)))
-            },
-            haptic = { haptics++ },
-        )
-    val widgets = WidgetEffects()
 
     @Volatile
     private var closed = false
@@ -72,24 +55,25 @@ class Core(application: Application) : AndroidViewModel(application) {
                     main.post { handle(bytes) }
                 }
             },
-            databasePath(application),
-            filesDir(application),
+            dbPath,
+            filesDir(context),
         )
 
+    private val _view = MutableStateFlow(ViewModel.bincodeDeserialize(ffi.view()))
+
     /** The latest view model; re-read from Rust on every `Render`. */
-    var view: ViewModel by mutableStateOf(ViewModel.bincodeDeserialize(ffi.view()))
+    val view: StateFlow<ViewModel> = _view.asStateFlow()
+
+    /** The same, as Compose snapshot state. */
+    var viewState: ViewModel by mutableStateOf(_view.value)
         private set
 
-    /** Bumped by every `Platform::Haptic`; the screen performs the feedback. */
-    var haptics by mutableIntStateOf(0)
-        private set
-
-    /** Events this core has sent (tests: a gesture that must send nothing). */
+    /** Events this core has been sent (tests: a gesture that must send nothing). */
     val sent = AtomicInteger()
 
     init {
         opened.incrementAndGet()
-        update(Event.App(AppEvent.Start(platformInfo(application))))
+        update(Event.App(AppEvent.Start(platformInfo(context))))
     }
 
     /** Sends an event to the core (any thread). */
@@ -108,13 +92,17 @@ class Core(application: Application) : AndroidViewModel(application) {
             val id = request.id
             val resolve: (ByteArray) -> Unit = { output -> onMain { if (!closed) ffi.resolve(id, output) } }
             when (val effect = request.effect) {
-                is Effect.Render -> view = ViewModel.bincodeDeserialize(ffi.view())
-                is Effect.Http -> http.handle(effect.value, resolve)
-                is Effect.Time -> time.handle(effect.value, resolve)
-                is Effect.Auth -> auth.handle(effect.value, resolve)
+                is Effect.Render -> {
+                    val vm = ViewModel.bincodeDeserialize(ffi.view())
+                    _view.value = vm
+                    viewState = vm
+                }
+                is Effect.Http -> effects.http.handle(effect.value, resolve)
+                is Effect.Time -> effects.time.handle(effect.value, resolve)
+                is Effect.Auth -> effects.auth.handle(effect.value, resolve)
                 // Notifications: performed, never resolved.
-                is Effect.Platform -> platform.handle(effect.value)
-                is Effect.Widgets -> widgets.handle(effect.value)
+                is Effect.Platform -> effects.platform.handle(effect.value)
+                is Effect.Widgets -> effects.widgets.handle(effect.value)
             }
         }
     }
@@ -123,16 +111,15 @@ class Core(application: Application) : AndroidViewModel(application) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
     }
 
-    override fun onCleared() {
-        close()
-    }
-
-    /** Frees the Rust core; that finishes pending writes before returning. */
+    /**
+     * Frees the Rust core; that finishes pending writes before returning.
+     * Only tests (a "relaunch" with a fresh core) and process death end it.
+     */
     fun close() {
         check(Looper.myLooper() == Looper.getMainLooper()) { "close the core on the main thread" }
         if (closed) return
         closed = true
-        platform.handle(com.idanreed.iwilldo.shared.PlatformOperation.StopEvents)
+        effects.platform.stopEvents()
         ffi.close()
     }
 

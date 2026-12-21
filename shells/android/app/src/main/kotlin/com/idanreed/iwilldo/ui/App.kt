@@ -1,0 +1,283 @@
+package com.idanreed.iwilldo.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.idanreed.iwilldo.shared.CommandId
+import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.MobileTab
+import com.idanreed.iwilldo.shared.NavEvent
+import com.idanreed.iwilldo.shared.Phase
+import com.idanreed.iwilldo.shared.SettingsEvent
+import com.idanreed.iwilldo.shared.ViewModel
+import kotlinx.coroutines.launch
+
+/** Narrower than this is a phone in portrait: one destination at a time. */
+val WideLayout = 600.dp
+
+/** Wider than this also keeps the sources' entries on screen. */
+val WideEntries = 900.dp
+
+/**
+ * The whole app for one view model: the theme, the phase (loading,
+ * welcome, ready), the destinations or the panes, the detail, overlays,
+ * the editor, dialogs and the toast. Everything it shows is the core's;
+ * every gesture is one event ([send]). System back is `NavEvent.Back`
+ * while the core has something to unwind.
+ */
+@Composable
+fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    IWillDoTheme(vm.theme) {
+        BackHandler(enabled = canGoBack(vm)) { send(Event.Nav(NavEvent.Back)) }
+        Box(modifier.fillMaxSize()) {
+            val overlay = vm.overlay
+            when {
+                overlay != null -> OverlayScreen(overlay, vm, send, Modifier.safeDrawingPadding())
+                vm.phase == Phase.LOADING -> Loading()
+                vm.phase == Phase.WELCOME -> Welcome(vm, send)
+                else -> Ready(vm, send)
+            }
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                ToastBar(vm.toast, send, Modifier.navigationBarsPadding().padding(bottom = if (vm.editing == null && vm.overlay == null) 80.dp else 0.dp))
+                vm.editing?.let { EditorHost(it, vm.dialog, send) }
+            }
+            DialogHost(vm.dialog, send)
+        }
+    }
+}
+
+/** Whether system back has something for the core to unwind (else it leaves the app). */
+fun canGoBack(vm: ViewModel): Boolean =
+    vm.editing != null || vm.dialog != null || vm.layout.selectMode || vm.selection.count > 0u || vm.overlay != null ||
+        (vm.layout.detailVisible && vm.detail != null)
+
+@Composable
+private fun Loading() {
+    Box(Modifier.fillMaxSize().testTag("loading"), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator()
+            Spacer(Modifier.height(12.dp))
+            Text("Loading…", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** No account and no local data: sign in (debug builds can point at another server first). */
+@Composable
+private fun Welcome(vm: ViewModel, send: (Event) -> Unit) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.widthIn(max = 420.dp)) {
+            Text("IWillDo", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Plan your week, together. Sign in to sync your spaces.",
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("welcome"),
+            )
+            Button(onClick = { send(Event.Settings(SettingsEvent.SignIn)) }, modifier = Modifier.testTag("sign-in")) { Text("Sign in") }
+            Text(vm.sync.label, style = MaterialTheme.typography.labelSmall, color = LocalExtraColors.current.muted, modifier = Modifier.testTag("sync-status"))
+            TextButton(onClick = { send(Event.Nav(NavEvent.OpenSettings)) }, modifier = Modifier.testTag("welcome-settings")) { Text("Settings") }
+        }
+    }
+}
+
+@Composable
+private fun Ready(vm: ViewModel, send: (Event) -> Unit) {
+    if (vm.space == null) {
+        // Signed in; the first sync hasn't brought a space yet.
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            MainTopBar(vm, send)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(12.dp))
+                    Text("Getting your spaces…", modifier = Modifier.testTag("no-space"))
+                }
+            }
+        }
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= WideLayout) Wide(vm, send, entries = maxWidth >= WideEntries) else Phone(vm, send)
+    }
+}
+
+/** A phone in portrait: Plan or Sources, the detail as its own screen. */
+@Composable
+private fun Phone(vm: ViewModel, send: (Event) -> Unit) {
+    val detail = vm.detail
+    if (vm.layout.detailVisible && detail != null) {
+        DetailPane(detail, vm.space?.shared == true, send, Modifier.safeDrawingPadding())
+        return
+    }
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val sources = vm.layout.mobileTab == MobileTab.SOURCES
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        gesturesEnabled = sources && !vm.layout.selectMode,
+        drawerContent = {
+            ModalDrawerSheet(Modifier.width(300.dp)) {
+                Text("Sources", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp))
+                SourceEntries(vm, send, onPicked = { scope.launch { drawer.close() } }, Modifier.fillMaxHeight())
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            if (vm.layout.selectMode) SelectTopBar(vm.selection, send) else MainTopBar(vm, send)
+            ClipboardBanner(vm.selection, send)
+            Box(Modifier.weight(1f)) {
+                if (sources) {
+                    SourceLists(
+                        vm,
+                        send,
+                        Modifier.fillMaxSize(),
+                        navigation = {
+                            IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("open-sources")) {
+                                Icon(Icons.Menu, contentDescription = "Sources")
+                            }
+                        },
+                    )
+                } else {
+                    PlanPane(vm, send, Modifier.fillMaxSize())
+                }
+                if (!vm.layout.selectMode && vm.editing == null) {
+                    FloatingActionButton(
+                        onClick = { send(Event.Command(CommandId.QUICKADD)) },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("add"),
+                    ) {
+                        Icon(Icons.Add, contentDescription = "Add a task")
+                    }
+                }
+            }
+            if (vm.layout.selectMode) {
+                SelectActions(vm.selection, send)
+            } else {
+                Tabs(vm.layout.mobileTab, send)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tabs(tab: MobileTab, send: (Event) -> Unit) {
+    NavigationBar(Modifier.height(64.dp)) {
+        NavigationBarItem(
+            selected = tab == MobileTab.PLAN,
+            onClick = { send(Event.Nav(NavEvent.SetMobileTab(MobileTab.PLAN))) },
+            icon = { Icon(Icons.Event, null) },
+            label = { Text("Plan") },
+            modifier = Modifier.testTag("tab:plan"),
+        )
+        NavigationBarItem(
+            selected = tab == MobileTab.SOURCES,
+            onClick = { send(Event.Nav(NavEvent.SetMobileTab(MobileTab.SOURCES))) },
+            icon = { Icon(Icons.Project, null) },
+            label = { Text("Sources") },
+            modifier = Modifier.testTag("tab:sources"),
+        )
+    }
+}
+
+/**
+ * Tablets and landscape (PLAN §5): the desktop's panes, the sources (with
+ * their entries when there is room, else behind the menu) beside the plan,
+ * and the detail as a side panel.
+ */
+@Composable
+private fun Wide(vm: ViewModel, send: (Event) -> Unit, entries: Boolean) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        gesturesEnabled = !entries,
+        drawerContent = {
+            ModalDrawerSheet(Modifier.width(300.dp)) {
+                SourceEntries(vm, send, onPicked = { scope.launch { drawer.close() } }, Modifier.fillMaxHeight())
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            if (vm.layout.selectMode) SelectTopBar(vm.selection, send) else MainTopBar(vm, send)
+            ClipboardBanner(vm.selection, send)
+            Box(Modifier.weight(1f)) {
+                Row(Modifier.fillMaxSize()) {
+                    if (entries) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(260.dp).fillMaxHeight()) {
+                            SourceEntries(vm, send, onPicked = {}, Modifier.fillMaxHeight())
+                        }
+                        PaneDivider()
+                    }
+                    SourceLists(
+                        vm,
+                        send,
+                        Modifier.weight(1f).fillMaxHeight(),
+                        navigation =
+                            if (entries) null
+                            else {
+                                {
+                                    IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("open-sources")) {
+                                        Icon(Icons.Menu, contentDescription = "Sources")
+                                    }
+                                }
+                            },
+                    )
+                    PaneDivider()
+                    PlanPane(vm, send, Modifier.weight(1.2f).fillMaxHeight())
+                    val detail = vm.detail
+                    if (vm.layout.detailVisible && detail != null) {
+                        PaneDivider()
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(360.dp).fillMaxHeight()) {
+                            DetailPane(detail, vm.space?.shared == true, send)
+                        }
+                    }
+                }
+                if (!vm.layout.selectMode && vm.editing == null) {
+                    FloatingActionButton(
+                        onClick = { send(Event.Command(CommandId.QUICKADD)) },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("add"),
+                    ) {
+                        Icon(Icons.Add, contentDescription = "Add a task")
+                    }
+                }
+            }
+            if (vm.layout.selectMode) SelectActions(vm.selection, send)
+        }
+    }
+}

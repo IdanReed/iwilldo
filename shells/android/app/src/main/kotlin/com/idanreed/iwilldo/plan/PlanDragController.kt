@@ -60,6 +60,9 @@ internal class PlanDragController(private val listState: LazyListState) {
 
     var rows: List<PlanRow> = emptyList()
     var lists: List<PlanList> = emptyList()
+
+    /** The selected rows of these lists, in display order (dragged together). */
+    var selection: List<com.idanreed.iwilldo.shared.RowRef> = emptyList()
     var zonePx = 0f
     var emptyPx = 0
     var maxSpeedPx = 0f
@@ -114,7 +117,7 @@ internal class PlanDragController(private val listState: LazyListState) {
     fun drop(): Event.Pointer? {
         val s = session?.takeUnless { it.dropped } ?: return null
         retarget()
-        val event = dropEvent(lists, s.taskId, s.target)
+        val event = dropEvent(lists, s.taskId, s.target, selection)
         if (event == null) {
             positionOf(lists, s.taskId)?.let { s.target = it }
             s.answered = true
