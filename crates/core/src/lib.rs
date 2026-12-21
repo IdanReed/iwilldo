@@ -28,6 +28,9 @@ pub mod view_model;
 
 use crux_core::{App, Command, render::render};
 
+/// The fake shell (B1a's), for this crate's tests and other crates' (feature `testing`).
+#[cfg(any(test, feature = "testing"))]
+pub use data::testing;
 pub use effects::Effect;
 pub use event::{CommandId, Event};
 pub use view_model::ViewModel;
