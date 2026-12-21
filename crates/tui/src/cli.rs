@@ -48,7 +48,7 @@ pub enum Command {
     /// `title @today|@tomorrow|@mon|@2026-12-24 #project[/section] !r|!g +stash`.
     Add {
         /// The capture (several words are joined with spaces).
-        #[arg(required = true, num_args = 1.., allow_hyphen_values = true)]
+        #[arg(required = true, num_args = 1..)]
         text: Vec<String>,
     },
     /// List the commands, their keys in your keymap and what they do.
