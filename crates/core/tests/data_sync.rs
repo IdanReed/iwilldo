@@ -889,6 +889,160 @@ fn a_round_sends_the_cursors_the_replica_file_holds() {
     );
 }
 
+// ───────── a device clock days off, either way (review M1 #2, M2 #5) ─────────
+
+const HOUR_MS: i64 = 3_600_000;
+
+/// A device whose clock runs 3 days fast: the server refuses its stamps
+/// with `clock_drift` and its time; the device re-stamps what it wrote
+/// from that time, says its clock is ahead, retries once and syncs. Later
+/// edits are stamped with the corrected clock, so they sync at once.
+#[test]
+fn a_device_clock_days_fast_restamps_and_syncs() {
+    let (mut shell, mut server) = setup();
+    server.clock_offset_ms = -72 * HOUR_MS;
+    shell.serve(&mut server);
+    let task = shell.create_task("From the future");
+    shell.fire_timers_of(2_000);
+    shell.serve(&mut server);
+    assert!(
+        shell
+            .store_log
+            .iter()
+            .any(|op| matches!(op, StoreOperation::Restamp { .. }))
+    );
+    assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
+    assert!(shell.store.outbox.is_empty());
+    assert!(server.data(personal()).tasks.contains_key(&task));
+    assert!(
+        shell
+            .toast()
+            .is_some_and(|t| t.starts_with("This device's clock is 72 hours ahead")),
+        "{:?}",
+        shell.toast()
+    );
+    // What it wrote is stamped within the server's day now, the HLC too.
+    let limit = server.now_ms + iwilldo_sync::MAX_CLOCK_DRIFT_MS;
+    assert!(
+        server.spaces[&personal()]
+            .log
+            .iter()
+            .all(|c| c.hlc.wall_ms <= limit)
+    );
+    assert!(data::is_ready(&shell.model));
+    // The next edit syncs in one round: one request, no re-stamp.
+    let posts = sync_posts(&shell);
+    let restamps = |s: &Shell| {
+        s.store_log
+            .iter()
+            .filter(|op| matches!(op, StoreOperation::Restamp { .. }))
+            .count()
+    };
+    let before = restamps(&shell);
+    rename(&mut shell, task, "Still from the future");
+    shell.fire_timers_of(2_000);
+    shell.serve(&mut server);
+    assert_eq!(sync_posts(&shell), posts + 1);
+    assert_eq!(restamps(&shell), before);
+    assert_eq!(
+        server.data(personal()).tasks[&task].title,
+        "Still from the future"
+    );
+}
+
+/// The undo history survives the re-stamp (its steps hold values).
+#[test]
+fn a_restamp_keeps_the_undo_history() {
+    let (mut shell, mut server) = setup();
+    server.clock_offset_ms = -72 * HOUR_MS;
+    shell.serve(&mut server);
+    let task = shell.create_task("Undo me later");
+    shell.fire_timers_of(2_000);
+    shell.serve(&mut server);
+    assert!(shell.space().tasks.contains_key(&task));
+    shell.undo();
+    assert!(!shell.space().tasks.contains_key(&task));
+}
+
+/// The reviewer's scenario (review M2 #5): the device's clock is 3 days
+/// slow and it pulled a partner's edit stamped at the real time. Its own
+/// edits still commit (the HLC moved past what it observed, and only the
+/// server judges drift), they sync, and a toast says the clock is behind.
+#[test]
+fn a_device_clock_days_slow_still_edits_and_says_so() {
+    let now = noon(test_today());
+    let mut server = FakeServer::new(now);
+    server.add_space(shared(), "Home", &[me_id(), partner_id()]);
+    server.clock_offset_ms = 72 * HOUR_MS;
+    let real = now + 72 * HOUR_MS;
+    struct Ids(u128);
+    impl iwilldo_domain::IdSource for Ids {
+        fn next_id(&mut self) -> Id {
+            self.0 += 1;
+            fixture_id(self.0)
+        }
+    }
+    let mut ids = Ids(0x8000);
+    let mut ctx = ops::Ctx {
+        now_ms: real,
+        today: test_today(),
+        actor: iwilldo_domain::Creator {
+            user: Some(partner_id()),
+            agent: None,
+        },
+        ids: &mut ids,
+    };
+    let mut data = server.data(shared());
+    let inbox = ops::ensure_inbox(&data, real);
+    data.apply(&inbox);
+    let created = ops::create_task(
+        &data,
+        &mut ctx,
+        NewTask {
+            title: "Partner's".into(),
+            ..NewTask::default()
+        },
+    )
+    .unwrap();
+    let mut all = inbox;
+    all.extend(created.writes);
+    server.write(shared(), &stamp(all, real));
+
+    let mut shell = Shell::new().with_shared_space("Home").signed_in().start();
+    shell.serve(&mut server);
+    assert!(shell.space().tasks.contains_key(&created.id), "pulled");
+    assert!(
+        shell
+            .toast()
+            .is_some_and(|t| t.starts_with("This device's clock is 72 hours behind")),
+        "{:?}",
+        shell.toast()
+    );
+    let before = shell.space().tasks.len();
+    let mine = shell.create_task("Mine");
+    assert_eq!(shell.space().tasks.len(), before + 1, "{:?}", shell.toast());
+    // Generation checkpoints aren't dropped either: a template's.
+    let template = shell
+        .commit(None, |d, c| {
+            ops::convert_to_template(d, c, mine, "FREQ=DAILY").map(|c| (c.id, c.writes))
+        })
+        .expect("the conversion commits");
+    assert!(shell.space().templates.contains_key(&template));
+    shell.fire_timers_of(2_000);
+    shell.serve(&mut server);
+    assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
+    assert!(server.data(shared()).templates.contains_key(&template));
+}
+
+/// A clock within the hour says nothing.
+#[test]
+fn a_clock_within_the_hour_is_not_mentioned() {
+    let (mut shell, mut server) = setup();
+    server.clock_offset_ms = 20 * 60_000;
+    shell.serve(&mut server);
+    assert!(shell.toast().is_none_or(|t| !t.contains("clock")));
+}
+
 // ───────── the token kept fresh for the event stream (review M2 #2) ─────────
 
 const EVENTS_URL: &str = "https://iwilldo.svc.idanreed.com/api/v1/events";

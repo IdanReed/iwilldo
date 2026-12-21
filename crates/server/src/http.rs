@@ -23,7 +23,7 @@ use iwilldo_store::{ServerStore, SyncError, UserRecord};
 use iwilldo_sync::api::{
     Agent, AgentBody, Invite, InviteBody, Me, NewAgent, ProfileBody, SpaceNameBody,
 };
-use iwilldo_sync::{API_VERSION, EventHint, MAX_TITLE_LEN, SyncRequest, SyncResponse};
+use iwilldo_sync::{API_VERSION, EventHint, MAX_TITLE_LEN, SyncRequest};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use tokio::sync::broadcast::error::RecvError;

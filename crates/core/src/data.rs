@@ -103,7 +103,11 @@ pub enum DataInternal {
     SyncAnswered(
         sync::RoundTag,
         Box<cmd::HttpOutcome<iwilldo_sync::SyncResponse>>,
+        /// The response's `Date` header (the server's clock), Unix ms.
+        Option<i64>,
     ),
+    /// `Store::Restamp` answered (after a `clock_drift`).
+    Restamped(sync::RoundTag, effects::StoreResult),
     ResponseApplied(sync::RoundTag, effects::StoreResult),
     Acked(sync::RoundTag, effects::StoreResult),
     /// `Store::ChangesSince` (another desktop process wrote the replica).
@@ -218,7 +222,10 @@ fn internal_event(event: DataInternal, model: &mut Model) -> Cmd {
             account::on_refusal_loaded(tag, &refused, *result, model)
         }
         DataInternal::RequestRead(tag, result) => sync::on_request(tag, result, model),
-        DataInternal::SyncAnswered(tag, outcome) => sync::on_response(tag, *outcome, model),
+        DataInternal::SyncAnswered(tag, outcome, date) => {
+            sync::on_response(tag, *outcome, date, model)
+        }
+        DataInternal::Restamped(tag, result) => sync::on_restamped(tag, result, model),
         DataInternal::ResponseApplied(tag, result) => sync::on_applied(tag, result, model),
         DataInternal::Acked(tag, result) => sync::on_acked(tag, result, model),
         DataInternal::Feed(epoch, result) => lifecycle::on_feed(epoch, result, model),

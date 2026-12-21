@@ -16,7 +16,15 @@
 //!   the session", and the round is retried with backoff. Only the identity
 //!   provider refusing the refresh token signs out (`account`).
 //! - 400 (an invalid change): an error; that batch isn't retried until the
-//!   next trigger.
+//!   next trigger. A 400 `clock_drift` (this device's stamps are more than a
+//!   day ahead of the server's clock) instead re-stamps what the fast clock
+//!   wrote from the server's time (`Store::Restamp`), corrects the HLC's
+//!   wall clock by the difference, says "This device's clock is N hours
+//!   ahead", and retries once (review M1 #2).
+//! - The `Date` of every answer is compared with this device's clock: more
+//!   than an hour apart, a toast says the device's clock is N hours behind
+//!   (or ahead). A slow clock needs nothing else: the HLC moves past every
+//!   stamp it observes (review M2 #5).
 //! - Transport errors and other statuses: offline/error, retried with
 //!   backoff 30 s · 2ⁿ up to 15 min.
 //! - A lost response acks nothing: the next round re-sends (the server is
@@ -81,6 +89,8 @@ pub(crate) struct Round {
     sent: usize,
     /// A 401 already led to a refresh and a retry.
     retried: bool,
+    /// A `clock_drift` already led to a re-stamp and a retry.
+    restamped: bool,
     /// The response, between `ApplyResponse` and the in-memory merge.
     response: Option<Box<SyncResponse>>,
 }
@@ -113,6 +123,9 @@ pub(crate) struct SyncState {
     first_space: bool,
     /// The last dataset change's export: (file, changes).
     pub exported: Option<(String, usize)>,
+    /// The clock skew (whole hours, signed: + = this device is behind) a
+    /// toast last reported, so it isn't repeated every round.
+    warned_skew: Option<i64>,
 }
 
 impl SyncState {
@@ -163,6 +176,7 @@ pub(crate) fn trigger(model: &mut Model) -> Cmd {
         up_to: None,
         sent: 0,
         retried: false,
+        restamped: false,
         response: None,
     });
     data.widget.touch();
@@ -305,18 +319,117 @@ fn post(model: &mut Model) -> Cmd {
         Ok(builder) => builder
             .expect_json::<SyncResponse>()
             .build()
-            .then_send(move |r| cmd::event(DataInternal::SyncAnswered(tag, Box::new(r.into())))),
+            .then_send(move |r| {
+                let date = server_date(&r);
+                cmd::event(DataInternal::SyncAnswered(tag, Box::new(r.into()), date))
+            }),
         Err(e) => fail(Problem::Failed(e.to_string()), model),
     }
+}
+
+/// The `Date` header of a completed exchange, as Unix ms.
+fn server_date<T>(r: &crux_http::Result<crux_http::Response<T>>) -> Option<i64> {
+    let date = r.as_ref().ok()?.header("date")?.to_str().ok()?;
+    super::format::parse_http_date(date)
+}
+
+/// A server time an hour or more away from this device's clock: a toast,
+/// once per whole-hour skew.
+fn check_skew(server_ms: i64, model: &mut Model) {
+    const HOUR_MS: i64 = 3_600_000;
+    let skew = server_ms - model.data.clock.now_ms();
+    if skew.abs() < HOUR_MS {
+        model.data.sync.warned_skew = None;
+        return;
+    }
+    let hours = (skew.abs() + HOUR_MS / 2) / HOUR_MS * skew.signum();
+    if model.data.sync.warned_skew == Some(hours) {
+        return;
+    }
+    model.data.sync.warned_skew = Some(hours);
+    let text = if hours > 0 {
+        format!(
+            "This device's clock is {} behind; set it right so edits keep their order",
+            super::format::hours(hours)
+        )
+    } else {
+        format!(
+            "This device's clock is {} ahead; set it right so edits keep their order",
+            super::format::hours(-hours)
+        )
+    };
+    model.data.toasts.show(text, false);
+}
+
+/// The `server_time` of a 400 `clock_drift` answer.
+fn clock_drift(body: &str) -> Option<i64> {
+    serde_json::from_str::<iwilldo_sync::api::ClockDrift>(body)
+        .ok()
+        .filter(|d| d.code == iwilldo_sync::api::CLOCK_DRIFT)
+        .map(|d| d.server_time)
+}
+
+/// The server refused this round's stamps as more than a day ahead of its
+/// clock: correct the HLC's wall clock, re-stamp what the fast clock wrote
+/// (once per round), then build the request again.
+fn drifted(tag: RoundTag, server_ms: i64, model: &mut Model) -> Cmd {
+    let now = model.data.clock.now_ms();
+    model.data.replica.hlc_offset_ms = server_ms - now;
+    check_skew(server_ms, model);
+    let again = model.data.sync.round.as_ref().is_some_and(|r| r.restamped);
+    if again || !model.data.replica.persisted {
+        record_failure(Problem::Rejected, model);
+        return Command::done();
+    }
+    if let Some(round) = &mut model.data.sync.round {
+        round.restamped = true;
+    }
+    cmd::store(
+        StoreOperation::Restamp {
+            server_now_ms: server_ms,
+        },
+        move |r| DataInternal::Restamped(tag, r),
+    )
+}
+
+/// The re-stamped replica: install it (the undo history stays: its steps
+/// hold values, not stamps), then build and send the request again.
+pub(crate) fn on_restamped(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
+    if !is_current(tag, model) {
+        return Command::done();
+    }
+    if !matches!(result, StoreResult::Loaded(_)) {
+        return fail(
+            Problem::Failed("couldn't re-stamp this device's changes".to_owned()),
+            model,
+        );
+    }
+    let install = lifecycle::install(result, model);
+    let epoch = model.data.replica.epoch;
+    let Some(round) = &mut model.data.sync.round else {
+        return install;
+    };
+    round.tag.replica = epoch;
+    round.request = None;
+    round.up_to = None;
+    round.sent = 0;
+    round.retried = false;
+    let tag = round.tag;
+    model.data.widget.touch();
+    install.and(read_request(tag))
 }
 
 pub(crate) fn on_response(
     tag: RoundTag,
     outcome: HttpOutcome<SyncResponse>,
+    date: Option<i64>,
     model: &mut Model,
 ) -> Cmd {
     if !is_current(tag, model) {
         return Command::done();
+    }
+    if let Some(server_ms) = date {
+        check_skew(server_ms, model);
     }
     match outcome {
         HttpOutcome::Ok(response) => persist_response(tag, response, model),
@@ -335,10 +448,13 @@ pub(crate) fn on_response(
         }
         // An invalid change: re-sending the same batch would fail the same
         // way, so no automatic retry; the next trigger tries again.
-        HttpOutcome::Status { code: 400, .. } => {
-            record_failure(Problem::Rejected, model);
-            Command::done()
-        }
+        HttpOutcome::Status { code: 400, body } => match clock_drift(&body) {
+            Some(server_ms) => drifted(tag, server_ms, model),
+            None => {
+                record_failure(Problem::Rejected, model);
+                Command::done()
+            }
+        },
         HttpOutcome::Status { code, .. } => fail(Problem::Failed(format!("HTTP {code}")), model),
         HttpOutcome::Transport(_) => fail(Problem::Offline, model),
         HttpOutcome::Invalid(m) => fail(Problem::Failed(m), model),
@@ -348,7 +464,7 @@ pub(crate) fn on_response(
 /// `Store::ApplyResponse` first (with the HLC moved past the response),
 /// then the in-memory merge once it is durable.
 fn persist_response(tag: RoundTag, response: SyncResponse, model: &mut Model) -> Cmd {
-    let now = model.data.clock.now_ms();
+    let now = model.data.replica.hlc_now(model.data.clock.now_ms());
     for space in &response.spaces {
         for change in &space.changes {
             if !change.hlc.is_generated() && change.validate_shape().is_ok() {
@@ -526,6 +642,7 @@ pub(crate) fn on_acked(tag: RoundTag, result: StoreResult, model: &mut Model) ->
             round.up_to = None;
             round.sent = 0;
             round.retried = false;
+            round.restamped = false;
         }
         return read_request(tag);
     }

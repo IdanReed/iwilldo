@@ -104,6 +104,11 @@ impl StoreHandler {
                         })
                     })
             }
+            // Re-stamp, then a fresh load (the core installs it).
+            StoreOperation::Restamp { server_now_ms } => store
+                .restamp(*server_now_ms)
+                .and_then(|_| store.load())
+                .map(loaded),
             StoreOperation::ChangesSince { local_seq } => store
                 .changes_since(*local_seq)
                 .map(|feed| StoreResult::Feed(feed.local_seq, feed.changes, feed.reload)),

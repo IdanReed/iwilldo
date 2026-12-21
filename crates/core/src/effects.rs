@@ -67,6 +67,11 @@ pub enum StoreOperation {
     SetPref { key: String, value: String },
     /// `DeviceStore::reset`, then a fresh `Load`.
     Reset,
+    /// `DeviceStore::restamp(server_now_ms)`, then a fresh `Load`: the
+    /// server refused this device's stamps as more than a day ahead of its
+    /// clock (`clock_drift`), so what the fast clock wrote is re-stamped
+    /// from the server's time. Answers `Loaded` (review M1 #2).
+    Restamp { server_now_ms: i64 },
 }
 
 /// `iwilldo_store::DeviceSnapshot` in core types.

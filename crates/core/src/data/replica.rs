@@ -132,6 +132,11 @@ pub(crate) struct Replica {
     pub ids: IdState,
     /// Bumped by every change to the data (view caches compare it).
     pub version: u64,
+    /// Added to the wall clock for HLC stamps: the server's time minus this
+    /// device's, learned when the server refused stamps as more than a day
+    /// ahead (`clock_drift`), so a fast clock stops stamping the future
+    /// (review M1 #2). 0 until then; kept across reloads.
+    pub hlc_offset_ms: i64,
 }
 
 impl Default for Replica {
@@ -152,6 +157,7 @@ impl Default for Replica {
             local_seq: 0,
             ids: IdState::default(),
             version: 0,
+            hlc_offset_ms: 0,
         }
     }
 }
@@ -214,6 +220,7 @@ impl Replica {
             local_seq: snapshot.local_seq,
             ids: std::mem::take(&mut self.ids),
             version: self.version + 1,
+            hlc_offset_ms: self.hlc_offset_ms,
         };
         self.refresh_server_owned();
         for space in self.spaces.values_mut() {
@@ -232,8 +239,24 @@ impl Replica {
             hlc: HlcClock::new(node),
             ids: std::mem::take(&mut self.ids),
             version: self.version + 1,
+            hlc_offset_ms: self.hlc_offset_ms,
             ..Replica::default()
         };
+    }
+
+    /// The wall clock HLC stamps follow: `now_ms` corrected by what the
+    /// server said about this device's clock.
+    pub fn hlc_now(&self, now_ms: i64) -> i64 {
+        now_ms.saturating_add(self.hlc_offset_ms)
+    }
+
+    /// The clock a local batch is checked against: the corrected wall clock,
+    /// or the newest stamp observed if that is later. Only the server's
+    /// clock can say a stamp is too far ahead; against this device's own
+    /// clock the check could only fail after observing a peer ahead of it
+    /// (a device clock days slow could then commit nothing; review M2 #5).
+    fn check_ms(&self, now_ms: i64) -> i64 {
+        self.hlc_now(now_ms).max(self.hlc.last().wall_ms)
     }
 
     pub fn space_ids(&self) -> Vec<SpaceId> {
@@ -332,9 +355,10 @@ impl Replica {
             .filter(|c| c.validate_shape().is_ok())
             .cloned()
             .collect();
+        let now = self.hlc_now(now_ms);
         for change in &valid {
             if !change.hlc.is_generated() {
-                self.hlc.observe(change.hlc, now_ms);
+                self.hlc.observe(change.hlc, now);
             }
         }
         self.apply_changes(space, &valid)
@@ -344,10 +368,11 @@ impl Replica {
     /// invalid change rejects the whole batch (it would be rejected by the
     /// server with the rest of its request).
     fn stamp(&mut self, writes: Vec<Write>, now_ms: i64) -> Result<(Vec<Change>, Hlc), String> {
-        let hlc = self.hlc.tick(now_ms);
+        let hlc = self.hlc.tick(self.hlc_now(now_ms));
         let changes: Vec<Change> = writes.into_iter().map(|w| Change::stamp(w, hlc)).collect();
+        let check = self.check_ms(now_ms);
         for change in &changes {
-            change.validate(now_ms).map_err(|e| e.to_string())?;
+            change.validate(check).map_err(|e| e.to_string())?;
         }
         Ok((changes, hlc))
     }
@@ -562,14 +587,15 @@ fn generate(model: &mut Model, space: SpaceId, record: bool) -> (Cmd, Option<und
     }
     let mut last_hlc = replica.hlc.last();
     if !run.checkpoints.is_empty() {
-        last_hlc = replica.hlc.tick(now);
+        last_hlc = replica.hlc.tick(replica.hlc_now(now));
         changes.extend(
             compact(run.checkpoints)
                 .into_iter()
                 .map(|w| Change::stamp(w, last_hlc)),
         );
     }
-    changes.retain(|c| c.validate(now).is_ok());
+    let check = replica.check_ms(now);
+    changes.retain(|c| c.validate(check).is_ok());
     let touched = replica.apply_changes(space, &changes);
     replica.outbox_len += touched.queued;
     let save = save(model, space, changes, last_hlc);
