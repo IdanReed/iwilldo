@@ -99,15 +99,29 @@ impl Tree {
     }
 
     /// Every node depth-first: `(id, depth, parent)`.
+    ///
+    /// Iterative, with the path on the heap: the tree comes from synced
+    /// data, and a recursion per level would let a deep enough chain of
+    /// folders overflow the stack (review M1 #4). Every other walk here is
+    /// a loop too.
     pub fn flatten(&self) -> Vec<(Id, u32, Option<Id>)> {
-        fn walk(tree: &Tree, parent: Option<Id>, depth: u32, out: &mut Vec<(Id, u32, Option<Id>)>) {
-            for &id in tree.children_of(parent) {
-                out.push((id, depth, parent));
-                walk(tree, Some(id), depth + 1, out);
+        let mut out = Vec::with_capacity(self.parent.len());
+        // One entry per open level: its parent, its depth and the siblings
+        // still to visit.
+        let mut path: Vec<(Option<Id>, u32, std::slice::Iter<'_, Id>)> =
+            vec![(None, 0, self.children_of(None).iter())];
+        while let Some((parent, depth, siblings)) = path.last_mut() {
+            let (parent, depth) = (*parent, *depth);
+            match siblings.next() {
+                Some(&id) => {
+                    out.push((id, depth, parent));
+                    path.push((Some(id), depth + 1, self.children_of(Some(id)).iter()));
+                }
+                None => {
+                    path.pop();
+                }
             }
         }
-        let mut out = Vec::new();
-        walk(self, None, 0, &mut out);
         out
     }
 }

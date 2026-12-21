@@ -161,7 +161,8 @@ async fn a_failed_or_invalid_operation_writes_nothing() {
     .unwrap_err();
     assert_eq!(err.status, 400);
 
-    // Writes the sync bounds refuse: 400, nothing applied.
+    // Texts over the sync bounds: the operation refuses them itself (review
+    // M1 #5), 400 with a readable message, nothing applied ...
     let err = write(&env, &alice.caller(), home.id, |data, ctx| {
         Ok(ops::create_task(
             data,
@@ -172,6 +173,32 @@ async fn a_failed_or_invalid_operation_writes_nothing() {
             },
         )?
         .writes)
+    })
+    .await
+    .unwrap_err();
+    assert_eq!((err.status, err.code.as_str()), (400, "bad_request"));
+    assert_eq!(err.message, "Title is too long (max 1024 bytes)");
+    assert_eq!(env.state().store().log_since(home.id, 0).unwrap(), before);
+    // ... and a write that bypasses the operations still meets the store's
+    // bounds: 400 invalid_change, nothing applied.
+    let err = write(&env, &alice.caller(), home.id, |data, ctx| {
+        let mut writes = ops::create_task(
+            data,
+            ctx,
+            NewTask {
+                title: "ok".into(),
+                ..NewTask::default()
+            },
+        )?
+        .writes;
+        let id = writes[0].id;
+        writes.push(iwilldo_domain::Write {
+            id,
+            field: iwilldo_domain::Field::Task(iwilldo_domain::TaskField::Title(
+                "two\nlines".into(),
+            )),
+        });
+        Ok(writes)
     })
     .await
     .unwrap_err();

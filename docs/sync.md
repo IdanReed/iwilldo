@@ -13,7 +13,7 @@ How replicas, the `/api/v1/sync` protocol and the two SQLite stores work. The co
   - **One kind per id.** A change whose kind differs from the id's is `Rejected`. Ids are uuidv7 (or the fork's per-kind uuidv5), so only a bug or a forged request produces one; the server refuses such requests (400) and devices never queue such changes.
   - **Tombstones are final.** When an id's `Deleted(true)` wins, its other registers are dropped and every later change to them is `Rejected`; only a newer `Deleted(true)` still replaces the tombstone's stamp. Edits arriving before or after a tombstone therefore end in the same state.
   - It returns `Won` (the register changed), `Lost` (the register already held a winner, or this very value) or `Rejected`.
-- **Stamps.** `HlcClock::tick` once per local batch; `observe` every received stamp. `Hlc::generated(date)` (node 0, two days before the date's UTC midnight) stamps recurring instances, so replicas that generate the same instance write identical registers and any real edit wins.
+- **Stamps.** `HlcClock::tick` once per local batch; `observe` every received stamp. `Hlc::generated(date)` (node 0, two days before the date's UTC midnight, never below 1 ms: dates up to 1970-01-03 share `wall_ms = 1`) stamps recurring instances, so replicas that generate the same instance write identical registers and any real edit wins.
 - **`materialize`** feeds every register through `SpaceData::apply` (the domain's materialisation rules); server-owned data (name, members, profiles, agents) is the caller's to fill in.
 
 ### Validation (`validate.rs`)
@@ -32,6 +32,8 @@ How replicas, the `/api/v1/sync` protocol and the two SQLite stores work. The co
 | HLC | a node, positive wall clock, counter < `u32::MAX`; or an `Hlc::is_generated` stamp |
 | id | a UUID (by type), not nil |
 
+The bounds live in the domain (`iwilldo_domain::text`, re-exported here), and the domain's operations apply them too: one-line texts have their line breaks joined with spaces and over-long texts are the operation's own `Invalid` ("Title is too long (max 1024 bytes)"), so what an operation writes always passes `validate_shape`.
+
 The server checks every change of a request before reading anything, and rejects the whole request (400) on the first invalid one. Devices drop remote changes that fail `validate_shape` (their own clock may be the skewed one). `DeviceStore::apply_local` and `ServerStore::apply_server_changes` refuse invalid batches too, so nothing invalid is ever queued or logged (an invalid queued change would block a device's sync forever).
 
 ## The protocol (`POST /api/v1/sync`)
@@ -40,7 +42,7 @@ Request `{api_version, node, server_id, dataset_id, spaces: [{space, cursor, cha
 
 The server (`server::sync`), for user `u`:
 
-1. `api_version` must be 1 (`SyncError::ApiVersion`); every change passes `validate(now)` (`SyncError::Invalid`). Nothing has been read or written yet.
+1. `api_version` must be 1 (`SyncError::ApiVersion`); every change passes `validate(now)` and none tombstones the space's inbox project or inbox section (`SyncError::Invalid`, see below). Nothing has been read or written yet.
 2. In one `IMMEDIATE` transaction:
    - **Kind check** of every change to a member space, against the stored kinds and within the request (`SyncError::Invalid`, the transaction rolls back).
    - **Identities:**
@@ -88,7 +90,7 @@ Schema v1: `crates/store/src/sql/device_v1.sql` (`application_id` "IWDV", migrat
 | `outbox` | `AUTOINCREMENT` id, space, change JSON |
 | `prefs` | per-device preferences (never synced) |
 
-- **Writes** take an `IMMEDIATE` transaction. `apply_local(space, changes, last_hlc)` validates, merges, queues everything but `Rejected` changes, and returns the new `local_seq`. Each winning register write takes the next `local_seq`.
+- **Writes** take an `IMMEDIATE` transaction. `apply_local(space, changes, last_hlc)` validates the shape and the kinds (a kind conflict, against the stored kinds or within the batch, is `StoreError::Invalid` and nothing is written, as on the server), merges, queues everything but writes to tombstoned ids (they lose to the tombstone in silence, as in `SpaceReplica::apply`), and returns the new `local_seq`. Each winning register write takes the next `local_seq`.
 - **`load()`** reads everything in one read transaction. Its `last_hlc` is at least every stored stamp (`(wall, counter)` of the newest register, with this node), so a clock restored from it never re-issues a stamp another process or a response already stored.
 - **`reset()`** (sign-out) forgets spaces, outbox, cursors, both ids and the server-owned data; keeps the node, the clock and the preferences; marks a reload point.
 - **`export_unsynced(dir)`** and the dataset change write the outbox as JSON lines (`ExportedChange {space, change}`) to `iwilldo-unsynced-<dataset>-<first id>-<last id>.jsonl` (a suffix if it exists), synced to disk before anything is discarded.
@@ -112,11 +114,12 @@ Schema v1: `crates/store/src/sql/server_v1.sql` (`application_id` "IWSV", `synch
 | `entities`, `registers` | as on the device; `registers.seq` is the space's log position |
 
 - **The registers are the log.** Each row is the newest winning change of one register under the `seq` it was appended with, so a pull from 0 is exactly the state, and a tombstone's other registers leave the log. `log_since(space, cursor)` is `WHERE space = ? AND seq > ? ORDER BY seq`.
-- **Users**: `upsert_user(sub, username, email)` on every authenticated request finds the user by `sub`, else binds an imported user (no `sub` yet) with that email (case-insensitive), else creates one (display name: the email's local part); then binds every pending invite for the username.
+- **Users**: `upsert_user(sub, username, email, email_verified)` on every authenticated request finds the user by `sub`, else binds an imported user (no `sub` yet) with that email (case-insensitive) if `email_verified` (an unverified match is a `Conflict`, answered 403; `docs/migration.md` §Binding at first sign-in), else creates one (display name: the email's local part); then binds every pending invite for the username. `user_by_username` (exact) is a `Conflict` when the name matches more than one user.
 - **Members**: the owner can't be removed. Authorisation (owner-only actions) is the HTTP layer's; the store enforces only integrity.
 - **Agents**: `create_agent` stores the caller's hash (a reused hash is a `Conflict`); `agent_by_token` finds live agents only; `revoke_agent` keeps the row and deletes its hashes.
 - **Profiles**: `profiles_for(u)` and `agent_profiles_for(u)` cover everyone sharing an active space with `u` (former members of those spaces included) and `u`.
-- **Server-side writes** (MCP, REST, generation, purge): `apply_server_changes(space, changes)` validates the shape and kinds (all or nothing), merges and logs like a push, and returns the new `seq` (the SSE hint).
+- **Server-side writes** (MCP, REST, generation, purge): `apply_server_changes(space, changes)` validates the shape, the kinds and the inbox rule (all or nothing), merges and logs like a push, and returns the new `seq` (the SSE hint).
+- **The inbox is permanent.** A `Deleted(true)` for a space's deterministic inbox project or inbox section id is an invalid change on every write path: `sync` (400 for the whole request), `apply_server_changes` and a device's own `apply_local` (`StoreError::Invalid`). A tombstone is final, so accepting one would remove the Inbox for every member for good. `SpaceReplica::apply` stays generic. **There is no permission model beyond membership:** any member (or their agent) may tombstone any other entity, a task included, without it going through the 30-day trash; the domain's operations tombstone a task only when it is purged from the trash or converted to a template, but the server doesn't check which operation a change came from.
 - **Import**: `import_dataset` replaces every table's rows in one transaction; every change must validate and keep its kind, or nothing is replaced. The report counts the input changes.
 - **Backups**: `backup_to(path)` (`VACUUM INTO`) writes a consistent copy that keeps the serving mark, so a server started on it rotates its id.
 

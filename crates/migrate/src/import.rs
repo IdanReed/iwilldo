@@ -18,13 +18,14 @@ use chrono::{DateTime, TimeZone};
 use chrono_tz::Tz;
 use iwilldo_domain::ids::{inbox_project_id, inbox_section_id, instance_id};
 use iwilldo_domain::order_key::MAX_KEY_LEN;
+use iwilldo_domain::text::{MAX_TEXT_LEN, MAX_TITLE_LEN, one_line};
 use iwilldo_domain::{
     Assignee, ChecklistField, ChecklistParent, Creator, DayPlacement, Field, FolderField, Home, Id,
     LocalDate, Member, Nature, ProjectField, Role, SectionField, SpaceInfo, TaskField, TaskState,
     TemplateField, TemplateLink,
 };
 use iwilldo_store::{AgentRecord, ImportData, TokenHash, UserRecord};
-use iwilldo_sync::{Change, Hlc, MAX_TEXT_LEN, MAX_TITLE_LEN};
+use iwilldo_sync::{Change, Hlc};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -154,6 +155,31 @@ pub fn default_name(email: &str) -> String {
     }
 }
 
+/// Makes the placeholder usernames (each email's local part) unique, in
+/// the users' order: the first holder keeps the name, every later one gets
+/// the first `<name>-<n>` (n = 2, 3, …) that is neither taken nor another
+/// user's own local part. `user_by_username` (the admin CLI) then never
+/// meets two imported users under one name.
+fn unique_usernames(users: &mut [UserRecord]) {
+    let natural: BTreeSet<String> = users.iter().map(|u| u.username.clone()).collect();
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    for user in users.iter_mut() {
+        if taken.insert(user.username.clone()) {
+            continue;
+        }
+        let base = std::mem::take(&mut user.username);
+        let mut n = 2u32;
+        user.username = loop {
+            let candidate = format!("{base}-{n}");
+            if !natural.contains(&candidate) && !taken.contains(&candidate) {
+                break candidate;
+            }
+            n += 1;
+        };
+        taken.insert(user.username.clone());
+    }
+}
+
 /// A preset key or `#rrggbb`, as the fork's API accepts.
 pub fn is_valid_color(color: &str) -> bool {
     COLOR_PRESETS.contains(&color)
@@ -198,13 +224,18 @@ pub struct RuleNormalised {
     pub sub_daily: bool,
 }
 
-/// The fork's `isDailyOrCoarser` and IWillDo's rule bounds (rec-4, rec-4b):
+/// The fork's `isDailyOrCoarser` and IWillDo's rule bounds (rec-4, rec-4b),
+/// on the rule as rrule.js reads it (lines split, the first two merged;
+/// see `shape_rule`):
 /// - sub-daily rules (HOURLY, MINUTELY, SECONDLY, or no FREQ) become
 ///   `FREQ=DAILY;INTERVAL=1`;
 /// - times of day (`BYHOUR`, `BYMINUTE`, `BYSECOND`) are dropped, keeping
 ///   the rest of the rule;
 /// - `DTSTART` lines are dropped (the fork overrides them with the
 ///   template's start, and IWillDo reads only the rule line);
+/// - two rule lines (`RRULE`/`EXRULE`/bare) become their merge, as the fork
+///   expanded it; a line rrule.js can't read (`EXDATE`, `RDATE`, …) made the
+///   fork throw, so that rule becomes `FREQ=DAILY;INTERVAL=1`, not sub-daily;
 /// - whatever `recurrence::validate_rule` still rejects becomes
 ///   `FREQ=DAILY;INTERVAL=1`;
 /// - anything else is kept as written (an `RRULE:` prefix included).
@@ -220,39 +251,115 @@ pub fn normalise_rule(rule: &str) -> RuleNormalised {
     }
 }
 
+/// One non-empty line of a rule, as rrule.js 2.8.1's `parseLine` reads it.
+enum RuleLine<'a> {
+    /// `RRULE:…`, `EXRULE:…` or a bare `KEY=VALUE;…` line: the prefix as
+    /// written (`""` for a bare line) and the rest.
+    Rule { prefix: &'a str, body: &'a str },
+    /// `DTSTART…`: no rule options (the template's start applies).
+    Dtstart,
+}
+
+/// rrule.js's header (`/^([A-Z]+?)[:;]/` on the upper-cased line): the
+/// letters before a leading `:` or `;`, if any. `None` when the fork's
+/// `parseString` would throw (`EXDATE`, `RDATE`, any other property).
+fn rule_line(line: &str) -> Option<RuleLine<'_>> {
+    let letters = line.bytes().take_while(u8::is_ascii_alphabetic).count();
+    let header = (letters > 0 && matches!(line.as_bytes().get(letters), Some(b':' | b';')))
+        .then(|| line[..letters].to_ascii_uppercase());
+    match header.as_deref() {
+        None => Some(RuleLine::Rule {
+            prefix: "",
+            body: line,
+        }),
+        Some("RRULE" | "EXRULE") => {
+            let n = letters + 1;
+            if line.as_bytes()[letters] == b':' {
+                Some(RuleLine::Rule {
+                    prefix: &line[..n],
+                    body: &line[n..],
+                })
+            } else {
+                // `RRULE;…`: rrule.js keeps the header as a property name.
+                Some(RuleLine::Rule {
+                    prefix: "",
+                    body: line,
+                })
+            }
+        }
+        Some("DTSTART") => Some(RuleLine::Dtstart),
+        Some(_) => None,
+    }
+}
+
+/// `KEY=VALUE` parts of a rule line's body (empty parts skipped).
+fn rule_parts(body: &str) -> Vec<(&str, &str)> {
+    body.split(';')
+        .filter(|p| !p.is_empty())
+        .map(|p| p.split_once('=').unwrap_or((p, "")))
+        .collect()
+}
+
+/// The rrule.js option a property sets (`BYDAY` and `BYWEEKDAY` are one).
+fn rule_option(key: &str) -> String {
+    let key = key.to_ascii_uppercase();
+    if key == "BYWEEKDAY" {
+        "BYDAY".to_owned()
+    } else {
+        key
+    }
+}
+
+/// The fork's rule as rrule.js 2.8.1 reads it (`RRule.parseString`, which
+/// both `isDailyOrCoarser` and the expansion use): the text is split into
+/// lines, every non-empty line is parsed (a property it doesn't support
+/// throws), and the options of the **first two** lines are merged, the
+/// second overriding the first key by key. A `DTSTART` line takes one of
+/// the two places but sets no rule option.
 fn shape_rule(rule: &str) -> RuleNormalised {
     let trimmed = rule.trim();
-    // The rule's own line: `RRULE:…` or a bare `KEY=VALUE;…` line (rrule.js's
-    // parseString); DTSTART lines are ignored by both the fork and IWillDo.
     let lines: Vec<&str> = trimmed
-        .lines()
+        .split('\n')
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .collect();
-    let others: Vec<&str> = lines
+    let Some(parsed) = lines
         .iter()
-        .copied()
-        .filter(|l| !l.to_ascii_uppercase().starts_with("DTSTART"))
-        .collect();
-    let line = match others.as_slice() {
-        [one] => *one,
-        // Several rule lines (EXRULE, RDATE…): leave it to validation.
-        _ => trimmed,
+        .map(|l| rule_line(l))
+        .collect::<Option<Vec<_>>>()
+    else {
+        // The fork's `parseString` threw: it could neither classify nor
+        // expand the rule, so no occurrence date is a real instant.
+        return RuleNormalised {
+            rule: iwilldo_domain::recurrence::DEFAULT_RULE.to_owned(),
+            reason: Some(
+                "a line rrule.js can't read (EXDATE, RDATE, …), so the fork couldn't expand it (rec-4b): every day instead",
+            ),
+            sub_daily: false,
+        };
     };
-    let dropped_dtstart = others.len() == 1 && lines.len() > 1;
-    let (prefix, body) = match line.get(..6) {
-        Some(p) if p.eq_ignore_ascii_case("RRULE:") => (&line[..6], &line[6..]),
-        _ => ("", line),
-    };
-    let parts: Vec<(&str, &str)> = body
-        .split(';')
-        .filter(|p| !p.is_empty())
-        .map(|p| p.split_once('=').unwrap_or((p, "")))
-        .collect();
-    let freq = parts
+    let rule_lines: Vec<(&str, &str)> = parsed[..parsed.len().min(2)]
         .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("FREQ"))
-        .map(|(_, v)| v.to_ascii_uppercase());
+        .filter_map(|l| match l {
+            RuleLine::Rule { prefix, body } => Some((*prefix, *body)),
+            RuleLine::Dtstart => None,
+        })
+        .collect();
+    // The merged options, in rrule.js's key order: (option, part as written).
+    let mut merged: Vec<(String, (&str, &str))> = Vec::new();
+    for (_, body) in &rule_lines {
+        for (k, v) in rule_parts(body) {
+            let option = rule_option(k);
+            match merged.iter_mut().find(|(o, _)| *o == option) {
+                Some(slot) => slot.1 = (k, v),
+                None => merged.push((option, (k, v))),
+            }
+        }
+    }
+    let freq = merged
+        .iter()
+        .find(|(o, _)| o == "FREQ")
+        .map(|(_, (_, v))| v.to_ascii_uppercase());
     let daily_or_coarser = matches!(
         freq.as_deref(),
         Some("YEARLY" | "MONTHLY" | "WEEKLY" | "DAILY")
@@ -269,28 +376,58 @@ fn shape_rule(rule: &str) -> RuleNormalised {
             .iter()
             .any(|t| k.eq_ignore_ascii_case(t))
     };
-    if parts.iter().any(|(k, _)| is_time(k)) {
-        let kept: Vec<String> = parts
-            .iter()
+    let has_time = merged.iter().any(|(o, _)| is_time(o));
+    let joined = |parts: &mut dyn Iterator<Item = (&str, &str)>| {
+        parts
             .filter(|(k, _)| !is_time(k))
             .map(|(k, v)| format!("{k}={v}"))
-            .collect();
+            .collect::<Vec<_>>()
+            .join(";")
+    };
+    if let [(prefix, body)] = rule_lines.as_slice() {
+        // One rule line counts: kept as written, but for times of day.
+        if has_time {
+            return RuleNormalised {
+                rule: format!("{prefix}{}", joined(&mut rule_parts(body).into_iter())),
+                reason: Some("time of day (BYHOUR/BYMINUTE/BYSECOND) dropped"),
+                sub_daily: false,
+            };
+        }
+        if lines.len() > 2 {
+            return RuleNormalised {
+                rule: format!("{prefix}{body}"),
+                reason: Some(
+                    "DTSTART line dropped (the template's start applies, as in the fork); lines after the second ignored, as rrule.js does",
+                ),
+                sub_daily: false,
+            };
+        }
+        if lines.len() > 1 {
+            return RuleNormalised {
+                rule: format!("{prefix}{body}"),
+                reason: Some("DTSTART line dropped (the template's start applies, as in the fork)"),
+                sub_daily: false,
+            };
+        }
         return RuleNormalised {
-            rule: format!("{prefix}{}", kept.join(";")),
-            reason: Some("time of day (BYHOUR/BYMINUTE/BYSECOND) dropped"),
+            rule: trimmed.to_owned(),
+            reason: None,
             sub_daily: false,
         };
     }
-    if dropped_dtstart {
-        return RuleNormalised {
-            rule: line.to_owned(),
-            reason: Some("DTSTART line dropped (the template's start applies, as in the fork)"),
-            sub_daily: false,
-        };
-    }
+    // Two rule lines: their merge, FREQ first.
+    let mut parts = merged
+        .iter()
+        .filter(|(o, _)| o == "FREQ")
+        .chain(merged.iter().filter(|(o, _)| o != "FREQ"))
+        .map(|(_, part)| *part);
     RuleNormalised {
-        rule: trimmed.to_owned(),
-        reason: None,
+        rule: joined(&mut parts),
+        reason: Some(if has_time {
+            "two rule lines merged as rrule.js reads them (the second overrides the first), time of day dropped"
+        } else {
+            "two rule lines merged as rrule.js reads them (the second overrides the first)"
+        }),
         sub_daily: false,
     }
 }
@@ -459,6 +596,7 @@ impl<'a> Importer<'a> {
             });
         }
         out.sort_by_key(|u| u.id);
+        unique_usernames(&mut out);
         out
     }
 
@@ -1037,9 +1175,8 @@ impl<'a> SpaceImport<'a> {
     /// One line of at most [`MAX_TITLE_LEN`] bytes; anything cut goes to the
     /// archive.
     fn title(&mut self, id: &str, what: &str, field: &str, s: &str) -> String {
-        let mut out = s.to_owned();
-        if out.contains(['\n', '\r']) {
-            out = out.replace("\r\n", " ").replace(['\n', '\r'], " ");
+        let out = one_line(s);
+        if out != s {
             self.warn(format!(
                 "{what}: {field} had line breaks; joined into one line"
             ));

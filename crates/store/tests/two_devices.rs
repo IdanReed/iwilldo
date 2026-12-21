@@ -192,16 +192,18 @@ fn two_devices_restore_what_a_restored_server_lost() {
     let mut server = ServerStore::open(&server_path).unwrap();
     server.begin_serving().unwrap();
     let a = server
-        .upsert_user("sub-a", "a", "a@example.com")
+        .upsert_user("sub-a", "a", "a@example.com", true)
         .unwrap()
         .id;
     let b = server
-        .upsert_user("sub-b", "b", "b@example.com")
+        .upsert_user("sub-b", "b", "b@example.com", true)
         .unwrap()
         .id;
     let space = server.create_space(a, "Home").unwrap().id;
     server.invite(space, "b", a, NOW).unwrap();
-    server.upsert_user("sub-b", "b", "b@example.com").unwrap();
+    server
+        .upsert_user("sub-b", "b", "b@example.com", true)
+        .unwrap();
     let mut da = Device::open(&dir.path().join("a.db"), a);
     let mut db = Device::open(&dir.path().join("b.db"), b);
 

@@ -216,6 +216,8 @@ fn a_domain_error_changes_nothing_and_says_why() {
 fn an_invalid_change_is_never_queued() {
     let mut shell = shell();
     let outbox = shell.store.outbox.len();
+    // Operations refuse texts over the sync bounds themselves, with a
+    // readable message (review M1 #5) ...
     let long = "x".repeat(2_000);
     let result = shell.commit(None, |d, c| {
         ops::create_task(d, c, new_task(&long)).map(|c| (c.id, c.writes))
@@ -223,6 +225,34 @@ fn an_invalid_change_is_never_queued() {
     assert!(result.is_none());
     assert_eq!(shell.store.outbox.len(), outbox);
     assert!(shell.space().tasks.values().all(|t| t.title != long));
+    assert_eq!(
+        shell.toast().as_deref(),
+        Some("Title is too long (max 1024 bytes)")
+    );
+    // ... and the commit path still refuses a write that bypasses them.
+    let result = shell.commit(None, |_, c| {
+        let id = c.ids.next_id();
+        let field = |f| Write {
+            id,
+            field: Field::Task(f),
+        };
+        Ok((
+            id,
+            vec![
+                field(TaskField::CreatedAt(c.now_ms)),
+                field(TaskField::Title("two\nlines".into())),
+            ],
+        ))
+    });
+    assert!(result.is_none());
+    assert_eq!(shell.store.outbox.len(), outbox);
+    assert!(
+        shell
+            .space()
+            .tasks
+            .values()
+            .all(|t| t.title != "two\nlines")
+    );
     assert!(shell.toast().unwrap().contains("invalid change"));
 }
 

@@ -295,6 +295,235 @@ fn stamps_need_a_node_or_a_generated_stamp() {
     assert!(with(Hlc { counter: 1, ..g }).validate(NOW).is_err());
 }
 
+/// Review M1 #10: `Hlc::generated` of 1970-01-03 was `Hlc::ZERO` (and
+/// earlier dates negative), so validation refused a generation batch made
+/// near the epoch. Stamps for dates up to 1970-01-03 clamp to `wall_ms = 1`.
+#[test]
+fn generated_stamps_near_the_epoch_are_valid_and_never_zero() {
+    let title = Field::Task(TaskField::Title("t".into()));
+    let mut d = date(1969, 12, 20);
+    while d <= date(1970, 1, 10) {
+        let g = Hlc::generated(d);
+        assert_ne!(g, Hlc::ZERO, "{d}");
+        assert!(g.wall_ms >= 1, "{d}: {g:?}");
+        assert!(g.is_generated(), "{d}: {g:?}");
+        let c = Change {
+            id: id(42),
+            field: title.clone(),
+            hlc: g,
+        };
+        assert_eq!(c.validate(NOW), Ok(()), "{d}");
+        // Still older than any real edit of the instance: one made once its
+        // day has started somewhere (UTC midnight - 14 h), at least 1 ms.
+        let real = Hlc {
+            wall_ms: (d.utc_midnight_ms() - 14 * 3_600_000).max(1),
+            counter: 0,
+            node: 1,
+        };
+        assert!(g < real, "{d}");
+        d = d.add_days(1);
+    }
+    for d in [date(1900, 1, 1), date(1969, 12, 31), date(1970, 1, 3)] {
+        assert_eq!(Hlc::generated(d).wall_ms, 1, "{d}");
+    }
+    assert_eq!(
+        Hlc::generated(date(1970, 1, 4)).wall_ms,
+        iwilldo_domain::DAY_MS
+    );
+    // Only the clamp and day boundaries are generated stamps.
+    for wall_ms in [2, -iwilldo_domain::DAY_MS, 0] {
+        let off = Hlc {
+            wall_ms,
+            counter: 0,
+            node: 0,
+        };
+        assert!(!off.is_generated(), "{off:?}");
+    }
+}
+
+/// Review M1 #5: what a domain operation writes passes `validate_shape`
+/// (so the core's `stamp`, a device's store and the server never refuse it
+/// with a raw sync message); a text over the bounds is the operation's own
+/// `Invalid`, with no writes. The fork accepts multi-line titles; operations
+/// join them with spaces.
+#[test]
+fn operations_only_write_changes_the_bounds_accept() {
+    use iwilldo_domain::ops::{self, Ctx, NewProject, NewTask, TreePlacement};
+    use iwilldo_domain::{
+        ChecklistParent, Creator, DomainResult, ErrorKind, IdSource, SpaceData, Write,
+    };
+
+    struct Counter(u128);
+    impl IdSource for Counter {
+        fn next_id(&mut self) -> Id {
+            self.0 += 1;
+            id(0x1000_0000 + self.0)
+        }
+    }
+    let texts: Vec<String> = vec![
+        "plain".into(),
+        "  a\r\nb\nc\rd  ".into(),
+        "\n".into(),
+        "x".repeat(MAX_TITLE_LEN),
+        "é".repeat(MAX_TITLE_LEN / 2) + "x",
+        "line\n".repeat(MAX_TEXT_LEN / 5),
+        "d".repeat(MAX_TEXT_LEN + 1),
+    ];
+    let mut ids = Counter(0);
+    let mut ctx = Ctx {
+        now_ms: NOW,
+        today: date(2026, 12, 20),
+        actor: Creator::default(),
+        ids: &mut ids,
+    };
+    let space = iwilldo_domain::SpaceData::new(id(0x5ace));
+    let space = space.applied(&ops::ensure_inbox(&space, NOW));
+    let root = TreePlacement::Under {
+        parent: None,
+        last: true,
+    };
+    let project = ops::create_project(
+        &space,
+        &mut ctx,
+        NewProject {
+            title: "p".into(),
+            icon: String::new(),
+            color: None,
+            placement: root,
+        },
+    )
+    .unwrap();
+    let space = space.applied(&project.writes);
+    let section = iwilldo_domain::query::project_sections(&space, project.id)[0];
+    let task = ops::create_task(
+        &space,
+        &mut ctx,
+        NewTask {
+            title: "t".into(),
+            section: Some(section),
+            ..NewTask::default()
+        },
+    )
+    .unwrap();
+    let space = space.applied(&task.writes);
+    let template = ops::convert_to_template(&space, &mut ctx, task.id, "FREQ=DAILY").unwrap();
+    let mut space: SpaceData = space.applied(&template.writes);
+    let folder = ops::create_folder(&space, &mut ctx, "f", root).unwrap();
+    space.apply(&folder.writes);
+    let task = ops::create_task(
+        &space,
+        &mut ctx,
+        NewTask {
+            title: "t".into(),
+            ..NewTask::default()
+        },
+    )
+    .unwrap();
+    space.apply(&task.writes);
+    let item = ops::add_checklist_item(
+        &space,
+        &mut ctx,
+        ChecklistParent::Task(task.id),
+        "i",
+        ops::Position::Last,
+    )
+    .unwrap();
+    space.apply(&item.writes);
+
+    let mut accepted = 0;
+    let mut check = |what: &str, result: DomainResult<Vec<Write>>| match result {
+        Ok(writes) => {
+            for w in writes {
+                let c = Change::stamp(w, stamp());
+                assert_eq!(c.validate_shape(), Ok(()), "{what}");
+            }
+            accepted += 1;
+        }
+        Err(e) => assert_eq!(e.kind, ErrorKind::Invalid, "{what}: {e:?}"),
+    };
+    for t in &texts {
+        let new_task = NewTask {
+            title: t.clone(),
+            description: t.clone(),
+            ..NewTask::default()
+        };
+        check(
+            "create_task",
+            ops::create_task(&space, &mut ctx, new_task).map(|c| c.writes),
+        );
+        let patch = ops::TaskPatch {
+            title: Some(t.clone()),
+            description: Some(t.clone()),
+            ..ops::TaskPatch::default()
+        };
+        check(
+            "update_tasks",
+            ops::update_tasks(&space, &mut ctx, &[(task.id, patch)]),
+        );
+        let patch = ops::TemplatePatch {
+            title: Some(t.clone()),
+            description: Some(t.clone()),
+            ..ops::TemplatePatch::default()
+        };
+        check(
+            "update_template",
+            ops::update_template(&space, &mut ctx, template.id, patch),
+        );
+        check(
+            "add_checklist_item",
+            ops::add_checklist_item(
+                &space,
+                &mut ctx,
+                ChecklistParent::Task(task.id),
+                t,
+                ops::Position::Last,
+            )
+            .map(|c| c.writes),
+        );
+        check(
+            "edit_checklist_item",
+            ops::edit_checklist_item(&space, &mut ctx, item.id, t),
+        );
+        let new_project = NewProject {
+            title: t.clone(),
+            icon: t.clone(),
+            color: None,
+            placement: root,
+        };
+        check(
+            "create_project",
+            ops::create_project(&space, &mut ctx, new_project).map(|c| c.writes),
+        );
+        let patch = ops::ProjectPatch {
+            title: Some(t.clone()),
+            icon: Some(t.clone()),
+            ..ops::ProjectPatch::default()
+        };
+        check(
+            "update_project",
+            ops::update_project(&space, &mut ctx, project.id, patch),
+        );
+        check(
+            "create_folder",
+            ops::create_folder(&space, &mut ctx, t, root).map(|c| c.writes),
+        );
+        check(
+            "rename_folder",
+            ops::rename_folder(&space, &mut ctx, folder.id, t),
+        );
+        check(
+            "create_section",
+            ops::create_section(&space, &mut ctx, project.id, t, ops::Position::Last)
+                .map(|c| c.writes),
+        );
+        check(
+            "rename_section",
+            ops::rename_section(&space, &mut ctx, section, t),
+        );
+    }
+    assert!(accepted > 20, "{accepted}");
+}
+
 #[test]
 fn stamps_may_run_at_most_a_day_ahead_of_the_server() {
     let title = Field::Task(TaskField::Title("t".into()));

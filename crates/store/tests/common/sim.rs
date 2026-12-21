@@ -457,14 +457,14 @@ impl World {
         let mut server = ServerStore::open(&server_path).unwrap();
         assert!(!server.begin_serving().unwrap());
         let a = server
-            .upsert_user("sub-alice", "alice", "alice@example.com")
+            .upsert_user("sub-alice", "alice", "alice@example.com", true)
             .unwrap()
             .id;
         let shared = server.create_space(a, "Shared").unwrap().id;
         let private = server.create_space(a, "Alice").unwrap().id;
         server.invite(shared, "bob", a, START).unwrap();
         let b = server
-            .upsert_user("sub-bob", "bob", "bob@example.com")
+            .upsert_user("sub-bob", "bob", "bob@example.com", true)
             .unwrap()
             .id;
         let pristine = dir.path().join("pristine.db");
@@ -576,7 +576,7 @@ impl World {
         {
             let user = self
                 .server
-                .upsert_user(sub, name, &format!("{name}@example.com"))
+                .upsert_user(sub, name, &format!("{name}@example.com"), true)
                 .unwrap();
             assert_eq!(user.id, self.users[u]);
         }

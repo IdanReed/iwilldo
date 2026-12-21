@@ -1,6 +1,10 @@
 use iwilldo_domain::{DAY_MS, LocalDate};
 use serde::{Deserialize, Serialize};
 
+/// The wall clock of every [`Hlc::generated`] stamp for a date up to
+/// 1970-01-03 (review M1 #10).
+const GENERATED_FLOOR_MS: i64 = 1;
+
 /// Hybrid logical clock timestamp. Ordered by `(wall_ms, counter, node)`, so
 /// timestamps from different nodes never tie.
 #[derive(
@@ -24,20 +28,25 @@ impl Hlc {
     /// (ADR 0002, deviation rec-2): node 0, counter 0, two days before the
     /// date's UTC midnight, so it is older than any real edit of that
     /// instance in any time zone, and every replica stamps the same value.
+    ///
+    /// Never [`Hlc::ZERO`] and never negative (validation wants a positive
+    /// wall clock): dates up to 1970-01-03 clamp to `wall_ms = 1`, still
+    /// older than any real stamp (a real stamp has a node).
     pub fn generated(date: LocalDate) -> Hlc {
         Hlc {
-            wall_ms: date.utc_midnight_ms() - 2 * DAY_MS,
+            wall_ms: (date.utc_midnight_ms() - 2 * DAY_MS).max(GENERATED_FLOOR_MS),
             counter: 0,
             node: 0,
         }
     }
 
-    /// Whether this is a [`Hlc::generated`] stamp (node 0 on a day boundary).
+    /// Whether this is a [`Hlc::generated`] stamp: node 0, counter 0, and a
+    /// positive day boundary or the near-epoch clamp.
     pub fn is_generated(self) -> bool {
         self.node == 0
             && self.counter == 0
-            && self.wall_ms.rem_euclid(DAY_MS) == 0
-            && self != Hlc::ZERO
+            && (self.wall_ms == GENERATED_FLOOR_MS
+                || (self.wall_ms > 0 && self.wall_ms.rem_euclid(DAY_MS) == 0))
     }
 }
 

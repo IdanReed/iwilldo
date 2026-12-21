@@ -360,6 +360,152 @@ fn users_map_by_oidc_subject_then_email() {
     assert_eq!(m.report.imported.users_with_subject, 1);
 }
 
+/// Review M1 #7: every imported user got their email's local part as a
+/// placeholder username, so `alice@a` and `alice@b` were both `alice` and
+/// the admin CLI could resolve `alice` to either. Placeholders are unique:
+/// the first user (by id) keeps the local part, the others get the first
+/// free `-2`, `-3`, … that no other user's local part already is.
+#[test]
+fn placeholder_usernames_are_unique() {
+    let (a, b, c, d) = (
+        "0190f5a4-0000-7000-8000-0000000000b1",
+        "0190f5a4-0000-7000-8000-0000000000b2",
+        "0190f5a4-0000-7000-8000-0000000000b3",
+        "0190f5a4-0000-7000-8000-0000000000b4",
+    );
+    let dir = dump(
+        vec![(
+            "users",
+            vec![
+                user(c, "alice-2@c.test", json!({})),
+                user(b, "alice@b.test", json!({})),
+                user(a, "alice@a.test", json!({})),
+                user(d, "Alice@d.test", json!({})),
+            ],
+        )],
+        vec![("space_migrations", markers())],
+    );
+    let (_, m) = run(&dir, &opts());
+    let by_email = |e: &str| {
+        m.data
+            .users
+            .iter()
+            .find(|u| u.email == e)
+            .unwrap()
+            .username
+            .clone()
+    };
+    assert_eq!(by_email("alice@a.test"), "alice");
+    assert_eq!(by_email("alice@b.test"), "alice-3");
+    assert_eq!(by_email("alice-2@c.test"), "alice-2");
+    // Usernames are exact (Authentik's are case-sensitive), so `Alice` is
+    // already distinct.
+    assert_eq!(by_email("Alice@d.test"), "Alice");
+    let mut names: Vec<&str> = m.data.users.iter().map(|u| u.username.as_str()).collect();
+    names.sort_unstable();
+    let len = names.len();
+    names.dedup();
+    assert_eq!(names.len(), len, "{names:?}");
+    assert!(m.report.warnings.is_empty(), "{:?}", m.report.warnings);
+}
+
+/// Review M1 #9: archive paths took a comment's `parentId` and a mindmap's
+/// id from the dump as written (free strings in the fork's schema), so a
+/// crafted id wrote outside the archive directory. A dump id becomes a path
+/// component only when it is a UUID; anything else is sanitised and listed
+/// in the report, and `write_to` refuses any path that could leave its
+/// directory.
+#[test]
+fn archive_paths_never_leave_the_archive() {
+    let escape = "../../../../escaped";
+    let dir = dump(
+        vec![],
+        vec![
+            ("space_migrations", markers()),
+            (
+                "comments",
+                vec![
+                    json!({ "type": "comment", "id": "0190f5a4-0000-7000-8000-0000000000d1",
+                             "parentType": "task", "parentId": escape, "content": "hi",
+                             "createdAt": DAY0 }),
+                ],
+            ),
+            (
+                "mindmaps",
+                vec![
+                    json!({ "type": "mindmap", "id": "../../../../map", "title": "Map",
+                             "orderToken": "a0", "createdAt": DAY0 }),
+                ],
+            ),
+        ],
+    );
+    let (_, m) = run(&dir, &opts());
+    for path in m.archive.files.keys() {
+        assert!(
+            std::path::Path::new(path)
+                .components()
+                .all(|c| matches!(c, std::path::Component::Normal(_))),
+            "{path}"
+        );
+        assert!(!path.contains(".."), "{path}");
+    }
+    let comments: Vec<&String> = m
+        .archive
+        .files
+        .keys()
+        .filter(|p| p.contains("/comments/"))
+        .collect();
+    let mindmaps: Vec<&String> = m
+        .archive
+        .files
+        .keys()
+        .filter(|p| p.contains("/mindmaps/"))
+        .collect();
+    assert_eq!(
+        (comments.len(), mindmaps.len()),
+        (1, 1),
+        "{:?}",
+        m.archive.files.keys()
+    );
+    for raw in [escape, "../../../../map"] {
+        assert!(
+            m.report
+                .warnings
+                .iter()
+                .any(|w| w.contains(raw) && w.contains("not a UUID")),
+            "{raw}: {:?}",
+            m.report.warnings
+        );
+    }
+    let target = dir.0.join("archive");
+    m.archive.write_to(&target).unwrap();
+    assert!(!dir.0.join("escaped.md").exists());
+    assert!(!dir.0.join("map.opml").exists());
+    assert!(target.join(comments[0]).exists());
+
+    // `write_to` itself refuses a path that leaves its directory, before
+    // writing anything.
+    let mut crafted = iwilldo_migrate::archive::Archive::default();
+    crafted.files.insert(
+        "a/ok.md".into(),
+        iwilldo_migrate::archive::ArchiveFile::Text("fine".into()),
+    );
+    crafted.files.insert(
+        "b/../../../escaped-too.md".into(),
+        iwilldo_migrate::archive::ArchiveFile::Text("no".into()),
+    );
+    let target = dir.0.join("archive-2");
+    assert!(crafted.write_to(&target).is_err());
+    assert!(!dir.0.join("escaped-too.md").exists());
+    assert!(!target.join("a/ok.md").exists());
+    let mut rooted = iwilldo_migrate::archive::Archive::default();
+    rooted.files.insert(
+        "/tmp/rooted.md".into(),
+        iwilldo_migrate::archive::ArchiveFile::Text("no".into()),
+    );
+    assert!(rooted.write_to(&dir.0.join("archive-3")).is_err());
+}
+
 #[test]
 fn instances_deleted_for_good_inside_the_window_get_tombstones() {
     let today = LocalDate::from_utc_ms(DAY0).unwrap();
@@ -442,6 +588,118 @@ fn sub_daily_instances_take_their_local_date() {
         link(chrono_tz::Asia::Jerusalem),
         ("2026-12-21".into(), "2026-12-22".into())
     );
+}
+
+/// Review M1 #8: a rule of several lines whose first line holds `FREQ` last
+/// (or alone) was read as one line, so `FREQ` took the rest of the text as
+/// its value and the rule was classed sub-daily. rrule.js (the fork's
+/// `RRule.parseString`) splits the lines, merges the first two (the second
+/// overriding the first key by key) and takes `FREQ` from the merge.
+#[test]
+fn multi_line_rules_are_read_as_rrule_js_reads_them() {
+    use iwilldo_migrate::import::normalise_rule;
+    let daily_or_coarser = [
+        // The second line overrides FREQ and adds its keys.
+        (
+            "RRULE:BYDAY=MO;FREQ=WEEKLY\nEXRULE:FREQ=MONTHLY;BYMONTHDAY=1",
+            "FREQ=MONTHLY;BYDAY=MO;BYMONTHDAY=1",
+        ),
+        (
+            "RRULE:FREQ=WEEKLY\nEXRULE:FREQ=WEEKLY;BYDAY=TU",
+            "FREQ=WEEKLY;BYDAY=TU",
+        ),
+        (
+            "FREQ=DAILY\nRRULE:FREQ=WEEKLY;INTERVAL=2",
+            "FREQ=WEEKLY;INTERVAL=2",
+        ),
+        // Only the first two lines count (the third is parsed, not used).
+        (
+            "RRULE:FREQ=WEEKLY\nRRULE:FREQ=MONTHLY\nRRULE:FREQ=HOURLY",
+            "FREQ=MONTHLY",
+        ),
+        // A DTSTART line takes one of the two places.
+        (
+            "DTSTART:20260101T000000Z\nRRULE:FREQ=WEEKLY;BYDAY=MO\nEXRULE:FREQ=HOURLY",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO",
+        ),
+    ];
+    for (rule, expected) in daily_or_coarser {
+        let n = normalise_rule(rule);
+        assert!(!n.sub_daily, "{rule:?} → {n:?}");
+        assert_eq!(n.rule, expected, "{rule:?}");
+        let reason = n.reason.unwrap_or_default();
+        assert!(!reason.contains("sub-daily"), "{rule:?}: {reason}");
+        assert!(
+            iwilldo_domain::recurrence::validate_rule(&n.rule).is_ok(),
+            "{n:?}"
+        );
+    }
+    // The merge decides sub-daily, as in the fork.
+    let n = normalise_rule("RRULE:FREQ=WEEKLY;BYDAY=MO\nEXRULE:FREQ=HOURLY");
+    assert!(n.sub_daily, "{n:?}");
+    // A line rrule.js refuses (EXDATE, RDATE, an unknown property) made the
+    // fork throw: not sub-daily (no date shift), every day instead (rec-4b).
+    for rule in [
+        "RRULE:FREQ=WEEKLY;BYDAY=MO\nEXDATE:20260105T000000Z",
+        "RRULE:FREQ=WEEKLY;BYDAY=MO\nRDATE:20260105T000000Z",
+    ] {
+        let n = normalise_rule(rule);
+        assert_eq!(n.rule, "FREQ=DAILY;INTERVAL=1", "{rule:?}");
+        assert!(!n.sub_daily, "{rule:?}");
+        assert!(n.reason.unwrap().contains("rec-4b"), "{rule:?}");
+    }
+
+    // An instance's occurrence date doesn't move a day west of UTC.
+    let weekly = json!({
+        "type": "template", "id": TEMPLATE, "title": "Weekly", "orderToken": "a2",
+        "repeatRule": "RRULE:BYDAY=SU;FREQ=WEEKLY\nEXRULE:FREQ=WEEKLY;BYDAY=SU",
+        "repeatRuleDtStart": DAY0, "createdAt": DAY0, "lastGeneratedAt": DAY0,
+        "projectSectionId": inbox_section(),
+    });
+    // The fork's id and date of the 2026-12-20 occurrence: its abstract UTC
+    // midnight.
+    let instance = instance_id(
+        space_id(),
+        TEMPLATE.parse().unwrap(),
+        LocalDate::from_utc_ms(DAY0).unwrap(),
+    );
+    let dir = dump(
+        vec![],
+        vec![
+            ("space_migrations", markers()),
+            ("task_templates", vec![weekly]),
+            (
+                "tasks",
+                vec![task(
+                    &instance.to_string(),
+                    "Weekly",
+                    json!({ "templateId": TEMPLATE, "templateDate": DAY0 }),
+                )],
+            ),
+        ],
+    );
+    for tz in [
+        chrono_tz::UTC,
+        chrono_tz::America::New_York,
+        chrono_tz::Pacific::Honolulu,
+    ] {
+        let (_, m) = run(&dir, &ImportOptions { tz, ..opts() });
+        let Some(Field::Task(TaskField::Template(Some(link)))) =
+            field(&m, &instance.to_string(), "template")
+        else {
+            panic!("{tz}: no template link")
+        };
+        assert_eq!(link.date.to_string(), "2026-12-20", "{tz}");
+        assert!(
+            m.report
+                .converted
+                .rules
+                .iter()
+                .all(|r| !r.reason.contains("sub-daily")),
+            "{tz}: {:?}",
+            m.report.converted.rules
+        );
+    }
 }
 
 #[test]

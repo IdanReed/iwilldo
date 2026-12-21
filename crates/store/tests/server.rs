@@ -22,12 +22,16 @@ fn token(n: u8) -> TokenHash {
 #[test]
 fn users_are_created_on_first_sign_in_and_refreshed_after() {
     let mut s = ServerStore::open_in_memory().unwrap();
-    let u = s.upsert_user("sub-1", "idan", "idan@example.com").unwrap();
+    let u = s
+        .upsert_user("sub-1", "idan", "idan@example.com", true)
+        .unwrap();
     assert_eq!(u.sub.as_deref(), Some("sub-1"));
     assert_eq!(u.name, "idan", "the email's local part");
     assert_eq!(u.color, None);
     assert_eq!(u.id.0.get_version_num(), 7);
-    let again = s.upsert_user("sub-1", "idan.r", "new@example.com").unwrap();
+    let again = s
+        .upsert_user("sub-1", "idan.r", "new@example.com", true)
+        .unwrap();
     assert_eq!(again.id, u.id);
     assert_eq!(
         (again.username.as_str(), again.email.as_str()),
@@ -35,7 +39,7 @@ fn users_are_created_on_first_sign_in_and_refreshed_after() {
     );
     assert_eq!(again.name, "idan", "a refresh keeps the chosen name");
     assert_eq!(s.user(u.id).unwrap(), Some(again));
-    let other = s.upsert_user("sub-2", "p", "").unwrap();
+    let other = s.upsert_user("sub-2", "p", "", true).unwrap();
     assert_ne!(other.id, u.id);
     assert_eq!(other.name, "p", "no email: the username");
     assert_eq!(s.user(id(0xdead)).unwrap(), None);
@@ -58,7 +62,7 @@ fn imported_users_bind_by_email_on_first_sign_in() {
     })
     .unwrap();
     let bound = s
-        .upsert_user("sub-p", "partner", "partner@example.com")
+        .upsert_user("sub-p", "partner", "partner@example.com", true)
         .unwrap();
     assert_eq!(bound.id, imported.id, "bound by email, ignoring case");
     assert_eq!(bound.sub.as_deref(), Some("sub-p"));
@@ -68,8 +72,89 @@ fn imported_users_bind_by_email_on_first_sign_in() {
     );
     // Once bound, the subject is the key: a second account with the same
     // email doesn't take it over.
-    let other = s.upsert_user("sub-q", "q", "partner@example.com").unwrap();
+    let other = s
+        .upsert_user("sub-q", "q", "partner@example.com", true)
+        .unwrap();
     assert_ne!(other.id, imported.id);
+}
+
+/// Review M1 #7: an imported user (no subject yet) was bound to whoever
+/// first signed in with the same email, verified or not. Now only a
+/// verified email binds; an unverified one is refused rather than given a
+/// second, empty account for the same address.
+#[test]
+fn imported_users_bind_by_email_only_when_it_is_verified() {
+    let mut s = ServerStore::open_in_memory().unwrap();
+    let imported = UserRecord {
+        id: id(0x1),
+        sub: None,
+        username: "partner".into(),
+        email: "partner@example.com".into(),
+        name: "Partner".into(),
+        color: None,
+    };
+    s.import_dataset(&ImportData {
+        users: vec![imported.clone()],
+        ..ImportData::default()
+    })
+    .unwrap();
+    let err = s.upsert_user("sub-mallory", "mallory", "Partner@example.com", false);
+    assert!(matches!(err, Err(StoreError::Conflict(_))), "{err:?}");
+    assert_eq!(
+        s.user(imported.id).unwrap(),
+        Some(imported.clone()),
+        "not bound"
+    );
+    assert_eq!(
+        s.user_by_username("mallory").unwrap(),
+        None,
+        "no new account"
+    );
+    // An unverified email that matches no imported user is an ordinary
+    // first sign-in.
+    let fresh = s
+        .upsert_user("sub-new", "new", "new@example.com", false)
+        .unwrap();
+    assert_eq!(fresh.sub.as_deref(), Some("sub-new"));
+    // The verified owner of the address binds it.
+    let bound = s
+        .upsert_user("sub-p", "partner", "partner@example.com", true)
+        .unwrap();
+    assert_eq!(bound.id, imported.id);
+    assert_eq!(bound.sub.as_deref(), Some("sub-p"));
+    // Once bound, the subject is the key, verified or not.
+    let again = s
+        .upsert_user("sub-p", "partner", "partner@example.com", false)
+        .unwrap();
+    assert_eq!(again.id, imported.id);
+}
+
+/// Review M1 #7: usernames have no uniqueness constraint (an imported
+/// placeholder can equal a real Authentik username), and `user_by_username`
+/// picked an arbitrary row. An ambiguous name is now an error, so the admin
+/// CLI can't mint a token for the wrong account.
+#[test]
+fn an_ambiguous_username_is_an_error() {
+    let mut s = ServerStore::open_in_memory().unwrap();
+    s.import_dataset(&ImportData {
+        users: vec![UserRecord {
+            id: id(0x1),
+            sub: None,
+            username: "alice".into(),
+            email: "alice@a.example".into(),
+            name: "Alice A".into(),
+            color: None,
+        }],
+        ..ImportData::default()
+    })
+    .unwrap();
+    let real = s
+        .upsert_user("sub-alice", "alice", "alice@b.example", true)
+        .unwrap();
+    assert_ne!(real.id, id(0x1));
+    let err = s.user_by_username("alice");
+    assert!(matches!(err, Err(StoreError::Conflict(_))), "{err:?}");
+    assert_eq!(s.user_by_username("nobody").unwrap(), None);
 }
 
 #[test]
@@ -175,7 +260,7 @@ fn invites_bind_at_the_invitees_next_request() {
     assert_eq!(st.server.invites_for("carol").unwrap(), vec![inv]);
     let carol = st
         .server
-        .upsert_user("sub-carol", "carol", "carol@example.com")
+        .upsert_user("sub-carol", "carol", "carol@example.com", true)
         .unwrap()
         .id;
     assert_eq!(
@@ -199,7 +284,11 @@ fn invites_bind_at_the_invitees_next_request() {
         st.server.cancel_invite(st.private, "dave"),
         Err(StoreError::NotFound(_))
     ));
-    let dave = st.server.upsert_user("sub-dave", "dave", "").unwrap().id;
+    let dave = st
+        .server
+        .upsert_user("sub-dave", "dave", "", true)
+        .unwrap()
+        .id;
     assert_eq!(st.server.role(st.private, dave).unwrap(), None);
 }
 
@@ -228,7 +317,7 @@ fn removed_members_lose_access_but_keep_their_profile() {
     // A removed member can be invited back.
     st.server.invite(st.shared, "bob", st.alice, NOW).unwrap();
     st.server
-        .upsert_user("sub-bob", "bob", "bob@example.com")
+        .upsert_user("sub-bob", "bob", "bob@example.com", true)
         .unwrap();
     assert_eq!(
         st.server.role(st.shared, st.bob).unwrap(),
@@ -241,7 +330,7 @@ fn profiles_cover_exactly_the_people_sharing_a_space() {
     let mut st = setup();
     let stranger = st
         .server
-        .upsert_user("sub-x", "x", "x@example.com")
+        .upsert_user("sub-x", "x", "x@example.com", true)
         .unwrap()
         .id;
     let users = |s: &ServerStore, u| -> Vec<_> {
@@ -291,7 +380,7 @@ fn agents_hold_token_hashes_and_can_be_revoked() {
             name: "Claude Code".into()
         }]
     );
-    let stranger = st.server.upsert_user("sub-x", "x", "").unwrap().id;
+    let stranger = st.server.upsert_user("sub-x", "x", "", true).unwrap().id;
     assert!(st.server.agent_profiles_for(stranger).unwrap().is_empty());
 
     st.server.revoke_agent(agent.id).unwrap();
@@ -317,7 +406,7 @@ fn tokens_are_never_stored() {
     let dir = scratch_dir();
     let path = dir.path().join("server.db");
     let mut s = ServerStore::open(&path).unwrap();
-    let u = s.upsert_user("sub", "u", "u@example.com").unwrap().id;
+    let u = s.upsert_user("sub", "u", "u@example.com", true).unwrap().id;
     let hash: TokenHash = *b"0123456789abcdef0123456789abcdef";
     s.create_agent(u, "agent", hash, NOW).unwrap();
     drop(s);
@@ -511,6 +600,81 @@ fn one_invalid_change_rejects_the_whole_request() {
     assert!(
         matches!(st.server.sync(st.alice, &req, NOW), Err(SyncError::ApiVersion(v)) if v == API_VERSION + 1)
     );
+}
+
+/// Review M1 #6: a forged or buggy `Deleted(true)` on the deterministic
+/// inbox project or section was accepted, and a tombstone is final: the
+/// Inbox vanished for every member and captured tasks became invisible.
+/// The server refuses it (400, nothing applied) on every write path, and so
+/// does a device's own store; any other tombstone is still accepted.
+#[test]
+fn the_inbox_can_never_be_tombstoned() {
+    use iwilldo_domain::SectionField;
+    use iwilldo_domain::ids::{inbox_project_id, inbox_section_id};
+    let mut st = setup();
+    let inbox_writes = |space| {
+        iwilldo_domain::ops::ensure_inbox(&iwilldo_domain::SpaceData::new(space), NOW)
+            .into_iter()
+            .map(|w| Change::stamp(w, at(NOW, 1)))
+            .collect::<Vec<_>>()
+    };
+    st.server
+        .apply_server_changes(st.shared, &inbox_writes(st.shared))
+        .unwrap();
+    let before = st.server.log_since(st.shared, 0).unwrap();
+    let tombstones = |space| {
+        vec![
+            Change {
+                id: inbox_project_id(space),
+                field: Field::Project(ProjectField::Deleted(true)),
+                hlc: at(NOW + 1, 1),
+            },
+            Change {
+                id: inbox_section_id(space),
+                field: Field::Section(SectionField::Deleted(true)),
+                hlc: at(NOW + 1, 1),
+            },
+        ]
+    };
+    for tombstone in tombstones(st.shared) {
+        let good = title(id(7), "ok", at(NOW + 1, 1));
+        let req = request(vec![(st.shared, 0, vec![good.clone(), tombstone.clone()])]);
+        let err = st.server.sync(st.alice, &req, NOW);
+        assert!(
+            matches!(err, Err(SyncError::Invalid(ref e)) if e.id == tombstone.id),
+            "{err:?}"
+        );
+        let err = st
+            .server
+            .apply_server_changes(st.shared, &[good, tombstone.clone()]);
+        assert!(
+            matches!(err, Err(StoreError::Invalid(ref e)) if e.id == tombstone.id),
+            "{err:?}"
+        );
+        // A device's store refuses its own (buggy) inbox tombstone.
+        let mut device = iwilldo_store::DeviceStore::open_in_memory().unwrap();
+        device
+            .apply_local(st.shared, &inbox_writes(st.shared), at(NOW, 2))
+            .unwrap();
+        let err = device.apply_local(st.shared, std::slice::from_ref(&tombstone), at(NOW + 1, 2));
+        assert!(matches!(err, Err(StoreError::Invalid(_))), "{err:?}");
+        let replica = &device.load().unwrap().spaces[&st.shared].replica;
+        assert!(!replica.is_tombstoned(tombstone.id));
+    }
+    // Nothing was applied: the inbox is still there.
+    assert_eq!(st.server.log_since(st.shared, 0).unwrap(), before);
+    let space = st.server.space_replica(st.shared).unwrap().materialize();
+    assert!(space.inbox().is_some());
+    assert!(space.sections.contains_key(&inbox_section_id(st.shared)));
+    // Tasks may still be tombstoned by any member (there is no permission
+    // model).
+    let t = id(0x77);
+    let mut create = create_task(t, "doomed", at(NOW + 2, 1));
+    create.push(task(t, TaskField::Deleted(true), at(NOW + 3, 1)));
+    st.server
+        .sync(st.bob, &request(vec![(st.shared, 0, create)]), NOW)
+        .unwrap();
+    assert!(st.server.space_replica(st.shared).unwrap().is_tombstoned(t));
 }
 
 #[test]
@@ -899,14 +1063,14 @@ fn import_replaces_everything_under_a_new_dataset() {
     // The importer's users sign in: by subject, and by email.
     assert_eq!(
         st.server
-            .upsert_user("sub-idan", "idan", "idan@example.com")
+            .upsert_user("sub-idan", "idan", "idan@example.com", true)
             .unwrap()
             .id,
         idan.id
     );
     assert_eq!(
         st.server
-            .upsert_user("sub-p", "p", "P@example.com")
+            .upsert_user("sub-p", "p", "P@example.com", true)
             .unwrap()
             .id,
         partner.id
@@ -968,9 +1132,11 @@ fn sync_requests_round_trip_as_json() {
 #[test]
 fn users_are_found_by_username_and_every_space_is_listed() {
     let mut s = ServerStore::open_in_memory().unwrap();
-    let idan = s.upsert_user("sub-1", "idan", "idan@example.com").unwrap();
+    let idan = s
+        .upsert_user("sub-1", "idan", "idan@example.com", true)
+        .unwrap();
     let partner = s
-        .upsert_user("sub-2", "partner", "partner@example.com")
+        .upsert_user("sub-2", "partner", "partner@example.com", true)
         .unwrap();
     assert_eq!(s.user_by_username("idan").unwrap(), Some(idan.clone()));
     assert_eq!(

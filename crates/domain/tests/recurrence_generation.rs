@@ -71,7 +71,7 @@ fn writes_every_instance_value_from_the_template_and_date() {
         task(TaskField::CreatedAt(midnight)),
         task(TaskField::Home(Home {
             section,
-            key: instance_home_key("a0", date),
+            key: instance_home_key("a0", t, date),
         })),
         task(TaskField::Title("Water plants".into())),
         task(TaskField::Description(String::new())),
@@ -79,7 +79,7 @@ fn writes_every_instance_value_from_the_template_and_date() {
         task(TaskField::Nature(Nature::Red)),
         task(TaskField::Day(Some(DayPlacement {
             date,
-            key: instance_day_key("a0"),
+            key: instance_day_key("a0", t),
         }))),
         task(TaskField::Assignee(Assignee::User(owner))),
         task(TaskField::ToggledAt(midnight)),
@@ -266,15 +266,24 @@ fn puts_instances_on_top_of_the_day_in_template_order() {
     let second = key_between(Some(&first), None).unwrap();
     let top = key_between(None, Some(&first)).unwrap();
     for template_key in ["a0", "a1", "V", "0V", "a0V", "zzz"] {
-        let key = instance_day_key(template_key);
+        let key = instance_day_key(template_key, id(template_key));
         assert!(
             key < top && key < first && key < second,
             "{template_key}: {key}"
         );
     }
-    assert!(instance_day_key("a0") < instance_day_key("a0V"));
-    assert!(instance_day_key("a0V") < instance_day_key("a1"));
-    assert!(instance_day_key("V") < instance_day_key("a0"));
+    // In template-key order, whichever templates (tags) they belong to.
+    for (a, b) in [("x", "y"), ("y", "x")] {
+        assert!(instance_day_key("a0", id(a)) < instance_day_key("a0V", id(b)));
+        assert!(instance_day_key("a0V", id(a)) < instance_day_key("a1", id(b)));
+        assert!(instance_day_key("V", id(a)) < instance_day_key("a0", id(b)));
+        assert!(instance_day_key("a", id(a)) < instance_day_key("a0", id(b)));
+    }
+    // Equal template keys never tie (review M1 #3).
+    assert_ne!(
+        instance_day_key("V", id("x")),
+        instance_day_key("V", id("y"))
+    );
 }
 
 #[test]

@@ -424,14 +424,14 @@ fn provision_real(real: &Real, nonce: &str, case: u64, second_space: bool) -> Wo
     let now = system_ms();
     let mut store = real.state.store();
     let owner = store
-        .upsert_user(&owner_name, &owner_name, &emails.0)
+        .upsert_user(&owner_name, &owner_name, &emails.0, true)
         .expect("the owner");
     let space = store.create_space(owner.id, "Home").expect("a space");
     store
         .invite(space.id, &partner_name, owner.id, now)
         .expect("an invite");
     let partner = store
-        .upsert_user(&partner_name, &partner_name, &emails.1)
+        .upsert_user(&partner_name, &partner_name, &emails.1, true)
         .expect("the partner");
     let space2 = second_space.then(|| store.create_space(owner.id, "Studio").expect("a space"));
     let hash = iwilldo_server::auth::token_hash;

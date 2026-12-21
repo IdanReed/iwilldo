@@ -2,8 +2,11 @@
 //! strings over a base-62 alphabet whose byte order is the display order. A
 //! key can usually be generated between any two others, so a reorder writes
 //! one register. Equal keys (two devices inserting at the same spot while
-//! offline) are tie-broken by id for display, and [`plan_move`] re-keys the
-//! whole list when it meets a tie or a key that grew too long.
+//! offline) are tie-broken by id for display, and when [`plan_move`] meets a
+//! tie or a key that grew too long it re-keys only the smallest run of rows
+//! around the insertion point that makes room (review M1 #3: a re-key
+//! rewrites composite `day`/`home`/`stash` registers, and every row it
+//! touches could revert a concurrent move of that row).
 //!
 //! Contract (ADR 0002): keys imported from the fork (`fractional-indexing-
 //! jittered`, same alphabet, e.g. `a0`, `a0Xk9`) must be accepted as bounds
@@ -139,8 +142,9 @@ pub fn keys_between(before: Option<&str>, after: Option<&str>, n: usize) -> Opti
 /// Order-key writes that put `moved` at index `to` of `ordered` (current
 /// display order as `(uuid, order_key)`, i.e. sorted by key then uuid; `to`
 /// indexes the list without `moved`). `moved` may be absent from `ordered`
-/// (a new habit). Usually one write; when the neighbours tie or keys are
-/// exhausted, every habit is re-keyed.
+/// (a new row). Usually one write; when the neighbours tie or keys are
+/// exhausted, the smallest run of rows around `to` that makes room is
+/// re-keyed with it (see [`plan_move_by`]).
 pub fn plan_move(ordered: &[(String, String)], moved: &str, to: usize) -> Vec<(String, String)> {
     let ordered: Vec<(String, &str)> = ordered
         .iter()
@@ -151,6 +155,15 @@ pub fn plan_move(ordered: &[(String, String)], moved: &str, to: usize) -> Vec<(S
 
 /// [`plan_move`] over any id type: `ordered` is the list in display order
 /// (sorted by key, then id), `to` indexes it without `moved`.
+///
+/// When no key fits between the neighbours at `to` (they tie, or one is the
+/// other plus `'0'`s, or the keys are exhausted), the rows `rest[lo..hi]`
+/// around `to` (`lo <= to <= hi`) are re-keyed together with `moved`, for
+/// the smallest `hi - lo` whose outer neighbours leave room for them all
+/// (ties between sizes: the run reaching furthest towards the list's start).
+/// Every other row keeps its key, so a re-key never rewrites the position
+/// of a row that didn't need a new one. Only the whole list as the run
+/// (both ends open) falls back to evenly spread keys.
 pub fn plan_move_by<I: Clone + PartialEq>(
     ordered: &[(I, &str)],
     moved: &I,
@@ -162,7 +175,8 @@ pub fn plan_move_by<I: Clone + PartialEq>(
         rest.push(id);
         keys.push(key);
     }
-    let to = to.min(rest.len());
+    let n = rest.len();
+    let to = to.min(n);
     let prev = to.checked_sub(1).map(|i| keys[i]);
     let next = keys.get(to).copied();
     // Ties elsewhere in the list don't matter: a key strictly between the
@@ -170,11 +184,29 @@ pub fn plan_move_by<I: Clone + PartialEq>(
     if let Some(key) = key_between(prev, next) {
         return vec![(moved.clone(), key)];
     }
-    rest.insert(to, moved);
-    rest.iter()
-        .zip(spread_keys(rest.len()))
-        .map(|(id, key)| ((*id).clone(), key))
-        .collect()
+    for size in 1..=n {
+        for lo in to.saturating_sub(size)..=to.min(n - size) {
+            let hi = lo + size;
+            let before = lo.checked_sub(1).map(|i| keys[i]);
+            let after = keys.get(hi).copied();
+            let fresh = if before.is_none() && after.is_none() {
+                Some(spread_keys(size + 1))
+            } else {
+                keys_between(before, after, size + 1)
+            };
+            let Some(fresh) = fresh else {
+                continue;
+            };
+            let mut run: Vec<&I> = rest[lo..hi].to_vec();
+            run.insert(to - lo, moved);
+            return run
+                .into_iter()
+                .zip(fresh)
+                .map(|(id, key)| (id.clone(), key))
+                .collect();
+        }
+    }
+    unreachable!("the whole list as the run always has room")
 }
 
 #[cfg(test)]
@@ -277,11 +309,40 @@ mod tests {
 
     #[test]
     fn move_between_tied_neighbours_rebalances() {
-        // Two offline devices each created their first habit with key "V".
+        // Two offline devices each created their first row with key "V".
         let ordered = owned(&[("a", "V"), ("b", "V")]);
         let writes = plan_move(&ordered, "c", 1);
-        assert_eq!(writes.len(), 3);
+        // One side of the tie needs a new key; the other keeps "V".
+        assert_eq!(writes.len(), 2, "{writes:?}");
+        assert!(writes.iter().any(|(id, _)| id == "c"));
         assert_eq!(apply(&ordered, &writes), ["a", "c", "b"]);
+    }
+
+    #[test]
+    fn a_re_key_stops_at_the_tied_run() {
+        // Rows far from the tie keep their keys.
+        let ordered = owned(&[
+            ("a", "1"),
+            ("b", "5"),
+            ("p", "V"),
+            ("q", "V"),
+            ("r", "V"),
+            ("y", "k"),
+            ("z", "x"),
+        ]);
+        for to in [3, 4] {
+            let writes = plan_move(&ordered, "m", to);
+            let touched: Vec<&str> = writes.iter().map(|(id, _)| id.as_str()).collect();
+            for far in ["a", "b", "y", "z"] {
+                assert!(!touched.contains(&far), "{to}: {touched:?}");
+            }
+            assert!(writes.len() <= 3, "{to}: {writes:?}");
+        }
+        // Prepending before a "0" (no key below it) re-keys only that row.
+        let ordered = owned(&[("a", "0"), ("b", "V"), ("c", "k")]);
+        let writes = plan_move(&ordered, "m", 0);
+        assert_eq!(writes.len(), 2, "{writes:?}");
+        assert_eq!(apply(&ordered, &writes), ["m", "a", "b", "c"]);
     }
 
     #[test]
@@ -450,9 +511,40 @@ mod tests {
                 expected,
                 "{ordered:?} {moved} {to}"
             );
-            // One write unless the neighbours leave no room.
-            if writes.len() > 1 {
-                assert_eq!(writes.len(), rest.len() + 1);
+            // One write unless the neighbours leave no room; otherwise the
+            // other rows written are one run of the list around `to`, and
+            // no shorter run there had room (review M1 #3).
+            let rest_keys: Vec<&str> = ordered
+                .iter()
+                .filter(|(u, _)| *u != moved)
+                .map(|(_, k)| k.as_str())
+                .collect();
+            let written: Vec<usize> = rest
+                .iter()
+                .enumerate()
+                .filter(|(_, u)| writes.iter().any(|(w, _)| w == *u))
+                .map(|(i, _)| i)
+                .collect();
+            let (lo, hi) = match (written.first(), written.last()) {
+                (Some(&lo), Some(&hi)) => (lo, hi + 1),
+                _ => (to, to),
+            };
+            assert_eq!(
+                written,
+                (lo..hi).collect::<Vec<_>>(),
+                "{ordered:?} {moved} {to}"
+            );
+            assert!(lo <= to && to <= hi, "{ordered:?} {moved} {to}");
+            for size in 0..hi - lo {
+                for l in to.saturating_sub(size)..=to.min(rest.len() - size) {
+                    let before = l.checked_sub(1).map(|i| rest_keys[i]);
+                    let after = rest_keys.get(l + size).copied();
+                    assert!(
+                        keys_between(before, after, size + 1).is_none(),
+                        "{ordered:?} {moved} {to}: {l}..{} had room",
+                        l + size
+                    );
+                }
             }
         }
     }

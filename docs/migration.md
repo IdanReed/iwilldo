@@ -39,10 +39,10 @@ Replaying a rewrite whose marker exists would be wrong: the fork leaves the lega
 | IWillDo | Fork source | Notes |
 |---|---|---|
 | `UserRecord.id` | `users.id` | kept |
-| `.sub` | `users.googleSubject` (the fork's OIDC reuses the Google fields) | absent → `None`: the user binds by email at first sign-in. Two accounts with one subject: the second gets `None` (warning) |
+| `.sub` | `users.googleSubject` (the fork's OIDC reuses the Google fields) | absent → `None`: the user binds by verified email at first sign-in (§Binding at first sign-in). Two accounts with one subject: the second gets `None` (warning) |
 | `.email` | `users.email` | |
 | `.name` / `.color` | `users.displayName` (else the email's local part) / `users.color` | not `member_profiles`, which every MCP call resets (deviation profile-1); an invalid colour is dropped (warning) |
-| `.username` | the email's local part | a placeholder: the fork has no Authentik username; `upsert_user` replaces it at first sign-in |
+| `.username` | the email's local part, made unique: in user-id order the first holder keeps it, later ones get the first free `<name>-2`, `<name>-3`, … that isn't another user's local part | a placeholder: the fork has no Authentik username; `upsert_user` replaces it at first sign-in. `user_by_username` refuses an ambiguous name (a placeholder equal to someone's real username) rather than pick one |
 | `SpaceInfo.id` | the `space-<id>.sqlite` file / `dbs.id` | spaces with `dbs.deletedAt` are skipped (their files stay in the fork) |
 | `.name` | the owner's `spaces.name` in `user-<owner>.sqlite` | members name a space in their own lists; the owner's wins (fork open question 4), other names are listed as a warning. None: another member's, else `Shared space` |
 | `.members` | `space_members` | `owner` → Owner; `admin`, `editor`, `viewer` → Member (roles-1, counted in the report). No owner row: `dbs.userId`, else a user DB listing the space without a role. Members who left are not members but stay users, so their names still resolve |
@@ -50,6 +50,16 @@ Replaying a rewrite whose marker exists would be wrong: the fork leaves the lega
 | token hashes | SHA-256 of `tokens.id` for rows with `agentId` | the existing Claude Code token keeps working. Tokens left on revoked agents are skipped (counted) |
 
 **Not carried over** (listed in the report): plain user API tokens (no `agentId`: sessions and `createToken`; PLAN §4 accepts only agent tokens), pending or accepted invites (fork invites are by email and token, IWillDo's by username), public links, and the main database's other cut tables (email, OAuth flows, calendars, backups, daily backgrounds).
+
+**Binding at first sign-in** (`ServerStore::upsert_user`, every authenticated request):
+
+- A user is found by the token's subject first. The fork's `googleSubject` is imported as the subject, so it matches only if Authentik issues the same subject to the `iwilldo` provider (its *Subject mode*).
+- An imported user without a subject binds to the first sign-in whose email matches (ignoring case) **and** whose `email_verified` claim is true. A matching but unverified email is refused (403) instead of getting a new account: nobody takes an imported account with an address they haven't proven, and its owner isn't left with a second, empty one.
+- **A changed subject isn't repaired automatically.** If an imported user *has* a subject and Authentik issues a different one, the email fallback doesn't apply (the subject is the identity; an email match alone isn't proof), so that person gets a new, empty account at first sign-in (and a fresh "Personal" space, sync-3) and sees none of the imported data. Check at the dry run (§7) that every imported subject equals the one Authentik issues to `iwilldo`. If one slipped through, the operator binds by hand, with the server stopped and a backup taken, in `iwilldo.db`:
+  1. Find both rows: `SELECT id, sub, username, email FROM users WHERE email = '<email>' COLLATE NOCASE;` (the new account has the new subject; the imported one has the old subject).
+  2. Delete what the new account owns, if nothing was entered there (with `PRAGMA foreign_keys = ON;`, so a space's members, registers and an agent's token hashes go with it): `DELETE FROM spaces WHERE id IN (SELECT space FROM members WHERE user_id = '<new id>' AND role = 'owner');`, then `DELETE FROM members WHERE user_id = '<new id>'; DELETE FROM agents WHERE user_id = '<new id>'; DELETE FROM users WHERE id = '<new id>';`
+  3. Give the imported user the new subject: `UPDATE users SET sub = '<new subject>' WHERE id = '<imported id>';`
+  4. Start the server and rotate its id (`iwilldo-server rotate-server-id`), so the person's devices re-send and re-pull.
 
 ### Space entities
 
@@ -77,7 +87,8 @@ Every field of every entity is written, `CreatedAt` included; `deleted` only for
 | HOURLY, MINUTELY, SECONDLY, or no `FREQ` (the fork's sub-daily test) | `FREQ=DAILY;INTERVAL=1`. If the template has an instance on its checkpoint's day, the checkpoint moves one day later: that instance has the fork's sub-daily id, so the first daily run would add a second. Without one, the first run generates that day's occurrence, as the fork would have later that day |
 | daily or coarser with `BYHOUR`/`BYMINUTE`/`BYSECOND` | those parts dropped |
 | a `DTSTART` line next to the rule | dropped (the fork uses the template's start too) |
-| anything else `recurrence::validate_rule` rejects (rec-4b: `INTERVAL=0`, `BYEASTER`, several rule lines, loose `BY…` combinations) | `FREQ=DAILY;INTERVAL=1` |
+| several lines | read as rrule.js's `parseString` (the fork's `isDailyOrCoarser` and expansion) reads them: every line is parsed, the options of the first two are merged (the second overriding the first key by key; a `DTSTART` line takes a place but sets no rule option) and the rest are ignored. Two rule lines (`RRULE`, `EXRULE` or bare) become their merge as one line, `FREQ` first, and the merged `FREQ` decides sub-daily. A line rrule.js can't read (`EXDATE`, `RDATE`, …) made the fork throw: `FREQ=DAILY;INTERVAL=1`, not sub-daily (its instances' dates are abstract UTC days) |
+| anything else `recurrence::validate_rule` rejects (rec-4b: `INTERVAL=0`, `BYEASTER`, loose `BY…` combinations) | `FREQ=DAILY;INTERVAL=1` |
 
 Each change is listed in the report with the old and new rule.
 
@@ -118,6 +129,8 @@ Everything IWillDo cuts (PLAN §0), written once by `--archive <dir>` (absent or
 | `truncated/<space>/<id>.<field>.md` | full texts of fields cut to fit |
 
 Built-in background photos (`preset:` links) are not files and are only counted. **Attachment references in kept Markdown stay as written** (`![x](wbd-attachment:<id>)`): the index maps each id to its file (fork open question 7). Times are written in `tz`.
+
+**Paths from dump ids.** The fork keeps ids as free strings, and the archive reads a live multi-user database, so an id becomes a path component only when it is a UUID written with hex digits and hyphens (as the fork writes them). Any other id (a comment's `parentId`, a mindmap, an attachment, a space or a project) is named `_id-<12 hex of its SHA-256>-<the id, every character outside [A-Za-z0-9_-] replaced by _>` and listed in the report's warnings. `Archive::write_to` also refuses, before writing anything, any path that isn't made of plain components (no `..`, root or prefix).
 
 ## 5. Report
 

@@ -113,14 +113,14 @@ pub struct Setup {
 pub fn setup() -> Setup {
     let mut server = ServerStore::open_in_memory().unwrap();
     let alice = server
-        .upsert_user("sub-alice", "alice", "alice@example.com")
+        .upsert_user("sub-alice", "alice", "alice@example.com", true)
         .unwrap()
         .id;
     let shared = server.create_space(alice, "Shared").unwrap().id;
     let private = server.create_space(alice, "Alice").unwrap().id;
     server.invite(shared, "bob", alice, NOW).unwrap();
     let bob = server
-        .upsert_user("sub-bob", "bob", "bob@example.com")
+        .upsert_user("sub-bob", "bob", "bob@example.com", true)
         .unwrap()
         .id;
     Setup {

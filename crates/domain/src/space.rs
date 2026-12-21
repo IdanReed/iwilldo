@@ -150,6 +150,60 @@ impl SpaceData {
             .and_then(|s| self.projects.get(&s.project))
     }
 
+    /// Whether `section` exists and so does its project: the sections the
+    /// lists show and operations accept. A section whose project is gone (a
+    /// concurrent delete of the project, or not synced yet) is an orphan:
+    /// no list shows it, and its rows show in the inbox
+    /// ([`SpaceData::home_section`]).
+    pub fn section_is_live(&self, section: Id) -> bool {
+        self.project_of_section(section).is_some()
+    }
+
+    /// The section rows without a live home show in: the deterministic
+    /// inbox section while it is live, else the inbox project's first live
+    /// section (by key, then id), else the deterministic id (nothing shows
+    /// until the inbox exists). The same on every replica holding the same
+    /// registers.
+    pub fn inbox_home_section(&self) -> Id {
+        let deterministic = crate::ids::inbox_section_id(self.id);
+        if self.section_is_live(deterministic) {
+            return deterministic;
+        }
+        let inbox = crate::ids::inbox_project_id(self.id);
+        self.sections
+            .values()
+            .filter(|s| s.project == inbox && self.projects.contains_key(&inbox))
+            .min_by(|a, b| (&a.key, a.id).cmp(&(&b.key, b.id)))
+            .map_or(deterministic, |s| s.id)
+    }
+
+    /// The section a task or template with this `home` shows in (review
+    /// M1 #1): its home section while that section and its project exist,
+    /// else the inbox section ([`SpaceData::inbox_home_section`]). Deletes
+    /// check only the deleting replica's view, so a row created, moved or
+    /// restored into a section (or a section moved into a project) on
+    /// another device can outlive it; repairing on read puts it where the
+    /// fork's `restore` and the importer (mig-4) put such rows, the same on
+    /// every replica and with no writes. The `home` register keeps its
+    /// value until an operation moves the row; every query, drop, operation
+    /// and generation goes through here.
+    pub fn home_section(&self, home: &Home) -> Id {
+        if self.section_is_live(home.section) {
+            home.section
+        } else {
+            self.inbox_home_section()
+        }
+    }
+
+    /// `home` as the lists show it: [`SpaceData::home_section`] and its own
+    /// key.
+    pub fn shown_home(&self, home: &Home) -> Home {
+        Home {
+            section: self.home_section(home),
+            key: home.key.clone(),
+        }
+    }
+
     fn apply_one(&mut self, write: &Write) {
         let id = write.id;
         if self.tombstones.contains(&id) {

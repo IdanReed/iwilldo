@@ -22,6 +22,7 @@ pub mod query;
 pub mod recurrence;
 pub mod search;
 pub mod space;
+pub mod text;
 
 pub use date::{DAY_MS, LocalDate, Weekday};
 pub use error::{DomainError, DomainResult, ErrorKind};

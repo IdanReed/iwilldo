@@ -163,6 +163,13 @@ impl DeviceStore {
 
     /// Merges local changes into `space`, queues them in the outbox and
     /// stores `last_hlc`, in one transaction. Returns the new `local_seq`.
+    ///
+    /// All or nothing: a change that fails `validate_shape`, gives an id a
+    /// second kind (against the stored kinds or the batch itself) or
+    /// tombstones the inbox or its section is [`StoreError::Invalid`] and
+    /// nothing is written. A write to a
+    /// tombstoned id is not an error: it loses to the tombstone, as in
+    /// `SpaceReplica::apply`, and is neither stored nor queued.
     pub fn apply_local(
         &mut self,
         space: SpaceId,
@@ -171,10 +178,12 @@ impl DeviceStore {
     ) -> StoreResult<u64> {
         for change in changes {
             change.validate_shape().map_err(StoreError::Invalid)?;
+            registers::check_inbox(space, change).map_err(StoreError::Invalid)?;
         }
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        registers::check_kinds(&tx, changes.iter().map(|c| (space, c)))?;
         let mut seq = device::meta(&tx)?.local_seq;
         device::merge_local(&tx, space, changes, &mut seq)?;
         device::set_local_seq(&tx, seq)?;
@@ -503,16 +512,24 @@ impl ServerStore {
     /// On every authenticated request: creates the user on first sign-in
     /// (or binds an imported user by email), updates username/email, and
     /// binds pending invites for the username.
+    ///
+    /// `email_verified` is the token's `email_verified` claim. An imported
+    /// user (no subject yet) is bound by email only when it is true; an
+    /// unverified email that matches one is a [`StoreError::Conflict`] (the
+    /// caller answers 403), so nobody takes an imported account with an
+    /// address they haven't proven, and its owner doesn't end up with a
+    /// second, empty account. A user with a subject is found by it alone.
     pub fn upsert_user(
         &mut self,
         sub: &str,
         username: &str,
         email: &str,
+        email_verified: bool,
     ) -> StoreResult<UserRecord> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let user = server::upsert_user(&tx, sub, username, email)?;
+        let user = server::upsert_user(&tx, sub, username, email, email_verified)?;
         tx.commit()?;
         Ok(user)
     }
@@ -521,7 +538,10 @@ impl ServerStore {
         server::user(&self.conn, id)
     }
 
-    /// A user by Authentik username (the admin CLI's agent commands).
+    /// A user by Authentik username (the admin CLI's agent commands), exact
+    /// match. Usernames aren't unique (an imported placeholder can equal a
+    /// real username until its user signs in): more than one match is a
+    /// [`StoreError::Conflict`], never an arbitrary pick.
     pub fn user_by_username(&self, username: &str) -> StoreResult<Option<UserRecord>> {
         server::user_by_username(&self.conn, username)
     }
@@ -711,19 +731,19 @@ impl ServerStore {
     /// Server-side writes (MCP, REST, generation, purge), already stamped
     /// with the server's node; merged and logged like a device push.
     /// Returns the space's new `seq`.
+    ///
+    /// All or nothing, as a push: an invalid change, a kind conflict or a
+    /// tombstone of the inbox or its section is [`StoreError::Invalid`].
     pub fn apply_server_changes(&mut self, space: SpaceId, changes: &[Change]) -> StoreResult<u64> {
         for change in changes {
             change.validate_shape().map_err(StoreError::Invalid)?;
+            registers::check_inbox(space, change).map_err(StoreError::Invalid)?;
         }
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         server::require_space(&tx, space)?;
-        match server::check_kinds(&tx, changes.iter().map(|c| (space, c))) {
-            Ok(()) => {}
-            Err(server::CheckError::Invalid(e)) => return Err(StoreError::Invalid(e)),
-            Err(server::CheckError::Store(e)) => return Err(e),
-        }
+        registers::check_kinds(&tx, changes.iter().map(|c| (space, c)))?;
         let seq = server::append(&tx, space, changes)?;
         tx.commit()?;
         Ok(seq as u64)

@@ -88,7 +88,18 @@ fn restores_into_the_inbox_when_the_section_is_gone() {
     let t = &space.tasks[&id("task")];
     assert_eq!(t.home.section, inbox_section(&space));
     assert_eq!(t.home.key, "a", "the fork keeps the key");
-    assert_eq!(section_items(&space, inbox_section(&space)).todo.len(), 1);
+    // Adapted (deviation orphan-1, review M1 #1): the fork's inbox lists
+    // only the restored task; `stashed`, left live in the deleted section
+    // (as a concurrent delete leaves it), is in no list there. Here it shows
+    // in the inbox too, with its register untouched.
+    assert_eq!(
+        section_items(&space, inbox_section(&space)).todo,
+        [
+            iwilldo_domain::query::SectionItem::Task(id("stashed")),
+            iwilldo_domain::query::SectionItem::Task(id("task")),
+        ]
+    );
+    assert_eq!(space.tasks[&id("stashed")].home.section, id("section"));
 }
 
 /// `trash.test.ts:333` "purges only rows trashed more than 30 days ago"

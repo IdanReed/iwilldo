@@ -129,7 +129,7 @@ fn task_data(space: &SpaceData, id: Id, model: ModelType) -> Option<Data> {
         _ => {}
     }
     Some(Data {
-        task: Some((id, task.state, task.home.section)),
+        task: Some((id, task.state, space.home_section(&task.home))),
         day: task.day.as_ref().map(|d| d.date),
         ..Data::new(model, ModelId::Id(id))
     })
@@ -138,7 +138,7 @@ fn task_data(space: &SpaceData, id: Id, model: ModelType) -> Option<Data> {
 fn template_data(space: &SpaceData, id: Id) -> Option<Data> {
     let template = space.templates.get(&id)?;
     Some(Data {
-        section: Some(template.home.section),
+        section: Some(space.home_section(&template.home)),
         ..Data::new(ModelType::Template, ModelId::Id(id))
     })
 }
@@ -157,8 +157,13 @@ fn source_data(space: &SpaceData, source: DropSource) -> Option<Data> {
     }
 }
 
+/// A live section ([`SpaceData::section_is_live`]): an orphaned one shows
+/// nowhere, so it is no drop's source or target.
 fn section_data(space: &SpaceData, id: Id) -> Option<Data> {
-    let section = space.sections.get(&id)?;
+    let section = space
+        .sections
+        .get(&id)
+        .filter(|_| space.section_is_live(id))?;
     Some(Data {
         project: Some(section.project),
         ..Data::new(ModelType::Section, ModelId::Id(id))
@@ -309,13 +314,18 @@ fn end(list: &[(Id, &str)], moved: Id, edge: Edge) -> usize {
     }
 }
 
-/// The section a task or template row lives in.
+/// The section a task or template row shows in.
 fn row_section(space: &SpaceData, id: Id) -> Id {
     space
         .tasks
         .get(&id)
-        .map(|t| t.home.section)
-        .or_else(|| space.templates.get(&id).map(|t| t.home.section))
+        .map(|t| space.home_section(&t.home))
+        .or_else(|| {
+            space
+                .templates
+                .get(&id)
+                .map(|t| space.home_section(&t.home))
+        })
         .expect("a validated row exists")
 }
 

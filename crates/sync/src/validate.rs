@@ -11,10 +11,9 @@ use iwilldo_domain::{
 
 use crate::{Change, Hlc};
 
-/// Titles, names, checklist text, icons: bytes.
-pub const MAX_TITLE_LEN: usize = 1024;
-/// Descriptions and RRULEs: bytes.
-pub const MAX_TEXT_LEN: usize = 16 * 1024;
+/// Titles, names, checklist text, icons (bytes); descriptions and RRULEs
+/// (bytes). The domain owns them, so operations write within the bounds.
+pub use iwilldo_domain::text::{MAX_TEXT_LEN, MAX_TITLE_LEN};
 /// How far ahead of the validator's clock a stamp may be.
 pub const MAX_CLOCK_DRIFT_MS: i64 = 86_400_000;
 
