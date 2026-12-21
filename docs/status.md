@@ -32,6 +32,13 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M1 A-domain-rec | agent | merged | done | 642108b; T1 309/309 at merge (216 domain); parity goldens from the fork's own code: rrule expansion 1,062 cases, toText 70, searchSpace 59 queries on 900 tasks (incl. the 500-row cap); proptests (idempotent generation, identical replicas, never regenerate known ids, index == rebuild). Test-port 30 ported (9 adapted), 7 skip; :522 ported by the orchestrator with the id guard. Deviations rec-4b, rec-2b, search-2. Additive API: recurrence::generate_template, search::highlights. Callers stamp Generated.writes with Hlc::generated(date) and checkpoints with their own tick |
 | S3 Android drag | agent | merged | done | d7ad723; T2 on branch: android JVM 30/30 + assembleDebug, swift 17/17; T3 12/12 on emulator-5584; PlanDragTest 20 runs 180/180; 5 mutation checks caught. Hand-rolled long-press detector (Initial pass), nearest-centre drop rule. M2 note: drops must carry ids (the M2 contract's Pointer::Drop does) |
 
+## Gate checklist (M2)
+
+- [x] T1 green on main (782/782 after B2+B3)
+- [ ] T2 green on main (after B4/B5 merge)
+- [ ] 2 testkit clients and the server converge (B4)
+- [x] T4 0 diffs over 2k cases: main, seed 20261222: 2000 cases / 55,142 steps 0 differ; migration round trip 0 differ
+
 ## Gate checklist (M1)
 
 - [x] T1 green (541/541 on main after A-sync)
@@ -63,6 +70,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Log
 
+- 2026-12-21: **T4 on main green:** `nix run .#wbd-diff -- --cases 2000 --seed 20261222 --jobs 5` → 2000 cases (55,142 steps) 0 differ; migration round trip 2000 cases (10,684 reads) 0 differ, 0 skipped; exit 0. Third usage limit stopped F1/B4/B5; resumed; F1 authorised to update B2/B3's upsert_user call sites (email_verified) in its own commit.
 - 2026-12-21: B2 + B3 merged (c5fa2d4, 78eab2d) with B3's real-server T4 commits; tests use the full router; T1 782/782. T4 2000-case run on main started (scratchpad/orch/t4-main.log).
 - 2026-12-21: B1b part 2 merged (d2d6c1d) + widget title fix; T1 645/645. **Core complete.**
 - 2026-12-21: B2 reported (done; merges with B3). Orchestrator added ServerStore::space_ids + user_by_username (store 56/56).
