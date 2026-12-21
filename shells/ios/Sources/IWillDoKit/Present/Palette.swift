@@ -93,8 +93,10 @@ public enum Palette {
         }
     }
 
-    /// Text on a filled chip: black or white, whichever reads better.
+    /// Text on a filled chip: white where it reaches WCAG's 3:1 for large
+    /// or bold text (blue, purple, pink, red), else black (yellow, green,
+    /// teal, light hex colours).
     public static func text(on background: RGB) -> RGB {
-        background.contrast(with: .black) >= background.contrast(with: .white) ? .black : .white
+        background.contrast(with: .white) >= 3 ? .white : .black
     }
 }

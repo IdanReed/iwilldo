@@ -63,17 +63,36 @@ public final class TestExecutor: Executor {
 public final class FakeTransport: HttpTransport {
     public typealias Completion = (Result<(HTTPURLResponse, Data), Error>) -> Void
 
+    public typealias Responder = (URLRequest) -> Result<(HTTPURLResponse, Data), Error>
+
     private let lock = NSLock()
     private var log: [URLRequest] = []
     private var pending: [(URLRequest, Completion)] = []
+    private let responder: Responder?
 
-    public init() {}
+    /// Requests wait for `respond`/`fail`.
+    public init() {
+        responder = nil
+    }
+
+    /// Every request is answered at once by `responder`.
+    public init(responder: @escaping Responder) {
+        self.responder = responder
+    }
 
     public func send(_ request: URLRequest, completion: @escaping Completion) {
         lock.lock()
         log.append(request)
-        pending.append((request, completion))
+        if responder == nil { pending.append((request, completion)) }
         lock.unlock()
+        if let responder { completion(responder(request)) }
+    }
+
+    /// A JSON answer for a responder.
+    public static func response(_ url: URL, status: Int, json: String) -> Result<(HTTPURLResponse, Data), Error> {
+        let response = HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        return .success((response, Data(json.utf8)))
     }
 
     /// Every request sent so far.

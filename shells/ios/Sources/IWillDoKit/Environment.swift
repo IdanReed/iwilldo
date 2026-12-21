@@ -108,14 +108,14 @@ public final class BackgroundSync {
         self.captures = captures
     }
 
-    /// On the core's executor.
+    /// On the core's executor. The wait keeps itself alive until it ends.
     public func run(timeout: TimeInterval = 25, completion: @escaping (Bool) -> Void) {
         self.completion = completion
-        token = core.observe { [weak self] view in self?.check(view) }
+        token = core.observe { view in self.check(view) }
         captures?.drainEvents().forEach(core.update)
         core.update(.app(.backgroundSync))
         check(core.view)
-        core.executor.asyncAfter(milliseconds: UInt64(timeout * 1000)) { [weak self] in self?.finish(false) }
+        core.executor.asyncAfter(milliseconds: UInt64(timeout * 1000)) { self.finish(false) }
     }
 
     /// Ends the wait (the system's expiration handler).

@@ -123,6 +123,13 @@ public struct DateDialog: Hashable {
     public let today: String
     public let quick: [DateChoiceVm]
 
+    public init(title: String, selected: String?, today: String, quick: [DateChoiceVm]) {
+        self.title = title
+        self.selected = selected
+        self.today = today
+        self.quick = quick
+    }
+
     public func pick(_ date: String) -> Event { .dialog(.date(date: date)) }
     public var clear: Event { .dialog(.date(date: nil)) }
     /// The calendar's starting day.
