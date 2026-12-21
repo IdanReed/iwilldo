@@ -19,6 +19,7 @@ You are a track agent working for the IWillDo orchestrator, in your own git work
 - **Nix first.** Every tool comes from the flake (`nix develop`, `nix develop .#android`, …). No global installs; if a tool is missing, add it to your nix module.
 - **Flakes only see git-tracked files**: `git add` new files before `nix build`/`nix flake check`/`nix run`.
 - Use your own worktree's `target/` (the default). Don't share build dirs with other worktrees or with Idid.
+- Keep scratch files in your own subdirectory of the scratchpad (other agents share it).
 - The machine has 16 cores and ~60 GB RAM shared with up to four other agents. Don't run more than one `nix flake check` at a time in your worktree.
 
 ## Tests
@@ -32,6 +33,7 @@ You are a track agent working for the IWillDo orchestrator, in your own git work
 
 - **Commit after each logical step**, not only at the end: usage limits can stop you mid-task, and uncommitted work in a worktree can be lost. Conventional commits (`feat(tui): …`, `build(android): …`), **no AI attribution trailers**, no `Co-Authored-By`.
 - Never push, never create remotes or tags.
+- **Never work in another agent's worktree**, and never merge another track's branch into your own. To test against another track's unmerged work, make a throwaway worktree on a temporary branch (`git worktree add <your scratch dir>/int -b tmp-<you>-int`), merge there, and delete it afterwards. Your track branch carries only your commits (plus `main`, by rebase).
 - Before reporting done: rebase on the current `main` (`git rebase main`; main is the repo's `main` branch, shared by all worktrees), re-run your brief's verify command, and make sure your worktree is clean.
 
 ## Live systems and safety
