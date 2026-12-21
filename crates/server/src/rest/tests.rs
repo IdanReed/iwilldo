@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::{Answer, Route, list_spaces, space_route};
 use crate::mcp::backend::Backend;
-use crate::mcp::backend::memory::Memory;
+use crate::mcp::memory::Memory;
 use crate::mcp::transport;
 
 fn today() -> LocalDate {
@@ -520,7 +520,7 @@ async fn lists_spaces_and_guards_every_route() {
         (elsewhere.status, elsewhere.body.as_str()),
         (404, r#"{"code":"NOT_FOUND","message":"Space not found"}"#)
     );
-    let other = m.add_space("partner", "Studio");
+    let other = m.add_space("partner", "Studio", &[]);
     let forbidden = space_route(
         &m,
         &auth(Some("owner")),

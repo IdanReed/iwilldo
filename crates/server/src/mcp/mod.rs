@@ -15,6 +15,7 @@
 
 pub mod args;
 pub mod backend;
+pub mod memory;
 pub mod render;
 pub mod text;
 pub mod tools;

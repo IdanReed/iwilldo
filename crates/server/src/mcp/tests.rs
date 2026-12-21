@@ -9,7 +9,7 @@ use iwilldo_domain::{LocalDate, SpaceData};
 use serde_json::{Value, json};
 
 use super::backend::Backend;
-use super::backend::memory::Memory;
+use super::memory::Memory;
 use super::transport::{self, HttpAnswer};
 
 const ACCEPT: &str = "application/json, text/event-stream";
@@ -511,7 +511,7 @@ async fn asks_for_space_id_when_the_account_has_several_spaces() {
     let m = Memory::new(today());
     let home = m.space_id();
     assert!(!call(&m, "owner", "list_projects", json!({})).await.0);
-    let second = m.add_space("owner", "Second");
+    let second = m.add_space("owner", "Second", &[]);
     let (is_error, text) = call(&m, "owner", "list_projects", json!({})).await;
     assert!(is_error);
     assert!(text.starts_with("Pass spaceId. This account has several spaces: "));
