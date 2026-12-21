@@ -31,6 +31,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.idanreed.iwilldo.shared.CommandId
@@ -69,9 +71,10 @@ fun OverlayTopBar(title: String, send: (Event) -> Unit, actions: @Composable () 
 /** Search (PLAN §5): every keystroke is `NavEvent.SearchQuery`; a tap on a hit goes to the task. */
 @Composable
 private fun SearchScreen(search: OverlayVm.Search, send: (Event) -> Unit, modifier: Modifier) {
-    var query by remember { mutableStateOf(search.query) }
+    var query by remember { mutableStateOf(TextFieldValue(search.query, TextRange(search.query.length))) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val autoFocus = !LocalInlineDialogs.current
+    LaunchedEffect(Unit) { if (autoFocus) runCatching { focus.requestFocus() } }
     Column(modifier.fillMaxSize().testTag("overlay:search")) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -81,8 +84,9 @@ private fun SearchScreen(search: OverlayVm.Search, send: (Event) -> Unit, modifi
                 TextField(
                     value = query,
                     onValueChange = {
+                        val changed = it.text != query.text
                         query = it
-                        send(Event.Nav(NavEvent.SearchQuery(it)))
+                        if (changed) send(Event.Nav(NavEvent.SearchQuery(it.text)))
                     },
                     placeholder = { Text("Search tasks") },
                     singleLine = true,

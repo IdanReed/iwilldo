@@ -34,6 +34,10 @@ import com.idanreed.iwilldo.shared.EditKind
 import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.ui.EditorHost
 import com.idanreed.iwilldo.ui.IWillDoTheme
+import com.idanreed.iwilldo.ui.ToastBar
+import com.idanreed.iwilldo.shared.ViewModel
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Column
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -71,21 +75,7 @@ class CaptureActivity : ComponentActivity() {
                 core.update(Event.Edit(EditEvent.Cancel))
             }
             BackHandler { if (editing != null) cancel() else finish() }
-            IWillDoTheme(vm.theme) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.4f))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            if (editing != null) cancel() else finish()
-                        }
-                        .semantics { testTagsAsResourceId = true }
-                        .testTag("capture-screen")
-                ) {
-                    if (editing != null) {
-                        EditorHost(editing, vm.dialog, core::update, Modifier.align(Alignment.BottomCenter).clickable(enabled = false) {})
-                    }
-                }
-            }
+            CaptureContent(vm, core::update) { if (editing != null) cancel() else finish() }
         }
     }
 
@@ -121,6 +111,31 @@ class CaptureActivity : ComponentActivity() {
             } else {
                 @Suppress("DEPRECATION")
                 tile.startActivityAndCollapse(intent)
+            }
+        }
+    }
+}
+
+/**
+ * The capture dialog's content: the core's capture editor (with its live
+ * preview) over a scrim; a tap outside is [onOutside] (cancel).
+ */
+@Composable
+fun CaptureContent(vm: ViewModel, send: (Event) -> Unit, autoFocus: Boolean = true, onOutside: () -> Unit) {
+    val editing = vm.editing?.takeIf { it.kind == EditKind.CAPTURE }
+    IWillDoTheme(vm.theme, surface = false) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.4f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onOutside)
+                .semantics { testTagsAsResourceId = true }
+                .testTag("capture-screen")
+        ) {
+            Column(Modifier.align(Alignment.BottomCenter)) {
+                ToastBar(vm.toast, send)
+                if (editing != null) {
+                    EditorHost(editing, vm.dialog, send, Modifier.clickable(enabled = false) {}, autoFocus = autoFocus)
+                }
             }
         }
     }

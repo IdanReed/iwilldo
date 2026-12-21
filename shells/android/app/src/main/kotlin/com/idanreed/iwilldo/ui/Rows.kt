@@ -75,6 +75,8 @@ fun TaskRow(
     slot: Boolean = false,
     dark: Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
     tag: String? = "task:${task.title}",
+    /** Shows the grip; the list decides (done rows and checklists don't drag here). */
+    draggable: Boolean = task.draggable,
 ) {
     val colors = MaterialTheme.colorScheme
     val background =
@@ -142,7 +144,7 @@ fun TaskRow(
                 TitleText(task)
                 MetaLine(task, dark)
             }
-            if (actions.schedule != null && task.kind == RowKind.TASK && task.draggable) {
+            if (actions.schedule != null && task.kind == RowKind.TASK) {
                 IconButton(
                     onClick = actions.schedule,
                     modifier = Modifier.size(36.dp).testTag("schedule:${task.title}"),
@@ -150,7 +152,7 @@ fun TaskRow(
                     Icon(Icons.Event, contentDescription = "Schedule", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             }
-            if (task.draggable) Grip() else Spacer(Modifier.width(12.dp))
+            if (draggable) Grip() else Spacer(Modifier.width(12.dp))
         }
     }
 }
@@ -228,7 +230,8 @@ private fun MetaLine(task: RowVm, dark: Boolean) {
 fun HomeChip(chip: ChipVm, dark: Boolean) {
     val color = presetColor(chip.color, dark)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        if (chip.short.isNotEmpty()) {
+        // An icon (emoji) shows; a project without one has its colour dot.
+        if (chip.short.isNotEmpty() && !chip.short.first().isLetterOrDigit()) {
             Text(chip.short, style = ChipText)
         } else if (color != null) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(color))
@@ -266,7 +269,7 @@ fun Grip() {
 
 /** An empty list's row ("No tasks"): a drop target, and a tap adds a task there. */
 @Composable
-fun EmptyRow(key: String, onTap: (() -> Unit)?, modifier: Modifier = Modifier, height: Dp = EmptyRowHeight) {
+fun EmptyRow(key: String, onTap: (() -> Unit)?, modifier: Modifier = Modifier, text: String = "No tasks", height: Dp = EmptyRowHeight) {
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier =
@@ -276,7 +279,7 @@ fun EmptyRow(key: String, onTap: (() -> Unit)?, modifier: Modifier = Modifier, h
                 .padding(horizontal = 16.dp)
                 .testTag("empty:$key"),
     ) {
-        Text("No tasks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -46,7 +46,6 @@ import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.Modifiers
 import com.idanreed.iwilldo.shared.PointerEvent
 import com.idanreed.iwilldo.shared.RowKind
-import com.idanreed.iwilldo.shared.RowRef
 import com.idanreed.iwilldo.shared.RowVm
 import com.idanreed.iwilldo.ui.EmptyRow
 import com.idanreed.iwilldo.ui.EmptyRowHeight
@@ -69,8 +68,8 @@ data class HeaderInfo(
     val dim: Boolean = false,
     /** A header button: (label, event), e.g. the overdue group's "Roll to today". */
     val action: Pair<String, Event>? = null,
-    /** The list's placeholder row: a tap on "No tasks" adds a task there. */
-    val placeholder: RowRef? = null,
+    /** The list's placeholder row ("Nothing planned"): a tap adds a task there. */
+    val placeholder: RowVm? = null,
     /** The section whose done tasks fold (`PointerEvent.ToggleExpanded`). */
     val foldId: String? = null,
 )
@@ -131,7 +130,7 @@ fun DragList(
         if (autoScroll != 0) controller.autoScroll()
     }
 
-    fun actionsFor(row: RowVm): RowActions =
+    fun actionsFor(row: RowVm, movable: Boolean = true): RowActions =
         RowActions(
             toggle =
                 if (row.kind == RowKind.TASK || row.kind == RowKind.CHECKLISTITEM) {
@@ -147,7 +146,8 @@ fun DragList(
                     )
                 )
             },
-            schedule = if (row.kind == RowKind.TASK && !selectMode) ({ send(Event.Pointer(PointerEvent.Swipe(row.row))) }) else null,
+            schedule =
+                if (movable && row.kind == RowKind.TASK && !selectMode) ({ send(Event.Pointer(PointerEvent.Swipe(row.row))) }) else null,
         )
 
     Box(modifier.clipToBounds()) {
@@ -191,7 +191,8 @@ fun DragList(
                             val placeholder = headers[row.day]?.placeholder
                             EmptyRow(
                                 row.day,
-                                onTap = placeholder?.let { p -> { send(Event.Pointer(PointerEvent.Activate(p))) } },
+                                text = placeholder?.title?.takeIf { it.isNotEmpty() } ?: "No tasks",
+                                onTap = placeholder?.let { p -> { send(Event.Pointer(PointerEvent.Activate(p.row))) } },
                                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                             )
                         }
@@ -200,7 +201,13 @@ fun DragList(
                             val extra = row.extra
                             val task = extra.row
                             if (task != null) {
-                                TaskRow(task = task, actions = actionsFor(task), modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+                                // Done rows and occurrences don't move (only todo rows are dragged).
+                                TaskRow(
+                                    task = task,
+                                    actions = actionsFor(task, movable = false),
+                                    draggable = false,
+                                    modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+                                )
                             } else {
                                 FoldRow(extra.label.orEmpty(), headers[row.day]?.foldId, send, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
                             }

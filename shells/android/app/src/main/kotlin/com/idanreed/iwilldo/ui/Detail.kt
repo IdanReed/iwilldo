@@ -16,12 +16,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -165,6 +164,7 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
                         tap = { send(Event.Pointer(PointerEvent.Activate(item.row))) },
                     ),
                     tag = "checklist:${item.title}",
+                    draggable = false,
                 )
             }
             Spacer8()
@@ -173,13 +173,12 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
             // The core's own actions for this row, with their enabled flags.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (action in detail.actions) {
-                    OutlinedButton(
+                    SuggestionChip(
                         onClick = { command(action.command) },
                         enabled = action.enabled,
+                        label = { Text(action.label) },
                         modifier = Modifier.testTag("action:${action.label}"),
-                    ) {
-                        Text(action.label, style = MaterialTheme.typography.labelMedium)
-                    }
+                    )
                 }
             }
             Spacer8()

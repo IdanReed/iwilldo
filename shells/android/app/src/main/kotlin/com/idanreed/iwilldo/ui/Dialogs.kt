@@ -54,7 +54,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -163,19 +165,20 @@ fun DialogFrame(tag: String, onDismiss: () -> Unit, content: @Composable ColumnS
 private fun ChooseSheet(dialog: DialogVm.Choose, send: (Event) -> Unit, cancel: () -> Unit) {
     SheetFrame("dialog:choose", cancel) {
         Text(
-            dialog.title,
+            inlineMarkdown(dialog.title),
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("dialog-title"),
         )
         dialog.filter?.let { filter ->
-            var text by remember { mutableStateOf(filter) }
+            var text by remember { mutableStateOf(TextFieldValue(filter, TextRange(filter.length))) }
             OutlinedTextField(
                 value = text,
                 onValueChange = {
+                    val changed = it.text != text.text
                     text = it
-                    send(Event.Dialog(DialogEvent.Filter(it)))
+                    if (changed) send(Event.Dialog(DialogEvent.Filter(it.text)))
                 },
                 placeholder = { Text("Filter") },
                 singleLine = true,

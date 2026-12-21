@@ -77,10 +77,10 @@ private val DarkExtra = ExtraColors(red = Color(0xFFEF5350), green = Color(0xFF6
 val LocalExtraColors = staticCompositionLocalOf { LightExtra }
 
 @Composable
-fun IWillDoTheme(theme: ThemeVm, content: @Composable () -> Unit) {
+fun IWillDoTheme(theme: ThemeVm, surface: Boolean = true, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (theme.dark) Dark else Light, typography = DenseTypography) {
         androidx.compose.runtime.CompositionLocalProvider(LocalExtraColors provides if (theme.dark) DarkExtra else LightExtra) {
-            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface, content = content)
+            if (surface) Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface, content = content) else content()
         }
     }
 }

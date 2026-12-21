@@ -66,6 +66,7 @@ fun height(row: PlanRow): Int =
         is PlanRow.Header -> HEADER_H
         is PlanRow.Task -> TASK_H
         is PlanRow.Empty -> EMPTY_H
+        is PlanRow.Extra -> TASK_H
     }
 
 /** Lays [rows] out like a LazyColumn scrolled by [scroll] px, [viewport] px tall (no sticky pinning). */

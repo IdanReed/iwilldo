@@ -59,7 +59,8 @@ fun PlanPane(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier
     val plan = vm.plan
     Column(modifier) {
         PaneHeader {
-            if (plan.mode == PlanMode.TWOWEEKS) {
+            val weeks = plan.mode == PlanMode.TWOWEEKS
+            if (weeks) {
                 IconButton(onClick = { send(Event.Command(CommandId.PREVWEEK)) }, modifier = Modifier.testTag("prev-week")) {
                     Icon(Icons.ChevronLeft, contentDescription = "Previous week")
                 }
@@ -69,14 +70,14 @@ fun PlanPane(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = if (plan.mode == PlanMode.TWOWEEKS) 0.dp else 12.dp).testTag("plan-title"),
+                modifier = Modifier.weight(1f).padding(horizontal = if (weeks) 0.dp else 12.dp).testTag("plan-title"),
             )
-            if (plan.mode == PlanMode.TWOWEEKS) {
+            if (weeks) {
                 IconButton(onClick = { send(Event.Command(CommandId.NEXTWEEK)) }, modifier = Modifier.testTag("next-week")) {
                     Icon(Icons.ChevronRight, contentDescription = "Next week")
                 }
-                TextButton(onClick = { send(Event.Command(CommandId.THISWEEK)) }, modifier = Modifier.testTag("this-week")) {
-                    Text("This week")
+                IconButton(onClick = { send(Event.Command(CommandId.THISWEEK)) }, modifier = Modifier.testTag("this-week")) {
+                    Icon(Icons.Today, contentDescription = "This week", tint = MaterialTheme.colorScheme.primary)
                 }
             }
             PlanModeToggle(plan.mode, send)
@@ -87,7 +88,7 @@ fun PlanPane(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier
                     HeaderInfo(
                         subtitle = day.list.subtitle,
                         dim = day.isPast,
-                        placeholder = day.list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER }?.row,
+                        placeholder = day.list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER },
                     )
             }
         DragList(
@@ -103,14 +104,14 @@ fun PlanPane(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier
 
 @Composable
 private fun PlanModeToggle(mode: PlanMode, send: (Event) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.padding(end = 4.dp).height(32.dp)) {
-        listOf(PlanMode.TWOWEEKS to "2 wk", PlanMode.TODAY to "Today").forEachIndexed { i, (m, label) ->
+    SingleChoiceSegmentedButtonRow(Modifier.padding(end = 8.dp).height(32.dp)) {
+        listOf(PlanMode.TWOWEEKS to "2w", PlanMode.TODAY to "1d").forEachIndexed { i, (m, label) ->
             SegmentedButton(
                 selected = mode == m,
                 onClick = { send(Event.Nav(NavEvent.SetPlanMode(m))) },
                 shape = SegmentedButtonDefaults.itemShape(i, 2),
                 icon = {},
-                modifier = Modifier.testTag("plan-mode:${if (m == PlanMode.TODAY) "today" else "two_weeks"}"),
+                modifier = Modifier.width(48.dp).testTag("plan-mode:${if (m == PlanMode.TODAY) "today" else "two_weeks"}"),
             ) {
                 Text(label, style = MaterialTheme.typography.labelSmall)
             }
@@ -155,7 +156,7 @@ fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modif
                 listKey(list.list) to
                     HeaderInfo(
                         subtitle = list.subtitle,
-                        placeholder = list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER }?.row,
+                        placeholder = list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER },
                         foldId = (list.list as? ListRef.Section)?.id,
                         action = if (list.list is ListRef.Overdue) "Roll to today" to Event.Command(CommandId.ROLLOVERDUE) else null,
                     )

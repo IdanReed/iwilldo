@@ -9,12 +9,11 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
-import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import com.idanreed.iwilldo.TIMEOUT_MS
 import com.idanreed.iwilldo.core.Core
 import com.idanreed.iwilldo.freshDevice
-import com.idanreed.iwilldo.seedSpace
+import com.idanreed.iwilldo.MainActivity
 import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.RowKind
 import com.idanreed.iwilldo.shared.ViewModel
@@ -23,8 +22,8 @@ import kotlin.math.ceil
 import org.junit.Assert.assertEquals
 
 /**
- * Drives [PlanActivity] against the real Rust core on a replica with one
- * local space: seeds tasks through the core (quick capture onto the plan's
+ * Drives the app's Plan destination ([MainActivity]) against the real Rust
+ * core on a replica with one local space: seeds tasks through the core (quick capture onto the plan's
  * days, by date), performs real touch gestures (Compose touch injection:
  * MotionEvents into the activity's root view, long-press timing included,
  * with the test clock advanced between events so frame-driven auto-scroll
@@ -34,15 +33,14 @@ import org.junit.Assert.assertEquals
  * tests use [day] indices, not dates.
  */
 class PlanHarness(private val compose: ComposeTestRule) : AutoCloseable {
-    private val scenario: ActivityScenario<PlanActivity>
-    private lateinit var core: Core
+    private val scenario: ActivityScenario<MainActivity>
+    private val core: Core
 
     init {
-        freshDevice()
-        seedSpace()
-        scenario = ActivityScenario.launch(PlanActivity::class.java)
-        scenario.onActivity { core = ViewModelProvider(it)[Core::class.java] }
-        compose.waitUntil(TIMEOUT_MS) { vm().plan.days.size == 14 }
+        freshDevice(seed = true)
+        core = com.idanreed.iwilldo.core()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(TIMEOUT_MS) { vm().plan.days.size == 14 && compose.onAllNodesWithTag("plan-list").fetchSemanticsNodes().isNotEmpty() }
     }
 
     override fun close() {
@@ -52,8 +50,8 @@ class PlanHarness(private val compose: ComposeTestRule) : AutoCloseable {
 
     fun context(): android.content.Context = com.idanreed.iwilldo.context()
 
-    /** The core's current view model (read on the main thread). */
-    fun vm(): ViewModel = compose.runOnUiThread { core.view }
+    /** The core's current view model. */
+    fun vm(): ViewModel = core.view.value
 
     /** The date of the plan's [index]th day (0 = this week's Monday). */
     fun day(index: Int): String = vm().plan.days[index].date

@@ -112,8 +112,10 @@ private object WidgetColors {
     val green = ColorProvider(day = Color(0xFF2E7D32), night = Color(0xFF66BB6A))
 }
 
-private val ROW_HEIGHT = 36.dp
-private val HEADER_HEIGHT = 52.dp
+private val ROW_HEIGHT = 32.dp
+
+/** The title, the overdue line, the spacing and the padding. */
+private val CHROME_HEIGHT = 74.dp
 
 /** The widget's body for [today] (null: the core hasn't sent one yet). */
 @Composable
@@ -150,7 +152,7 @@ fun TodayWidgetContent(today: TodayWidgetVm?) {
             today == null -> Muted("Open IWillDo to load today's tasks")
             today.rows.isEmpty() -> Muted(today.empty)
             else -> {
-                val fits = (((size.height - HEADER_HEIGHT - 24.dp) / ROW_HEIGHT).toInt()).coerceAtLeast(1)
+                val fits = ((size.height - CHROME_HEIGHT) / ROW_HEIGHT).toInt().coerceAtLeast(1)
                 val shown = if (today.rows.size > fits) fits - 1 else today.rows.size
                 for (row in today.rows.take(shown.coerceAtLeast(1))) WidgetTaskRow(row)
                 val more = today.rows.size - shown.coerceAtLeast(1)

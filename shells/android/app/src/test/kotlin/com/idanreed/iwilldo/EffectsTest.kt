@@ -67,7 +67,7 @@ class EffectsTest {
     @Test
     fun authKeepsTheSessionTheCoreHandsIt() {
         val sessions = FakeSessions()
-        val auth = AuthEffects(sessions)
+        val auth = AuthEffects(sessions, browser = null)
         assertEquals(AuthResult.None, auth.answer(AuthOperation.Load))
         assertEquals(AuthResult.Done, auth.answer(AuthOperation.Store(session)))
         assertEquals(session, sessions.stored)
@@ -77,11 +77,34 @@ class EffectsTest {
         assertEquals(AuthResult.None, auth.answer(AuthOperation.Load))
     }
 
+    private val signIn = AuthOperation.SignIn("https://auth.example/", "iwilldo", "com.idanreed.iwilldo:/oauth2redirect", listOf("openid"))
+
+    /** The browser leg answers the core; a session it brings is stored before the answer. */
     @Test
-    fun signInIsAnErrorTheCoreShowsUntilTheBrowserFlowArrives() {
-        val auth = AuthEffects(FakeSessions())
-        val op = AuthOperation.SignIn("https://auth.example/", "iwilldo", "com.idanreed.iwilldo:/oauth2redirect", listOf("openid"))
-        assertEquals(AuthResult.Error(AuthEffects.SIGN_IN_NOT_YET), auth.answer(op))
+    fun signInRunsTheBrowserFlowAndStoresTheSession() {
+        val sessions = FakeSessions()
+        var asked: AuthOperation.SignIn? = null
+        val auth =
+            AuthEffects(sessions) { op, done ->
+                asked = op
+                done(AuthResult.Session(session))
+            }
+        assertEquals(AuthResult.Session(session), auth.answer(signIn))
+        assertEquals(signIn, asked)
+        assertEquals(session, sessions.stored)
+    }
+
+    @Test
+    fun aCancelledOrFailedSignInStoresNothing() {
+        val sessions = FakeSessions()
+        assertEquals(AuthResult.Cancelled, AuthEffects(sessions) { _, done -> done(AuthResult.Cancelled) }.answer(signIn))
+        assertEquals(AuthResult.Error("no"), AuthEffects(sessions) { _, done -> done(AuthResult.Error("no")) }.answer(signIn))
+        assertNull(sessions.stored)
+    }
+
+    @Test
+    fun withoutABrowserSignInIsAnErrorTheCoreShows() {
+        assertEquals(AuthResult.Error(AuthEffects.NO_BROWSER), AuthEffects(FakeSessions(), browser = null).answer(signIn))
     }
 
     @Test

@@ -1,0 +1,224 @@
+package com.idanreed.iwilldo
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.NatureVm
+import com.idanreed.iwilldo.shared.OverlayVm
+import com.idanreed.iwilldo.shared.PlanMode
+import com.idanreed.iwilldo.shared.RowKind
+import com.idanreed.iwilldo.shared.RowVm
+import com.idanreed.iwilldo.shared.ViewModel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The Android column of PLAN §5's matrix on a device, against the real Rust
+ * core: real taps, swipes and typing through the app's screens, asserted on
+ * the core's view model (the source of truth). The drag gestures are
+ * `plan/PlanDragTest`'s; the widget, the share target, the capture dialog
+ * and the sign-in have their own suites.
+ */
+@RunWith(AndroidJUnit4::class)
+class MobileFlowsTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private lateinit var scenario: ActivityScenario<MainActivity>
+    private lateinit var monday: String
+
+    @Before
+    fun launch() {
+        freshDevice(seed = true)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.awaitCore { it.plan.days.size == 14 }
+        monday = vm().plan.days[0].date
+    }
+
+    @After
+    fun close() {
+        scenario.close()
+        freshDevice()
+    }
+
+    /** Adds tasks on the plan's first day through the core and waits for them. */
+    private fun seed(vararg titles: String) {
+        for (t in titles) core().update(Event.Capture("$t @$monday"))
+        compose.awaitCore { day(it) == titles.toList() }
+        compose.waitUntil(TIMEOUT_MS) { !compose.exists("toast") || vm().toast?.undo == false }
+    }
+
+    /** The todo titles of the plan's first day. */
+    private fun day(vm: ViewModel = vm()): List<String> =
+        vm.plan.days[0].list.rows.filter { it.kind == RowKind.TASK }.map { it.title }
+
+    /** Every row of the view model titled [title] (plan, sources, detail). */
+    private fun rows(title: String, vm: ViewModel = vm()): List<RowVm> =
+        (vm.plan.days.flatMap { it.list.rows + it.list.done } + vm.sources.lists.flatMap { it.rows + it.done })
+            .filter { it.title == title }
+
+    @Test
+    fun aSwipeOpensTheScheduleSheetAndTheSnackbarUndoesTheMove() {
+        seed("I1", "I2")
+        compose.onNodeWithTag("task:I2").performTouchInput { swipeLeft() }
+        compose.awaitTag("dialog:choose")
+        compose.onNodeWithTag("choice:Stash", useUnmergedTree = true).performScrollTo()
+        compose.tap("choice:Stash")
+        // A day's task the core stashes leaves the day (docs/core.md, commands by row).
+        compose.awaitCore { day(it) == listOf("I1") }
+        compose.awaitCore { it.toast?.undo == true }
+        compose.tap("toast-undo")
+        compose.awaitCore { day(it) == listOf("I1", "I2") }
+    }
+
+    @Test
+    fun selectModeRunsBulkActionsOnTheSelection() {
+        seed("I1", "I2", "I3")
+        compose.tap("menu")
+        compose.tap("menu:select")
+        compose.awaitCore { it.layout.selectMode }
+        compose.tap("task:I1")
+        compose.tap("task:I3")
+        compose.awaitCore { it.selection.count == 2u }
+        compose.tap("bulk:Stash")
+        compose.awaitCore { day(it) == listOf("I2") }
+        compose.tap("select-close")
+        compose.awaitCore { !it.layout.selectMode }
+    }
+
+    @Test
+    fun theDetailEditsTitleNatureAndChecklist() {
+        seed("I1")
+        compose.tap("task:I1")
+        compose.awaitTag("detail")
+        compose.tap("nature:red")
+        compose.awaitCore { rows("I1", it).all { r -> r.nature == NatureVm.RED } }
+        compose.tap("detail-title")
+        compose.awaitTag("editor-field")
+        compose.onNodeWithTag("editor-field").performTextClearance()
+        compose.onNodeWithTag("editor-field").performTextInput("Renamed")
+        compose.tap("editor-save")
+        compose.awaitCore { it.detail?.title == "Renamed" }
+        compose.tap("checklist-add")
+        compose.awaitTag("editor-field")
+        compose.onNodeWithTag("editor-field").performTextInput("First step")
+        compose.tap("editor-save")
+        compose.awaitCore { d -> d.detail?.checklist?.rows?.any { it.title == "First step" } == true }
+        compose.tap("detail-back")
+        compose.awaitCore { !it.layout.detailVisible }
+        compose.awaitCore { day(it) == listOf("Renamed") }
+    }
+
+    @Test
+    fun aTaskBecomesARecurringTemplate() {
+        seed("Water plants")
+        compose.tap("task:Water plants")
+        compose.awaitTag("detail")
+        compose.onNodeWithTag("action:Convert to template", useUnmergedTree = true).performScrollTo()
+        compose.tap("action:Convert to template")
+        compose.awaitTag("dialog:rule")
+        compose.tap("rule-freq:weekly")
+        compose.tap("rule-day:0")
+        compose.tap("dialog-save")
+        compose.waitUntil(TIMEOUT_MS) { !compose.exists("dialog:rule") }
+        // The template lives in the Inbox's section, with its rule in words.
+        compose.showInbox()
+        compose.awaitCore { v -> v.sources.lists.flatMap { it.rows }.any { it.title == "Water plants" && it.kind == RowKind.TEMPLATE } }
+    }
+
+    @Test
+    fun searchFindsAndGoesToATask() {
+        seed("Buy paint", "Call mum")
+        compose.tap("search")
+        compose.awaitTag("search-field")
+        compose.onNodeWithTag("search-field").performTextInput("pai")
+        compose.awaitCore { (it.overlay as? OverlayVm.Search)?.results?.map { r -> r.title } == listOf("Buy paint") }
+        compose.tap("task:Buy paint")
+        compose.awaitCore { it.overlay == null }
+    }
+
+    @Test
+    fun theTrashRestores() {
+        seed("Old idea", "Keep")
+        compose.tap("task:Old idea")
+        compose.awaitTag("detail")
+        compose.onNodeWithTag("action:Move to trash", useUnmergedTree = true).performScrollTo()
+        compose.tap("action:Move to trash")
+        compose.awaitCore { day(it) == listOf("Keep") }
+        compose.awaitCore { !it.layout.detailVisible || it.detail == null }
+        if (compose.exists("detail-back")) compose.tap("detail-back")
+        compose.tap("menu")
+        compose.tap("menu:trash")
+        compose.awaitTag("restore:Old idea")
+        compose.tap("restore:Old idea")
+        compose.awaitCore { (it.overlay as? OverlayVm.Trash)?.rows?.isEmpty() == true }
+        compose.tap("overlay-back")
+        compose.awaitCore { it.overlay == null && day(it).toSet() == setOf("Old idea", "Keep") }
+    }
+
+    /** Opens the core's action menu for the source entry [title] (opening the drawer if needed). */
+    private fun entryMenu(title: String) {
+        val shown = runCatching { compose.onNodeWithTag("entry-menu:$title", useUnmergedTree = true).assertIsDisplayed() }.isSuccess
+        if (!shown) compose.tap("open-sources")
+        compose.tap("entry-menu:$title")
+        compose.awaitTag("dialog:choose")
+    }
+
+    private fun choose(label: String) {
+        compose.awaitTag("choice:$label")
+        compose.onNodeWithTag("choice:$label", useUnmergedTree = true).performScrollTo()
+        compose.tap("choice:$label")
+    }
+
+    @Test
+    fun projectsAreCreatedEditedAndDeleted() {
+        compose.tap("tab:sources")
+        entryMenu("Inbox")
+        choose("New project below")
+        compose.awaitTag("editor-field")
+        compose.onNodeWithTag("editor-field").performTextInput("Garden")
+        compose.tap("editor-save")
+        compose.awaitCore { v -> v.sources.entries.any { it.title == "Garden" } }
+
+        entryMenu("Garden")
+        choose("Edit project…")
+        compose.awaitTag("dialog:project")
+        compose.tap("color:green")
+        compose.tap("dialog-save")
+        compose.awaitCore { v -> v.sources.entries.any { it.title == "Garden" && it.color == "green" } }
+
+        entryMenu("Garden")
+        choose("Delete project")
+        compose.tap("dialog-confirm")
+        compose.awaitCore { v -> v.sources.entries.none { it.title == "Garden" } }
+    }
+
+    @Test
+    fun thePlanTogglesTodayAndMovesByWeeks() {
+        val title = vm().plan.title
+        compose.tap("plan-mode:today")
+        compose.awaitCore { it.plan.mode == PlanMode.TODAY && it.plan.days.size == 1 }
+        compose.tap("plan-mode:two_weeks")
+        compose.awaitCore { it.plan.mode == PlanMode.TWOWEEKS && it.plan.days.size == 14 }
+        compose.tap("next-week")
+        compose.awaitCore { it.plan.title != title }
+        assertNotEquals(monday, vm().plan.days[0].date)
+        compose.tap("this-week")
+        compose.awaitCore { it.plan.title == title }
+        assertEquals(monday, vm().plan.days[0].date)
+        assertTrue(compose.exists("plan-list"))
+    }
+}

@@ -1,14 +1,13 @@
 package com.idanreed.iwilldo
 
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.idanreed.iwilldo.core.Core
+import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.SettingsEvent
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,54 +16,50 @@ import org.junit.runner.RunWith
  * End to end on a device: Compose → Kotlin bridge → BoltFFI/JNI → Crux core
  * → EffectRouter → the Rust store worker (`DeviceStore`, rusqlite), and back.
  * Tasks captured and toggled in the UI are still there, with their done
- * state, after a configuration change (same Rust core) and after closing and
- * relaunching the activity, where a new Rust core can only have them from
- * SQLite.
+ * state, after a configuration change (same Rust core) and after the
+ * process's core is closed and a new one opened on the same file (a
+ * relaunch), where they can only come from SQLite.
  */
 @RunWith(AndroidJUnit4::class)
 class PersistenceTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before
-    fun aDeviceWithOneSpace() {
-        freshDevice()
-        seedSpace()
-    }
-
     @After fun clean() = freshDevice()
 
     @Test
     fun tasksSurviveRecreationAndRelaunch() {
+        freshDevice(seed = true)
         val coresBefore = Core.opened.get()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             compose.awaitText("space", "Personal")
             compose.showInbox()
             compose.addTask("Buy milk")
             compose.addTask("Call mum")
-            compose.onNodeWithTag("task:Call mum").performClick()
+            compose.tap("check:Call mum")
             compose.awaitTask("Call mum", done = true)
 
             // Configuration change: the same Rust core, re-rendered.
             scenario.recreate()
             compose.awaitTask("Buy milk", done = false)
             compose.awaitTask("Call mum", done = true)
-            assertEquals("recreate() keeps the core", coresBefore + 1, Core.opened.get())
+            assertEquals("recreate() keeps the core", coresBefore, Core.opened.get())
         }
 
-        // Closing finished the activity: its Core was cleared, which dropped
-        // the Rust core after flushing its writes. A new launch opens a new
-        // core whose only source for the tasks is the SQLite file.
+        // A relaunch: closing the core flushes its writes, and the new core's
+        // only source for the tasks is the SQLite file.
+        relaunchProcess()
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.showInbox()
             compose.awaitTask("Buy milk", done = false)
             compose.awaitTask("Call mum", done = true)
-            assertEquals("a relaunch opens a new core", coresBefore + 2, Core.opened.get())
+            assertEquals("a relaunch opens a new core", coresBefore + 1, Core.opened.get())
 
             // And it keeps working: toggle back, relaunch once more.
-            compose.onNodeWithTag("task:Call mum").performClick()
+            compose.tap("check:Call mum")
             compose.awaitTask("Call mum", done = false)
         }
 
+        relaunchProcess()
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.showInbox()
             compose.awaitTask("Buy milk", done = false)
@@ -72,14 +67,20 @@ class PersistenceTest {
         }
     }
 
+    /**
+     * A fresh device welcomes and asks to sign in. The sign-in runs against a
+     * local address nothing answers on (a debug build's server override), so
+     * the browser leg fails at discovery and the core says why; nothing
+     * reaches a real server.
+     */
     @Test
     fun aFreshDeviceWelcomesAndAsksToSignIn() {
         freshDevice()
         ActivityScenario.launch(MainActivity::class.java).use {
-            compose.waitUntil(TIMEOUT_MS) { compose.exists("welcome") }
-            compose.onNodeWithTag("sign-in").performClick()
-            // The browser sign-in comes with M3: the core shows why it can't.
-            compose.waitUntil(TIMEOUT_MS) { compose.texts("toast-message").any { it.contains("sign in") } }
+            compose.awaitTag("welcome")
+            core().update(Event.Settings(SettingsEvent.SetServer("http://127.0.0.1:9", "http://127.0.0.1:9/application/o/iwilldo/")))
+            compose.tap("sign-in")
+            compose.waitUntil(TIMEOUT_MS) { compose.texts("toast-message").any { it.startsWith("Couldn't sign in") } }
         }
     }
 }

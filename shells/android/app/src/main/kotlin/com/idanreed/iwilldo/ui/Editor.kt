@@ -48,7 +48,7 @@ import com.idanreed.iwilldo.shared.Event
  * create. Validation errors are the core's (`EditingVm.error`).
  */
 @Composable
-fun EditorHost(editing: EditingVm, dialog: DialogVm?, send: (Event) -> Unit, modifier: Modifier = Modifier, autoFocus: Boolean = true) {
+fun EditorHost(editing: EditingVm, dialog: DialogVm?, send: (Event) -> Unit, modifier: Modifier = Modifier, autoFocus: Boolean = !LocalInlineDialogs.current) {
     var value by
         remember(editing.kind, editing.row, editing.text) {
             mutableStateOf(TextFieldValue(editing.text, TextRange(editing.text.length)))
