@@ -1,0 +1,354 @@
+{
+  "format": "iwilldo-wbd-diff/1",
+  "note": "regression corpus: identical on both servers when recorded",
+  "script": {
+    "format": "iwilldo-wbd-diff/1",
+    "seed": 20261221,
+    "case": 4,
+    "second_space": false,
+    "steps": [
+      {
+        "kind": "mcp",
+        "tool": "list_projects",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}"
+        },
+        "capture": {
+          "inbox": "- Inbox",
+          "inbox_s": "section: Inbox"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "delete_projects",
+        "who": "partner",
+        "args": {
+          "ids": [
+            "${inbox}"
+          ],
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": [
+            {
+              "title": "  "
+            }
+          ]
+        }
+      },
+      {
+        "kind": "rest",
+        "method": "GET",
+        "path": "/spaces/${space}/daily-lists/${today-8}/items",
+        "who": "partner"
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_folder",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "title": "f1 phone"
+        },
+        "capture": {
+          "f1": "folder: f1 phone"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_project",
+        "who": "partner",
+        "args": {
+          "projectId": "${inbox}",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "search",
+        "who": "partner",
+        "args": {
+          "query": "oven",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_items",
+        "who": "owner",
+        "args": {
+          "ids": [
+            "missing"
+          ]
+        }
+      },
+      {
+        "kind": "rest",
+        "method": "GET",
+        "path": "/spaces/${space}/daily-lists/${today+6}/items",
+        "who": "partner"
+      },
+      {
+        "kind": "mcp",
+        "tool": "list_projects",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "search",
+        "who": "partner",
+        "args": {
+          "limit": 5,
+          "query": "orde",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": [
+            {
+              "title": "t2 nails"
+            },
+            {
+              "sectionId": "${inbox_s}",
+              "title": "t3 salad"
+            },
+            {
+              "date": "${today-9}",
+              "nature": "unknown",
+              "sectionId": "${inbox_s}",
+              "title": "t4 fix"
+            }
+          ]
+        },
+        "capture": {
+          "t2": "t2 nails",
+          "t3": "t3 salad",
+          "t4": "t4 fix"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "partner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": [
+            {
+              "title": "  "
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_folders",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "updates": [
+            {
+              "id": "${f1}",
+              "title": "f1r5 email"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_tasks",
+        "who": "owner",
+        "args": {
+          "updates": [
+            {
+              "assignee": "${email.partner}",
+              "content": "note email",
+              "id": "${t2}",
+              "state": "done"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_folders",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "updates": [
+            {
+              "id": "${f1}"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "list_projects",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_project",
+        "who": "owner",
+        "args": {
+          "projectId": "${inbox}",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_agenda",
+        "who": "partner",
+        "args": {
+          "from": "${today-12}",
+          "includeDone": true,
+          "spaceId": "${space}",
+          "to": "${today+12}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_items",
+        "who": "owner",
+        "args": {
+          "ids": [
+            "${t2}",
+            "${t3}",
+            "${t4}"
+          ],
+          "spaceId": "${space}"
+        }
+      }
+    ]
+  },
+  "expected": [
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_s>) · 0"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "Nothing was applied. Entry #1: the inbox cannot be deleted"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_tasks: Too small: expected string to have >=1 characters at tasks[0].title"
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "items": []
+      }
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created folder:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_s>) · 0\n- folder: f1 phone (<f1>)"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "# Inbox (<inbox>) [inbox]\n## Inbox (<inbox_s>) · 0 items"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "No matches."
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "### Not found: missing"
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "items": []
+      }
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_s>) · 0\n- folder: f1 phone (<f1>)"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "No matches."
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created 3 tasks:\n- [ ] t2 nails (<t2>) · in Inbox\n- [ ] t3 salad (<t3>) · in Inbox\n- [ ] t4 fix (<t4>) · <today-9> · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_tasks: Too small: expected string to have >=1 characters at tasks[0].title"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Updated 1 folders:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 3 todo\n  - section: Inbox (<inbox_s>) · 3\n- folder: f1r5 email (<f1>)"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Updated 1 tasks:\n- [x] t2 nails (<t2>) · for <email.partner> · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "Nothing was applied. Entry #1: nothing to change"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 2 todo\n  - section: Inbox (<inbox_s>) · 2\n- folder: f1r5 email (<f1>)"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "# Inbox (<inbox>) [inbox]\n## Inbox (<inbox_s>) · 2 items\n- [ ] t3 salad (<t3>)\n- [ ] t4 fix (<t4>) · <today-9>"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "## Overdue (scheduled before <today-12>)\n- none\n## <today-12> <weekday> · free\n## <today-11> <weekday> · free\n## <today-10> <weekday> · free\n## <today-9> <weekday>\n- [ ] t4 fix (<t4>) · <today-9> · in Inbox · by <email.owner> · via Claude\n## <today-8> <weekday> · free\n## <today-7> <weekday> · free\n## <today-6> <weekday> · free\n## <today-5> <weekday> · free\n## <today-4> <weekday> · free\n## <today-3> <weekday> · free\n## <today-2> <weekday> · free\n## <today-1> <weekday> · free\n## <today> <weekday> · free\n## <today+1> <weekday> · free\n## <today+2> <weekday> · free\n## <today+3> <weekday> · free\n## <today+4> <weekday> · free\n## <today+5> <weekday> · free\n## <today+6> <weekday> · free\n## <today+7> <weekday> · free\n## <today+8> <weekday> · free\n## <today+9> <weekday> · free\n## <today+10> <weekday> · free\n## <today+11> <weekday> · free\n## <today+12> <weekday> · free\n## Stash\n- none"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "### Task\n- [x] t2 nails (<t2>) · for <email.partner> · in Inbox\ncontent:\nnote email\n\n### Task\n- [ ] t3 salad (<t3>) · in Inbox\n\n### Task\n- [ ] t4 fix (<t4>) · <today-9> · in Inbox"
+    }
+  ]
+}

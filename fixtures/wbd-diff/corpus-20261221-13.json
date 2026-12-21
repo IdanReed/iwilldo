@@ -1,0 +1,648 @@
+{
+  "format": "iwilldo-wbd-diff/1",
+  "note": "regression corpus: identical on both servers when recorded",
+  "script": {
+    "format": "iwilldo-wbd-diff/1",
+    "seed": 20261221,
+    "case": 13,
+    "second_space": false,
+    "steps": [
+      {
+        "kind": "mcp",
+        "tool": "list_projects",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}"
+        },
+        "capture": {
+          "inbox": "- Inbox",
+          "inbox_s": "section: Inbox"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "list_projects",
+        "who": "partner",
+        "args": {}
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": [
+            {
+              "sectionId": "${gone_section}",
+              "stash": true,
+              "title": "t1 report"
+            },
+            {
+              "title": "t2 garden"
+            }
+          ]
+        },
+        "capture": {
+          "t1": "t1 report",
+          "t2": "t2 garden"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_agenda",
+        "who": "partner",
+        "args": {
+          "from": "${today+3}",
+          "includeDone": true,
+          "to": "${today+14}"
+        }
+      },
+      {
+        "kind": "raw",
+        "who": "owner",
+        "body": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "content-type": "application/json"
+        }
+      },
+      {
+        "kind": "rest",
+        "method": "GET",
+        "path": "/spaces/${space}/sections/${inbox_s}/items",
+        "who": "partner"
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_items",
+        "who": "partner",
+        "args": {
+          "ids": [
+            "missing"
+          ]
+        }
+      },
+      {
+        "kind": "rest",
+        "method": "GET",
+        "path": "/spaces/${space}/daily-lists/${today+10}/items?state=done",
+        "who": "partner"
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": [
+            {
+              "checklist": [
+                "item 0 call",
+                "item 1 gift"
+              ],
+              "date": "${today+10}",
+              "title": "t3 pay"
+            },
+            {
+              "checklist": [
+                "item 0 review",
+                "item 1 laundry"
+              ],
+              "date": "${today+8}",
+              "title": "t4 river"
+            },
+            {
+              "title": "t5 walk"
+            }
+          ]
+        },
+        "capture": {
+          "t3": "t3 pay",
+          "t4": "t4 river",
+          "t5": "t5 walk"
+        }
+      },
+      {
+        "kind": "raw",
+        "who": "owner",
+        "body": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"},{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"resources/list\"}]",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "content-type": "application/json"
+        }
+      },
+      {
+        "kind": "raw",
+        "who": "owner",
+        "body": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"},{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"resources/list\"}]",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "content-type": "application/json"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "schedule_tasks",
+        "who": "owner",
+        "args": {
+          "changes": [
+            {
+              "date": null,
+              "id": "${t3}"
+            },
+            {
+              "date": "${today-6}",
+              "id": "${t4}"
+            }
+          ],
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "tasks": [
+            {
+              "checklist": [
+                "item 0 music",
+                "item 1 zebra",
+                "item 2 garden"
+              ],
+              "nature": "unknown",
+              "stash": true,
+              "title": "t6 lamp"
+            }
+          ]
+        },
+        "capture": {
+          "t6": "t6 lamp"
+        }
+      },
+      {
+        "kind": "rest",
+        "method": "GET",
+        "path": "/spaces/${space}/sections/${inbox_s}/items?taskState=done",
+        "who": "partner"
+      },
+      {
+        "kind": "mcp",
+        "tool": "schedule_tasks",
+        "who": "owner",
+        "args": {
+          "changes": [
+            {
+              "id": "${t3}",
+              "stash": false
+            }
+          ],
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_tasks",
+        "who": "owner",
+        "args": {
+          "updates": [
+            {
+              "id": "${t6}",
+              "nature": "unknown"
+            },
+            {
+              "id": "${t3}",
+              "state": "done"
+            },
+            {
+              "id": "${t6}"
+            },
+            {
+              "assignee": "nobody@example.test",
+              "id": "${t6}"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_agenda",
+        "who": "owner",
+        "args": {
+          "from": "${today+2}",
+          "includeStash": false,
+          "spaceId": "${space}",
+          "to": "${today+11}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_project",
+        "who": "owner",
+        "args": {
+          "offset": -1,
+          "projectId": "p"
+        }
+      },
+      {
+        "kind": "raw",
+        "who": "owner",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "search",
+        "who": "partner",
+        "args": {
+          "query": "rive"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": [
+            {
+              "checklist": [
+                "item 0 fix",
+                "item 1 garden"
+              ],
+              "sectionId": "${inbox_s}",
+              "title": "t7 quiz"
+            },
+            {
+              "date": "${today-7}",
+              "sectionId": "${inbox_s}",
+              "title": "t8 kitchen"
+            },
+            {
+              "content": "about needle",
+              "sectionId": "${inbox_s}",
+              "title": "t9 mirror"
+            }
+          ]
+        },
+        "capture": {
+          "t7": "t7 quiz",
+          "t8": "t8 kitchen",
+          "t9": "t9 mirror"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "tasks": [
+            {
+              "checklist": [
+                "item 0 laundry",
+                "item 1 review"
+              ],
+              "title": "t10 kitchen"
+            },
+            {
+              "content": "about ship",
+              "nature": "green",
+              "sectionId": "${inbox_s}",
+              "title": "t11 olives"
+            }
+          ]
+        },
+        "capture": {
+          "t10": "t10 kitchen",
+          "t11": "t11 olives"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": []
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_agenda",
+        "who": "owner",
+        "args": {
+          "from": "${today-3}",
+          "includeOverdue": true,
+          "spaceId": "${space}",
+          "to": "${today-3}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "delete_projects",
+        "who": "owner",
+        "args": {
+          "ids": [
+            "${inbox}"
+          ],
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_folder",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "title": "f12 visa"
+        },
+        "capture": {
+          "f12": "folder: f12 visa"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "schedule_tasks",
+        "who": "owner",
+        "args": {
+          "changes": [
+            {
+              "date": null,
+              "id": "${t11}"
+            },
+            {
+              "id": "${t4}",
+              "stash": false
+            }
+          ],
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "list_projects",
+        "who": "owner",
+        "args": {}
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_project",
+        "who": "owner",
+        "args": {
+          "projectId": "${inbox}",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_agenda",
+        "who": "owner",
+        "args": {
+          "from": "${today-12}",
+          "includeDone": true,
+          "to": "${today+12}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_items",
+        "who": "owner",
+        "args": {
+          "ids": [
+            "${t3}",
+            "${t4}",
+            "${t5}",
+            "${t6}",
+            "${t7}",
+            "${t8}",
+            "${t9}",
+            "${t10}",
+            "${t11}"
+          ]
+        }
+      }
+    ]
+  },
+  "expected": [
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_s>) · 0"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_s>) · 0"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "Nothing was applied. Entry #1: section <id:1> not found"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "## Overdue (scheduled before <today+3>)\n- none\n## <today+3> <weekday> · free\n## <today+4> <weekday> · free\n## <today+5> <weekday> · free\n## <today+6> <weekday> · free\n## <today+7> <weekday> · free\n## <today+8> <weekday> · free\n## <today+9> <weekday> · free\n## <today+10> <weekday> · free\n## <today+11> <weekday> · free\n## <today+12> <weekday> · free\n## <today+13> <weekday> · free\n## <today+14> <weekday> · free\n## Stash\n- none"
+    },
+    {
+      "kind": "http",
+      "status": 202,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8"
+      },
+      "body": ""
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "items": []
+      }
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "### Not found: missing"
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "items": []
+      }
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created 3 tasks:\n- [ ] t3 pay (<t3>) · <today+10> · checklist 0/2 · in Inbox\n- [ ] t4 river (<t4>) · <today+8> · checklist 0/2 · in Inbox\n- [ ] t5 walk (<t5>) · in Inbox"
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": [
+        {
+          "id": 1,
+          "jsonrpc": "2.0",
+          "result": {}
+        },
+        {
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          },
+          "id": 2,
+          "jsonrpc": "2.0"
+        }
+      ]
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": [
+        {
+          "id": 1,
+          "jsonrpc": "2.0",
+          "result": {}
+        },
+        {
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          },
+          "id": 2,
+          "jsonrpc": "2.0"
+        }
+      ]
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Changed 2 tasks:\n- [ ] t3 pay (<t3>) · checklist 0/2 · in Inbox\n- [ ] t4 river (<t4>) · <today-6> · checklist 0/2 · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created 1 tasks:\n- [ ] t6 lamp (<t6>) · stash · checklist 0/3 · in Inbox"
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "items": []
+      }
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Changed 1 tasks:\n- [ ] t3 pay (<t3>) · checklist 0/2 · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "Nothing was applied. Entry #4: no member has email nobody@example.test"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "## Overdue (scheduled before <today+2>)\n- [ ] t4 river (<t4>) · <today-6> · checklist 0/2 · in Inbox\n## <today+2> <weekday> · free\n## <today+3> <weekday> · free\n## <today+4> <weekday> · free\n## <today+5> <weekday> · free\n## <today+6> <weekday> · free\n## <today+7> <weekday> · free\n## <today+8> <weekday> · free\n## <today+9> <weekday> · free\n## <today+10> <weekday> · free\n## <today+11> <weekday> · free"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_project: Too small: expected number to be >=0 at offset"
+    },
+    {
+      "kind": "http",
+      "status": 406,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "error": {
+          "code": -32000,
+          "message": "Not Acceptable: Client must accept both application/json and text/event-stream"
+        },
+        "id": null,
+        "jsonrpc": "2.0"
+      }
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "- [ ] t4 river (<t4>) · <today-6> · checklist 0/2 · in Inbox · by <email.owner> · via Claude"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created 3 tasks:\n- [ ] t7 quiz (<t7>) · checklist 0/2 · in Inbox\n- [ ] t8 kitchen (<t8>) · <today-7> · in Inbox\n- [ ] t9 mirror (<t9>) · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created 2 tasks:\n- [ ] t10 kitchen (<t10>) · checklist 0/2 · in Inbox\n- [ ] t11 olives (<t11>) · green · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_tasks: Too small: expected array to have >=1 items at tasks"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "## Overdue (scheduled before <today-3>)\n- [ ] t8 kitchen (<t8>) · <today-7> · in Inbox\n- [ ] t4 river (<t4>) · <today-6> · checklist 0/2 · in Inbox\n## <today-3> <weekday> · free\n## Stash\n- [ ] t6 lamp (<t6>) · stash · checklist 0/3 · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "Nothing was applied. Entry #1: the inbox cannot be deleted"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created folder:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 9 todo\n  - section: Inbox (<inbox_s>) · 9\n- folder: f12 visa (<f12>)"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Changed 2 tasks:\n- [ ] t11 olives (<t11>) · green · in Inbox\n- [ ] t4 river (<t4>) · <today-6> · checklist 0/2 · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 9 todo\n  - section: Inbox (<inbox_s>) · 9\n- folder: f12 visa (<f12>)"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "# Inbox (<inbox>) [inbox]\n## Inbox (<inbox_s>) · 9 items\n- [ ] t3 pay (<t3>) · checklist 0/2\n- [ ] t4 river (<t4>) · <today-6> · checklist 0/2\n- [ ] t5 walk (<t5>)\n- [ ] t6 lamp (<t6>) · stash · checklist 0/3\n- [ ] t7 quiz (<t7>) · checklist 0/2\n- [ ] t8 kitchen (<t8>) · <today-7>\n- [ ] t9 mirror (<t9>)\n- [ ] t10 kitchen (<t10>) · checklist 0/2\n- [ ] t11 olives (<t11>) · green"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "## Overdue (scheduled before <today-12>)\n- none\n## <today-12> <weekday> · free\n## <today-11> <weekday> · free\n## <today-10> <weekday> · free\n## <today-9> <weekday> · free\n## <today-8> <weekday> · free\n## <today-7> <weekday>\n- [ ] t8 kitchen (<t8>) · <today-7> · in Inbox\n## <today-6> <weekday>\n- [ ] t4 river (<t4>) · <today-6> · checklist 0/2 · in Inbox\n## <today-5> <weekday> · free\n## <today-4> <weekday> · free\n## <today-3> <weekday> · free\n## <today-2> <weekday> · free\n## <today-1> <weekday> · free\n## <today> <weekday> · free\n## <today+1> <weekday> · free\n## <today+2> <weekday> · free\n## <today+3> <weekday> · free\n## <today+4> <weekday> · free\n## <today+5> <weekday> · free\n## <today+6> <weekday> · free\n## <today+7> <weekday> · free\n## <today+8> <weekday> · free\n## <today+9> <weekday> · free\n## <today+10> <weekday> · free\n## <today+11> <weekday> · free\n## <today+12> <weekday> · free\n## Stash\n- [ ] t6 lamp (<t6>) · stash · checklist 0/3 · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "### Task\n- [ ] t3 pay (<t3>) · checklist 0/2 · in Inbox\nchecklist:\n- [ ] item 0 call (<id:2>)\n- [ ] item 1 gift (<id:3>)\n\n### Task\n- [ ] t4 river (<t4>) · <today-6> · checklist 0/2 · in Inbox\nchecklist:\n- [ ] item 0 review (<id:4>)\n- [ ] item 1 laundry (<id:5>)\n\n### Task\n- [ ] t5 walk (<t5>) · in Inbox\n\n### Task\n- [ ] t6 lamp (<t6>) · stash · checklist 0/3 · in Inbox\nchecklist:\n- [ ] item 0 music (<id:6>)\n- [ ] item 1 zebra (<id:7>)\n- [ ] item 2 garden (<id:8>)\n\n### Task\n- [ ] t7 quiz (<t7>) · checklist 0/2 · in Inbox\nchecklist:\n- [ ] item 0 fix (<id:9>)\n- [ ] item 1 garden (<id:10>)\n\n### Task\n- [ ] t8 kitchen (<t8>) · <today-7> · in Inbox\n\n### Task\n- [ ] t9 mirror (<t9>) · in Inbox\ncontent:\nabout needle\n\n### Task\n- [ ] t10 kitchen (<t10>) · checklist 0/2 · in Inbox\nchecklist:\n- [ ] item 0 laundry (<id:11>)\n- [ ] item 1 review (<id:12>)\n\n### Task\n- [ ] t11 olives (<t11>) · green · in Inbox\ncontent:\nabout ship"
+    }
+  ]
+}
