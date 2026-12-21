@@ -125,7 +125,7 @@ Built-in background photos (`preset:` links) are not files and are only counted.
 - `imported`: users (with a subject), spaces, memberships, agents (revoked), token hashes, registers; folders, projects, sections, tasks (done, trashed, scheduled, stashed, instances), checklist items (of trashed tasks), templates, instance tombstones, orphan entries and checklist items skipped. `spaces`: the same per space.
 - `archived`: notes (trashed), comments, attachments (bytes, index rows, problems), mindmaps and nodes, time rows.
 - `converted`: roles → member, changed rules, re-homed items, truncated fields, replayed legacy migrations.
-- `skipped`: deleted spaces (name, owner, tasks), plain tokens per user, revoked agents' tokens, invites (pending, accepted, expired), stale trash rows, preset backgrounds, other non-empty cut tables.
+- `skipped`: deleted spaces (name, owner, tasks), plain tokens per user, revoked agents' tokens, invites (pending, accepted, expired), stale trash rows, preset backgrounds; `dropped`: data of kept rows that neither IWillDo nor the archive needs, counted by reason (password hashes, `googleEmail`, `emailVerifiedAt`, Yjs documents whose Markdown is kept, the fork's member and agent profile copies, its sync logs and state, derived indexes, migration markers, migrated legacy tables); `tables`: every other non-empty table by `<database>.<table>` (public links, calendars, backups, email, and any table the importer doesn't know). The fixtures' tests require every table to be imported, archived, dropped for a stated reason or a known cut table, and no warnings.
 - `warnings`: every repair above, with ids.
 
 ## 6. Goldens
