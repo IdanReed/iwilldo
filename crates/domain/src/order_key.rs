@@ -10,6 +10,11 @@
 //! and as stored values, including keys that end in `'0'`; generated keys
 //! keep Idid's rules. Where no key fits between two bounds, `key_between`
 //! returns `None` and `plan_move` re-keys.
+//!
+//! Why generated keys never end in `'0'`: `'0'` is the smallest digit, so no
+//! string sorts strictly between `k` and `k + "0…0"`. A generated key always
+//! leaves room before it; a fork key such as `V0` may not (nothing fits
+//! between `V` and `V0`), and [`key_between`] then returns `None`.
 
 /// An order key: compare as plain strings; ties are broken by id.
 pub type OrderKey = String;
@@ -27,29 +32,45 @@ fn digit_value(c: u8) -> usize {
         .expect("validated key contains only base-62 digits")
 }
 
-/// Non-empty, base-62 only, not ending in `'0'`, at most [`MAX_KEY_LEN`].
+/// A key that may be stored and used as a bound: non-empty, base-62 only, at
+/// most [`MAX_KEY_LEN`]. Fork keys ending in `'0'` (`a0`) are valid.
 pub fn is_valid_key(key: &str) -> bool {
-    !key.is_empty()
-        && key.len() <= MAX_KEY_LEN
-        && key.bytes().all(|b| DIGITS.contains(&b))
-        && !key.ends_with('0')
+    !key.is_empty() && key.len() <= MAX_KEY_LEN && key.bytes().all(|b| DIGITS.contains(&b))
 }
 
-/// A key strictly between `before` and `after` (`None` = open end). `None`
-/// if a bound is not a valid key, if `before >= after`, or if the result
-/// would exceed [`MAX_KEY_LEN`]; callers then use [`plan_move`]'s rebalance.
+/// A key this module could have generated: valid and not ending in `'0'`
+/// (every key [`key_between`] and [`spread_keys`] return is canonical).
+pub fn is_canonical_key(key: &str) -> bool {
+    is_valid_key(key) && !key.ends_with('0')
+}
+
+/// A canonical key strictly between `before` and `after` (`None` = open
+/// end). `None` if a bound is not a valid key, if `before >= after`, if no
+/// key fits (`after` is `before` followed only by `'0'`s, e.g. `V`/`V0`), or
+/// if the result would exceed [`MAX_KEY_LEN`]; callers then use
+/// [`plan_move`]'s rebalance.
 pub fn key_between(before: Option<&str>, after: Option<&str>) -> Option<String> {
     if before.is_some_and(|k| !is_valid_key(k)) || after.is_some_and(|k| !is_valid_key(k)) {
         return None;
     }
     let a = before.unwrap_or("");
-    if after.is_some_and(|b| a >= b) {
-        return None;
+    if let Some(b) = after {
+        if a >= b {
+            return None;
+        }
+        // `b` = `a` + zeros: nothing sorts strictly between them.
+        if b.strip_prefix(a)
+            .is_some_and(|rest| rest.bytes().all(|c| c == b'0'))
+        {
+            return None;
+        }
     }
     let key = midpoint(a.as_bytes(), after.map(str::as_bytes));
     (key.len() <= MAX_KEY_LEN).then_some(key)
 }
 
+/// Precondition (checked by `key_between`): `a < b` as strings and `b` is not
+/// `a` followed only by zeros, so the stripped `b` below is never empty.
 fn midpoint(a: &[u8], b: Option<&[u8]>) -> String {
     if let Some(b) = b {
         // Shared prefix (with `a` padded by '0') is copied through.
@@ -78,7 +99,7 @@ fn midpoint(a: &[u8], b: Option<&[u8]>) -> String {
     }
 }
 
-/// `n` valid, strictly increasing keys spread evenly over the key space.
+/// `n` canonical, strictly increasing keys spread evenly over the key space.
 pub fn spread_keys(n: usize) -> Vec<String> {
     let base = DIGITS.len() as u128;
     let mut width = 1u32;
@@ -100,16 +121,45 @@ pub fn spread_keys(n: usize) -> Vec<String> {
         .collect()
 }
 
+/// `n` canonical, strictly increasing keys strictly between `before` and
+/// `after` (bisection), or `None` if they don't fit (see [`key_between`]).
+pub fn keys_between(before: Option<&str>, after: Option<&str>, n: usize) -> Option<Vec<String>> {
+    if n == 0 {
+        return Some(Vec::new());
+    }
+    let mid = key_between(before, after)?;
+    let left = keys_between(before, Some(&mid), (n - 1) / 2)?;
+    let right = keys_between(Some(&mid), after, n - 1 - (n - 1) / 2)?;
+    let mut keys = left;
+    keys.push(mid);
+    keys.extend(right);
+    Some(keys)
+}
+
 /// Order-key writes that put `moved` at index `to` of `ordered` (current
 /// display order as `(uuid, order_key)`, i.e. sorted by key then uuid; `to`
 /// indexes the list without `moved`). `moved` may be absent from `ordered`
 /// (a new habit). Usually one write; when the neighbours tie or keys are
 /// exhausted, every habit is re-keyed.
 pub fn plan_move(ordered: &[(String, String)], moved: &str, to: usize) -> Vec<(String, String)> {
-    let mut rest: Vec<&str> = Vec::with_capacity(ordered.len() + 1);
+    let ordered: Vec<(String, &str)> = ordered
+        .iter()
+        .map(|(uuid, key)| (uuid.clone(), key.as_str()))
+        .collect();
+    plan_move_by(&ordered, &moved.to_owned(), to)
+}
+
+/// [`plan_move`] over any id type: `ordered` is the list in display order
+/// (sorted by key, then id), `to` indexes it without `moved`.
+pub fn plan_move_by<I: Clone + PartialEq>(
+    ordered: &[(I, &str)],
+    moved: &I,
+    to: usize,
+) -> Vec<(I, String)> {
+    let mut rest: Vec<&I> = Vec::with_capacity(ordered.len() + 1);
     let mut keys: Vec<&str> = Vec::with_capacity(ordered.len());
-    for (uuid, key) in ordered.iter().filter(|(uuid, _)| uuid != moved) {
-        rest.push(uuid);
+    for (id, key) in ordered.iter().filter(|(id, _)| id != moved) {
+        rest.push(id);
         keys.push(key);
     }
     let to = to.min(rest.len());
@@ -118,12 +168,12 @@ pub fn plan_move(ordered: &[(String, String)], moved: &str, to: usize) -> Vec<(S
     // Ties elsewhere in the list don't matter: a key strictly between the
     // two neighbours sorts after everything up to `prev` and before the rest.
     if let Some(key) = key_between(prev, next) {
-        return vec![(moved.to_owned(), key)];
+        return vec![(moved.clone(), key)];
     }
     rest.insert(to, moved);
     rest.iter()
         .zip(spread_keys(rest.len()))
-        .map(|(uuid, key)| ((*uuid).to_owned(), key))
+        .map(|(id, key)| ((*id).clone(), key))
         .collect()
 }
 
@@ -139,7 +189,7 @@ mod tests {
         if let Some(b) = b {
             assert!(k.as_str() < b, "{k:?} < {b:?}");
         }
-        assert!(is_valid_key(&k), "{k:?}");
+        assert!(is_canonical_key(&k), "{k:?}");
         k
     }
 
@@ -168,7 +218,7 @@ mod tests {
         let mut hi = check(Some(&lo), None);
         let mut steps = 0;
         while let Some(k) = key_between(Some(&lo), Some(&hi)) {
-            assert!(lo < k && k < hi && is_valid_key(&k));
+            assert!(lo < k && k < hi && is_canonical_key(&k));
             hi = k;
             steps += 1;
         }
@@ -189,7 +239,9 @@ mod tests {
     fn rejects_bad_bounds() {
         assert_eq!(key_between(Some("V"), Some("V")), None);
         assert_eq!(key_between(Some("k"), Some("V")), None);
-        for bad in ["", "a b", "V0", "é", &"z".repeat(MAX_KEY_LEN + 1)] {
+        // "V0" moved to `fork_keys_are_bounds`: the contract (module doc, ADR
+        // 0002) accepts fork keys ending in '0' as bounds.
+        for bad in ["", "a b", "é", &"z".repeat(MAX_KEY_LEN + 1)] {
             assert_eq!(key_between(Some(bad), None), None, "{bad:?}");
             assert_eq!(key_between(None, Some(bad)), None, "{bad:?}");
         }
@@ -200,7 +252,7 @@ mod tests {
         for n in [0, 1, 2, 61, 62, 63, 500, 4000] {
             let keys = spread_keys(n);
             assert_eq!(keys.len(), n);
-            assert!(keys.iter().all(|k| is_valid_key(k)));
+            assert!(keys.iter().all(|k| is_canonical_key(k)));
             assert!(keys.windows(2).all(|w| w[0] < w[1]));
         }
     }
@@ -263,5 +315,145 @@ mod tests {
             apply(&ordered, &plan_move(&ordered, "x", 1)),
             ["a", "x", "b"]
         );
+    }
+
+    #[test]
+    fn fork_keys_are_bounds() {
+        // `fractional-indexing-jittered` keys: an integer part ("a0") plus an
+        // optional jittered fraction, possibly ending in '0'.
+        for key in ["a0", "a0Xk9", "Zz", "a1", "V0", "a00", "a0V0"] {
+            assert!(is_valid_key(key), "{key:?}");
+            check(Some(key), None);
+            check(None, Some(key));
+        }
+        assert!(!is_canonical_key("a0"));
+        check(Some("a0"), Some("a1"));
+        check(Some("a0"), Some("a0Xk9"));
+        check(Some("Zz"), Some("a0"));
+        check(Some("a0V0"), Some("a0V1"));
+        check(Some("V"), Some("V01"));
+        check(None, Some("01"));
+        // Nothing sorts strictly between `k` and `k` + zeros.
+        assert_eq!(key_between(Some("V"), Some("V0")), None);
+        assert_eq!(key_between(Some("a"), Some("a000")), None);
+        assert_eq!(key_between(None, Some("0")), None);
+        assert_eq!(key_between(None, Some("000")), None);
+        // So `plan_move` re-keys there instead.
+        let ordered = owned(&[("a", "V"), ("b", "V0")]);
+        assert_eq!(
+            apply(&ordered, &plan_move(&ordered, "x", 1)),
+            ["a", "x", "b"]
+        );
+    }
+
+    #[test]
+    fn keys_between_spreads_n_keys() {
+        for (a, b) in [(None, None), (Some("V"), Some("W")), (Some("a0"), None)] {
+            for n in [0, 1, 2, 3, 7, 64] {
+                let keys = keys_between(a, b, n).expect("room");
+                assert_eq!(keys.len(), n);
+                assert!(keys.iter().all(|k| is_canonical_key(k)));
+                assert!(keys.windows(2).all(|w| w[0] < w[1]));
+                if let (Some(a), Some(first)) = (a, keys.first()) {
+                    assert!(a < first.as_str());
+                }
+                if let (Some(b), Some(last)) = (b, keys.last()) {
+                    assert!(last.as_str() < b);
+                }
+            }
+        }
+        assert_eq!(keys_between(Some("V"), Some("V0"), 2), None);
+    }
+
+    /// SplitMix64: a tiny deterministic generator for the property tests
+    /// (the domain crate has no proptest dependency).
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        }
+
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n as u64) as usize
+        }
+
+        /// A random valid key: mostly short, sometimes fork-shaped (trailing
+        /// zeros), from a small alphabet so ties and prefixes are common.
+        fn key(&mut self) -> String {
+            let alphabet = b"01VWaz";
+            let len = 1 + self.below(4);
+            (0..len)
+                .map(|_| alphabet[self.below(alphabet.len())] as char)
+                .collect()
+        }
+    }
+
+    #[test]
+    fn prop_key_between_is_strictly_between() {
+        let mut rng = Rng(1);
+        for _ in 0..20_000 {
+            let a = (rng.below(4) > 0).then(|| rng.key());
+            let b = (rng.below(4) > 0).then(|| rng.key());
+            match key_between(a.as_deref(), b.as_deref()) {
+                Some(k) => {
+                    assert!(is_canonical_key(&k), "{a:?} {b:?} -> {k:?}");
+                    assert!(a.as_deref().is_none_or(|a| a < k.as_str()), "{a:?} < {k:?}");
+                    assert!(b.as_deref().is_none_or(|b| k.as_str() < b), "{k:?} < {b:?}");
+                }
+                None => {
+                    // Only when there is no room: unordered bounds, or `b` =
+                    // `a` + zeros.
+                    let (a, b) = (a.unwrap_or_default(), b.expect("open end has room"));
+                    assert!(
+                        a >= b
+                            || b.strip_prefix(a.as_str())
+                                .is_some_and(|r| r.bytes().all(|c| c == b'0')),
+                        "{a:?} {b:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn prop_plan_move_puts_the_item_at_the_index() {
+        let mut rng = Rng(2);
+        for _ in 0..5_000 {
+            let n = rng.below(8);
+            let mut ordered: Vec<(String, String)> =
+                (0..n).map(|i| (format!("i{i}"), rng.key())).collect();
+            ordered.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+            // Move an existing item or insert a new one.
+            let moved = if n > 0 && rng.below(2) == 0 {
+                ordered[rng.below(n)].0.clone()
+            } else {
+                "new".to_owned()
+            };
+            let rest: Vec<String> = ordered
+                .iter()
+                .map(|(u, _)| u.clone())
+                .filter(|u| *u != moved)
+                .collect();
+            let to = rng.below(rest.len() + 1);
+            let writes = plan_move(&ordered, &moved, to);
+            assert!(!writes.is_empty());
+            assert!(writes.iter().all(|(_, k)| is_canonical_key(k)));
+            let mut expected = rest.clone();
+            expected.insert(to, moved.clone());
+            assert_eq!(
+                apply(&ordered, &writes),
+                expected,
+                "{ordered:?} {moved} {to}"
+            );
+            // One write unless the neighbours leave no room.
+            if writes.len() > 1 {
+                assert_eq!(writes.len(), rest.len() + 1);
+            }
+        }
     }
 }
