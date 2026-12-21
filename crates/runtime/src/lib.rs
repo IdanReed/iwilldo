@@ -657,6 +657,66 @@ fn store_worker(mut store: store::StoreHandler, rx: &Receiver<StoreJob>, core: &
     }
 }
 
+/// A view model for before the core's first render (phase `Loading`,
+/// everything empty), for shells to start from.
+pub fn loading_view() -> ViewModel {
+    use iwilldo_core::{
+        event::{MobileTab, PlanMode, Source, ThemeChoice},
+        view_model::{
+            LayoutVm, Phase, PlanVm, SelectionVm, SourcesVm, SyncState, SyncVm, ThemeVm,
+            TodayWidgetVm,
+        },
+    };
+    ViewModel {
+        phase: Phase::Loading,
+        theme: ThemeVm {
+            choice: ThemeChoice::System,
+            dark: false,
+        },
+        space: None,
+        sources: SourcesVm {
+            entries: Vec::new(),
+            selected: Source::Today,
+            lists: Vec::new(),
+        },
+        plan: PlanVm {
+            mode: PlanMode::TwoWeeks,
+            title: String::new(),
+            days: Vec::new(),
+        },
+        detail: None,
+        editing: None,
+        dialog: None,
+        overlay: None,
+        layout: LayoutVm {
+            sources_visible: true,
+            detail_visible: false,
+            zen: false,
+            mobile_tab: MobileTab::Plan,
+            select_mode: false,
+        },
+        selection: SelectionVm {
+            focus: None,
+            label: String::new(),
+            count: 0,
+            actions: Vec::new(),
+            clipboard: None,
+        },
+        sync: SyncVm {
+            state: SyncState::SignedOut,
+            label: String::new(),
+            pending: 0,
+        },
+        toast: None,
+        widget: TodayWidgetVm {
+            title: String::new(),
+            rows: Vec::new(),
+            overdue: String::new(),
+            empty: String::new(),
+        },
+    }
+}
+
 /// A random per-process HLC node for the ids this process mints.
 pub fn random_node() -> u64 {
     let mut bytes = [0u8; 8];

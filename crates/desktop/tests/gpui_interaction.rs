@@ -1,8 +1,9 @@
-//! Headless interaction tests of the real `TasksView` on gpui's
-//! `test-support` platform: real keystrokes, text input, IME composition and
-//! mouse drags go through gpui's event dispatch, and the core (on a real
-//! rusqlite replica) decides what they mean. Each test asserts the exact
-//! events the view sent and the core state that resulted.
+//! Headless interaction tests of the real `MainView` on gpui's
+//! `test-support` platform: real keystrokes (key sequences included), text
+//! input, IME composition and mouse drags go through gpui's event dispatch,
+//! and the real core (on a real `DeviceStore` replica) decides what they
+//! mean. Each test asserts the exact events the view sent and the core
+//! state that resulted.
 //!
 //! The core runs on the test thread (`InlineRuntime`): gpui's test scheduler
 //! rejects wakes from other threads.
@@ -14,10 +15,16 @@ use gpui::{
     Bounds, Entity, EntityInputHandler, Modifiers, MouseButton, Pixels, Point, TestAppContext,
     VisualTestContext, point, px,
 };
-use iwilldo_config::Keymap;
-use iwilldo_desktop::{CoreLink, TasksView, keymap};
-use iwilldo_runtime::InlineRuntime;
-use iwilldo_spike_core::{Event, ListId, ViewModel};
+use iwilldo_config::Config;
+use iwilldo_core::{
+    Event, ViewModel,
+    event::{
+        DropAt, Edge, EditEvent, ListRef, NavEvent, PlatformKind, PointerEvent, RowRef, Source,
+    },
+    view_model::{OverlayVm, RowKind},
+};
+use iwilldo_desktop::{CoreLink, LineMode, MainView, Pane, keymap};
+use iwilldo_runtime::{InlineRuntime, Options, Profile, SessionStorage, dev::seed_local_space};
 
 /// The core behind the view, recording every event the view sends.
 struct Recorder {
@@ -32,91 +39,118 @@ impl CoreLink for Recorder {
     }
 }
 
+fn titles_in(rows: &[iwilldo_core::view_model::RowVm]) -> Vec<String> {
+    rows.iter()
+        .filter(|r| r.kind == RowKind::Task)
+        .map(|r| r.title.clone())
+        .collect()
+}
+
+/// The Inbox source's titles (todo rows).
+fn inbox(vm: &ViewModel) -> Vec<String> {
+    vm.sources
+        .lists
+        .iter()
+        .flat_map(|l| titles_in(&l.rows))
+        .collect()
+}
+
+/// Today's plan column (todo rows).
+fn today(vm: &ViewModel) -> Vec<String> {
+    vm.plan
+        .days
+        .iter()
+        .filter(|d| d.is_today)
+        .flat_map(|d| titles_in(&d.list.rows))
+        .collect()
+}
+
 impl Recorder {
     fn take_events(&self) -> Vec<String> {
         std::mem::take(&mut *self.events.borrow_mut())
     }
 
-    fn titles(&self, list: ListId) -> Vec<String> {
-        titles(&self.core.borrow().view(), list)
+    fn vm(&self) -> ViewModel {
+        self.core.borrow().view()
     }
 
     fn focused(&self) -> Option<String> {
-        self.core
-            .borrow()
-            .view()
+        let vm = self.vm();
+        let lists = vm
+            .sources
             .lists
             .iter()
-            .flat_map(|l| &l.tasks)
-            .find(|t| t.focused)
-            .map(|t| t.title.clone())
+            .chain(vm.plan.days.iter().map(|d| &d.list));
+        lists
+            .flat_map(|l| l.rows.iter().chain(&l.done))
+            .find(|r| r.focused)
+            .map(|r| r.title.clone())
     }
 
     fn done(&self, title: &str) -> bool {
-        self.core
-            .borrow()
-            .view()
+        let vm = self.vm();
+        let lists = vm
+            .sources
             .lists
             .iter()
-            .flat_map(|l| &l.tasks)
-            .find(|t| t.title == title)
-            .is_some_and(|t| t.done)
+            .chain(vm.plan.days.iter().map(|d| &d.list));
+        lists
+            .flat_map(|l| l.rows.iter().chain(&l.done))
+            .any(|r| r.title == title && r.done)
     }
 }
 
-fn titles(vm: &ViewModel, list: ListId) -> Vec<String> {
-    vm.lists
-        .iter()
-        .find(|l| l.id == list)
-        .map(|l| l.tasks.iter().map(|t| t.title.clone()).collect())
-        .unwrap_or_default()
-}
-
 struct Harness {
-    view: Entity<TasksView>,
+    view: Entity<MainView>,
     cx: VisualTestContext,
     core: Rc<Recorder>,
     _dir: tempfile::TempDir,
 }
 
-/// Opens the view on a fresh replica seeded with `seed`, with `keymap`
-/// bound as the app binds it.
-fn open(cx: &mut TestAppContext, seed: &[(ListId, &str)], keymap: &Keymap) -> Harness {
+fn options(replica: &std::path::Path) -> Options {
+    let mut options = Options::new(Profile::at_replica(replica), PlatformKind::Desktop);
+    options.auth.storage = SessionStorage::memory(None);
+    options
+}
+
+/// Opens the view on a fresh replica (one space, the Inbox source showing)
+/// seeded with `captures`, with `config`'s keymap bound as the app binds it.
+fn open(cx: &mut TestAppContext, captures: &[&str], config: Config) -> Harness {
     let dir = tempfile::tempdir().unwrap();
-    let (tx, rx) = mpsc::unbounded();
-    let mut runtime = InlineRuntime::open(&dir.path().join("replica.db"), move |vm| {
-        let _ = tx.unbounded_send(vm);
-    })
-    .unwrap();
-    runtime.send(Event::Start { node: 1 });
-    for (list, title) in seed {
-        runtime.send(Event::Add {
-            list: *list,
-            title: (*title).to_owned(),
-        });
+    let replica = dir.path().join("replica.db");
+    seed_local_space(&replica, "Personal").unwrap();
+    {
+        let mut seeding = InlineRuntime::open(&options(&replica), |_| {});
+        seeding.start_core();
+        seeding.send(Event::Nav(NavEvent::SelectSource {
+            source: Source::Inbox,
+        }));
+        for text in captures {
+            seeding.send(Event::Capture {
+                text: (*text).to_owned(),
+            });
+        }
+        assert_eq!(inbox(&seeding.view()).len(), captures.len(), "seeded");
     }
-    // Seeding focuses the last added task; start with no focus instead by
-    // reopening on the same file.
-    drop(runtime);
+    // A new process on the same file: nothing focused.
     let (tx, views) = mpsc::unbounded();
-    let mut runtime = InlineRuntime::open(&dir.path().join("replica.db"), move |vm| {
+    let mut runtime = InlineRuntime::open(&options(&replica), move |vm| {
         let _ = tx.unbounded_send(vm);
-    })
-    .unwrap();
-    runtime.send(Event::Start { node: 2 });
-    drop(rx);
+    });
+    runtime.start_core();
 
     let core = Rc::new(Recorder {
         events: RefCell::default(),
         core: RefCell::new(runtime),
     });
+    let keymap = config.keymap.clone();
     cx.update(|cx| {
         gpui_component::init(cx);
-        assert_eq!(keymap::bind(keymap, cx), Vec::<String>::new());
+        assert_eq!(keymap::bind(&keymap, cx), Vec::<String>::new());
     });
     let link: Rc<dyn CoreLink> = Rc::clone(&core) as Rc<dyn CoreLink>;
     let window =
-        cx.add_window(move |window, cx| TasksView::new(link, views, Vec::new(), window, cx));
+        cx.add_window(move |window, cx| MainView::new(link, views, config, Vec::new(), window, cx));
     let view = window.root(cx).unwrap();
     let mut h = Harness {
         view,
@@ -125,6 +159,8 @@ fn open(cx: &mut TestAppContext, seed: &[(ListId, &str)], keymap: &Keymap) -> Ha
         _dir: dir,
     };
     h.settle();
+    // The window's activation is the app's Foreground.
+    h.core.take_events();
     h
 }
 
@@ -136,24 +172,44 @@ impl Harness {
         self.cx.run_until_parked();
     }
 
-    fn view_titles(&mut self, list: ListId) -> Vec<String> {
-        self.view
-            .read_with(&self.cx, |v, _| titles(v.view_model(), list))
+    fn view_vm(&mut self) -> ViewModel {
+        self.view.read_with(&self.cx, |v, _| v.view_model().clone())
     }
 
-    fn row(&mut self, list: ListId, index: usize) -> Bounds<Pixels> {
+    fn row(&mut self, pane: Pane, title: &str) -> (RowRef, Bounds<Pixels>) {
         let layout = self.view.read_with(&self.cx, |v, _| v.layout());
-        layout.rows[&list][index]
+        let row = layout
+            .row(pane, title)
+            .unwrap_or_else(|| panic!("{title} isn't painted in {pane:?}: {}", layout.describe()));
+        (row.row.clone(), row.bounds)
     }
 
-    fn list_body(&mut self, list: ListId) -> Bounds<Pixels> {
+    fn toggle(&mut self, pane: Pane, title: &str) -> Bounds<Pixels> {
         let layout = self.view.read_with(&self.cx, |v, _| v.layout());
-        layout.lists[&list]
+        layout
+            .row(pane, title)
+            .and_then(|r| r.toggle)
+            .expect("a checkbox")
     }
 
-    fn toggle(&mut self, list: ListId, index: usize) -> Bounds<Pixels> {
+    fn today_list(&mut self) -> (ListRef, Bounds<Pixels>) {
+        let date = self
+            .core
+            .vm()
+            .plan
+            .days
+            .iter()
+            .find(|d| d.is_today)
+            .unwrap()
+            .date
+            .clone();
+        let list = ListRef::Day { date };
         let layout = self.view.read_with(&self.cx, |v, _| v.layout());
-        layout.toggles[&list][index]
+        let bounds = layout
+            .list(Pane::Plan, &list)
+            .expect("today's column")
+            .bounds;
+        (list, bounds)
     }
 
     fn input_bounds(&mut self) -> Bounds<Pixels> {
@@ -167,7 +223,7 @@ impl Harness {
 
     /// A mouse drag: press at `from`, move in steps to `to`, release there.
     /// Returns the drop hint seen just before the release.
-    fn drag(&mut self, from: Point<Pixels>, to: Point<Pixels>) -> Option<(ListId, usize)> {
+    fn drag(&mut self, from: Point<Pixels>, to: Point<Pixels>) -> Option<DropAt> {
         let none = Modifiers::none();
         self.cx.simulate_mouse_down(from, MouseButton::Left, none);
         const STEPS: i32 = 8;
@@ -177,126 +233,128 @@ impl Harness {
             self.cx.simulate_mouse_move(p, MouseButton::Left, none);
         }
         self.settle();
-        let hint = self.view.read_with(&self.cx, |v, _| v.drop_hint());
+        let hint = self.view.read_with(&self.cx, |v, _| v.drop_hint().cloned());
         self.cx.simulate_mouse_up(to, MouseButton::Left, none);
         self.settle();
         hint
     }
 }
 
-const SEED: [(ListId, &str); 4] = [
-    (ListId::Inbox, "alpha"),
-    (ListId::Inbox, "bravo"),
-    (ListId::Inbox, "charlie"),
-    (ListId::Today, "delta"),
-];
+const SEED: [&str; 4] = ["alpha", "bravo", "charlie", "delta @today"];
 
 fn strings(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| (*s).to_owned()).collect()
 }
 
+fn drop_event(rows: Vec<RowRef>, at: DropAt) -> String {
+    format!("{:?}", Event::Pointer(PointerEvent::Drop { rows, at }))
+}
+
 #[gpui::test]
-fn renders_both_lists_from_the_core(cx: &mut TestAppContext) {
-    let mut h = open(cx, &SEED, &Keymap::default());
-    assert_eq!(h.view_titles(ListId::Inbox), ["alpha", "bravo", "charlie"]);
-    assert_eq!(h.view_titles(ListId::Today), ["delta"]);
-    // Side by side, rows top to bottom.
-    let (inbox, today) = (h.list_body(ListId::Inbox), h.list_body(ListId::Today));
-    assert!(inbox.right() <= today.left(), "{inbox:?} {today:?}");
-    assert!(h.row(ListId::Inbox, 0).bottom() <= h.row(ListId::Inbox, 1).top());
+fn renders_sources_and_plan_from_the_core(cx: &mut TestAppContext) {
+    let mut h = open(cx, &SEED, Config::default());
+    let vm = h.view_vm();
+    assert_eq!(inbox(&vm), ["alpha", "bravo", "charlie", "delta"]);
+    assert_eq!(today(&vm), ["delta"]);
+    assert_eq!(vm.plan.days.len(), 14);
+    // Sources left of the plan; rows top to bottom; delta in both panes.
+    let (_, alpha) = h.row(Pane::Sources, "alpha");
+    let (_, bravo) = h.row(Pane::Sources, "bravo");
+    let (_, delta) = h.row(Pane::Plan, "delta");
+    assert!(alpha.bottom() <= bravo.top());
+    assert!(alpha.right() <= delta.left(), "{alpha:?} {delta:?}");
+    let layout = h.view.read_with(&h.cx, |v, _| v.layout());
+    let plan_columns = layout.lists.iter().filter(|l| l.pane == Pane::Plan).count();
+    assert_eq!(plan_columns, 14);
+    assert!(layout.describe().contains("row plan delta "));
     assert!(h.core.take_events().is_empty());
 }
 
 #[gpui::test]
 fn keymap_bindings_drive_core_commands(cx: &mut TestAppContext) {
-    let mut h = open(cx, &SEED, &Keymap::default());
+    let mut h = open(cx, &SEED, Config::default());
     assert_eq!(h.core.focused(), None);
-
+    // The first move focuses today's plan column.
     h.cx.simulate_keystrokes("j");
-    assert_eq!(h.core.focused().as_deref(), Some("alpha"));
-    h.cx.simulate_keystrokes("ctrl-j");
-    assert_eq!(h.core.titles(ListId::Inbox), ["bravo", "alpha", "charlie"]);
-    h.cx.simulate_keystrokes("space");
-    assert!(h.core.done("alpha"));
-    h.cx.simulate_keystrokes("l");
     assert_eq!(h.core.focused().as_deref(), Some("delta"));
-    h.cx.simulate_keystrokes("ctrl-h");
-    assert_eq!(
-        h.core.titles(ListId::Inbox),
-        ["bravo", "alpha", "charlie", "delta"]
-    );
-    assert!(h.core.titles(ListId::Today).is_empty());
-    // k focuses charlie (above delta); ctrl-k moves it above alpha.
-    h.cx.simulate_keystrokes("k ctrl-k");
-    assert_eq!(h.core.focused().as_deref(), Some("charlie"));
-    assert_eq!(
-        h.core.titles(ListId::Inbox),
-        ["bravo", "charlie", "alpha", "delta"]
-    );
-
+    h.cx.simulate_keystrokes("space");
+    assert!(h.core.done("delta"));
+    h.cx.simulate_keystrokes("u");
+    assert!(!h.core.done("delta"), "undone");
     assert_eq!(
         h.core.take_events(),
         strings(&[
-            "Command { command: FocusNext }",
-            "Command { command: MoveDown }",
+            "Command { command: FocusDown }",
             "Command { command: ToggleDone }",
-            "Command { command: FocusOtherList }",
-            "Command { command: MoveToOtherList }",
-            "Command { command: FocusPrev }",
-            "Command { command: MoveUp }",
+            "Command { command: Undo }",
         ])
+    );
+    // A move: ctrl-l schedules delta tomorrow (the next day column).
+    h.cx.simulate_keystrokes("ctrl-l");
+    assert_eq!(today(&h.core.vm()), Vec::<String>::new());
+    assert_eq!(
+        h.core.take_events(),
+        strings(&["Command { command: MoveRight }"])
     );
     // And the view shows what the core decided.
     h.settle();
+    assert_eq!(today(&h.view_vm()), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn key_sequences_open_overlays(cx: &mut TestAppContext) {
+    let mut h = open(cx, &SEED, Config::default());
+    h.cx.simulate_keystrokes("g t");
+    h.settle();
+    assert!(matches!(h.view_vm().overlay, Some(OverlayVm::Trash { .. })));
+    h.cx.simulate_keystrokes("escape");
+    h.cx.simulate_keystrokes("g s");
+    h.settle();
+    assert!(matches!(h.view_vm().overlay, Some(OverlayVm::Settings(_))));
     assert_eq!(
-        h.view_titles(ListId::Inbox),
-        ["bravo", "charlie", "alpha", "delta"]
+        h.core.take_events(),
+        strings(&[
+            "Command { command: OpenTrash }",
+            "Command { command: Escape }",
+            "Command { command: OpenSettings }",
+        ])
     );
 }
 
 #[gpui::test]
 fn the_config_keymap_is_what_gets_bound(cx: &mut TestAppContext) {
-    let loaded = iwilldo_config::parse("[keymap]\nx = \"toggle_done\"\nspace = \"none\"\n");
+    let loaded = iwilldo_config::parse("[keymap]\nq = \"toggle_done\"\nspace = \"none\"\n");
     assert_eq!(loaded.issues, []);
-    let mut h = open(cx, &SEED, &loaded.config.keymap);
+    let mut h = open(cx, &SEED, loaded.config);
     h.cx.simulate_keystrokes("j space");
-    assert!(!h.core.done("alpha"), "space was unbound");
-    h.cx.simulate_keystrokes("x");
-    assert!(h.core.done("alpha"));
+    assert!(!h.core.done("delta"), "space was unbound");
+    h.cx.simulate_keystrokes("q");
+    assert!(h.core.done("delta"));
     assert_eq!(
         h.core.take_events(),
         strings(&[
-            "Command { command: FocusNext }",
+            "Command { command: FocusDown }",
             "Command { command: ToggleDone }",
         ])
     );
 }
 
 #[gpui::test]
-fn typing_in_the_input_adds_to_inbox(cx: &mut TestAppContext) {
-    let mut h = open(cx, &SEED, &Keymap::default());
+fn typing_in_the_line_captures(cx: &mut TestAppContext) {
+    let mut h = open(cx, &SEED, Config::default());
     let input = h.input_bounds();
     h.click(input.center());
-    // "milk" contains l and k: in the input they are text, not commands.
-    h.cx.simulate_input("Buy milk");
+    // "milk" contains l and k: in the line they are text, not commands.
+    h.cx.simulate_input("Buy milk @today");
     let events = h.core.take_events();
     assert!(events.is_empty(), "{events:?}");
-    let typed = h
-        .view
-        .read_with(&h.cx, |v, cx| v.input().read(cx).value().to_string());
-    assert_eq!(typed, "Buy milk");
-
     h.cx.simulate_keystrokes("enter");
     assert_eq!(
         h.core.take_events(),
-        strings(&["Add { list: Inbox, title: \"Buy milk\" }"])
+        strings(&["Capture { text: \"Buy milk @today\" }"])
     );
-    assert_eq!(
-        h.core.titles(ListId::Inbox),
-        ["alpha", "bravo", "charlie", "Buy milk"]
-    );
+    assert_eq!(today(&h.core.vm()), ["delta", "Buy milk"]);
     h.settle();
-    assert_eq!(h.view_titles(ListId::Inbox).last().unwrap(), "Buy milk");
     let cleared = h
         .view
         .read_with(&h.cx, |v, cx| v.input().read(cx).value().to_string());
@@ -304,10 +362,10 @@ fn typing_in_the_input_adds_to_inbox(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn ime_composition_commits_before_adding(cx: &mut TestAppContext) {
+fn ime_composition_commits_before_capturing(cx: &mut TestAppContext) {
     // The platform IME path (text-input-v3 / XIM → PlatformInputHandler)
     // ends in these EntityInputHandler calls on the focused input.
-    let mut h = open(cx, &[], &Keymap::default());
+    let mut h = open(cx, &[], Config::default());
     let input_bounds = h.input_bounds();
     h.click(input_bounds.center());
     let input = h.view.read_with(&h.cx, |v, _| v.input().clone());
@@ -346,116 +404,199 @@ fn ime_composition_commits_before_adding(cx: &mut TestAppContext) {
     h.cx.simulate_keystrokes("enter");
     assert_eq!(
         h.core.take_events(),
-        strings(&["Add { list: Inbox, title: \"日本\" }"])
+        strings(&["Capture { text: \"日本\" }"])
     );
-    assert_eq!(h.core.titles(ListId::Inbox), ["日本"]);
+    assert_eq!(inbox(&h.core.vm()), ["日本"]);
 }
 
 #[gpui::test]
-fn clicks_focus_rows_and_toggles_toggle(cx: &mut TestAppContext) {
-    let mut h = open(cx, &SEED, &Keymap::default());
-    let bravo = h.row(ListId::Inbox, 1);
-    h.click(bravo.center());
+fn the_line_is_the_open_editor(cx: &mut TestAppContext) {
+    let mut h = open(cx, &SEED, Config::default());
+    h.cx.simulate_keystrokes("j i");
+    h.settle();
+    let line = h.view.read_with(&h.cx, |v, _| v.line().clone());
+    assert!(matches!(line, LineMode::Editor(..)), "{line:?}");
+    let seeded = h
+        .view
+        .read_with(&h.cx, |v, cx| v.input().read(cx).value().to_string());
+    assert_eq!(seeded, "delta");
+    // Typing goes into the editor (j and k are text), Enter submits.
+    h.cx.simulate_input(" junk");
+    h.cx.simulate_keystrokes("enter");
+    assert_eq!(today(&h.core.vm()), ["delta junk"]);
+    h.settle();
+    assert_eq!(
+        h.view.read_with(&h.cx, |v, _| v.line().clone()),
+        LineMode::Capture
+    );
+    // Escape cancels an editor.
+    h.cx.simulate_keystrokes("i");
+    h.settle();
+    h.cx.simulate_input("!");
+    h.cx.simulate_keystrokes("escape");
+    h.settle();
+    assert_eq!(today(&h.core.vm()), ["delta junk"]);
+    let events = h.core.take_events();
+    assert_eq!(
+        events,
+        [
+            "Command { command: FocusDown }".to_owned(),
+            "Command { command: EditTitle }".to_owned(),
+            format!(
+                "{:?}",
+                Event::Edit(EditEvent::Submit {
+                    text: "delta junk".into()
+                })
+            ),
+            "Command { command: EditTitle }".to_owned(),
+            format!("{:?}", Event::Edit(EditEvent::Cancel)),
+        ]
+    );
+}
+
+#[gpui::test]
+fn clicks_focus_rows_and_checkboxes_toggle(cx: &mut TestAppContext) {
+    let mut h = open(cx, &SEED, Config::default());
+    let (bravo, bounds) = h.row(Pane::Sources, "bravo");
+    h.click(bounds.center());
     assert_eq!(h.core.focused().as_deref(), Some("bravo"));
-    let toggle = h.toggle(ListId::Today, 0);
+    let toggle = h.toggle(Pane::Plan, "delta");
     h.click(toggle.center());
     assert!(h.core.done("delta"));
-    // The toggle doesn't also focus its row.
+    // The checkbox doesn't also focus its row.
     assert_eq!(h.core.focused().as_deref(), Some("bravo"));
-    let events = h.core.take_events();
-    assert_eq!(events.len(), 2, "{events:?}");
-    assert!(events[0].starts_with("Focus { id: "), "{events:?}");
-    assert!(events[1].starts_with("Toggle { id: "), "{events:?}");
-    // Keys work after a click focused the lists.
+    let (delta, _) = h.row(Pane::Plan, "delta");
+    assert_eq!(
+        h.core.take_events(),
+        [
+            format!(
+                "{:?}",
+                Event::Pointer(PointerEvent::Click {
+                    row: bravo,
+                    modifiers: Default::default()
+                })
+            ),
+            format!(
+                "{:?}",
+                Event::Pointer(PointerEvent::ToggleDone { row: delta })
+            ),
+        ]
+    );
+    // Keys work after a click focused the panes.
     h.cx.simulate_keystrokes("j");
     assert_eq!(h.core.focused().as_deref(), Some("charlie"));
 }
 
 #[gpui::test]
-fn a_drag_between_lists_is_one_gesture_event(cx: &mut TestAppContext) {
-    let mut h = open(cx, &SEED, &Keymap::default());
-    let from = h.row(ListId::Inbox, 0).center();
-    // The lower half of Today's first row: drop below it.
-    let delta = h.row(ListId::Today, 0);
-    let to = point(delta.center().x, delta.bottom() - px(4.));
-
-    let hint = h.drag(from, to);
+fn a_drag_between_panes_is_one_drop(cx: &mut TestAppContext) {
+    let mut h = open(cx, &SEED, Config::default());
+    let (alpha, from) = h.row(Pane::Sources, "alpha");
+    // The lower half of today's delta: drop after it.
+    let (delta, bounds) = h.row(Pane::Plan, "delta");
+    let to = point(bounds.center().x, bounds.bottom() - px(4.));
+    let at = DropAt::Row {
+        row: delta,
+        edge: Edge::Bottom,
+    };
+    let hint = h.drag(from.center(), to);
     assert_eq!(
-        hint,
-        Some((ListId::Today, 1)),
-        "drop indicator while hovering"
+        hint.as_ref(),
+        Some(&at),
+        "the drop indicator while hovering"
     );
-    assert_eq!(
-        h.core.take_events(),
-        strings(&["Drag { from: Inbox, from_index: 0, to: Today, to_index: 1 }"])
-    );
-    assert_eq!(h.core.titles(ListId::Inbox), ["bravo", "charlie"]);
-    assert_eq!(h.core.titles(ListId::Today), ["delta", "alpha"]);
-    assert_eq!(h.view_titles(ListId::Today), ["delta", "alpha"]);
-    assert_eq!(h.view.read_with(&h.cx, |v, _| v.drop_hint()), None);
+    assert_eq!(h.core.take_events(), [drop_event(vec![alpha], at)]);
+    assert_eq!(today(&h.core.vm()), ["delta", "alpha"]);
+    assert_eq!(today(&h.view_vm()), ["delta", "alpha"]);
+    assert_eq!(h.view.read_with(&h.cx, |v, _| v.drop_hint().cloned()), None);
 }
 
 #[gpui::test]
 fn a_drag_onto_the_top_half_inserts_above(cx: &mut TestAppContext) {
-    let mut h = open(cx, &SEED, &Keymap::default());
-    let from = h.row(ListId::Inbox, 2).center();
-    let delta = h.row(ListId::Today, 0);
-    let to = point(delta.center().x, delta.top() + px(4.));
-    h.drag(from, to);
+    let mut h = open(cx, &SEED, Config::default());
+    let (charlie, from) = h.row(Pane::Sources, "charlie");
+    let (delta, bounds) = h.row(Pane::Plan, "delta");
+    h.drag(
+        from.center(),
+        point(bounds.center().x, bounds.top() + px(4.)),
+    );
     assert_eq!(
         h.core.take_events(),
-        strings(&["Drag { from: Inbox, from_index: 2, to: Today, to_index: 0 }"])
+        [drop_event(
+            vec![charlie],
+            DropAt::Row {
+                row: delta,
+                edge: Edge::Top
+            }
+        )]
     );
-    assert_eq!(h.core.titles(ListId::Today), ["charlie", "delta"]);
+    assert_eq!(today(&h.core.vm()), ["charlie", "delta"]);
 }
 
 #[gpui::test]
 fn a_drag_within_a_list_reorders(cx: &mut TestAppContext) {
-    let mut h = open(cx, &SEED, &Keymap::default());
-    let from = h.row(ListId::Inbox, 0).center();
-    let bravo = h.row(ListId::Inbox, 1);
-    let to = point(bravo.center().x, bravo.bottom() - px(4.));
-    let hint = h.drag(from, to);
-    assert_eq!(hint, Some((ListId::Inbox, 2)));
-    // The index counts the list as displayed before the drag; the core
-    // accounts for the dragged row itself.
-    assert_eq!(
-        h.core.take_events(),
-        strings(&["Drag { from: Inbox, from_index: 0, to: Inbox, to_index: 2 }"])
+    let mut h = open(cx, &SEED, Config::default());
+    let (alpha, from) = h.row(Pane::Sources, "alpha");
+    let (bravo, bounds) = h.row(Pane::Sources, "bravo");
+    let at = DropAt::Row {
+        row: bravo,
+        edge: Edge::Bottom,
+    };
+    let hint = h.drag(
+        from.center(),
+        point(bounds.center().x, bounds.bottom() - px(4.)),
     );
-    assert_eq!(h.core.titles(ListId::Inbox), ["bravo", "alpha", "charlie"]);
+    assert_eq!(hint.as_ref(), Some(&at));
+    assert_eq!(h.core.take_events(), [drop_event(vec![alpha], at)]);
+    assert_eq!(inbox(&h.core.vm()), ["bravo", "alpha", "charlie", "delta"]);
 }
 
 #[gpui::test]
 fn a_drop_below_the_rows_appends(cx: &mut TestAppContext) {
-    let mut h = open(cx, &SEED, &Keymap::default());
-    let from = h.row(ListId::Inbox, 1).center();
-    let body = h.list_body(ListId::Today);
-    let to = point(body.center().x, body.bottom() - px(10.));
-    h.drag(from, to);
+    let mut h = open(cx, &SEED, Config::default());
+    let (bravo, from) = h.row(Pane::Sources, "bravo");
+    let (list, body) = h.today_list();
+    let (_, delta) = h.row(Pane::Plan, "delta");
+    // Below delta, inside the column's body.
+    let to = point(body.center().x, delta.bottom() + px(6.));
+    assert!(body.contains(&to), "{body:?} {to:?}");
+    h.drag(from.center(), to);
     assert_eq!(
         h.core.take_events(),
-        strings(&["Drag { from: Inbox, from_index: 1, to: Today, to_index: 1 }"])
+        [drop_event(
+            vec![bravo],
+            DropAt::List {
+                list,
+                edge: Edge::Bottom
+            }
+        )]
     );
-    assert_eq!(h.core.titles(ListId::Today), ["delta", "bravo"]);
+    assert_eq!(today(&h.core.vm()), ["delta", "bravo"]);
 }
 
 #[gpui::test]
 fn a_drop_outside_the_lists_or_a_plain_click_is_no_drag(cx: &mut TestAppContext) {
-    let mut h = open(cx, &SEED, &Keymap::default());
-    let from = h.row(ListId::Inbox, 0).center();
+    let mut h = open(cx, &SEED, Config::default());
+    let (alpha, from) = h.row(Pane::Sources, "alpha");
     let input = h.input_bounds().center();
-    h.drag(from, input);
+    h.drag(from.center(), input);
     assert!(h.core.take_events().is_empty());
-    assert_eq!(h.core.titles(ListId::Inbox), ["alpha", "bravo", "charlie"]);
+    assert_eq!(inbox(&h.core.vm()), ["alpha", "bravo", "charlie", "delta"]);
 
     // Press and release without moving past the drag threshold: a click.
     let none = Modifiers::none();
-    h.cx.simulate_mouse_down(from, MouseButton::Left, none);
-    h.cx.simulate_mouse_move(from + point(px(1.), px(0.)), MouseButton::Left, none);
-    h.cx.simulate_mouse_up(from + point(px(1.), px(0.)), MouseButton::Left, none);
+    let at = from.center();
+    h.cx.simulate_mouse_down(at, MouseButton::Left, none);
+    h.cx.simulate_mouse_move(at + point(px(1.), px(0.)), MouseButton::Left, none);
+    h.cx.simulate_mouse_up(at + point(px(1.), px(0.)), MouseButton::Left, none);
     h.settle();
-    let events = h.core.take_events();
-    assert_eq!(events.len(), 1, "{events:?}");
-    assert!(events[0].starts_with("Focus { id: "), "{events:?}");
+    assert_eq!(
+        h.core.take_events(),
+        [format!(
+            "{:?}",
+            Event::Pointer(PointerEvent::Click {
+                row: alpha,
+                modifiers: Default::default()
+            })
+        )]
+    );
 }

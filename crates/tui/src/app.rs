@@ -257,60 +257,7 @@ fn command(command: CommandId) -> Action {
 
 /// The view before the core's first render.
 pub fn loading() -> ViewModel {
-    use iwilldo_core::{
-        event::{MobileTab, PlanMode, Source, ThemeChoice},
-        view_model::{
-            LayoutVm, PlanVm, SelectionVm, SourcesVm, SyncState, SyncVm, ThemeVm, TodayWidgetVm,
-        },
-    };
-    ViewModel {
-        phase: Phase::Loading,
-        theme: ThemeVm {
-            choice: ThemeChoice::System,
-            dark: false,
-        },
-        space: None,
-        sources: SourcesVm {
-            entries: Vec::new(),
-            selected: Source::Today,
-            lists: Vec::new(),
-        },
-        plan: PlanVm {
-            mode: PlanMode::TwoWeeks,
-            title: String::new(),
-            days: Vec::new(),
-        },
-        detail: None,
-        editing: None,
-        dialog: None,
-        overlay: None,
-        layout: LayoutVm {
-            sources_visible: true,
-            detail_visible: false,
-            zen: false,
-            mobile_tab: MobileTab::Plan,
-            select_mode: false,
-        },
-        selection: SelectionVm {
-            focus: None,
-            label: String::new(),
-            count: 0,
-            actions: Vec::new(),
-            clipboard: None,
-        },
-        sync: SyncVm {
-            state: SyncState::SignedOut,
-            label: String::new(),
-            pending: 0,
-        },
-        toast: None,
-        widget: TodayWidgetVm {
-            title: String::new(),
-            rows: Vec::new(),
-            overdue: String::new(),
-            empty: String::new(),
-        },
-    }
+    iwilldo_runtime::loading_view()
 }
 
 #[cfg(test)]

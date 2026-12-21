@@ -181,7 +181,7 @@ fn keys(config: Option<&Path>) {
 }
 
 enum UiMsg {
-    Render(ViewModel),
+    Render(Box<ViewModel>),
     Term(event::Event),
 }
 
@@ -192,7 +192,7 @@ fn tui(profile: &Profile, config: Option<&Path>) -> Result<(), String> {
     let runtime = Runtime::start(
         Options::new(profile.clone(), PlatformKind::Tui),
         move |vm| {
-            let _ = render_tx.send(UiMsg::Render(vm));
+            let _ = render_tx.send(UiMsg::Render(Box::new(vm)));
         },
     )
     .map_err(|e| e.to_string())?;
@@ -257,7 +257,7 @@ fn event_loop(
         };
         for msg in std::iter::once(first).chain(rx.try_iter()) {
             match msg {
-                UiMsg::Render(vm) => app.set_view(vm),
+                UiMsg::Render(vm) => app.set_view(*vm),
                 UiMsg::Term(event::Event::Key(key)) if key.kind != KeyEventKind::Release => {
                     for action in app.on_key(key) {
                         match action {

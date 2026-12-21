@@ -2,6 +2,7 @@ use std::{path::PathBuf, process::ExitCode};
 
 use clap::Parser;
 use iwilldo_desktop::Launch;
+use iwilldo_runtime::Profile;
 
 #[derive(Parser, Debug)]
 #[command(name = "iwilldo-desktop", version, about = "IWillDo: desktop app")]
@@ -15,7 +16,7 @@ struct Cli {
     /// Config file (default: ~/.config/iwilldo/config.toml).
     #[arg(long, value_name = "PATH")]
     config: Option<PathBuf>,
-    /// Write the painted layout here once the loaded lists are on screen
+    /// Write the painted layout here once the loaded panes are on screen
     /// (for screenshot and pointer-driving tools).
     #[arg(long, value_name = "PATH", hide = true)]
     ready_file: Option<PathBuf>,
@@ -23,31 +24,17 @@ struct Cli {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let replica =
-        match iwilldo_runtime::replica_path(cli.replica.as_deref(), cli.profile.as_deref()) {
-            Ok(path) => path,
-            Err(e) => {
-                eprintln!("iwilldo-desktop: {e}");
-                return ExitCode::from(2);
-            }
-        };
-    let mut notices = Vec::new();
-    let keymap = match cli.config.or_else(iwilldo_config::default_path) {
-        Some(path) => {
-            let loaded = iwilldo_config::load(&path);
-            notices.extend(
-                loaded
-                    .issues
-                    .iter()
-                    .map(|i| format!("{}: {i}", path.display())),
-            );
-            loaded.config.keymap
+    let profile = match Profile::resolve(cli.replica.as_deref(), cli.profile.as_deref()) {
+        Ok(profile) => profile,
+        Err(e) => {
+            eprintln!("iwilldo-desktop: {e}");
+            return ExitCode::from(2);
         }
-        None => iwilldo_config::Keymap::default(),
     };
+    let (config, notices) = iwilldo_config::load_or_default(cli.config.as_deref());
     match iwilldo_desktop::run(Launch {
-        replica,
-        keymap,
+        profile,
+        config,
         notices,
         ready_file: cli.ready_file,
     }) {
