@@ -46,9 +46,6 @@ final class AppModel: ObservableObject {
     let captures: CaptureQueue?
     private let lifecycle: Lifecycle
 
-    /// Shaking the phone shows the undo alert.
-    @Published var shaken = false
-
     private init() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         environment = AppEnvironment.standard(appVersion: version, debugBuild: AppModel.debugBuild)

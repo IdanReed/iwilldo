@@ -347,7 +347,7 @@ struct RuleSheet: View {
             Form {
                 Section {
                     Picker("Repeats", selection: $form.freq) {
-                        ForEach(RuleForm.frequencies, id: \.0) { item in Text(item.1).tag(item.0) }
+                        ForEach(Array(RuleForm.frequencies.enumerated()), id: \.offset) { _, item in Text(item.1).tag(item.0) }
                     }
                     Stepper("Every \(form.interval) \(form.unit)", value: $form.interval, in: 1...99)
                     if form.showsWeekdays {
@@ -373,7 +373,7 @@ struct RuleSheet: View {
                 }
                 Section("Ends") {
                     Picker("Ends", selection: $form.end) {
-                        ForEach(RuleForm.endLabels, id: \.0) { item in Text(item.1).tag(item.0) }
+                        ForEach(Array(RuleForm.endLabels.enumerated()), id: \.offset) { _, item in Text(item.1).tag(item.0) }
                     }
                     .pickerStyle(.segmented)
                     if form.end == .count {

@@ -117,7 +117,7 @@ struct SettingsView: View {
             }
             Section("Appearance") {
                 Picker("Theme", selection: Binding(get: { settings.theme }, set: { model.send(settings.setTheme($0)) })) {
-                    ForEach(SettingsScreen.themes, id: \.0) { item in Text(item.1).tag(item.0) }
+                    ForEach(Array(SettingsScreen.themes.enumerated()), id: \.offset) { _, item in Text(item.1).tag(item.0) }
                 }
                 .pickerStyle(.segmented)
             }
