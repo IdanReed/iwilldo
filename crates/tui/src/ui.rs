@@ -480,6 +480,10 @@ fn draw_overlay(frame: &mut Frame, app: &App, palette: &Palette, overlay: &Overl
                     lines.push(Line::from(vec![
                         Span::raw(format!("  {keys:<18} ")),
                         Span::raw(action.label.clone()),
+                        Span::styled(
+                            format!("  {}", iwilldo_config::doc(action.command)),
+                            palette.muted(),
+                        ),
                     ]));
                 }
             }

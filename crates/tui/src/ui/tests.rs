@@ -118,8 +118,11 @@ fn the_help_overlay_shows_this_keymaps_keys() {
         }],
     });
     app.set_view(vm);
-    let text = screen(&render(&app, 60, 8));
-    assert!(text.contains("z                  Toggle done"), "{text}");
+    let text = screen(&render(&app, 100, 8));
+    assert!(
+        text.contains("z                  Toggle done  Mark the task done, or not done."),
+        "{text}"
+    );
     assert!(!text.contains("Space"), "{text}");
 }
 
