@@ -83,6 +83,36 @@ impl Step {
     }
 }
 
+impl Step {
+    /// Folds a follow-up batch recorded on the data between the two (the
+    /// generation a template edit triggers) into this step: one undo
+    /// removes both. A register keeps its value from before the first.
+    pub fn absorb(&mut self, next: Step) {
+        let written: BTreeSet<(Id, FieldKey)> =
+            self.writes.iter().map(|w| (w.id, w.field.key())).collect();
+        // Entities this step created or deleted are re-created whole.
+        let whole: BTreeSet<Id> = self
+            .created
+            .iter()
+            .chain(self.deleted.keys())
+            .copied()
+            .collect();
+        self.before.extend(next.before.into_iter().filter(|(id, key, _)| {
+            !written.contains(&(*id, *key)) && !whole.contains(id)
+        }));
+        self.created.extend(next.created);
+        for (id, fields) in next.deleted {
+            self.deleted.entry(id).or_insert(fields);
+        }
+        self.writes = super::replica::compact(
+            std::mem::take(&mut self.writes)
+                .into_iter()
+                .chain(next.writes)
+                .collect(),
+        );
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct History {
     undo: Vec<Step>,
@@ -147,9 +177,21 @@ impl History {
 
     /// Every remapped id, resolved, as strings (for rewriting values).
     fn mapping(&self) -> BTreeMap<String, String> {
+        self.mapping_with(&BTreeMap::new())
+    }
+
+    /// [`History::mapping`] plus the ids a replay is about to re-create
+    /// (`current id → new id`), chased through both.
+    fn mapping_with(&self, new_ids: &BTreeMap<Id, Id>) -> BTreeMap<String, String> {
+        let full = |id: Id| {
+            let current = self.resolve(id);
+            new_ids.get(&current).copied().unwrap_or(current)
+        };
         self.remap
             .keys()
-            .map(|old| (old.to_string(), self.resolve(*old).to_string()))
+            .chain(new_ids.keys())
+            .map(|old| (old.to_string(), full(*old).to_string()))
+            .filter(|(old, new)| old != new)
             .collect()
     }
 }
@@ -203,7 +245,7 @@ fn replay(model: &mut Model, step: Step, direction: Direction) -> Cmd {
     let built = {
         let history = &model.data.history;
         let data = &model.data.replica.spaces[&step.space].data;
-        let mut map = history.mapping();
+        let map = history.mapping();
         let conflict = match direction {
             Direction::Undo => undo_conflicts(&step, data, history, &map),
             Direction::Redo => redo_conflicts(&step, data, history, &map),
@@ -211,13 +253,12 @@ fn replay(model: &mut Model, step: Step, direction: Direction) -> Cmd {
         if conflict {
             None
         } else {
-            for (old, new) in &new_ids {
-                map.insert(old.to_string(), new.to_string());
-            }
-            let writes = match direction {
+            let map = history.mapping_with(&new_ids);
+            let mut writes = match direction {
                 Direction::Undo => undo_writes(&step, data, history, &map, &new_ids),
                 Direction::Redo => redo_writes(&step, data, history, &map, &new_ids),
             };
+            writes.extend(checkpoints(data, &writes, &new_ids));
             Some((writes, new_ids))
         }
     };
@@ -261,6 +302,12 @@ fn replay(model: &mut Model, step: Step, direction: Direction) -> Cmd {
     }
 }
 
+/// Registers background upkeep moves on its own (a template's generation
+/// checkpoint): no conflict when they changed.
+fn upkept(key: FieldKey) -> bool {
+    key.kind == Kind::Template && key.name == "checkpoint"
+}
+
 /// Undo is refused when a register the step wrote no longer holds what it
 /// wrote (a deleted entity stays deleted: tombstones are final).
 fn undo_conflicts(
@@ -270,7 +317,7 @@ fn undo_conflicts(
     map: &BTreeMap<String, String>,
 ) -> bool {
     step.writes.iter().any(|w| {
-        if step.deleted.contains_key(&w.id) {
+        if step.deleted.contains_key(&w.id) || upkept(w.field.key()) {
             return false;
         }
         let id = history.resolve(w.id);
@@ -287,7 +334,7 @@ fn redo_conflicts(
     map: &BTreeMap<String, String>,
 ) -> bool {
     let changed = step.before.iter().any(|(id, key, value)| {
-        let Some(value) = value else {
+        let Some(value) = value.as_ref().filter(|_| !upkept(*key)) else {
             return false;
         };
         data.value(history.resolve(*id), *key) != Some(remap_field(value, map))
@@ -342,12 +389,6 @@ fn undo_writes(
                 field: remap_field(field, map),
             });
         }
-        if let Some(checkpoint) = recreated_checkpoint(data, old, fields) {
-            writes.push(Write {
-                id: new,
-                field: Field::Template(TemplateField::Checkpoint(checkpoint)),
-            });
-        }
     }
     writes
 }
@@ -382,24 +423,38 @@ fn redo_writes(
 }
 
 /// A re-created template must not generate again an occurrence one of its
-/// instances (now linked to it) already covers: its checkpoint moves past
-/// the newest one.
-fn recreated_checkpoint(
-    data: &SpaceData,
-    old: Id,
-    fields: &[Field],
-) -> Option<iwilldo_domain::LocalDate> {
-    let checkpoint = fields.iter().find_map(|f| match f {
-        Field::Template(TemplateField::Checkpoint(d)) => Some(*d),
-        _ => None,
-    })?;
-    let newest = data
-        .tasks
-        .values()
-        .filter_map(|t| t.template.filter(|l| l.template == old).map(|l| l.date))
-        .max()?;
-    let after = newest.add_days(1);
-    (after > checkpoint).then_some(after)
+/// instances already covers (instances now linked to it: the current ones
+/// of the old id, which the batch relinks, and those the batch writes):
+/// its checkpoint moves past the newest one.
+fn checkpoints(data: &SpaceData, writes: &[Write], new_ids: &BTreeMap<Id, Id>) -> Vec<Write> {
+    let mut out = Vec::new();
+    for (old, new) in new_ids {
+        let checkpoint = writes.iter().rev().find_map(|w| match &w.field {
+            Field::Template(TemplateField::Checkpoint(d)) if w.id == *new => Some(*d),
+            _ => None,
+        });
+        let Some(checkpoint) = checkpoint else {
+            continue;
+        };
+        let linked_now = data
+            .tasks
+            .values()
+            .filter_map(|t| t.template.filter(|l| l.template == *old).map(|l| l.date));
+        let linked_in_batch = writes.iter().filter_map(|w| match &w.field {
+            Field::Task(TaskField::Template(Some(l))) if l.template == *new => Some(l.date),
+            _ => None,
+        });
+        if let Some(newest) = linked_now.chain(linked_in_batch).max() {
+            let after = newest.add_days(1);
+            if after > checkpoint {
+                out.push(Write {
+                    id: *new,
+                    field: Field::Template(TemplateField::Checkpoint(after)),
+                });
+            }
+        }
+    }
+    out
 }
 
 // ───────────────────────────── helpers ─────────────────────────────

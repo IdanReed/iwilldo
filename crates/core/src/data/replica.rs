@@ -463,17 +463,25 @@ pub(crate) fn commit<T>(
             (None, Command::done())
         }
         Ok((save, touched)) => {
+            // A template edit generates its due instances right away, as
+            // part of the same step: undoing a conversion removes today's
+            // instance too.
+            let mut step = step;
+            let generate = if touched.templates {
+                let (cmd, generated) = generate(model, space, true);
+                if let Some(generated) = generated {
+                    step.absorb(generated);
+                }
+                cmd
+            } else {
+                Command::done()
+            };
             model.data.history.push(step);
             // An older toast's Undo would now undo this batch instead.
             model.data.toasts.clear_undo();
             if let Some(label) = label {
                 model.data.toasts.show(label, true);
             }
-            let generate = if touched.templates {
-                maintain(model, &[space])
-            } else {
-                Command::done()
-            };
             let debounce = sync::debounce(model);
             (Some(value), save.and(generate).and(debounce))
         }
@@ -500,24 +508,34 @@ pub(crate) fn maintain(model: &mut Model, spaces: &[SpaceId]) -> Cmd {
         {
             commands.push(cmd);
         }
-        commands.push(generate(model, space));
+        commands.push(generate(model, space, false).0);
     }
     Command::all(commands)
 }
 
-/// Due recurring instances of one space (ADR 0002 §Recurrence).
-fn generate(model: &mut Model, space: SpaceId) -> Cmd {
+/// Due recurring instances of one space (ADR 0002 §Recurrence); with
+/// `record`, also the undo record of what it wrote.
+fn generate(model: &mut Model, space: SpaceId, record: bool) -> (Cmd, Option<undo::Step>) {
     let today = model.data.clock.today();
     let Some(state) = model.data.replica.spaces.get(&space) else {
-        return Command::done();
+        return (Command::done(), None);
     };
     if state.data.templates.is_empty() {
-        return Command::done();
+        return (Command::done(), None);
     }
     let run = recurrence::generate_due(&state.data, today);
     if run.instances.is_empty() && run.checkpoints.is_empty() {
-        return Command::done();
+        return (Command::done(), None);
     }
+    let recorded = record.then(|| {
+        let writes: Vec<Write> = run
+            .instances
+            .iter()
+            .flat_map(|i| i.writes.iter().cloned())
+            .chain(run.checkpoints.iter().cloned())
+            .collect();
+        undo::Step::record(space, None, &state.data, &compact(writes))
+    });
     let now = model.data.clock.stamp_now();
     let replica = &mut model.data.replica;
     let mut changes: Vec<Change> = Vec::new();
@@ -543,5 +561,5 @@ fn generate(model: &mut Model, space: SpaceId) -> Cmd {
     replica.outbox_len += touched.queued;
     let save = save(model, space, changes, last_hlc);
     let debounce = sync::debounce(model);
-    save.and(debounce)
+    (save.and(debounce), recorded)
 }
