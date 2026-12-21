@@ -86,6 +86,7 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
                 multiline: false,
                 placeholder: placeholder(EditKind::Capture).to_owned(),
                 error: None,
+                above: false,
             });
         }
         let text = match &ui.dialog {
@@ -440,6 +441,11 @@ fn entry_vm(c: &Ctx, entry: &Entry, counts: &Counts) -> SourceEntryVm {
         has_children: entry.has_children,
         count: format::count(todo),
         overdue: format::count(overdue),
+        draggable: match entry.row {
+            Row::TodayEntry | Row::StashEntry => false,
+            Row::Project(id) => space.projects.get(&id).is_some_and(|p| !p.inbox),
+            _ => true,
+        },
     }
 }
 
@@ -674,6 +680,10 @@ fn editing_vm(h: &dyn Host) -> Option<EditingVm> {
         ),
         placeholder: placeholder(e.kind).to_owned(),
         error: e.error.clone(),
+        above: matches!(
+            &e.target,
+            EditTarget::NewTask(at) if matches!(at.position, iwilldo_domain::ops::Position::Before(_))
+        ),
     })
 }
 
@@ -681,12 +691,21 @@ fn choice_vms(h: &dyn Host, dialog: &Dialog) -> Vec<ChoiceVm> {
     choices(h, dialog)
         .into_iter()
         .map(|c| ChoiceVm {
+            id: match &c.action {
+                dialogs::Action::Assign(iwilldo_domain::Assignee::User(user)) => user.to_string(),
+                _ => String::new(),
+            },
+            command: match &c.action {
+                dialogs::Action::Command(command) => Some(*command),
+                _ => None,
+            },
             label: c.label,
             detail: c.detail,
             icon: c.icon,
             color: c.color,
             enabled: c.enabled,
             checked: c.checked,
+            hint: c.hint,
         })
         .collect()
 }
@@ -729,7 +748,7 @@ fn dialog_vm(h: &dyn Host, c: &Ctx, dialog: &Dialog) -> DialogVm {
         highlighted: dialogs::highlighted(dialog),
     };
     match dialog {
-        Dialog::Date { rows, .. } => {
+        Dialog::Date { rows, error, .. } => {
             let ids = super::commands::task_ids(rows);
             let selected = match ids.as_slice() {
                 [id] => space
@@ -748,6 +767,7 @@ fn dialog_vm(h: &dyn Host, c: &Ctx, dialog: &Dialog) -> DialogVm {
                 selected,
                 today: c.today.to_string(),
                 quick: quick_dates(c.today),
+                error: error.clone(),
             }
         }
         Dialog::Projects { filter, .. } => {
@@ -791,6 +811,9 @@ fn dialog_vm(h: &dyn Host, c: &Ctx, dialog: &Dialog) -> DialogVm {
                         color: profile.and_then(|p| p.color.clone()),
                         enabled: true,
                         checked: form.default_assignee == m.user.to_string(),
+                        id: m.user.to_string(),
+                        command: None,
+                        hint: String::new(),
                     }
                 })
                 .collect(),
@@ -904,7 +927,7 @@ pub(crate) fn help_groups() -> Vec<HelpGroupVm> {
         ("Plan", PickDate, RollOverdue),
         ("Remove", RemoveFromList, RestoreFromTrash),
         ("Clipboard and history", Copy, Redo),
-        ("Views", Search, Sync),
+        ("Views", Search, ToggleDoneFold),
     ];
     let all = CommandId::ALL;
     groups
@@ -985,6 +1008,12 @@ fn selection_vm(h: &dyn Host, c: &Ctx) -> SelectionVm {
             action(Trash, "Move to trash", any_task),
         ]
     };
+    let mut actions = actions;
+    if ui.clipboard.is_some() {
+        // Where it lands: docs/core.md (after the focused row, else the
+        // list in view).
+        actions.push(action(Paste, "Paste", true));
+    }
     let _ = h;
     SelectionVm {
         focus: ui.focus.as_ref().map(|f| f.row.clone()),

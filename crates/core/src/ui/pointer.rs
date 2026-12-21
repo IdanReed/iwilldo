@@ -5,7 +5,7 @@
 use iwilldo_domain::ops;
 
 use crate::Cmd;
-use crate::event::{Modifiers, PointerEvent, RowRef, Source};
+use crate::event::{CommandId, Modifiers, PointerEvent, RowRef, Source};
 
 use super::commands::{self, select_range, select_source, selectable, set_focus, toggle_expanded};
 use super::edit;
@@ -38,6 +38,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: PointerEvent) -> Cmd {
             }
             Cmd::done()
         }
+        PointerEvent::Run { row, command } => run_on(h, row, command),
         PointerEvent::ToggleExpanded { id } => {
             if let Ok(id) = id.parse() {
                 toggle_expanded(h, id);
@@ -67,6 +68,27 @@ fn focus_row(h: &mut dyn Host, screen: &Screen, row: &RowRef) {
             pane,
         }),
     );
+}
+
+/// `PointerEvent::Run`: the command on `row` alone, then the focus and the
+/// selection as they were (editors and dialogs keep the rows they were
+/// opened for).
+fn run_on(h: &mut dyn Host, row: RowRef, command: CommandId) -> Cmd {
+    let screen = screen::build(h);
+    if !screen.contains(&row) {
+        return Cmd::done();
+    }
+    let pane = pane_of(&screen, h, &row);
+    let ui = h.ui_mut();
+    let focus = ui.focus.replace(Focus { row, pane });
+    let selection = std::mem::take(&mut ui.selection);
+    let anchor = ui.anchor.clone();
+    let cmd = commands::run(h, command);
+    let ui = h.ui_mut();
+    ui.focus = focus;
+    ui.selection = selection;
+    ui.anchor = anchor;
+    cmd
 }
 
 fn click(h: &mut dyn Host, row: &RowRef, modifiers: Modifiers) {

@@ -268,6 +268,7 @@ pub(crate) fn label(command: CommandId) -> &'static str {
         OpenTrash => "Trash",
         OpenSettings => "Settings",
         Sync => "Sync now",
+        ToggleDoneFold => "Fold done tasks",
     }
 }
 

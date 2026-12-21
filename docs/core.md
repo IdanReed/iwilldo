@@ -60,7 +60,7 @@ A round: a fresh `Time::Now` → a valid token → `Store::SyncRequest { limit: 
 | new dataset id (`import-wbd`, `reset-dataset`) | the store exported the unsynced outbox to a file and replaced the replica; the core reloads it, toasts the file's path and keeps it in the status label | `Idle`, "… saved to /path" |
 | a space marked `forbidden` | dropped from the store and memory, with a toast | — |
 
-`SyncVm.pending` is the outbox length. After the first successful round, a user with no spaces gets one named "Personal" (`POST /api/v1/spaces`).
+`SyncVm.pending` counts the items waiting (entities with changes in the outbox, so one capture is one), as the store counts them: every `Store::Loaded` snapshot (`outbox_items`) and every local feed (`Feed`'s fourth value) carries the count, and the core reads the feed after each of its saves and acks, so processes sharing a replica agree. After the first successful round, a user with no spaces gets one named "Personal" (`POST /api/v1/spaces`).
 
 **Desktop shared replica.** Every process of a profile opens the same `DeviceStore`. When another process writes it, send `AppEvent::ReplicaChanged`: the core asks `Store::ChangesSince { local_seq }` and merges the feed, or reloads when the feed says `reload` (a reset, a new dataset, dropped spaces, new server-owned data) or names a space the process doesn't hold. The core advances its `local_seq` only from feeds, so a write by another process can't be skipped; re-reading its own writes is harmless.
 
@@ -73,7 +73,7 @@ Every `SettingsEvent` is handled by the core; results and errors show in `Settin
 - `SignIn`, `SignOut` (asks for confirmation; see below), `SetServer` (debug builds), `SetTheme`, `SyncNow`.
 - Spaces: `SwitchSpace`, `CreateSpace` (switches to it once synced), `RenameSpace`, `DeleteSpace` (owner; confirmation), `Invite` / `CancelInvite` (owner; by Authentik username), `RemoveMember` (owner; confirmation; never the owner).
 - `SetProfile { name, color }` (a colour preset — `red orange yellow green teal blue purple pink` — or `#rrggbb`; empty for none).
-- Agent tokens: `CreateToken { name }` shows the token once in `SettingsVm.new_token` until `DismissToken`; `RevokeToken { agent }`. The token list and the space's invites load when `ui` calls `data::refresh_settings` (when Settings opens).
+- Agent tokens: `CreateToken { name }` shows the token once in `SettingsVm.new_token` until `DismissToken`; `CopyToken` puts it on the clipboard (`Platform::CopyText`); `RevokeToken { agent }`. The token list and the space's invites load when `ui` calls `data::refresh_settings` (when Settings opens).
 
 Each management action is one `Http` call to the API in `crates/sync/src/api.rs` with the user's bearer. Errors land in `SettingsVm.error`: the server's `{"code","message"}` message, "You're offline", or a local validation message ("The name can't be empty", "Only the space's owner can do that").
 
@@ -142,7 +142,9 @@ Focus follows the fork's rules. After `Space` on a single row, the focus moves t
 
 Undo and redo go through `data` (one step per batch). When a step brings an entity back under a new id (undoing a deletion, redoing a creation), the rows `ui` holds — the focus, the selection, the detail, the clipboard — follow it (`data::current_id`).
 
-The **clipboard** holds rows. `Copy` and `Cut` send `Platform::CopyText` with the titles, one per line. `Paste` drops onto the focused row (edge `Bottom`): a cut moves its rows, and a copy duplicates them (`drop::paste_copies`). A cut is used up by one paste. Pasted rows become the selection, and the last one is focused.
+The **clipboard** holds rows. `Copy` and `Cut` send `Platform::CopyText` with the titles, one per line. `Paste` drops after the focused row (edge `Bottom`); with nothing focused (mobile), it appends to the list in view: today's day on the Plan tab, else the selected source's first list. A cut moves its rows, and a copy duplicates them (`drop::paste_copies`). A cut is used up by one paste. Pasted rows become the selection, and the last one is focused. While the clipboard holds rows, `SelectionVm.actions` ends with a Paste entry (mobile select mode's toolbar).
+
+`PointerEvent::Run { row, command }` runs a command on one row without moving the focus or touching the selection (mobile context menus, the detail's buttons); editors and dialogs it opens keep that row. `ToggleDoneFold` (`D`) folds or unfolds the done tasks of the focused row's section, as `PointerEvent::ToggleExpanded` with the section's id does.
 
 Undoable labels (the toast text with Undo): moves, schedules, stashes, removals, trash, purge, conversions, paste, roll-overdue and tree moves have one. Text edits, done, nature and assignee changes have none (they are still undoable). A command that would change nothing, such as scheduling a task to the day it is already on, makes no batch and no toast.
 
@@ -237,12 +239,13 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 
 `ViewModel.dialog`:
 
-- `Date`, from `s`. Answer with `DialogEvent::Date`; `None` clears the date. `quick` holds Today, Tomorrow, the rest of this week by name, and Next Monday.
+- `Date`, from `s`. Answer with `DialogEvent::Date`; `None` clears the date. `quick` holds Today, Tomorrow, the rest of this week by name, and Next Monday. A typed date that doesn't read (`YYYY-MM-DD`) keeps the picker open with `error` ("Not a date: …").
 - `Choose` is every list dialog. Answer with `Choose { index }` (disabled entries are ignored); `Filter { text }` is sent on every keystroke where `filter` is `Some`.
   - The project picker: the inbox, then the tree's projects depth-first, minus the project every row already lives in. It filters case-insensitively on "path / title". `ChoiceVm.detail` holds the path.
   - "Move to…" for tree nodes: the top level, then every folder and project except the node and its descendants.
   - The action menu: the fork's list, with enabled flags and key hints in `detail`, plus per-kind extras. Templates get Edit repeat… and Convert to task. Sections in a project get New section below, Rename, Move up/down and Delete. Tree rows get Edit project…, New project / sub-project / folder and Move to…. The trash gets Restore and Delete forever.
-  - Assignees: Anyone, then the members. The rows' common assignee is `checked`, and unset shows as Anyone.
+  - Assignees: Anyone, then the members. The rows' common assignee is `checked`, and unset shows as Anyone. A member's entry carries their user id in `ChoiceVm.id` (so do the project form's `members`).
+  - `ChoiceVm.command` names the command an action-menu entry runs, and `ChoiceVm.hint` its default key, so a shell with its own keymap shows its own hints and a phone can leave them out. For one round the hint is still in `detail` too, so no shell's rendering changes; once the shells read `hint`, `detail` stops carrying it.
   - The schedule sheet.
 - While a list dialog is open, `FocusDown`/`FocusUp` move `highlighted` (clamped), `Open` picks and `Escape` closes. In the action menu, any other command closes the menu and runs on its rows (the fork forwards keys).
 - `Rule`: the repeat-rule editor. Answer with `DialogEvent::Rule { rule }`. The core builds the RRULE, checks it (the editor's own checks, then `recurrence::validate_rule`) and either keeps the dialog open with `error` (also shown in `text`), or converts the task or updates the template. `text` shows the rule in words.

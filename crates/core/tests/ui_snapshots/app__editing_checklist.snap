@@ -36,7 +36,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "1",
         "selected": true,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -58,7 +59,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "3",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -80,7 +82,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -102,7 +105,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "5",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -128,7 +132,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "3",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -154,7 +159,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -180,7 +186,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -206,7 +213,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "1",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       }
     ],
     "selected": "today",
@@ -1511,7 +1519,8 @@ source: crates/core/tests/ui_fixtures.rs
     "text": "",
     "multiline": false,
     "placeholder": "Checklist item",
-    "error": null
+    "error": null,
+    "above": false
   },
   "dialog": null,
   "overlay": null,

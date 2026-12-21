@@ -217,6 +217,15 @@ pub(crate) fn update(event: SettingsEvent, model: &mut Model) -> Cmd {
             model.data.settings.new_token = None;
             Command::done()
         }
+        SettingsEvent::CopyToken => match &model.data.settings.new_token {
+            Some(token) => {
+                model.data.toasts.show("Token copied".to_owned(), false);
+                super::cmd::platform(crate::effects::PlatformOperation::CopyText {
+                    text: token.clone(),
+                })
+            }
+            None => Command::done(),
+        },
         SettingsEvent::SetTheme { theme } => {
             let value = match theme {
                 ThemeChoice::System => "system",

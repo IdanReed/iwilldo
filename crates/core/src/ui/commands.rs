@@ -96,6 +96,7 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     }
     let screen = screen::build(h);
     match command {
+        ToggleDoneFold => toggle_done_fold(h),
         FocusDown => focus_step(h, &screen, Dir::Down),
         FocusUp => focus_step(h, &screen, Dir::Up),
         FocusLeft => focus_step(h, &screen, Dir::Left),
@@ -120,7 +121,11 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
         PickDate => {
             let rows = task_rows(&targets(h, &screen));
             if !rows.is_empty() {
-                h.ui_mut().dialog = Some(Dialog::Date { rows, sheet: false });
+                h.ui_mut().dialog = Some(Dialog::Date {
+                    rows,
+                    sheet: false,
+                    error: None,
+                });
             }
         }
         ScheduleToday => return schedule_today(h, &screen),
@@ -558,6 +563,26 @@ fn open(h: &mut dyn Host, screen: &Screen) -> Cmd {
         None => {}
     }
     Cmd::done()
+}
+
+/// `D`: folds or unfolds the done tasks of the focused row's section (its
+/// list's section, or a task's home section).
+fn toggle_done_fold(h: &mut dyn Host) {
+    let Some(focus) = h.ui().focus.clone() else {
+        return;
+    };
+    let section = match &focus.row.list {
+        ListRef::Section { id } => id.parse::<Id>().ok(),
+        _ => match rows::parse(&focus.row) {
+            Some(Row::Task { id, .. }) => h
+                .space()
+                .and_then(|s| s.tasks.get(&id).map(|t| s.home_section(&t.home))),
+            _ => None,
+        },
+    };
+    if let Some(section) = section {
+        toggle_expanded(h, section);
+    }
 }
 
 /// Selects a source, clearing a selection in the old one.
@@ -1456,21 +1481,46 @@ fn paste(h: &mut dyn Host, screen: &Screen) -> Cmd {
     let Some(clip) = h.ui().clipboard.clone() else {
         return Cmd::done();
     };
-    let Some(focus) = h.ui().focus.clone() else {
-        return Cmd::done();
-    };
-    let at = DropAt::Row {
-        row: focus.row.clone(),
-        edge: crate::event::Edge::Bottom,
+    // After the focused row; with nothing focused (mobile), at the end of
+    // the list in view: today's in the plan, else the selected source's
+    // first list.
+    let (at, pane) = match h.ui().focus.clone() {
+        Some(focus) => (
+            DropAt::Row {
+                row: focus.row.clone(),
+                edge: crate::event::Edge::Bottom,
+            },
+            Some(focus.pane),
+        ),
+        None => {
+            let list = match screen.prefs.mobile_tab {
+                crate::event::MobileTab::Plan => Some(rows::list_ref(ListKey::Day(screen.today))),
+                crate::event::MobileTab::Sources => {
+                    screen.source_lists.first().map(|l| rows::list_ref(l.key))
+                }
+            };
+            let Some(list) = list else {
+                return Cmd::done();
+            };
+            (
+                DropAt::List {
+                    list,
+                    edge: crate::event::Edge::Bottom,
+                },
+                None,
+            )
+        }
     };
     match clip.mode {
         ClipMode::Cut => {
-            if clip.rows.contains(&focus.row) {
+            if let DropAt::Row { row, .. } = &at
+                && clip.rows.contains(row)
+            {
                 return Cmd::done();
             }
             h.ui_mut().clipboard = None;
             h.ui_mut().selection = clip.rows.clone();
-            drop_rows(h, screen, &clip.rows, &at, Some(focus.pane), None)
+            drop_rows(h, screen, &clip.rows, &at, pane, None)
         }
         ClipMode::Copy => {
             let Some(space) = h.space() else {
@@ -1512,8 +1562,8 @@ fn paste(h: &mut dyn Host, screen: &Screen) -> Cmd {
                 let rows: Vec<RowRef> = rows.into_iter().filter(|r| after.contains(r)).collect();
                 if let Some(last) = rows.last() {
                     let pane = after
-                        .find(last, Some(focus.pane))
-                        .map_or(focus.pane, |p| after.pane(p));
+                        .find(last, pane)
+                        .map_or(pane.unwrap_or(Pane::Plan), |p| after.pane(p));
                     set_focus(
                         h,
                         Some(Focus {

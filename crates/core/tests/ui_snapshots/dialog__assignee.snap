@@ -36,7 +36,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "1",
         "selected": true,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -58,7 +59,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "3",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -80,7 +82,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -102,7 +105,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "5",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -128,7 +132,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "3",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -154,7 +159,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -180,7 +186,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -206,7 +213,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "1",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       }
     ],
     "selected": "today",
@@ -1333,7 +1341,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Idan",
@@ -1341,7 +1352,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": "blue",
           "enabled": true,
-          "checked": true
+          "checked": true,
+          "id": "01900000-0000-7000-8000-0000000000a1",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Noa",
@@ -1349,7 +1363,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": "pink",
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "01900000-0000-7000-8000-0000000000b2",
+          "command": null,
+          "hint": ""
         }
       ],
       "highlighted": 0

@@ -33,7 +33,8 @@
         "count": "2",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -55,7 +56,8 @@
         "count": "3",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -77,7 +79,8 @@
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -99,7 +102,8 @@
         "count": "5",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -125,7 +129,8 @@
         "count": "3",
         "overdue": "1",
         "selected": true,
-        "focused": true
+        "focused": true,
+        "draggable": true
       },
       {
         "row": {
@@ -151,7 +156,8 @@
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -177,7 +183,8 @@
         "count": "",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -203,7 +210,8 @@
         "count": "1",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       }
     ],
     "selected": {
@@ -1341,7 +1349,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": "Enter"
         },
         {
           "label": "Edit project…",
@@ -1349,7 +1360,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Rename",
@@ -1357,7 +1371,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": "edit_title",
+          "hint": "i"
         },
         {
           "label": "New project below",
@@ -1365,7 +1382,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": "o"
         },
         {
           "label": "New sub-project",
@@ -1373,7 +1393,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "New folder below",
@@ -1381,7 +1404,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "New section",
@@ -1389,7 +1415,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Move to…",
@@ -1397,7 +1426,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": "move_to_project",
+          "hint": "m"
         },
         {
           "label": "Move up",
@@ -1405,7 +1437,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": "move_up",
+          "hint": "Ctrl-k"
         },
         {
           "label": "Move down",
@@ -1413,7 +1448,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": "move_down",
+          "hint": "Ctrl-j"
         },
         {
           "label": "Delete project",
@@ -1421,7 +1459,10 @@
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": "remove_from_list",
+          "hint": "d"
         }
       ],
       "highlighted": 0

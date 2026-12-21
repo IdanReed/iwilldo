@@ -36,7 +36,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "1",
         "selected": true,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -58,7 +59,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "3",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -80,7 +82,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -102,7 +105,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "5",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -128,7 +132,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "3",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -154,7 +159,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -180,7 +186,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -206,7 +213,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "1",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       }
     ],
     "selected": "today",
@@ -1313,7 +1321,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": false,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Tomorrow",
@@ -1321,7 +1332,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Friday",
@@ -1329,7 +1343,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Saturday",
@@ -1337,7 +1354,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Sunday",
@@ -1345,7 +1365,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Next Monday",
@@ -1353,7 +1376,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Stash",
@@ -1361,7 +1387,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Inbox",
@@ -1369,7 +1398,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": false,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Pick date…",
@@ -1377,7 +1409,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Move to project…",
@@ -1385,7 +1420,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         }
       ],
       "highlighted": 0

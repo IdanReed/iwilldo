@@ -44,6 +44,7 @@ pub(crate) struct Choice {
     pub enabled: bool,
     pub checked: bool,
     pub action: Action,
+    pub hint: String,
 }
 
 impl Choice {
@@ -56,11 +57,14 @@ impl Choice {
             enabled: true,
             checked: false,
             action,
+            hint: String::new(),
         }
     }
 
     fn hint(mut self, command: CommandId) -> Choice {
-        self.detail = format::hint(command);
+        self.hint = format::hint(command);
+        // Still in `detail` for one round: shells show it there today.
+        self.detail.clone_from(&self.hint);
         self
     }
 
@@ -771,12 +775,18 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
             Cmd::done()
         }
         DialogEvent::Date { date } => {
-            let Dialog::Date { rows, sheet } = dialog else {
+            let Dialog::Date { rows, sheet, .. } = dialog else {
                 return Cmd::done();
             };
-            let date = match date.as_deref().map(str::parse::<LocalDate>) {
-                Some(Ok(d)) => Some(d),
-                Some(Err(_)) => return Cmd::done(),
+            let date = match date.as_deref().map(|d| (d, d.trim().parse::<LocalDate>())) {
+                Some((_, Ok(d))) => Some(d),
+                Some((typed, Err(_))) => {
+                    // A typed date that doesn't read: say so, keep the picker.
+                    if let Some(Dialog::Date { error, .. }) = h.ui_mut().dialog.as_mut() {
+                        *error = Some(format!("Not a date: {}", typed.trim()));
+                    }
+                    return Cmd::done();
+                }
                 None => None,
             };
             h.ui_mut().dialog = None;
@@ -876,7 +886,11 @@ fn act(h: &mut dyn Host, dialog: &Dialog, action: Action) -> Cmd {
             commands::drop_rows(h, &before, &rows, &at, None, None)
         }
         Action::SheetPickDate => {
-            h.ui_mut().dialog = Some(Dialog::Date { rows, sheet: true });
+            h.ui_mut().dialog = Some(Dialog::Date {
+                rows,
+                sheet: true,
+                error: None,
+            });
             Cmd::done()
         }
         Action::SheetMoveToProject => {

@@ -181,6 +181,9 @@ pub struct SourceEntryVm {
     pub overdue: String,
     pub selected: bool,
     pub focused: bool,
+    /// Whether the entry can be dragged (tree reorders): false for Today,
+    /// Stash and the Inbox.
+    pub draggable: bool,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -248,6 +251,9 @@ pub struct EditingVm {
     pub placeholder: String,
     /// The last submit's validation error ("Title can't be empty").
     pub error: Option<String>,
+    /// A new task's editor opened above its row (`O`, `NewAbove`), so a
+    /// shell editing inline puts the field before the row, not after it.
+    pub above: bool,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -281,6 +287,9 @@ pub enum DialogVm {
         today: String,
         /// Shortcuts shown as buttons (Today, Tomorrow, Next Monday …).
         quick: Vec<DateChoiceVm>,
+        /// A typed date the core couldn't read ("Not a date: 2026-13-01");
+        /// the picker stays open.
+        error: Option<String>,
     },
     /// A list to choose from (project picker, action menu, assignee list,
     /// space switcher, the mobile schedule sheet): `Choose`, `Filter`.
@@ -329,6 +338,17 @@ pub struct ChoiceVm {
     pub color: Option<String>,
     pub enabled: bool,
     pub checked: bool,
+    /// What the entry names, when it is an entity a shell may need to send
+    /// back (a member's user id in the assignee list and the project form's
+    /// members); "" otherwise.
+    pub id: String,
+    /// The command an action-menu entry runs, so a shell with its own
+    /// keymap can show its own key hint.
+    pub command: Option<CommandId>,
+    /// The default key hint ("s", "Ctrl-j"), apart from `detail` so phones
+    /// can leave it out. (For one round `detail` still carries it too, so no
+    /// shell's rendering changes; see docs/core.md.)
+    pub hint: String,
 }
 
 // Boxing `SettingsVm` would complicate facet's generated Kotlin/Swift for
