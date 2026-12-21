@@ -6,7 +6,7 @@
 //! index computed from where the pointer was released. What any of it means
 //! is the core's decision.
 
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, fmt::Write as _, path::PathBuf, rc::Rc};
 
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver};
 use gpui::{
@@ -75,6 +75,36 @@ pub struct Layout {
     pub toggles: HashMap<ListId, Vec<Bounds<Pixels>>>,
 }
 
+impl Layout {
+    /// One line per element, window coordinates in logical pixels:
+    /// `input x y w h`, `list <id> x y w h`, `row <id> <i> x y w h`,
+    /// `toggle <id> <i> x y w h`.
+    pub fn describe(&self) -> String {
+        fn b(bounds: &Bounds<Pixels>) -> String {
+            format!(
+                "{} {} {} {}",
+                f32::from(bounds.origin.x),
+                f32::from(bounds.origin.y),
+                f32::from(bounds.size.width),
+                f32::from(bounds.size.height)
+            )
+        }
+        let mut out = format!("input {}\n", b(&self.input));
+        for list in ListId::ALL {
+            let id = list.as_str();
+            if let Some(bounds) = self.lists.get(&list) {
+                let _ = writeln!(out, "list {id} {}", b(bounds));
+            }
+            for (kind, map) in [("row", &self.rows), ("toggle", &self.toggles)] {
+                for (i, bounds) in map.get(&list).into_iter().flatten().enumerate() {
+                    let _ = writeln!(out, "{kind} {id} {i} {}", b(bounds));
+                }
+            }
+        }
+        out
+    }
+}
+
 pub struct TasksView {
     vm: ViewModel,
     link: Rc<dyn CoreLink>,
@@ -84,6 +114,8 @@ pub struct TasksView {
     /// Where a drop would land now, while a drag is over a list.
     drop_hint: Option<(ListId, usize)>,
     notices: Vec<String>,
+    /// Where to report, once, that the loaded lists are on screen.
+    ready_file: Option<PathBuf>,
     _subscriptions: Vec<Subscription>,
     _views: Task<()>,
 }
@@ -130,6 +162,7 @@ impl TasksView {
             layout: Rc::default(),
             drop_hint: None,
             notices,
+            ready_file: None,
             _subscriptions: vec![subscription],
             _views: views_task,
         }
@@ -147,6 +180,13 @@ impl TasksView {
     /// list.
     pub fn drop_hint(&self) -> Option<(ListId, usize)> {
         self.drop_hint
+    }
+
+    /// Once the loaded lists have been presented, write the painted layout
+    /// ([`Layout::describe`]) to `path`. For tools that drive the real
+    /// binary (the headless screenshot and pointer checks).
+    pub fn report_ready_to(&mut self, path: PathBuf) {
+        self.ready_file = Some(path);
     }
 
     /// Where everything was last painted.
@@ -428,7 +468,19 @@ impl Focusable for TasksView {
 }
 
 impl Render for TasksView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.vm.loaded
+            && let Some(path) = self.ready_file.take()
+        {
+            let layout = Rc::clone(&self.layout);
+            // Next-frame callbacks run before that frame is presented: two
+            // hops mean this frame is on screen.
+            window.on_next_frame(move |window, _| {
+                window.on_next_frame(move |_, _| {
+                    let _ = std::fs::write(&path, layout.borrow().describe());
+                });
+            });
+        }
         let theme = cx.theme().clone();
         let lists: Vec<_> = self
             .vm

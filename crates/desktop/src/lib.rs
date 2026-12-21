@@ -26,7 +26,8 @@ pub struct Launch {
     pub replica: PathBuf,
     pub keymap: iwilldo_config::Keymap,
     pub notices: Vec<String>,
-    /// Written once the window has presented its second frame.
+    /// Written (with the painted layout) once the loaded lists are on
+    /// screen.
     pub ready_file: Option<PathBuf>,
 }
 
@@ -66,16 +67,13 @@ pub fn run(launch: Launch) -> Result<(), String> {
                 ..Default::default()
             };
             cx.open_window(options, move |window, cx| {
-                if let Some(path) = ready_file {
-                    // Callbacks run before presentation: the second frame
-                    // means the first one is on screen.
-                    window.on_next_frame(move |window, _| {
-                        window.on_next_frame(move |_, _| {
-                            let _ = std::fs::write(&path, b"ready\n");
-                        });
-                    });
-                }
-                let view = cx.new(|cx| TasksView::new(link, rx, notices, window, cx));
+                let view = cx.new(|cx| {
+                    let mut view = TasksView::new(link, rx, notices, window, cx);
+                    if let Some(path) = ready_file {
+                        view.report_ready_to(path);
+                    }
+                    view
+                });
                 cx.new(|cx| Root::new(view, window, cx))
             })
             .detach_and_log_err(cx);

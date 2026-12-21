@@ -15,7 +15,8 @@ struct Cli {
     /// Config file (default: ~/.config/iwilldo/config.toml).
     #[arg(long, value_name = "PATH")]
     config: Option<PathBuf>,
-    /// Write this file once the window is on screen (for screenshot tools).
+    /// Write the painted layout here once the loaded lists are on screen
+    /// (for screenshot and pointer-driving tools).
     #[arg(long, value_name = "PATH", hide = true)]
     ready_file: Option<PathBuf>,
 }
