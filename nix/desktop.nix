@@ -264,85 +264,85 @@ let
       name = "desktop-shots";
       runtimeInputs = inputs;
       text = ''
-      out=""
-      only=""
-      while [ $# -gt 0 ]; do
-        case "$1" in
-          --out) out=$2; shift 2 ;;
-          --only) only=$2; shift 2 ;;
-          *) echo "usage: desktop-shots [--out DIR] [--only REGEX]" >&2; exit 2 ;;
-        esac
-      done
-      repo=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-      # One order everywhere (the glob sorts by locale otherwise).
-      export LC_ALL=C
-      out=$(realpath -m "''${out:-$repo/target/desktop-shots/latest}")
-      fixtures=''${IWILLDO_FIXTURES:-${fixtures}}
-      mkdir -p "$out"
-      ${sway}
-
-      # Lists for the two windows: `<name> <theme> <file>` per line.
-      : > "$work/main.list"
-      : > "$work/quick.list"
-      for file in "$fixtures"/*.json; do
-        base=$(basename "$file" .json)
-        if [ -n "$only" ] && ! printf '%s\n' "$base" | grep -Eq -- "$only"; then continue; fi
-        for theme in light dark; do
-          case "$base" in
-            capture__*) list="$work/quick.list" ;;
-            *) list="$work/main.list" ;;
+        out=""
+        only=""
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            --out) out=$2; shift 2 ;;
+            --only) only=$2; shift 2 ;;
+            *) echo "usage: desktop-shots [--out DIR] [--only REGEX]" >&2; exit 2 ;;
           esac
-          echo "$base.$theme $theme $file" >> "$list"
         done
-      done
+        repo=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+        # One order everywhere (the glob sorts by locale otherwise).
+        export LC_ALL=C
+        out=$(realpath -m "''${out:-$repo/target/desktop-shots/latest}")
+        fixtures=''${IWILLDO_FIXTURES:-${fixtures}}
+        mkdir -p "$out"
+        ${sway}
 
-      taken=0
-      # shoot <list> [--quick-add]: the app shows each fixture in turn and
-      # reports it in $work/ready; each is captured, then the file removed.
-      shoot() {
-        local list=$1
-        shift
-        [ -s "$list" ] || return 0
-        local want
-        want=$(wc -l < "$list")
-        rm -f "$work/ready"
-        "$desktop_bin" "$@" --shots "$list" --ready-file "$work/ready" \
-          > "$work/app.log" 2>&1 &
-        app_pid=$!
-        local n=0
-        while [ "$n" -lt "$want" ]; do
-          local waited=0
-          until [ -s "$work/ready" ]; do
-            if ! kill -0 "$app_pid" 2>/dev/null; then
-              cat "$work/app.log" >&2
-              echo "desktop-shots: the app exited after $n of $want shots" >&2
-              exit 1
-            fi
-            waited=$((waited + 1))
-            if [ "$waited" -gt 600 ]; then
-              cat "$work/app.log" >&2
-              echo "desktop-shots: shot $n never came" >&2
-              exit 1
-            fi
-            sleep 0.05
+        # Lists for the two windows: `<name> <theme> <file>` per line.
+        : > "$work/main.list"
+        : > "$work/quick.list"
+        for file in "$fixtures"/*.json; do
+          base=$(basename "$file" .json)
+          if [ -n "$only" ] && ! printf '%s\n' "$base" | grep -Eq -- "$only"; then continue; fi
+          for theme in light dark; do
+            case "$base" in
+              capture__*) list="$work/quick.list" ;;
+              *) list="$work/main.list" ;;
+            esac
+            echo "$base.$theme $theme $file" >> "$list"
           done
-          read -r index name < "$work/ready"
-          if [ "$index" != "$n" ]; then
-            echo "desktop-shots: expected shot $n, the app showed $index" >&2
-            exit 1
-          fi
-          grim "$out/$name.png"
-          rm -f "$work/ready"
-          n=$((n + 1))
-          taken=$((taken + 1))
         done
-        wait "$app_pid" || true
-        app_pid=""
-      }
-      shoot "$work/main.list"
-      shoot "$work/quick.list" --quick-add
-      echo "desktop-shots: $taken shots in $out"
-    '';
+
+        taken=0
+        # shoot <list> [--quick-add]: the app shows each fixture in turn and
+        # reports it in $work/ready; each is captured, then the file removed.
+        shoot() {
+          local list=$1
+          shift
+          [ -s "$list" ] || return 0
+          local want
+          want=$(wc -l < "$list")
+          rm -f "$work/ready"
+          "$desktop_bin" "$@" --shots "$list" --ready-file "$work/ready" \
+            > "$work/app.log" 2>&1 &
+          app_pid=$!
+          local n=0
+          while [ "$n" -lt "$want" ]; do
+            local waited=0
+            until [ -s "$work/ready" ]; do
+              if ! kill -0 "$app_pid" 2>/dev/null; then
+                cat "$work/app.log" >&2
+                echo "desktop-shots: the app exited after $n of $want shots" >&2
+                exit 1
+              fi
+              waited=$((waited + 1))
+              if [ "$waited" -gt 600 ]; then
+                cat "$work/app.log" >&2
+                echo "desktop-shots: shot $n never came" >&2
+                exit 1
+              fi
+              sleep 0.05
+            done
+            read -r index name < "$work/ready"
+            if [ "$index" != "$n" ]; then
+              echo "desktop-shots: expected shot $n, the app showed $index" >&2
+              exit 1
+            fi
+            grim "$out/$name.png"
+            rm -f "$work/ready"
+            n=$((n + 1))
+            taken=$((taken + 1))
+          done
+          wait "$app_pid" || true
+          app_pid=""
+        }
+        shoot "$work/main.list"
+        shoot "$work/quick.list" --quick-add
+        echo "desktop-shots: $taken shots in $out"
+      '';
     };
   desktopShots = mkShots tools;
   devShots = mkShots headlessTools;
@@ -354,56 +354,56 @@ let
       name = "desktop-goldens";
       runtimeInputs = headlessTools ++ [ shots ];
       text = ''
-      repo=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-      goldens="$repo/crates/desktop/goldens"
-      shots=$(mktemp -d -t iwilldo-shots.XXXXXX)
-      trap 'rm -rf "$shots"' EXIT
-      desktop-shots --out "$shots" "$@"
-      failed_dir="$repo/target/desktop-shots/failed"
-      rm -rf "$failed_dir"
-      mkdir -p "$goldens"
-      # Tolerance: at most 0.1% of the pixels may differ by more than 2% of
-      # the colour range (lavapipe and the font rasteriser are deterministic
-      # on one machine; this absorbs CPU-dependent antialiasing).
-      fuzz="2%"
-      matched=0 updated=0 failed=0 total=0
-      for shot in "$shots"/*.png; do
-        name=$(basename "$shot")
-        golden="$goldens/$name"
-        total=$((total + 1))
-        if [ ! -f "$golden" ]; then
-          if [ "''${UPDATE_GOLDENS:-}" = 1 ]; then
+        repo=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+        goldens="$repo/crates/desktop/goldens"
+        shots=$(mktemp -d -t iwilldo-shots.XXXXXX)
+        trap 'rm -rf "$shots"' EXIT
+        desktop-shots --out "$shots" "$@"
+        failed_dir="$repo/target/desktop-shots/failed"
+        rm -rf "$failed_dir"
+        mkdir -p "$goldens"
+        # Tolerance: at most 0.1% of the pixels may differ by more than 2% of
+        # the colour range (lavapipe and the font rasteriser are deterministic
+        # on one machine; this absorbs CPU-dependent antialiasing).
+        fuzz="2%"
+        matched=0 updated=0 failed=0 total=0
+        for shot in "$shots"/*.png; do
+          name=$(basename "$shot")
+          golden="$goldens/$name"
+          total=$((total + 1))
+          if [ ! -f "$golden" ]; then
+            if [ "''${UPDATE_GOLDENS:-}" = 1 ]; then
+              cp "$shot" "$golden"
+              echo "NEW     $name"
+              updated=$((updated + 1))
+            else
+              echo "MISSING $name (no golden; UPDATE_GOLDENS=1 writes it)"
+              mkdir -p "$failed_dir" && cp "$shot" "$failed_dir/$name"
+              failed=$((failed + 1))
+            fi
+            continue
+          fi
+          read -r w h < <(magick identify -format '%w %h\n' "$shot")
+          limit=$(( w * h / 1000 ))
+          diff=$(magick compare -metric AE -fuzz "$fuzz" "$golden" "$shot" "$shots/diff.png" 2>&1 >/dev/null || true)
+          diff=''${diff%% *}
+          if [[ "$diff" =~ ^[0-9]+$ ]] && [ "$diff" -le "$limit" ]; then
+            matched=$((matched + 1))
+          elif [ "''${UPDATE_GOLDENS:-}" = 1 ]; then
             cp "$shot" "$golden"
-            echo "NEW     $name"
+            echo "UPDATED $name ($diff pixels differ)"
             updated=$((updated + 1))
           else
-            echo "MISSING $name (no golden; UPDATE_GOLDENS=1 writes it)"
-            mkdir -p "$failed_dir" && cp "$shot" "$failed_dir/$name"
+            mkdir -p "$failed_dir"
+            cp "$shot" "$failed_dir/$name"
+            [ -f "$shots/diff.png" ] && cp "$shots/diff.png" "$failed_dir/''${name%.png}.diff.png"
+            echo "DIFFERS $name ($diff pixels differ, limit $limit): $failed_dir"
             failed=$((failed + 1))
           fi
-          continue
-        fi
-        read -r w h < <(magick identify -format '%w %h\n' "$shot")
-        limit=$(( w * h / 1000 ))
-        diff=$(magick compare -metric AE -fuzz "$fuzz" "$golden" "$shot" "$shots/diff.png" 2>&1 >/dev/null || true)
-        diff=''${diff%% *}
-        if [[ "$diff" =~ ^[0-9]+$ ]] && [ "$diff" -le "$limit" ]; then
-          matched=$((matched + 1))
-        elif [ "''${UPDATE_GOLDENS:-}" = 1 ]; then
-          cp "$shot" "$golden"
-          echo "UPDATED $name ($diff pixels differ)"
-          updated=$((updated + 1))
-        else
-          mkdir -p "$failed_dir"
-          cp "$shot" "$failed_dir/$name"
-          [ -f "$shots/diff.png" ] && cp "$shots/diff.png" "$failed_dir/''${name%.png}.diff.png"
-          echo "DIFFERS $name ($diff pixels differ, limit $limit): $failed_dir"
-          failed=$((failed + 1))
-        fi
-      done
-      echo "desktop-goldens: $matched/$total match, $updated written, $failed failed"
-      [ "$failed" -eq 0 ]
-    '';
+        done
+        echo "desktop-goldens: $matched/$total match, $updated written, $failed failed"
+        [ "$failed" -eq 0 ]
+      '';
     };
   desktopGoldens = mkGoldens desktopShots;
   devGoldens = mkGoldens devShots;
