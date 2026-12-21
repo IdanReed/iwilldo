@@ -44,3 +44,14 @@ Every intentional divergence from the behaviour of the Ido fork (`IdanReed/Ido` 
 | undo-2 | Undoing a deletion / redoing a creation | Re-inserts the row under its old id | Re-creates it under a new id and rewrites references to it | Tombstones are final (ADR 0002) |
 | undo-3 | Undo and generated instances | Generated instances are outside undo | Instances a template edit or conversion generates are part of that edit's undo step (undoing "convert to template" also removes today's instance); the checkpoint is excluded from undo conflict checks | One user action, one undo step |
 | sync-3 | Server hints and empty accounts | — | A `ServerHint` for a space the device doesn't hold triggers a sync; a user left with no spaces after any sync gets a "Personal" space | New spaces and invites show up at once; nobody is left without a space |
+| mcp-1 | MCP `time`/`durationMinutes` | Validated and stored | Accepted and ignored, unvalidated; `schedule_tasks` needs `date` or `stash`; the new `placement` needs a date (`placement needs a date`) | Times are cut (PLAN §0); old prompts keep working |
+| mcp-2 | MCP/REST date range | Any date | Dates outside 1900-01-01..2199-12-31 are refused (MCP entry error; REST 400) | ADR 0002 bounds |
+| mcp-3 | MCP `serverInfo` and instructions | `ido`; instructions mention notes, comments, times | `iwilldo` with the crate version; instructions drop the cut features | Its own name (PLAN §1) |
+| mcp-4 | MCP `delete_projects` result | "…their tasks and notes are in the trash." | "…their tasks are in the trash." | Notes are cut |
+| mcp-5 | MCP auth | A user's own bearer is refused ("not an AI assistant's") | A user's own OIDC bearer is accepted, as are agent tokens | PLAN §4: MCP and REST take agent tokens or user bearers |
+| rest-1 | REST `GET /spaces` | `createdAt`/`updatedAt` from the user's space row; four roles | Times from the space id's uuidv7; roles owner/member | No per-member space rows; roles-1 |
+| rest-2 | REST schedule response | Shows the default assignee one read late | Shows the task after the write | Fork bug |
+| rest-3 | REST template `lastGeneratedAt` | The last generation instant | The checkpoint day's UTC midnight | The checkpoint is a date (ADR 0002) |
+| rest-4 | REST empty `content` | `""` present | Left out | Descriptions are plain Markdown; empty means none |
+| rest-5 | REST unknown space id | 404 "Space not found" | 403 (same as someone else's space) | Doesn't reveal which ids exist |
+| rest-6 | REST cut fields | `time`, `durationMinutes`, cover ids present | Dropped from PublicTask/PublicTemplate; a schedule body's `time` is validated as the fork does, then ignored | Times and attachments are cut |

@@ -34,7 +34,7 @@ pub async fn env() -> Env {
 /// The HTTP surface the tests run against: the whole router once MCP and
 /// REST are in, B2's routes before.
 pub fn surface() -> fn(iwilldo_server::SharedState) -> axum::Router {
-    iwilldo_server::api_router
+    iwilldo_server::router
 }
 
 pub fn config(oidc: &iwilldo_dev_oidc::Running, data_dir: &std::path::Path) -> Config {

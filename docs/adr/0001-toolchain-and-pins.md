@@ -31,7 +31,7 @@ Every crate below is pinned with `=` in the crate that uses it; `Cargo.lock` hol
 | `gpui` | `=0.3.0` | PLAN §1. Published 2026-12-09. Confirmed by S2. |
 | `gpui_platform` | `=0.3.0`, `features = ["wayland", "x11"]` | Moves with gpui (pins `gpui =0.3.0`). It compiles no Linux backend without these features (S2-desktop). |
 | `gpui-component` | `=1.0.0` | Pins `gpui =0.3.0` itself (optional dep); supplies text input, list, tree, Markdown. Confirmed by S2. |
-| `rmcp` | `=3.16.0` | Latest (2026-12-17). Fallback: hand-rolled JSON-RPC if its stateless Streamable HTTP can't match the fork's responses (B3). |
+| `rmcp` | not used | B3 (M2): rmcp 3.16.0 answers 406/415 as plain text and rejects JSON-RPC batches, so it can't match the fork's wire behaviour; `/api/mcp` is a hand-rolled stateless JSON-RPC handler (PLAN §1's fallback, `docs/mcp.md`). |
 | `rrule` | `=0.14.0` | Latest; RRULE expansion (M1 A-domain). |
 | `axum` | `0.8` (lock: 0.8.9) | Idid's server stack. |
 
