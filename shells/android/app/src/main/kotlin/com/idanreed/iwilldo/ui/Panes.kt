@@ -89,6 +89,8 @@ fun PlanPane(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier
             }
             PlanModeToggle(plan.mode, send)
         }
+        // The core's wording for an empty day, for days the drag preview empties.
+        val empty = plan.days.flatMap { it.list.rows }.firstOrNull { it.kind == RowKind.PLACEHOLDER }?.title
         val headers =
             plan.days.associate { day ->
                 day.date to
@@ -96,6 +98,7 @@ fun PlanPane(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier
                         subtitle = day.list.subtitle,
                         dim = day.isPast,
                         placeholder = day.list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER },
+                        emptyText = empty,
                     )
             }
         DragList(

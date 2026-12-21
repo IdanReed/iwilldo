@@ -73,6 +73,12 @@ data class HeaderInfo(
     val action: Pair<String, Event>? = null,
     /** The list's placeholder row ("Nothing planned"): a tap adds a task there. */
     val placeholder: RowVm? = null,
+    /**
+     * What an empty list says when the drag preview empties it (the core's
+     * wording for its placeholders of this kind; it has none for a list
+     * that still holds the dragged task).
+     */
+    val emptyText: String? = null,
     /** The section whose done tasks fold (`PointerEvent.ToggleExpanded`). */
     val foldId: String? = null,
 )
@@ -207,7 +213,7 @@ fun DragList(
                             val placeholder = headers[row.day]?.placeholder
                             EmptyRow(
                                 row.day,
-                                text = placeholder?.title?.takeIf { it.isNotEmpty() } ?: "No tasks",
+                                text = placeholder?.title?.takeIf { it.isNotEmpty() } ?: headers[row.day]?.emptyText ?: "No tasks",
                                 onTap = placeholder?.let { p -> { send(Event.Pointer(PointerEvent.Activate(p.row))) } },
                                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                             )
