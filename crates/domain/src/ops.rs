@@ -926,6 +926,9 @@ pub fn convert_to_template(
     }
     crate::recurrence::validate_rule(rule)?;
     let id = ctx.ids.next_id();
+    if id == task {
+        return Err(DomainError::invalid("Conversion needs a new ID"));
+    }
     let mut fields = vec![
         TemplateField::CreatedAt(t.created_at),
         TemplateField::Title(t.title.clone()),
@@ -966,6 +969,9 @@ pub fn convert_to_template(
 pub fn convert_to_task(space: &SpaceData, ctx: &mut Ctx, template_id: Id) -> DomainResult<Created> {
     let t = template(space, template_id)?.clone();
     let id = ctx.ids.next_id();
+    if id == template_id {
+        return Err(DomainError::invalid("Conversion needs a new ID"));
+    }
     let mut fields = vec![
         TaskField::CreatedAt(t.created_at),
         TaskField::Title(t.title.clone()),

@@ -540,3 +540,48 @@ fn rejects_late_evening_hourly_occurrences() {
     assert!(run.instances.is_empty());
     assert_eq!(run.skipped, [t]);
 }
+
+/// Fork `taskTemplates.test.ts:522` ("Conversion needs a new ID"): a
+/// conversion that would reuse the source's id is refused, both ways
+/// (otherwise a template creation and a task tombstone share one id).
+#[test]
+fn rejects_reusing_the_source_id_when_converting() {
+    struct Fixed(Vec<Id>);
+    impl IdSource for Fixed {
+        fn next_id(&mut self) -> Id {
+            self.0.remove(0)
+        }
+    }
+    let (mut space, section) = space_with_section(None);
+    let task_id = insert_task(&mut space, task("task-same-id", section));
+    let mut ids = Fixed(vec![task_id]);
+    let mut ctx = Ctx {
+        now_ms: 0,
+        today: d("2026-03-04"),
+        actor: Creator::default(),
+        ids: &mut ids,
+    };
+    assert_eq!(
+        convert_to_template(&space, &mut ctx, task_id, DEFAULT_RULE)
+            .unwrap_err()
+            .message,
+        "Conversion needs a new ID"
+    );
+    let tid = insert_template(
+        &mut space,
+        template("tpl", section, DEFAULT_RULE, d("2026-03-04")),
+    );
+    let mut ids = Fixed(vec![tid]);
+    let mut ctx = Ctx {
+        now_ms: 0,
+        today: d("2026-03-04"),
+        actor: Creator::default(),
+        ids: &mut ids,
+    };
+    assert_eq!(
+        iwilldo_domain::ops::convert_to_task(&space, &mut ctx, tid)
+            .unwrap_err()
+            .message,
+        "Conversion needs a new ID"
+    );
+}
