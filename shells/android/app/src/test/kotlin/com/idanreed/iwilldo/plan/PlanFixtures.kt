@@ -37,6 +37,12 @@ fun task(day: String, title: String): RowVm =
         draggable = true,
     )
 
+const val C = "2026-12-23"
+
+/** Days [A], [B] and [C] holding these tasks. */
+fun days(a: List<String>, b: List<String>, c: List<String>): List<PlanList> =
+    lists(a, b) + PlanList(C, "Wednesday, 23 December", isToday = false, tasks = c.map { task(C, it) })
+
 /** Days [A] and [B] holding these tasks. */
 fun lists(a: List<String>, b: List<String>): List<PlanList> =
     listOf(

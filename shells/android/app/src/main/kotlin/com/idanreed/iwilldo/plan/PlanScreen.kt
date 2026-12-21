@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -58,6 +59,9 @@ import kotlinx.coroutines.delay
 /** The finger this close to the list's top or bottom edge scrolls it. */
 private val AutoScrollZone = 72.dp
 
+/** A day's "No tasks" row (fixed: the drag math counts it, see [retarget]). */
+private val EmptyRowHeight = 44.dp
+
 /** Auto-scroll speed with the finger at the edge, per second. */
 private val AutoScrollMaxSpeed = 1_400.dp
 
@@ -103,6 +107,7 @@ internal fun PlanList(
         controller.rows = rows
         controller.lists = lists
         controller.zonePx = with(density) { AutoScrollZone.toPx() }
+        controller.emptyPx = with(density) { EmptyRowHeight.roundToPx() }
         controller.maxSpeedPx = with(density) { AutoScrollMaxSpeed.toPx() }
     }
     LaunchedEffect(controller, lists) { controller.onLists(lists) }
@@ -164,16 +169,21 @@ internal fun PlanList(
                         }
                     is PlanRow.Empty ->
                         item(key = row.key, contentType = "empty") {
-                            Text(
-                                "No tasks",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
                                 modifier =
                                     Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .height(EmptyRowHeight)
+                                        .padding(horizontal = 16.dp)
                                         .testTag("empty:${row.day}"),
-                            )
+                            ) {
+                                Text(
+                                    "No tasks",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                 }
             }

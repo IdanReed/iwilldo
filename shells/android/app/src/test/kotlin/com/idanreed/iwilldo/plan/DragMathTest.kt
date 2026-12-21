@@ -19,7 +19,7 @@ class DragMathTest {
 
     private fun at(preview: Preview?, dragged: String, center: Float): Pos? {
         val rows = planRows(l, preview)
-        return retarget(rows, taskKey(dragged), center, TASK_H, layout(rows))
+        return retarget(rows, taskKey(dragged), center, TASK_H, layout(rows), EMPTY_H)
     }
 
     @Test
@@ -58,6 +58,64 @@ class DragMathTest {
         }
     }
 
+    private fun at(l: List<PlanList>, preview: Preview?, dragged: String, center: Float): Pos? {
+        val rows = planRows(l, preview)
+        return retarget(rows, taskKey(dragged), center, TASK_H, layout(rows), EMPTY_H)
+    }
+
+    /**
+     * No history across empty days either. A day the slot enters loses its
+     * "No tasks" row; counted as if it were still there, the days below don't
+     * jump up, so the target doesn't flip to the next day and back (the
+     * emulator caught that loop with an empty day above more days).
+     */
+    @Test
+    fun emptyDaysDoNotMakeTheTargetFlip() {
+        val plans =
+            listOf(
+                days(listOf("a", "b"), emptyList(), emptyList()),
+                days(listOf("a"), emptyList(), listOf("z")),
+                days(emptyList(), listOf("x"), emptyList()),
+                days(listOf("a"), listOf("x"), listOf("z")),
+            )
+        var cases = 0
+        for (l in plans) {
+            for (task in l.flatMap { it.tasks }) {
+                val id = taskId(task)!!
+                val targets =
+                    l.flatMap { d ->
+                        val others = d.tasks.count { taskId(it) != id }
+                        (0..others).map { Pos(d.date, it) }
+                    }
+                for (center in -100..700) {
+                    val y = center + 0.5f
+                    val expected = at(l, null, id, y)
+                    for (t in targets) {
+                        assertEquals("$id at $y, shown at $t in ${l.map { it.tasks.size }}", expected, at(l, Preview(id, t), id, y))
+                        cases++
+                    }
+                }
+            }
+        }
+        assertTrue(cases > 10_000)
+    }
+
+    @Test
+    fun anEmptyDayAboveMoreDaysTakesTheDrop() {
+        // header:A 0..40, a 40..96, b 96..152, header:B 152..192, empty:B
+        // 192..236, header:C 236..276, empty:C 276..320. Without a, B's
+        // header is at 96..136 and its empty row at 136..180.
+        val l = days(listOf("a", "b"), emptyList(), emptyList())
+        for (preview in listOf(null, Preview("a", Pos(B, 0)))) {
+            assertEquals(Pos(A, 1), at(l, preview, "a", 143f))
+            assertEquals(Pos(B, 0), at(l, preview, "a", 145f))
+            // The middle of B's empty row, as the finger aims on the device.
+            assertEquals(Pos(B, 0), at(l, preview, "a", 158f))
+            assertEquals(Pos(B, 0), at(l, preview, "a", 227f))
+            assertEquals(Pos(C, 0), at(l, preview, "a", 229f))
+        }
+    }
+
     @Test
     fun aRowBroughtBackToItsPlaceIsHome() {
         for (preview in listOf(Preview("b", Pos(A, 3)), Preview("b", Pos(B, 1)), null)) {
@@ -93,7 +151,7 @@ class DragMathTest {
         // header:A 0..40, a 40..96, b 96..152, header:B 152..192,
         // empty:B 192..236. Without b B's header is at 96..136.
         val rows = planRows(lists(listOf("a", "b"), emptyList()))
-        val at = { center: Float -> retarget(rows, taskKey("b"), center, TASK_H, layout(rows)) }
+        val at = { center: Float -> retarget(rows, taskKey("b"), center, TASK_H, layout(rows), EMPTY_H) }
         assertEquals(Pos(A, 1), at(124f))
         assertEquals(Pos(A, 1), at(143f))
         assertEquals(Pos(B, 0), at(145f))
@@ -111,8 +169,8 @@ class DragMathTest {
     fun aStaleLayoutIsIgnored() {
         val before = planRows(l)
         val after = planRows(l, Preview("a", Pos(A, 1)))
-        assertNull(retarget(after, taskKey("a"), 200f, TASK_H, layout(before)))
-        assertNull(retarget(after, taskKey("a"), 200f, TASK_H, emptyList()))
+        assertNull(retarget(after, taskKey("a"), 200f, TASK_H, layout(before), EMPTY_H))
+        assertNull(retarget(after, taskKey("a"), 200f, TASK_H, emptyList(), EMPTY_H))
     }
 
     @Test
@@ -126,8 +184,8 @@ class DragMathTest {
         val after = planRows(tall, Preview("a", Pos(A, 1)))
         val moved = listOf(Slot(0, headerKey(A), 0, 40), Slot(1, taskKey("tall"), 40, 120), Slot(2, taskKey("a"), 160, 56))
         for ((rows, layout) in listOf(before to slots, after to moved)) {
-            assertEquals(Pos(A, 0), retarget(rows, taskKey("a"), 127f, TASK_H, layout))
-            assertEquals(Pos(A, 1), retarget(rows, taskKey("a"), 129f, TASK_H, layout))
+            assertEquals(Pos(A, 0), retarget(rows, taskKey("a"), 127f, TASK_H, layout, EMPTY_H))
+            assertEquals(Pos(A, 1), retarget(rows, taskKey("a"), 129f, TASK_H, layout, EMPTY_H))
         }
     }
 
@@ -140,9 +198,9 @@ class DragMathTest {
         val slots = listOf(Slot(0, headerKey(A), 0, HEADER_H)) + layout(rows, scroll = 600, viewport = 400)
         assertTrue(slots.none { it.key == taskKey("t0") || it.key == taskKey("t19") })
         // From above (t0): without it rows move up 56; after t13 (168 < 200 < 224).
-        assertEquals(Pos(A, 13), retarget(rows, taskKey("t0"), 200f, TASK_H, slots))
+        assertEquals(Pos(A, 13), retarget(rows, taskKey("t0"), 200f, TASK_H, slots, EMPTY_H))
         // From below (t19): after t12 (112 + 56 = 168 < 200 < 224).
-        assertEquals(Pos(A, 13), retarget(rows, taskKey("t19"), 200f, TASK_H, slots))
+        assertEquals(Pos(A, 13), retarget(rows, taskKey("t19"), 200f, TASK_H, slots, EMPTY_H))
     }
 
     @Test
@@ -153,13 +211,13 @@ class DragMathTest {
         val today = rows.indexOfFirst { it.key == headerKey(B) }
         val slots = listOf(Slot(today, headerKey(B), 0, HEADER_H)) + layout(rows, scroll = 1300, viewport = 400)
         assertEquals(taskKey("x1"), slots[1].key)
-        assertEquals(Pos(B, 5), retarget(rows, taskKey("x5"), 208f, TASK_H, slots))
+        assertEquals(Pos(B, 5), retarget(rows, taskKey("x5"), 208f, TASK_H, slots, EMPTY_H))
         // Counted at 0..40, the header would send these to day A.
-        assertEquals(Pos(B, 2), retarget(rows, taskKey("x5"), 20f, TASK_H, slots))
-        assertEquals(Pos(B, 1), retarget(rows, taskKey("x5"), 5f, TASK_H, slots))
+        assertEquals(Pos(B, 2), retarget(rows, taskKey("x5"), 20f, TASK_H, slots, EMPTY_H))
+        assertEquals(Pos(B, 1), retarget(rows, taskKey("x5"), 5f, TASK_H, slots, EMPTY_H))
         // A header at the top in its place (its next row right under it) counts.
         val top = planRows(l)
-        assertEquals(Pos(A, 4), retarget(top, taskKey("x"), 30f, TASK_H, layout(top, scroll = 264)))
+        assertEquals(Pos(A, 4), retarget(top, taskKey("x"), 30f, TASK_H, layout(top, scroll = 264), EMPTY_H))
     }
 
     @Test

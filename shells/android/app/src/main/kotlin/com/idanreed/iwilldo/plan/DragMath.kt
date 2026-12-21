@@ -31,9 +31,9 @@ fun slotAt(y: Float, slots: List<Slot>, rows: List<PlanRow>): Slot? =
 /**
  * Where the dragged row (key [draggedKey], [size] px tall, its centre at
  * [center]) belongs, given the laid-out [slots] of [rows] (which show the
- * dragged row's slot at its current target). Returns its new target, or
- * null while the layout doesn't match [rows] yet (the caller retries on the
- * next layout).
+ * dragged row's slot at its current target). [emptySize] is the height of a
+ * day's "No tasks" row. Returns its new target, or null while the layout
+ * doesn't match [rows] yet (the caller retries on the next layout).
  *
  * The rule: the slot goes where its centre would be nearest the dragged
  * row's centre. That is computed against the rows as they'd lie without the
@@ -44,31 +44,55 @@ fun slotAt(y: Float, slots: List<Slot>, rows: List<PlanRow>): Slot? =
  * means the centre is past R's top (without the slot) plus half of R and
  * half of the dragged row.
  *
+ * Without the slot, a day it is alone in shows its "No tasks" row instead:
+ * that row counts as an anchor in the slot's place, and the rows below move
+ * up by the difference only. Otherwise an empty day's row would vanish as the
+ * slot enters it, the days below would jump up, and the target could flip to
+ * the next day and back on every layout.
+ *
  * Headers count like any row, so crossing a day's header moves the target
  * into that day: a cross-day move is a reorder in one list. A header pinned
  * at the top (sticky, away from its place) isn't counted.
  */
-fun retarget(rows: List<PlanRow>, draggedKey: String, center: Float, size: Int, slots: List<Slot>): Pos? {
+fun retarget(
+    rows: List<PlanRow>,
+    draggedKey: String,
+    center: Float,
+    size: Int,
+    slots: List<Slot>,
+    emptySize: Int,
+): Pos? {
     val from = rows.indexOfFirst { it.key == draggedKey }
     if (from < 0 || slots.isEmpty()) return null
     if (slots.any { rows.getOrNull(it.index)?.key != it.key }) return null
     val byIndex = slots.associateBy { it.index }
-    val anchors = slots.filter { it.index != from && !pinned(it, rows, byIndex) }.sortedBy { it.index }
+    val alone = rows.getOrNull(from - 1) is PlanRow.Header && rows.getOrNull(from + 1).let { it == null || it is PlanRow.Header }
+    val shift = if (alone) size - emptySize else size
+    val anchors =
+        slots
+            .filter { it.index != from && !pinned(it, rows, byIndex) }
+            .map { if (it.index > from) it.copy(offset = it.offset - shift) else it }
+            .toMutableList()
+    // The day's "No tasks" row, where the slot is (only one anchor has index `from`).
+    if (alone) byIndex[from]?.let { anchors += Slot(from, EMPTY_IN_PLACE, it.offset, emptySize) }
+    anchors.sortBy { it.index }
     if (anchors.isEmpty()) return null
     var after: Slot? = null
     for (a in anchors) {
-        val top = if (a.index > from) a.offset - size else a.offset
-        if (center > top + (a.size + size) / 2f) after = a else break
+        if (center > a.offset + (a.size + size) / 2f) after = a else break
     }
-    // In posAfterMove's terms: the dragged row leaves `from`, then goes in at `to`.
+    // In posAfterMove's terms: the dragged row leaves `from`, then goes in at
+    // `to`. After the slot's own "No tasks" row is where it is.
     val to =
         when {
             after == null -> anchors.first().index.let { if (it > from) it - 1 else it }
-            after.index > from -> after.index
+            after.index >= from -> after.index
             else -> after.index + 1
         }
     return posAfterMove(rows, from, to.coerceAtLeast(FIRST_DROP_INDEX))
 }
+
+private const val EMPTY_IN_PLACE = "empty-in-place"
 
 /** A sticky header drawn pinned at the top, rather than right above its next row. */
 private fun pinned(s: Slot, rows: List<PlanRow>, byIndex: Map<Int, Slot>): Boolean {

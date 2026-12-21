@@ -61,6 +61,7 @@ internal class PlanDragController(private val listState: LazyListState) {
     var rows: List<PlanRow> = emptyList()
     var lists: List<PlanList> = emptyList()
     var zonePx = 0f
+    var emptyPx = 0
     var maxSpeedPx = 0f
 
     val preview: Preview?
@@ -100,7 +101,7 @@ internal class PlanDragController(private val listState: LazyListState) {
     fun retarget() {
         val s = session?.takeUnless { it.dropped } ?: return
         val center = overlayTop(s) + s.rowHeight / 2f
-        val pos = retarget(rows, taskKey(s.taskId), center, s.rowHeight, slots()) ?: return
+        val pos = retarget(rows, taskKey(s.taskId), center, s.rowHeight, slots(), emptyPx) ?: return
         if (pos != s.target) {
             // Anchor the next layout by index, not by key: with key anchoring a
             // slot that is the first visible row would drag the list along.
