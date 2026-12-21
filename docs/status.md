@@ -8,7 +8,7 @@ Execute M0 through M4 (PLAN.md §8–9), fanning tracks out to worktree subagent
 
 Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; cancel with `~/.claude/skills/deadman/deadman.sh cancel 23bf0aca-2681-433e-b969-1d049cc957f5` when the goal is done or on another pause).
 
-## Current milestone: M0 (foundations and spikes) + M1 (domain, sync, storage)
+## Current milestone: M1 (domain, sync, storage), M2 starting (M0 tagged m0)
 
 | Track | Owner | Branch/worktree | State | Notes |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M1 A-sync (sync + store) | agent | worktree | running (agent aaeb23e3b462f727d) | brief docs/briefs/m1-a-sync.md |
 | M1 A-migrate (importer + archive) | agent | worktree | running (agent a99be9beee5a04e7f) | brief docs/briefs/m1-a-migrate.md |
 | M2 contract (core events/commands/VMs/effects, management API, ADR 0003) | orchestrator | main | done | merged after m0; T1 on the branch 109/109. Spike core now `iwilldo-spike-core` (crates/spike), used by ffi/runtime/tui/desktop until B4/B5 move them. M2 briefs in docs/briefs/m2-*.md; tracks start as M1 lands (B1a/B1b/B2/B3 need domain+store bodies) |
+| M2 B3 MCP + REST + wbd-diff | agent | worktree | running (agent a10c9e273d82a2c48) | started early: protocol layer, renderers, runner against the fork; seam/domain wiring tested after M1 + B2 land |
 | M1 A-domain-core | agent | worktree | running (agent a022deaffef06bdc2) | brief docs/briefs/m1-a-domain-core.md |
 | M1 A-domain-rec | agent | worktree | running (agent a9bef8cd47fd2ce56) | brief docs/briefs/m1-a-domain-rec.md |
 | S3 Android drag | agent | merged | done | d7ad723; T2 on branch: android JVM 30/30 + assembleDebug, swift 17/17; T3 12/12 on emulator-5584; PlanDragTest 20 runs 180/180; 5 mutation checks caught. Hand-rolled long-press detector (Initial pass), nearest-centre drop rule. M2 note: drops must carry ids (the M2 contract's Pointer::Drop does) |
