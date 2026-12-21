@@ -27,6 +27,7 @@ runtime.send(Event::Command { command });                           // from the 
 | session file | `$XDG_STATE_HOME/iwilldo/<profile>/session.json` (`~/.local/state`) | `PATH.session.json` |
 | `files_dir` (exports) | the replica's directory | the replica's directory |
 | `sync.lock` | the replica's directory | the replica's directory |
+| `session.lock` | the session file's directory | the replica's directory |
 
 The profile is `--profile`, else `IWILLDO_PROFILE`, else `default`; a name that could escape the directory is refused.
 
@@ -46,7 +47,7 @@ The wrapped binaries (`nix/desktop.nix`) put `xdg-utils`, `wl-clipboard`, `xclip
 
 ### The event stream (`sse`)
 
-`GET <url>` with `Authorization: Bearer <token>` and `Accept: text/event-stream`; each `data:` line is an `EventHint {space, seq}` JSON, sent to the core as `AppEvent::ServerHint`. Comments (the server's keep-alives) and other fields are ignored. A dropped or silent (90 s) connection reconnects with backoff (1 s doubling to 60 s; reset once a connection delivers). A 401 or 403 ends the stream: the token is no longer good, and the core re-issues `ListenEvents` after every refresh and on foreground.
+`GET <url>` with `Authorization: Bearer <token>` and `Accept: text/event-stream`; each `data:` line is an `EventHint {space, seq}` JSON, sent to the core as `AppEvent::ServerHint`. Comments (the server's keep-alives) and other fields are ignored. A dropped or silent (90 s) connection reconnects with backoff (1 s doubling to 60 s; reset once a connection delivers). A 401 or 403 ends the stream and is reported to the core as `AppEvent::EventsRefused` (the server ends a stream when its token expires, and the reconnection still carries that token): the core refreshes the token and re-issues `ListenEvents`. It also refreshes ahead of expiry on a timer while it listens, so the stream rarely gets that far (review M2 #2).
 
 ## The shared replica
 
@@ -69,6 +70,15 @@ Every process of a profile opens the same `replica.db` (PLAN §1 "Desktop replic
 5. the code is exchanged with the verifier, the ID token's `nonce` checked, and the session built: `token_endpoint` from discovery, the tokens, `expires_at` = now + `expires_in`, `subject`/`username`/`email` from the ID token's `sub`, `preferred_username`, `email`.
 
 The session is stored before `SignIn` answers. `Load`, `Store` (a refreshed session; the core refreshes tokens itself with `Http`) and `SignOut` read, replace and forget it.
+
+**One session per profile, shared by its processes** (review M2 #1). Authentik rotates refresh tokens, so two processes refreshing their own copies would present a revoked token and sign each other out. The runtime therefore routes the core's refresh POST (a form with `grant_type=refresh_token`) through `AuthHandler::refresh`, under `session.lock` (`flock`, next to the session file; at most 60 s of waiting):
+
+1. it reads the stored session again (after waiting for the lock, if it did);
+2. if that holds another refresh token (another process rotated the one presented), it answers with that process's access token when it is still good for a minute, without asking the issuer; otherwise it refreshes with the stored refresh token;
+3. it stores the new session before releasing the lock, and its answer always names the refresh token in use, so the core keeps it;
+4. a refresh token the issuer refuses is forgotten only if the stored session still holds it (compare and delete, under the lock).
+
+`Auth::Store` also takes the lock and never replaces a newer session of the same user (a later `expires_at`, another refresh token) with an older one. The core, for its part, reads the stored session after a refusal and adopts another refresh token of the same user, and re-reads it on foreground after an expiry (another process may have signed in again). **Capture-only processes** (`iwilldo add`, `--quick-add`) never sync, listen, poll or refresh: they write the replica and exit, and the running app (or the next start) syncs the capture.
 
 **Where the session lives** (`session::SessionStorage`): `Auto` keeps it in the Secret Service through `secret-tool` (attributes `application=iwilldo profile=<profile>`) when a session bus is present and the keyring answers, and removes any file copy; otherwise in the 0600 file (directory 0700, written atomically). `File` and `Memory` (tests, testkit) are the other choices. No D-Bus stack is linked.
 
@@ -115,7 +125,7 @@ Both render the core's view model and nothing else; M3 (C1, C2) builds the full 
 - Helpers: `capture`, `toggle_done`, `rename`, `trash`, `schedule_today`, `command_on(title, CommandId)`, `invite`, `switch_space(id)`, `select(Source)`, `sync` (`SyncNow`, then wait), `restart` (a new process on the same replica and session), `second_process` (another process on the same replica), `snapshot` (the replica as another process loads it), `exports` (files of unsynced changes after a dataset change).
 - Server control: `snapshot_server` (an online backup), `restore_server(snapshot)` (stop, start on a copy: a new server id), `reset_dataset` (stop, `reset_dataset`, start).
 - `env.converge(devices)` syncs everyone until `assert_converged` holds: each device's replica file equals the server's per space, register for register; its outbox is empty; it knows the server's server and dataset ids; its core shows the current space's tasks as the server has them; and its pending count is zero (checked where one process holds the replica; see the gaps).
-- Scenarios (`crates/testkit/tests/scenarios.rs`): two users sharing a space by invite plus a second device (the M2 gate); offline edits on both devices then sync, with a restart while offline; a server restored from backup (the devices re-send what it lacks); a dataset reset (devices discard and re-pull without re-sending; the unsynced edit is exported); two processes on one replica syncing through `sync.lock` while a phone converges.
+- Scenarios (`crates/testkit/tests/scenarios.rs`, `sessions.rs`): two users sharing a space by invite plus a second device (the M2 gate); offline edits on both devices then sync, with a restart while offline; a server restored from backup (the devices re-send what it lacks); a dataset reset (devices discard and re-pull without re-sending; the unsynced edit is exported); two processes on one replica syncing through `sync.lock` while a phone converges.
 
 ## Verification
 
