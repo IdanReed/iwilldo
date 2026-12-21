@@ -142,7 +142,7 @@ Both run on a blocking thread with the store locked, so a read-modify-write is a
 | `agent list --user <user-id>` | `id`, name, created (Unix ms), `live`/`revoked`. |
 | `agent revoke <agent-id>` | Its tokens stop working at once. |
 
-In the container: `docker compose run --rm iwilldo iwilldo-server agent list --user …` (the binary is on `PATH`; there is no shell).
+In the container the arguments go to the entrypoint: `docker compose run --rm iwilldo agent list --user …` (stop the service first for `import-wbd`, `reset-dataset` and `rotate-server-id`). There is no shell.
 
 ## Auth model
 

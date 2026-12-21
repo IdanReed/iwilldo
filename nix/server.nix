@@ -49,8 +49,9 @@ let
   server-image = pkgs.dockerTools.buildLayeredImage {
     name = "ghcr.io/idanreed/iwilldo-server";
     tag = version;
-    # On PATH as /bin/iwilldo-server, so compose healthchecks and admin
-    # commands can name it (`docker compose run --rm iwilldo iwilldo-server agent list ...`).
+    # On PATH as /bin/iwilldo-server, so the compose healthcheck can name it.
+    # Admin commands pass their arguments to the entrypoint:
+    # `docker compose run --rm iwilldo agent list --user <id>`.
     contents = [ iwilldo-server ];
     fakeRootCommands = ''
       mkdir -p data tmp
