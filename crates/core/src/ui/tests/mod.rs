@@ -1,12 +1,10 @@
-//! Tests of the ui half through a fake [`Host`] over a bare `SpaceData`
-//! (`data` is B1a's; its fake shell replaces this one for end-to-end tests
-//! once it lands), plus the view-model fixtures exported to
-//! `fixtures/viewmodels/`.
+//! Unit tests of the ui half through a fake [`Host`] over a bare
+//! `SpaceData`. The end-to-end tests and the view-model fixtures run the
+//! real core through B1a's fake shell: `crates/core/tests/ui_*.rs`.
 
 mod commands_test;
 mod dialogs_test;
 mod edit_test;
-mod fixtures_test;
 mod focus_test;
 mod pointer_test;
 
@@ -406,6 +404,42 @@ impl Host for Fake {
         self.me
     }
 
+    fn local_date(&self, ms: i64) -> LocalDate {
+        // The fake's zone is UTC.
+        LocalDate::from_utc_ms(ms).expect("a representable date")
+    }
+
+    fn yours_only(&self) -> bool {
+        self.prefs.get("yours_only").map(String::as_str) == Some("true")
+            && self.space.as_ref().is_some_and(|s| s.members.len() > 1)
+            && self.me.is_some()
+    }
+
+    fn member_chip(&self, user: UserId) -> crate::view_model::ChipVm {
+        let profile = self
+            .space
+            .as_ref()
+            .and_then(|s| s.profiles.iter().find(|p| p.user == user));
+        let label = profile.map_or("Unknown member".to_owned(), |p| p.name.clone());
+        crate::view_model::ChipVm {
+            short: crate::ui::format::initials(&label),
+            color: profile.and_then(|p| p.color.clone()),
+            label,
+        }
+    }
+
+    fn current_id(&self, id: Id) -> Id {
+        id
+    }
+
+    fn is_ready(&self) -> bool {
+        true
+    }
+
+    fn defer(&mut self, event: Event) {
+        self.forwarded.push(event);
+    }
+
     fn pref(&self, key: &str) -> Option<String> {
         self.prefs.get(key).cloned()
     }
@@ -487,6 +521,18 @@ impl Host for Fake {
         self.capture_only
     }
 
+    fn refresh_settings(&mut self) -> Cmd {
+        Cmd::done()
+    }
+
+    fn data_confirm(&self) -> Option<crate::view_model::DialogVm> {
+        None
+    }
+
+    fn answer_confirm(&mut self, _confirmed: bool) -> Cmd {
+        Cmd::done()
+    }
+
     fn phase(&self) -> Phase {
         self.phase
     }
@@ -504,7 +550,7 @@ impl Host for Fake {
             id: space.id.to_string(),
             name: space.name.clone(),
             shared: space.members.len() > 1,
-            yours_only: false,
+            yours_only: self.yours_only(),
             others: Vec::new(),
         })
     }
@@ -554,12 +600,6 @@ impl Host for Fake {
 }
 
 impl Fake {
-    pub fn empty() -> Fake {
-        let mut fake = World::new().host();
-        fake.space = None;
-        fake
-    }
-
     /// Handles an event; returns the platform operations it requested.
     pub fn send(&mut self, event: Event) -> Vec<PlatformOperation> {
         let mut cmd = super::handle(self, event);

@@ -5,7 +5,7 @@
     "dark": false
   },
   "space": {
-    "id": "e9d21909-c10d-574d-b2c6-74360e3a83d7",
+    "id": "01900000-0000-7000-8000-000000050001",
     "name": "Personal",
     "shared": false,
     "yours_only": false,
@@ -40,7 +40,7 @@
           "list": "tree",
           "item": {
             "project": {
-              "id": "0c2047ec-9360-5f03-85dc-731578fa8d8b"
+              "id": "b417ea62-93b3-585f-ba7a-fc44ce6eeb84"
             }
           }
         },
@@ -812,9 +812,9 @@
   },
   "toast": null,
   "widget": {
-    "title": "Today",
+    "title": "Today · Wed 16 Dec",
     "rows": [],
     "overdue": "",
-    "empty": "Nothing planned"
+    "empty": "Nothing planned for today"
   }
 }

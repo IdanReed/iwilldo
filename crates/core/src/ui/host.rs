@@ -3,10 +3,11 @@
 //! `SpaceData` (`ui/tests/fake.rs`), so this half is tested on its own.
 
 use iwilldo_domain::ops::Ctx;
-use iwilldo_domain::search::SearchIndex;
 use iwilldo_domain::{DomainResult, Id, LocalDate, SpaceData, UserId, Write};
 
-use crate::view_model::{Phase, SettingsVm, SpaceVm, SyncVm, ThemeVm, ToastVm, TodayWidgetVm};
+use crate::view_model::{
+    ChipVm, DialogVm, Phase, SettingsVm, SpaceVm, SyncVm, ThemeVm, ToastVm, TodayWidgetVm,
+};
 use crate::{Cmd, Event, Model, data};
 
 use super::Ui;
@@ -24,6 +25,20 @@ pub(crate) trait Host {
     fn now_ms(&self) -> i64;
     /// The signed-in user (Yours/All, "you").
     fn me(&self) -> Option<UserId>;
+    /// The local date of a Unix-ms instant in the shell's zone.
+    fn local_date(&self, ms: i64) -> LocalDate;
+    /// Whether lists show only the user's tasks (data owns the toggle's
+    /// preference, `data::keys::YOURS_ONLY`; the widget filters with it too).
+    fn yours_only(&self) -> bool;
+    /// A member's chip (name, initials, colour).
+    fn member_chip(&self, user: UserId) -> ChipVm;
+    /// The id an entity has now (undo/redo re-create deleted entities under
+    /// new ids).
+    fn current_id(&self, id: Id) -> Id;
+    /// The replica is loaded: events may be handled.
+    fn is_ready(&self) -> bool;
+    /// Keeps an event until [`Host::is_ready`].
+    fn defer(&mut self, event: Event);
 
     fn pref(&self, key: &str) -> Option<String>;
     fn set_pref(&mut self, key: &str, value: String);
@@ -37,8 +52,14 @@ pub(crate) trait Host {
     /// settings actions).
     fn forward(&mut self, event: Event) -> Cmd;
 
-    /// Task ids in the fork's rank order.
+    /// Task ids in the fork's rank order (the replica's index).
     fn search(&self, query: &str, limit: usize) -> Vec<Id>;
+    /// Loads the token and invite lists (Settings opened).
+    fn refresh_settings(&mut self) -> Cmd;
+    /// `data`'s pending settings confirmation (sign out, delete the space,
+    /// remove a member), shown over any dialog of ui's own.
+    fn data_confirm(&self) -> Option<DialogVm>;
+    fn answer_confirm(&mut self, confirmed: bool) -> Cmd;
     /// The quick-add popup: only the capture editor (ADR 0003 §Quick capture).
     fn capture_only(&self) -> bool;
 
@@ -93,7 +114,31 @@ impl Host for Model {
     }
 
     fn me(&self) -> Option<UserId> {
-        data::actor(self).user
+        data::me(self)
+    }
+
+    fn local_date(&self, ms: i64) -> LocalDate {
+        data::local_date(self, ms)
+    }
+
+    fn yours_only(&self) -> bool {
+        data::yours_only(self)
+    }
+
+    fn member_chip(&self, user: UserId) -> ChipVm {
+        data::member_chip(self, user)
+    }
+
+    fn current_id(&self, id: Id) -> Id {
+        data::current_id(self, id)
+    }
+
+    fn is_ready(&self) -> bool {
+        data::is_ready(self)
+    }
+
+    fn defer(&mut self, event: Event) {
+        data::defer(self, event);
     }
 
     fn pref(&self, key: &str) -> Option<String> {
@@ -128,18 +173,23 @@ impl Host for Model {
     }
 
     fn search(&self, query: &str, limit: usize) -> Vec<Id> {
-        // `data` keeps no index accessor in the seam yet: build one per
-        // query (contract request in B1b's report).
-        match self.space() {
-            Some(space) => SearchIndex::build(space).search(space, query, limit),
-            None => Vec::new(),
-        }
+        data::search(self, query, limit)
+    }
+
+    fn refresh_settings(&mut self) -> Cmd {
+        data::refresh_settings(self)
+    }
+
+    fn data_confirm(&self) -> Option<DialogVm> {
+        data::confirm_dialog(self)
+    }
+
+    fn answer_confirm(&mut self, confirmed: bool) -> Cmd {
+        data::answer_confirm(self, confirmed)
     }
 
     fn capture_only(&self) -> bool {
-        // The platform info lives in `data` and the seam doesn't expose it
-        // yet (contract request in B1b's report).
-        false
+        data::platform(self).is_some_and(|p| p.capture_only)
     }
 
     fn phase(&self) -> Phase {

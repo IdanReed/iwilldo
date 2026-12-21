@@ -5,7 +5,7 @@
     "dark": false
   },
   "space": {
-    "id": "e9d21909-c10d-574d-b2c6-74360e3a83d7",
+    "id": "01900000-0000-7000-8000-000000050001",
     "name": "Personal",
     "shared": false,
     "yours_only": false,
@@ -62,9 +62,34 @@
   },
   "toast": null,
   "widget": {
-    "title": "Today",
-    "rows": [],
-    "overdue": "",
-    "empty": "Nothing planned"
+    "title": "Today · Wed 16 Dec",
+    "rows": [
+      {
+        "task": "01900000-0000-7000-8000-000000070013",
+        "title": "Call the plumber",
+        "done": false,
+        "nature": "unknown"
+      },
+      {
+        "task": "01900000-0000-7000-8000-00000007001e",
+        "title": "Prepare slides",
+        "done": false,
+        "nature": "green"
+      },
+      {
+        "task": "01900000-0000-7000-8000-000000070020",
+        "title": "Expense report",
+        "done": true,
+        "nature": "unknown"
+      },
+      {
+        "task": "01900000-0000-7000-8000-000000070016",
+        "title": "Water the plants",
+        "done": true,
+        "nature": "unknown"
+      }
+    ],
+    "overdue": "1 overdue",
+    "empty": ""
   }
 }

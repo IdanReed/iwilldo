@@ -27,6 +27,13 @@ use super::state::{
 
 pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     use CommandId::*;
+    // data's settings confirmation is modal over everything.
+    if h.data_confirm().is_some() {
+        return match command {
+            Escape => h.answer_confirm(false),
+            _ => Cmd::done(),
+        };
+    }
     if h.ui().editing.is_some() {
         return match command {
             Escape => edit::cancel(h),
@@ -39,8 +46,8 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     }
     // Available everywhere, overlays included.
     match command {
-        Undo => return h.undo(),
-        Redo => return h.redo(),
+        Undo => return undo(h, false),
+        Redo => return undo(h, true),
         Sync => return h.forward(Event::Settings(SettingsEvent::SyncNow)),
         Help => {
             if matches!(h.ui().overlay, Some(Overlay::Help)) {
@@ -60,7 +67,7 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
         }
         OpenSettings => {
             open_overlay(h, Overlay::Settings);
-            return Cmd::done();
+            return h.refresh_settings();
         }
         QuickAdd => {
             edit::open_capture(h);
@@ -168,12 +175,102 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
         NextWeek => shift_week(h, 7),
         ThisWeek => h.ui_mut().plan_from = None,
         ToggleYours => {
-            let on = !prefs(h).yours;
-            set_flag(h, keys::YOURS, on);
+            // data owns the preference (the widget filters with it too).
+            let on = !h.yours_only();
+            let value = if on { "true" } else { "false" };
+            h.set_pref(crate::data::keys::YOURS_ONLY, value.to_owned());
         }
         Undo | Redo | Sync | Help | Search | OpenTrash | OpenSettings | QuickAdd | Escape => {}
     }
     Cmd::done()
+}
+
+// ───────────────────────────── undo ─────────────────────────────
+
+/// Undo (or redo), then follow ids it re-created: undoing a deletion and
+/// redoing a creation bring an entity back under a new id (tombstones are
+/// final), so the rows ui holds are rewritten (`data::current_id`).
+pub(crate) fn undo(h: &mut dyn Host, redo: bool) -> Cmd {
+    let cmd = if redo { h.redo() } else { h.undo() };
+    follow_ids(h);
+    cmd
+}
+
+fn follow_id(h: &dyn Host, id: &str) -> String {
+    match id.parse::<Id>() {
+        Ok(parsed) => h.current_id(parsed).to_string(),
+        Err(_) => id.to_owned(),
+    }
+}
+
+/// A row with every id it names followed to its current id.
+pub(crate) fn follow_row(h: &dyn Host, row: &RowRef) -> RowRef {
+    use crate::event::ItemRef;
+    let list = match &row.list {
+        ListRef::Section { id } => ListRef::Section {
+            id: follow_id(h, id),
+        },
+        ListRef::Checklist { parent } => ListRef::Checklist {
+            parent: follow_id(h, parent),
+        },
+        other => other.clone(),
+    };
+    let item = match &row.item {
+        ItemRef::Task { id } => ItemRef::Task {
+            id: follow_id(h, id),
+        },
+        ItemRef::Template { id } => ItemRef::Template {
+            id: follow_id(h, id),
+        },
+        ItemRef::Upcoming { template, date } => ItemRef::Upcoming {
+            template: follow_id(h, template),
+            date: date.clone(),
+        },
+        ItemRef::ChecklistItem { id } => ItemRef::ChecklistItem {
+            id: follow_id(h, id),
+        },
+        ItemRef::Folder { id } => ItemRef::Folder {
+            id: follow_id(h, id),
+        },
+        ItemRef::Project { id } => ItemRef::Project {
+            id: follow_id(h, id),
+        },
+        ItemRef::Placeholder => ItemRef::Placeholder,
+    };
+    RowRef { list, item }
+}
+
+/// Rewrites the rows ui holds (focus, selection, anchor, detail,
+/// clipboard, the focus saved under an overlay) to current ids.
+pub(crate) fn follow_ids(h: &mut dyn Host) {
+    let ui = h.ui();
+    let focus = ui.focus.clone().map(|f| Focus {
+        row: follow_row(h, &f.row),
+        pane: f.pane,
+    });
+    let selection: Vec<RowRef> = ui.selection.iter().map(|r| follow_row(h, r)).collect();
+    let anchor = ui.anchor.as_ref().map(|r| follow_row(h, r));
+    let detail = ui.detail.as_ref().map(|r| follow_row(h, r));
+    let clipboard = ui.clipboard.clone().map(|c| Clipboard {
+        mode: c.mode,
+        rows: c.rows.iter().map(|r| follow_row(h, r)).collect(),
+    });
+    let saved = ui.saved.clone().map(|(f, s)| {
+        (
+            f.map(|f| Focus {
+                row: follow_row(h, &f.row),
+                pane: f.pane,
+            }),
+            s.iter().map(|r| follow_row(h, r)).collect(),
+        )
+    });
+    let ui = h.ui_mut();
+    ui.focus = focus;
+    ui.selection = selection;
+    ui.anchor = anchor;
+    ui.detail = detail;
+    ui.clipboard = clipboard;
+    ui.saved = saved;
 }
 
 // ───────────────────────────── targets ─────────────────────────────

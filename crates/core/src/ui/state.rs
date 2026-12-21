@@ -7,7 +7,6 @@ use std::collections::BTreeSet;
 use iwilldo_domain::ops::{Position, TreePlacement};
 use iwilldo_domain::{ChecklistParent, Id, LocalDate};
 
-use crate::Event;
 use crate::event::{MobileTab, PlanMode, RowRef, Source};
 use crate::view_model::EditKind;
 
@@ -163,9 +162,10 @@ pub(crate) enum RuleTarget {
     Template(Id),
 }
 
-/// A confirmation: the dialog's texts and what confirming does.
-#[derive(Debug)]
-pub struct ConfirmRequest {
+/// One of ui's confirmations (data's settings confirmations are
+/// `data::confirm_dialog`).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ConfirmRequest {
     pub title: String,
     pub message: String,
     pub confirm: String,
@@ -173,55 +173,14 @@ pub struct ConfirmRequest {
     pub action: ConfirmAction,
 }
 
-impl Clone for ConfirmRequest {
-    fn clone(&self) -> Self {
-        ConfirmRequest {
-            title: self.title.clone(),
-            message: self.message.clone(),
-            confirm: self.confirm.clone(),
-            destructive: self.destructive,
-            action: self.action.clone(),
-        }
-    }
-}
-
 /// What a confirmed dialog does.
-#[derive(Debug)]
-pub enum ConfirmAction {
-    /// Hand this event to `data::update` (B1a's settings flows).
-    Forward(Box<Event>),
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ConfirmAction {
     /// Delete trashed tasks forever.
     Purge(Vec<Id>),
     DeleteProject(Id),
     DeleteFolder(Id),
     DeleteSection(Id),
-}
-
-impl Clone for ConfirmAction {
-    fn clone(&self) -> Self {
-        match self {
-            // `Event` isn't `Clone` (it carries internal events); settings
-            // events are, and only those are forwarded.
-            ConfirmAction::Forward(event) => {
-                ConfirmAction::Forward(Box::new(match event.as_ref() {
-                    Event::Settings(e) => Event::Settings(e.clone()),
-                    Event::App(e) => Event::App(e.clone()),
-                    Event::Widget(e) => Event::Widget(e.clone()),
-                    Event::Command { command } => Event::Command { command: *command },
-                    Event::Nav(e) => Event::Nav(e.clone()),
-                    Event::Dialog(e) => Event::Dialog(e.clone()),
-                    Event::Edit(e) => Event::Edit(e.clone()),
-                    Event::Pointer(e) => Event::Pointer(e.clone()),
-                    Event::Capture { text } => Event::Capture { text: text.clone() },
-                    Event::Internal(i) => Event::Internal(i.clone()),
-                }))
-            }
-            ConfirmAction::Purge(ids) => ConfirmAction::Purge(ids.clone()),
-            ConfirmAction::DeleteProject(id) => ConfirmAction::DeleteProject(*id),
-            ConfirmAction::DeleteFolder(id) => ConfirmAction::DeleteFolder(*id),
-            ConfirmAction::DeleteSection(id) => ConfirmAction::DeleteSection(*id),
-        }
-    }
 }
 
 /// A full-screen view over the panes.
@@ -263,7 +222,6 @@ pub(crate) mod keys {
     pub const COLLAPSED: &str = "ui.collapsed";
     /// Sections whose done tasks are folded.
     pub const FOLDED: &str = "ui.folded";
-    pub const YOURS: &str = "ui.yours";
     pub const MOBILE_TAB: &str = "ui.mobile_tab";
 }
 
@@ -277,7 +235,6 @@ pub(crate) struct Prefs {
     pub zen: bool,
     pub collapsed: BTreeSet<Id>,
     pub folded: BTreeSet<Id>,
-    pub yours: bool,
     pub mobile_tab: MobileTab,
 }
 
@@ -301,7 +258,6 @@ pub(crate) fn prefs(h: &dyn Host) -> Prefs {
         zen: flag(keys::ZEN, false),
         collapsed: ids(h.pref(keys::COLLAPSED)),
         folded: ids(h.pref(keys::FOLDED)),
-        yours: flag(keys::YOURS, false),
         mobile_tab: match h.pref(keys::MOBILE_TAB).as_deref() {
             Some("sources") => MobileTab::Sources,
             _ => MobileTab::Plan,

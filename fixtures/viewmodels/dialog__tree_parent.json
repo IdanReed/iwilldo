@@ -5,7 +5,7 @@
     "dark": false
   },
   "space": {
-    "id": "e9d21909-c10d-574d-b2c6-74360e3a83d7",
+    "id": "01900000-0000-7000-8000-000000050001",
     "name": "Personal",
     "shared": false,
     "yours_only": false,
@@ -32,7 +32,7 @@
         "has_children": false,
         "count": "2",
         "overdue": "1",
-        "selected": true,
+        "selected": false,
         "focused": false
       },
       {
@@ -40,7 +40,7 @@
           "list": "tree",
           "item": {
             "project": {
-              "id": "0c2047ec-9360-5f03-85dc-731578fa8d8b"
+              "id": "b417ea62-93b3-585f-ba7a-fc44ce6eeb84"
             }
           }
         },
@@ -84,7 +84,7 @@
           "list": "tree",
           "item": {
             "folder": {
-              "id": "019af232-b201-7000-8000-000000000001"
+              "id": "01900000-0000-7000-8000-000000070001"
             }
           }
         },
@@ -106,13 +106,13 @@
           "list": "tree",
           "item": {
             "project": {
-              "id": "019af232-b202-7000-8000-000000000002"
+              "id": "01900000-0000-7000-8000-000000070002"
             }
           }
         },
         "source": {
           "project": {
-            "id": "019af232-b202-7000-8000-000000000002"
+            "id": "01900000-0000-7000-8000-000000070002"
           }
         },
         "title": "Home",
@@ -132,13 +132,13 @@
           "list": "tree",
           "item": {
             "project": {
-              "id": "019af232-b206-7000-8000-000000000006"
+              "id": "01900000-0000-7000-8000-000000070006"
             }
           }
         },
         "source": {
           "project": {
-            "id": "019af232-b206-7000-8000-000000000006"
+            "id": "01900000-0000-7000-8000-000000070006"
           }
         },
         "title": "Work",
@@ -158,13 +158,13 @@
           "list": "tree",
           "item": {
             "project": {
-              "id": "019af232-b20a-7000-8000-00000000000a"
+              "id": "01900000-0000-7000-8000-00000007000a"
             }
           }
         },
         "source": {
           "project": {
-            "id": "019af232-b20a-7000-8000-00000000000a"
+            "id": "01900000-0000-7000-8000-00000007000a"
           }
         },
         "title": "Side project",
@@ -184,13 +184,13 @@
           "list": "tree",
           "item": {
             "project": {
-              "id": "019af232-b20e-7000-8000-00000000000e"
+              "id": "01900000-0000-7000-8000-00000007000e"
             }
           }
         },
         "source": {
           "project": {
-            "id": "019af232-b20e-7000-8000-00000000000e"
+            "id": "01900000-0000-7000-8000-00000007000e"
           }
         },
         "title": "Website",
@@ -202,37 +202,45 @@
         "has_children": false,
         "count": "1",
         "overdue": "",
-        "selected": false,
+        "selected": true,
         "focused": true
       }
     ],
-    "selected": "today",
+    "selected": {
+      "project": {
+        "id": "01900000-0000-7000-8000-00000007000e"
+      }
+    },
     "lists": [
       {
-        "list": "overdue",
-        "title": "Overdue",
-        "subtitle": "1 task",
+        "list": {
+          "section": {
+            "id": "01900000-0000-7000-8000-00000007000f"
+          }
+        },
+        "title": "Week",
+        "subtitle": "1 left",
         "rows": [
           {
             "row": {
-              "list": "overdue",
+              "list": {
+                "section": {
+                  "id": "01900000-0000-7000-8000-00000007000f"
+                }
+              },
               "item": {
                 "task": {
-                  "id": "019af232-b215-7000-8000-000000000015"
+                  "id": "01900000-0000-7000-8000-000000070021"
                 }
               }
             },
-            "title": "Fix the sink",
+            "title": "Launch page",
             "kind": "task",
             "done": false,
-            "nature": "red",
+            "nature": "unknown",
             "assignee": null,
-            "home": {
-              "label": "Home › Week",
-              "short": "🏠",
-              "color": "green"
-            },
-            "day": "overdue 2d",
+            "home": null,
+            "day": null,
             "stashed": false,
             "recurring": false,
             "has_description": false,
@@ -245,40 +253,32 @@
         ],
         "done": [],
         "done_folded": false,
-        "accepts_drops": false
+        "accepts_drops": true
       },
       {
         "list": {
-          "day": {
-            "date": "2026-12-16"
+          "section": {
+            "id": "01900000-0000-7000-8000-000000070010"
           }
         },
-        "title": "Today",
-        "subtitle": "Wed 16 Dec",
+        "title": "Month",
+        "subtitle": "",
         "rows": [
           {
             "row": {
               "list": {
-                "day": {
-                  "date": "2026-12-16"
+                "section": {
+                  "id": "01900000-0000-7000-8000-000000070010"
                 }
               },
-              "item": {
-                "task": {
-                  "id": "019af232-b213-7000-8000-000000000013"
-                }
-              }
+              "item": "placeholder"
             },
-            "title": "Call the plumber",
-            "kind": "task",
+            "title": "No tasks",
+            "kind": "placeholder",
             "done": false,
             "nature": "unknown",
             "assignee": null,
-            "home": {
-              "label": "Inbox",
-              "short": "I",
-              "color": null
-            },
+            "home": null,
             "day": null,
             "stashed": false,
             "recurring": false,
@@ -287,66 +287,37 @@
             "focused": false,
             "selected": false,
             "cut": false,
-            "draggable": true
-          },
+            "draggable": false
+          }
+        ],
+        "done": [],
+        "done_folded": false,
+        "accepts_drops": true
+      },
+      {
+        "list": {
+          "section": {
+            "id": "01900000-0000-7000-8000-000000070011"
+          }
+        },
+        "title": "Ideas",
+        "subtitle": "",
+        "rows": [
           {
             "row": {
               "list": {
-                "day": {
-                  "date": "2026-12-16"
+                "section": {
+                  "id": "01900000-0000-7000-8000-000000070011"
                 }
               },
-              "item": {
-                "task": {
-                  "id": "019af232-b21e-7000-8000-00000000001e"
-                }
-              }
+              "item": "placeholder"
             },
-            "title": "Prepare slides",
-            "kind": "task",
+            "title": "No tasks",
+            "kind": "placeholder",
             "done": false,
-            "nature": "green",
-            "assignee": null,
-            "home": {
-              "label": "Work › Week",
-              "short": "💼",
-              "color": "blue"
-            },
-            "day": null,
-            "stashed": false,
-            "recurring": false,
-            "has_description": true,
-            "checklist": null,
-            "focused": false,
-            "selected": false,
-            "cut": false,
-            "draggable": true
-          }
-        ],
-        "done": [
-          {
-            "row": {
-              "list": {
-                "day": {
-                  "date": "2026-12-16"
-                }
-              },
-              "item": {
-                "task": {
-                  "id": "019af232-b220-7000-8000-000000000020"
-                }
-              }
-            },
-            "title": "Expense report",
-            "kind": "task",
-            "done": true,
             "nature": "unknown",
             "assignee": null,
-            "home": {
-              "label": "Work › Week",
-              "short": "💼",
-              "color": "blue"
-            },
+            "home": null,
             "day": null,
             "stashed": false,
             "recurring": false,
@@ -355,42 +326,10 @@
             "focused": false,
             "selected": false,
             "cut": false,
-            "draggable": true
-          },
-          {
-            "row": {
-              "list": {
-                "day": {
-                  "date": "2026-12-16"
-                }
-              },
-              "item": {
-                "task": {
-                  "id": "019af232-b216-7000-8000-000000000016"
-                }
-              }
-            },
-            "title": "Water the plants",
-            "kind": "task",
-            "done": true,
-            "nature": "unknown",
-            "assignee": null,
-            "home": {
-              "label": "Home › Week",
-              "short": "🏠",
-              "color": "green"
-            },
-            "day": null,
-            "stashed": false,
-            "recurring": false,
-            "has_description": false,
-            "checklist": null,
-            "focused": false,
-            "selected": false,
-            "cut": false,
-            "draggable": true
+            "draggable": false
           }
         ],
+        "done": [],
         "done_folded": false,
         "accepts_drops": true
       }
@@ -424,7 +363,7 @@
                 },
                 "item": {
                   "task": {
-                    "id": "019af232-b215-7000-8000-000000000015"
+                    "id": "01900000-0000-7000-8000-000000070015"
                   }
                 }
               },
@@ -526,7 +465,7 @@
                 },
                 "item": {
                   "task": {
-                    "id": "019af232-b213-7000-8000-000000000013"
+                    "id": "01900000-0000-7000-8000-000000070013"
                   }
                 }
               },
@@ -559,7 +498,7 @@
                 },
                 "item": {
                   "task": {
-                    "id": "019af232-b21e-7000-8000-00000000001e"
+                    "id": "01900000-0000-7000-8000-00000007001e"
                   }
                 }
               },
@@ -594,7 +533,7 @@
                 },
                 "item": {
                   "task": {
-                    "id": "019af232-b220-7000-8000-000000000020"
+                    "id": "01900000-0000-7000-8000-000000070020"
                   }
                 }
               },
@@ -627,7 +566,7 @@
                 },
                 "item": {
                   "task": {
-                    "id": "019af232-b216-7000-8000-000000000016"
+                    "id": "01900000-0000-7000-8000-000000070016"
                   }
                 }
               },
@@ -681,7 +620,7 @@
                 },
                 "item": {
                   "task": {
-                    "id": "019af232-b217-7000-8000-000000000017"
+                    "id": "01900000-0000-7000-8000-000000070017"
                   }
                 }
               },
@@ -720,7 +659,7 @@
               },
               "item": {
                 "upcoming": {
-                  "template": "019af232-b21c-7000-8000-00000000001c",
+                  "template": "01900000-0000-7000-8000-00000007001c",
                   "date": "2026-12-17"
                 }
               }
@@ -771,7 +710,7 @@
                 },
                 "item": {
                   "task": {
-                    "id": "019af232-b21f-7000-8000-00000000001f"
+                    "id": "01900000-0000-7000-8000-00000007001f"
                   }
                 }
               },
@@ -951,7 +890,7 @@
               },
               "item": {
                 "upcoming": {
-                  "template": "019af232-b21c-7000-8000-00000000001c",
+                  "template": "01900000-0000-7000-8000-00000007001c",
                   "date": "2026-12-21"
                 }
               }
@@ -1127,7 +1066,7 @@
               },
               "item": {
                 "upcoming": {
-                  "template": "019af232-b21c-7000-8000-00000000001c",
+                  "template": "01900000-0000-7000-8000-00000007001c",
                   "date": "2026-12-24"
                 }
               }
@@ -1361,7 +1300,7 @@
       "list": "tree",
       "item": {
         "project": {
-          "id": "019af232-b20e-7000-8000-00000000000e"
+          "id": "01900000-0000-7000-8000-00000007000e"
         }
       }
     },
@@ -1377,9 +1316,34 @@
   },
   "toast": null,
   "widget": {
-    "title": "Today",
-    "rows": [],
-    "overdue": "",
-    "empty": "Nothing planned"
+    "title": "Today · Wed 16 Dec",
+    "rows": [
+      {
+        "task": "01900000-0000-7000-8000-000000070013",
+        "title": "Call the plumber",
+        "done": false,
+        "nature": "unknown"
+      },
+      {
+        "task": "01900000-0000-7000-8000-00000007001e",
+        "title": "Prepare slides",
+        "done": false,
+        "nature": "green"
+      },
+      {
+        "task": "01900000-0000-7000-8000-000000070020",
+        "title": "Expense report",
+        "done": true,
+        "nature": "unknown"
+      },
+      {
+        "task": "01900000-0000-7000-8000-000000070016",
+        "title": "Water the plants",
+        "done": true,
+        "nature": "unknown"
+      }
+    ],
+    "overdue": "1 overdue",
+    "empty": ""
   }
 }

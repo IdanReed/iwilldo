@@ -1,6 +1,6 @@
 //! Text the view model shows: dates, counts, command labels and key hints.
 
-use iwilldo_domain::{DAY_MS, LocalDate, Weekday};
+use iwilldo_domain::{LocalDate, Weekday};
 
 use crate::event::CommandId;
 
@@ -135,16 +135,10 @@ pub(crate) fn plural(n: usize, one: &str, many: &str) -> String {
     }
 }
 
-/// The local date of a Unix ms instant, from today's date and the wall
-/// clock (exact up to the zone's offset).
-pub(crate) fn local_date(ms: i64, now_ms: i64, today: LocalDate) -> LocalDate {
-    let shift = today.days_since_epoch() as i64 - now_ms.div_euclid(DAY_MS);
-    LocalDate::from_utc_ms(ms + shift * DAY_MS).unwrap_or(today)
-}
-
-/// "Deleted 3 days ago · 27 days left" (calendar days on the device).
-pub(crate) fn trashed(at: i64, now_ms: i64, today: LocalDate) -> String {
-    let days = local_date(at, now_ms, today).days_until(today).max(0) as usize;
+/// "Deleted 3 days ago · 27 days left" (`deleted`: the local date it was
+/// trashed on; calendar days on the device).
+pub(crate) fn trashed(deleted: LocalDate, today: LocalDate) -> String {
+    let days = deleted.days_until(today).max(0) as usize;
     let ago = match days {
         0 => "Deleted today".to_owned(),
         1 => "Deleted yesterday".to_owned(),
@@ -154,7 +148,9 @@ pub(crate) fn trashed(at: i64, now_ms: i64, today: LocalDate) -> String {
     format!("{ago} · {}", plural(left, "day left", "days left"))
 }
 
-/// Initials for a chip: the first letters of the first two words.
+/// Initials for a chip: the first letters of the first two words (the
+/// test host's chips; `data::member_chip` makes the real ones).
+#[cfg(test)]
 pub(crate) fn initials(name: &str) -> String {
     let letters: String = name
         .split_whitespace()
@@ -330,18 +326,17 @@ mod tests {
     }
 
     #[test]
-    fn local_dates_follow_the_device_day() {
+    fn trash_ages_count_calendar_days() {
         let today = d("2026-12-20");
-        let now = today.utc_midnight_ms() + 10 * 3_600_000;
-        assert_eq!(local_date(now - DAY_MS, now, today), d("2026-12-19"));
         assert_eq!(
-            trashed(now - 3 * DAY_MS, now, today),
+            trashed(d("2026-12-17"), today),
             "Deleted 3 days ago · 27 days left"
         );
         assert_eq!(
-            trashed(now - 11 * 3_600_000, now, today),
+            trashed(d("2026-12-19"), today),
             "Deleted yesterday · 29 days left"
         );
+        assert_eq!(trashed(today, today), "Deleted today · 30 days left");
         assert_eq!(initials("idan reed"), "IR");
         assert_eq!(initials(""), "?");
     }

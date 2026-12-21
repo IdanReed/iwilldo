@@ -1,0 +1,51 @@
+---
+source: crates/core/tests/ui_fixtures.rs
+---
+{
+  "phase": "welcome",
+  "theme": {
+    "choice": "system",
+    "dark": false
+  },
+  "space": null,
+  "sources": {
+    "entries": [],
+    "selected": "today",
+    "lists": []
+  },
+  "plan": {
+    "mode": "two_weeks",
+    "title": "",
+    "days": []
+  },
+  "detail": null,
+  "editing": null,
+  "dialog": null,
+  "overlay": null,
+  "layout": {
+    "sources_visible": true,
+    "detail_visible": false,
+    "zen": false,
+    "mobile_tab": "plan",
+    "select_mode": false
+  },
+  "selection": {
+    "focus": null,
+    "label": "",
+    "count": 0,
+    "actions": [],
+    "clipboard": null
+  },
+  "sync": {
+    "state": "signed_out",
+    "label": "Sign in to sync",
+    "pending": 0
+  },
+  "toast": null,
+  "widget": {
+    "title": "Today · Wed 16 Dec",
+    "rows": [],
+    "overdue": "",
+    "empty": "Sign in to see today's tasks"
+  }
+}
