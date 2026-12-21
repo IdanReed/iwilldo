@@ -1,0 +1,362 @@
+//! Views over the panes: search (`/`), the trash (`g t`), the keys (`?`),
+//! settings (`g s`), and the welcome screen.
+
+use iwilldo_core::{
+    CommandId,
+    view_model::{OverlayVm, TrashRowVm},
+};
+use ratatui::{
+    Frame,
+    layout::{Constraint, Layout, Rect},
+    style::Style,
+    text::{Line, Span},
+    widgets::{Block, Clear, Paragraph},
+};
+
+use super::{
+    panes::{result_lines, scrolled},
+    rows::{Drawn, restyle},
+    text::{self, left_right},
+    theme::Palette,
+};
+use crate::{
+    app::{App, Target},
+    settings::{self, Item, Tone},
+};
+
+pub fn draw(frame: &mut Frame, app: &App, p: &Palette, overlay: &OverlayVm, area: Rect) {
+    frame.render_widget(Clear, area);
+    match overlay {
+        OverlayVm::Search {
+            query,
+            results,
+            note,
+        } => search(frame, app, p, query, results, note, area),
+        OverlayVm::Trash { rows, note } => trash(frame, app, p, rows, note, area),
+        OverlayVm::Help { groups } => help(frame, app, p, groups, area),
+        OverlayVm::Settings(s) => {
+            let items = settings::items(&app.vm, s);
+            items_screen(frame, app, p, " Settings ", &items, area, false);
+        }
+    }
+}
+
+/// Key hints for a footer: "U restore · d delete forever".
+fn hints(app: &App, p: &Palette, pairs: &[(CommandId, &str)]) -> Line<'static> {
+    let mut spans = Vec::new();
+    for (command, label) in pairs {
+        let keys = app.config.keymap.hint(*command);
+        if keys.is_empty() {
+            continue;
+        }
+        if !spans.is_empty() {
+            spans.push(Span::styled(" · ", p.muted()));
+        }
+        spans.push(Span::styled(keys, p.bold()));
+        spans.push(Span::styled(format!(" {label}"), p.muted()));
+    }
+    Line::from(spans)
+}
+
+fn with_footer(area: Rect) -> (Rect, Rect) {
+    let [body, footer] = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(area);
+    (body, footer)
+}
+
+fn search(
+    frame: &mut Frame,
+    app: &App,
+    p: &Palette,
+    query: &str,
+    results: &[iwilldo_core::view_model::RowVm],
+    note: &str,
+    area: Rect,
+) {
+    let block = Block::bordered().title(Line::styled(" Search ", p.accent()));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let (body, footer) = with_footer(inner);
+    let width = body.width as usize;
+    let typing = app.input.as_ref().filter(|i| i.target == Target::Search);
+    let shown = typing.map_or(query, |i| i.text());
+    let mut drawn = Drawn::new();
+    drawn.push(
+        Line::from(vec![
+            Span::styled("/ ", p.bold()),
+            Span::raw(shown.to_owned()),
+        ]),
+        false,
+    );
+    drawn.push(Line::from(""), false);
+    drawn.extend(result_lines(p, results, width));
+    if !note.is_empty() {
+        drawn.push(Line::styled(note.to_owned(), p.muted()), false);
+    }
+    frame.render_widget(
+        Paragraph::new(scrolled(drawn, body.height as usize, p.muted())),
+        body,
+    );
+    if let Some(input) = typing {
+        let x = 2 + text::width(input.editor.before_cursor());
+        frame.set_cursor_position((
+            body.x + (x as u16).min(body.width.saturating_sub(1)),
+            body.y,
+        ));
+    }
+    let footer_line = if typing.is_some() {
+        Line::styled("Enter: to the results · Esc: close", p.muted())
+    } else {
+        hints(
+            app,
+            p,
+            &[
+                (CommandId::Open, "go to"),
+                (CommandId::Search, "edit the query"),
+                (CommandId::Escape, "close"),
+            ],
+        )
+    };
+    frame.render_widget(Paragraph::new(footer_line), footer);
+}
+
+fn trash_line(p: &Palette, row: &TrashRowVm, width: usize) -> Line<'static> {
+    let mark = if row.done { "✓ " } else { "○ " };
+    let mut title_style = Style::new();
+    if row.done {
+        title_style = p.muted();
+    }
+    let mut line = left_right(
+        vec![
+            Span::styled(format!(" {mark}"), p.muted()),
+            Span::styled(row.title.clone(), title_style),
+        ],
+        vec![Span::styled(row.subtitle.clone(), p.muted())],
+        width,
+        Style::new(),
+    );
+    if row.selected {
+        line = restyle(line, |s| p.selected(s));
+    }
+    if row.focused {
+        line = restyle(line, |s| p.focused(s));
+    }
+    line
+}
+
+fn trash(frame: &mut Frame, app: &App, p: &Palette, rows: &[TrashRowVm], note: &str, area: Rect) {
+    let block = Block::bordered().title(Line::styled(" Trash ", p.accent()));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let (body, footer) = with_footer(inner);
+    let width = body.width as usize;
+    let mut drawn = Drawn::new();
+    for row in rows {
+        drawn.push(trash_line(p, row, width), row.focused);
+    }
+    if !note.is_empty() {
+        if !rows.is_empty() {
+            drawn.push(Line::from(""), false);
+        }
+        drawn.push(Line::styled(note.to_owned(), p.muted()), false);
+    }
+    frame.render_widget(
+        Paragraph::new(scrolled(drawn, body.height as usize, p.muted())),
+        body,
+    );
+    frame.render_widget(
+        Paragraph::new(hints(
+            app,
+            p,
+            &[
+                (CommandId::RestoreFromTrash, "restore"),
+                (CommandId::RemoveFromList, "delete forever"),
+                (CommandId::ToggleSelect, "select"),
+                (CommandId::Escape, "close"),
+            ],
+        )),
+        footer,
+    );
+}
+
+/// The commands in their groups, each with its keys in this keymap and what
+/// it does; in as many columns as fit, scrolled with j/k.
+fn help(
+    frame: &mut Frame,
+    app: &App,
+    p: &Palette,
+    groups: &[iwilldo_core::view_model::HelpGroupVm],
+    area: Rect,
+) {
+    let block = Block::bordered().title(Line::styled(" Keys ", p.accent()));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let (body, footer) = with_footer(inner);
+    let mut lines: Vec<Vec<Line<'static>>> = Vec::new();
+    let key_w = groups
+        .iter()
+        .flat_map(|g| &g.commands)
+        .map(|a| text::width(&app.config.keymap.hint(a.command)))
+        .max()
+        .unwrap_or(0)
+        .min(20);
+    for group in groups {
+        let mut block = vec![Line::styled(group.title.clone(), p.accent())];
+        for action in &group.commands {
+            let keys = app.config.keymap.hint(action.command);
+            let keys = if keys.is_empty() {
+                "—".to_owned()
+            } else {
+                keys
+            };
+            let pad = key_w.saturating_sub(text::width(&keys));
+            block.push(Line::from(vec![
+                Span::styled(format!("  {keys}{} ", " ".repeat(pad)), p.bold()),
+                Span::raw(action.label.clone()),
+                Span::styled(
+                    format!("  {}", iwilldo_config::doc(action.command)),
+                    p.muted(),
+                ),
+            ]));
+        }
+        block.push(Line::from(""));
+        lines.push(block);
+    }
+    // As many columns as are at least 60 wide.
+    let columns = ((body.width / 60).max(1) as usize).min(3);
+    let total: usize = lines.iter().map(Vec::len).sum();
+    let per_column = total.div_ceil(columns);
+    let mut cols: Vec<Vec<Line<'static>>> = vec![Vec::new()];
+    for block in lines {
+        if cols
+            .last()
+            .is_some_and(|c| !c.is_empty() && c.len() + block.len() > per_column)
+            && cols.len() < columns
+        {
+            cols.push(Vec::new());
+        }
+        if let Some(last) = cols.last_mut() {
+            last.extend(block);
+        }
+    }
+    let areas =
+        Layout::horizontal(vec![Constraint::Ratio(1, cols.len() as u32); cols.len()]).split(body);
+    let longest = cols.iter().map(Vec::len).max().unwrap_or(0);
+    let scroll = app
+        .help_scroll
+        .min(longest.saturating_sub(body.height as usize));
+    for (col, area) in cols.into_iter().zip(areas.iter()) {
+        let width = area.width.saturating_sub(1) as usize;
+        let shown: Vec<Line> = col
+            .into_iter()
+            .skip(scroll)
+            .map(|l| Line::from(text::fit(l.spans, width)))
+            .collect();
+        frame.render_widget(Paragraph::new(shown), *area);
+    }
+    let more = if longest > body.height as usize {
+        "j/k: scroll · "
+    } else {
+        ""
+    };
+    frame.render_widget(
+        Paragraph::new(Line::styled(
+            format!("{more}keys from your config.toml (iwilldo keys lists them) · Esc: close"),
+            p.muted(),
+        )),
+        footer,
+    );
+}
+
+fn tone(p: &Palette, tone: Tone, color: Option<&str>) -> Style {
+    let style = match tone {
+        Tone::Plain => Style::new(),
+        Tone::Muted => p.muted(),
+        Tone::Bold => p.bold(),
+        Tone::Danger => p.danger(),
+        Tone::Heading => p.accent(),
+        Tone::Sync(state) => p.sync(state),
+    };
+    match p.preset(color) {
+        Some(c) => style.fg(c),
+        None => style,
+    }
+}
+
+/// Settings or welcome lines, with the highlighted one marked; scrolled to
+/// it.
+fn items_screen(
+    frame: &mut Frame,
+    app: &App,
+    p: &Palette,
+    title: &str,
+    items: &[Item],
+    area: Rect,
+    centered: bool,
+) {
+    let block = Block::bordered().title(Line::styled(title.to_owned(), p.accent()));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let width = inner.width as usize;
+    let acts = settings::actionable(items);
+    let current = acts
+        .get(app.cursor.min(acts.len().saturating_sub(1)))
+        .copied();
+    let prompt = app.input.as_ref().and_then(|i| match &i.target {
+        Target::Prompt(pr) => Some((pr.label(), i)),
+        _ => None,
+    });
+    let mut drawn = Drawn::new();
+    for (i, item) in items.iter().enumerate() {
+        let here = Some(i) == current;
+        let mut spans = vec![Span::raw(if item.indent { "  " } else { "" })];
+        if item.act.is_some() {
+            spans.push(Span::styled(if here { "› " } else { "  " }, p.accent()));
+        }
+        for seg in &item.segs {
+            spans.push(Span::styled(
+                seg.text.clone(),
+                tone(p, seg.tone, seg.color.as_deref()),
+            ));
+        }
+        let mut line = Line::from(text::fit(spans, width));
+        if here && prompt.is_none() {
+            let mut spans = line.spans;
+            text::pad(&mut spans, width, Style::new());
+            line = restyle(Line::from(spans), |s| p.focused(s));
+        }
+        drawn.push(line, here);
+    }
+    let lines = scrolled(drawn, inner.height as usize, p.muted());
+    let paragraph = Paragraph::new(lines);
+    if centered {
+        let height = (items.len() as u16).min(inner.height);
+        let [_, middle, _] = Layout::vertical([
+            Constraint::Fill(1),
+            Constraint::Length(height),
+            Constraint::Fill(2),
+        ])
+        .areas(inner);
+        frame.render_widget(paragraph, middle);
+    } else {
+        frame.render_widget(paragraph, inner);
+    }
+}
+
+pub fn welcome(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
+    let items = settings::welcome(app.debug);
+    let width = area.width.min(72);
+    let height = area.height.min(items.len() as u16 + 4);
+    let [_, column, _] = Layout::horizontal([
+        Constraint::Fill(1),
+        Constraint::Length(width),
+        Constraint::Fill(1),
+    ])
+    .areas(area);
+    let [_, middle, _] = Layout::vertical([
+        Constraint::Fill(1),
+        Constraint::Length(height),
+        Constraint::Fill(2),
+    ])
+    .areas(column);
+    items_screen(frame, app, p, " IWillDo ", &items, middle, true);
+}

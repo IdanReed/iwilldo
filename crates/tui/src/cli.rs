@@ -1,29 +1,28 @@
-//! The `iwilldo` command line: no subcommand opens the TUI; `iwilldo add`
-//! captures a task (PLAN §5 quick-capture syntax) through the same runtime
-//! and exits once it is in the replica.
+//! The `iwilldo` command line: no subcommand opens the TUI; `add`, `sync`,
+//! `login`, `logout` and `status` run the same core on the profile's shared
+//! replica without a screen (PLAN §1 "TUI", §5 "Quick capture").
 
-use std::{io, path::Path, process::ExitCode, sync::mpsc, thread, time::Duration};
-
-use clap::{Parser, Subcommand};
-use crossterm::{
-    event::{
-        self, DisableFocusChange, EnableFocusChange, KeyEventKind, KeyboardEnhancementFlags,
-        PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
-    },
-    execute,
-    terminal::supports_keyboard_enhancement,
+use std::{
+    io::{self, BufRead, Write as _},
+    path::{Path, PathBuf},
+    process::ExitCode,
+    sync::mpsc,
+    time::Duration,
 };
+
+use clap::{Parser, Subcommand, ValueEnum};
+use iwilldo_config::Config;
 use iwilldo_core::{
     Event, ViewModel,
     effects::PlatformOperation,
-    event::{AppEvent, PlatformKind},
-    view_model::Phase,
+    event::{DialogEvent, NavEvent, PlatformKind, SettingsEvent},
+    view_model::{AccountVm, DialogVm, OverlayVm, Phase, SettingsVm, SyncState},
 };
-use iwilldo_runtime::{Options, Profile, Runtime, Shell};
+use iwilldo_runtime::{Browser, Options, Profile, Runtime, Shell, paths::PROFILE_ENV};
 
 use crate::{
-    app::{Action, App},
-    ui,
+    render::{self, Format, Scheme},
+    term::{self, Mode},
 };
 
 #[derive(Parser, Debug)]
@@ -31,13 +30,14 @@ use crate::{
 pub struct Cli {
     /// Use this replica file instead of the profile's.
     #[arg(long, global = true, value_name = "PATH")]
-    pub replica: Option<std::path::PathBuf>,
-    /// Desktop profile (default: $IWILLDO_PROFILE, else "default").
+    pub replica: Option<PathBuf>,
+    /// Desktop profile (default: $IWILLDO_PROFILE, else config.toml's
+    /// [defaults] profile, else "default").
     #[arg(long, global = true, value_name = "NAME")]
     pub profile: Option<String>,
     /// Config file (default: ~/.config/iwilldo/config.toml).
     #[arg(long, global = true, value_name = "PATH")]
-    pub config: Option<std::path::PathBuf>,
+    pub config: Option<PathBuf>,
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -46,14 +46,39 @@ pub struct Cli {
 pub enum Command {
     /// Capture a task and exit once it's saved:
     /// `title @today|@tomorrow|@mon|@2026-12-24 #project[/section] !r|!g +stash`.
+    /// With no text, a quick-add line with a live preview.
     Add {
         /// The capture (several words are joined with spaces).
-        #[arg(required = true, num_args = 1..)]
         text: Vec<String>,
     },
+    /// Sync with the server now, and say how it went.
+    Sync,
+    /// Sign in (opens your browser; the session is kept for every process
+    /// of this profile).
+    Login {
+        /// Debug builds: the server to use (with --issuer).
+        #[arg(long, value_name = "URL", requires = "issuer")]
+        server: Option<String>,
+        /// Debug builds: its OIDC issuer.
+        #[arg(long, value_name = "URL", requires = "server")]
+        issuer: Option<String>,
+        /// Debug builds, tests: sign in without a browser as this user
+        /// (dev-oidc).
+        #[arg(long, hide = true, value_name = "USER")]
+        headless: Option<String>,
+    },
+    /// Sign out. This device's copy of the data is wiped (unsynced changes
+    /// are lost; you are asked first).
+    Logout {
+        /// Don't ask.
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// The account, server, changes waiting to sync, and the last sync.
+    Status,
     /// List the commands, their keys in your keymap and what they do.
     Keys,
-    /// Development tools (headless checks, local demos).
+    /// Development tools (headless checks, local demos, screenshots).
     #[command(hide = true, subcommand)]
     Dev(Dev),
 }
@@ -68,6 +93,31 @@ pub enum Dev {
     /// Print the replica's tasks: title, day, day position, done, stashed,
     /// trashed (tab-separated), by day.
     Tasks,
+    /// Draw a view model (JSON, e.g. a fixture) as the TUI would, to stdout.
+    Render {
+        file: PathBuf,
+        #[arg(long, default_value_t = 160)]
+        width: u16,
+        #[arg(long, default_value_t = 45)]
+        height: u16,
+        #[arg(long, value_enum, default_value_t = RenderFormat::Text)]
+        format: RenderFormat,
+        #[arg(long, value_enum, default_value_t = RenderScheme::Dark)]
+        scheme: RenderScheme,
+    },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum RenderFormat {
+    Text,
+    Ansi,
+    Svg,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum RenderScheme {
+    Dark,
+    Light,
 }
 
 /// How long `iwilldo add` waits for the core's verdict.
@@ -75,17 +125,59 @@ pub const ADD_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub fn main() -> ExitCode {
     let cli = Cli::parse();
-    let profile = match Profile::resolve(cli.replica.as_deref(), cli.profile.as_deref()) {
+    let (config, notices) = iwilldo_config::load_or_default(cli.config.as_deref());
+    // `--profile`, else IWILLDO_PROFILE (the runtime reads it), else the
+    // config's default.
+    let env_set = std::env::var(PROFILE_ENV).is_ok_and(|p| !p.is_empty());
+    let profile_name = cli.profile.clone().or_else(|| {
+        (!env_set)
+            .then(|| config.defaults.profile.clone())
+            .flatten()
+    });
+    let profile = match Profile::resolve(cli.replica.as_deref(), profile_name.as_deref()) {
         Ok(profile) => profile,
         Err(e) => {
             eprintln!("iwilldo: {e}");
             return ExitCode::from(2);
         }
     };
+    let quiet_notices = |notices: &[String]| {
+        for notice in notices {
+            eprintln!("{notice}");
+        }
+    };
     let result = match cli.command {
+        Some(Command::Add { text }) if text.is_empty() => {
+            match term::run(&profile, config, notices, Mode::Capture) {
+                Ok(true) => Ok(()),
+                Ok(false) => Err("cancelled".to_owned()),
+                Err(e) => Err(e),
+            }
+        }
         Some(Command::Add { text }) => add(&profile, text.join(" ")),
+        Some(Command::Sync) => {
+            quiet_notices(&notices);
+            sync(&profile, &config)
+        }
+        Some(Command::Login {
+            server,
+            issuer,
+            headless,
+        }) => {
+            quiet_notices(&notices);
+            login(&profile, &config, server.zip(issuer), headless)
+        }
+        Some(Command::Logout { yes }) => {
+            quiet_notices(&notices);
+            logout(&profile, &config, yes)
+        }
+        Some(Command::Status) => {
+            quiet_notices(&notices);
+            status(&profile, &config)
+        }
         Some(Command::Keys) => {
-            keys(cli.config.as_deref());
+            quiet_notices(&notices);
+            keys(&config);
             Ok(())
         }
         Some(Command::Dev(Dev::SeedSpace { name })) => {
@@ -106,7 +198,14 @@ pub fn main() -> ExitCode {
                 }
             })
         }
-        None => tui(&profile, cli.config.as_deref()),
+        Some(Command::Dev(Dev::Render {
+            file,
+            width,
+            height,
+            format,
+            scheme,
+        })) => render_file(&file, config, width, height, format, scheme),
+        None => term::run(&profile, config, notices, Mode::Full).map(|_| ()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -115,6 +214,31 @@ pub fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn render_file(
+    file: &Path,
+    config: Config,
+    width: u16,
+    height: u16,
+    format: RenderFormat,
+    scheme: RenderScheme,
+) -> Result<(), String> {
+    let json = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let vm: ViewModel =
+        serde_json::from_str(&json).map_err(|e| format!("{}: {e}", file.display()))?;
+    let buffer = render::buffer(vm, config, width, height);
+    let format = match format {
+        RenderFormat::Text => Format::Text,
+        RenderFormat::Ansi => Format::Ansi,
+        RenderFormat::Svg => Format::Svg,
+    };
+    let scheme = match scheme {
+        RenderScheme::Dark => Scheme::Dark,
+        RenderScheme::Light => Scheme::Light,
+    };
+    print!("{}", render::write(&buffer, format, scheme));
+    Ok(())
 }
 
 enum AddMsg {
@@ -197,12 +321,188 @@ fn add(profile: &Profile, text: String) -> Result<(), String> {
     Err(reason)
 }
 
-/// `iwilldo keys`: the keymap as a table.
-fn keys(config: Option<&Path>) {
-    let (config, notices) = iwilldo_config::load_or_default(config);
-    for notice in notices {
-        eprintln!("{notice}");
+/// A screenless process on the profile's replica, started and settled
+/// (the replica and the session loaded, a first sync done if signed in).
+fn headless(
+    profile: &Profile,
+    config: &Config,
+    browser: Option<Browser>,
+) -> Result<Runtime, String> {
+    let mut options = Options::new(profile.clone(), PlatformKind::Tui);
+    options.watch = false;
+    options.auth.browser = browser.unwrap_or_else(|| {
+        term::browser(|notice| {
+            eprintln!("{notice}");
+        })
+    });
+    let debug = options.debug;
+    let runtime = Runtime::start(options, |_| {}).map_err(|e| e.to_string())?;
+    if let Some(e) = runtime.replica_error() {
+        return Err(e.to_owned());
     }
+    runtime.start_core();
+    if let (Some(server), true) = (&config.defaults.server, debug) {
+        runtime.send(Event::Settings(SettingsEvent::SetServer {
+            url: server.url.clone(),
+            issuer: server.issuer.clone(),
+        }));
+    }
+    runtime.flush();
+    Ok(runtime)
+}
+
+/// The settings view model (opening the overlay).
+fn settings(runtime: &Runtime) -> Option<SettingsVm> {
+    runtime.send(Event::Nav(NavEvent::OpenSettings));
+    match runtime.view().overlay {
+        Some(OverlayVm::Settings(s)) => Some(s),
+        _ => None,
+    }
+}
+
+fn account_line(account: &AccountVm) -> String {
+    match account {
+        AccountVm::SignedOut => "signed out".to_owned(),
+        AccountVm::SigningIn => "signing in…".to_owned(),
+        AccountVm::SignedIn { name, email, .. } => format!("{name} <{email}>"),
+    }
+}
+
+fn signed_in(runtime: &Runtime) -> Option<SettingsVm> {
+    settings(runtime).filter(|s| matches!(s.account, AccountVm::SignedIn { .. }))
+}
+
+/// `iwilldo sync`: one round now; fails when signed out, offline or
+/// refused.
+fn sync(profile: &Profile, config: &Config) -> Result<(), String> {
+    let runtime = headless(profile, config, None)?;
+    if signed_in(&runtime).is_none() {
+        return Err("not signed in (iwilldo login)".to_owned());
+    }
+    runtime.send(Event::Settings(SettingsEvent::SyncNow));
+    runtime.flush();
+    let vm = runtime.view();
+    match vm.sync.state {
+        SyncState::Idle => {
+            println!("{}", vm.sync.label);
+            Ok(())
+        }
+        _ => Err(vm.sync.label),
+    }
+}
+
+/// `iwilldo login`: the browser flow on a loopback redirect, then a first
+/// sync.
+fn login(
+    profile: &Profile,
+    config: &Config,
+    server: Option<(String, String)>,
+    headless_user: Option<String>,
+) -> Result<(), String> {
+    let debug_only =
+        |what: &str| format!("{what} works in debug builds only (or with IWILLDO_DEBUG=1)");
+    let probe = Options::new(profile.clone(), PlatformKind::Tui);
+    let browser = match headless_user {
+        Some(_) if !probe.debug => return Err(debug_only("--headless")),
+        Some(user) => Some(Browser::Headless { login_hint: user }),
+        None => None,
+    };
+    if server.is_some() && !probe.debug {
+        return Err(debug_only("--server"));
+    }
+    let runtime = headless(profile, config, browser)?;
+    if let Some(s) = signed_in(&runtime) {
+        println!("Already signed in as {}", account_line(&s.account));
+        return Ok(());
+    }
+    runtime.send(Event::Nav(NavEvent::Back));
+    if let Some((url, issuer)) = server {
+        runtime.send(Event::Settings(SettingsEvent::SetServer { url, issuer }));
+    }
+    runtime.send(Event::Settings(SettingsEvent::SignIn));
+    runtime.flush();
+    match settings(&runtime) {
+        Some(s) if matches!(s.account, AccountVm::SignedIn { .. }) => {
+            println!("Signed in as {}", account_line(&s.account));
+            println!("{}", runtime.view().sync.label);
+            Ok(())
+        }
+        Some(s) => Err(s
+            .error
+            .unwrap_or_else(|| "sign-in didn't finish".to_owned())),
+        None => Err("sign-in didn't finish".to_owned()),
+    }
+}
+
+/// `iwilldo logout`: the core's confirmation (it counts the unsynced
+/// changes), answered on the terminal unless `--yes`.
+fn logout(profile: &Profile, config: &Config, yes: bool) -> Result<(), String> {
+    let runtime = headless(profile, config, None)?;
+    if signed_in(&runtime).is_none() {
+        println!("Not signed in");
+        return Ok(());
+    }
+    runtime.send(Event::Settings(SettingsEvent::SignOut));
+    let vm = runtime.view();
+    let Some(DialogVm::Confirm { message, .. }) = vm.dialog else {
+        return Err("sign-out didn't ask for confirmation".to_owned());
+    };
+    let go = yes || {
+        eprint!("{message} Sign out? [y/N] ");
+        let _ = io::stderr().flush();
+        let mut answer = String::new();
+        let _ = io::stdin().lock().read_line(&mut answer);
+        matches!(answer.trim(), "y" | "Y" | "yes")
+    };
+    if !go {
+        runtime.send(Event::Dialog(DialogEvent::Cancel));
+        return Err("not signed out".to_owned());
+    }
+    runtime.send(Event::Dialog(DialogEvent::Confirm));
+    runtime.flush();
+    runtime.flush_store();
+    match settings(&runtime).map(|s| s.account) {
+        Some(AccountVm::SignedIn { .. }) => Err("still signed in".to_owned()),
+        _ => {
+            println!("Signed out");
+            Ok(())
+        }
+    }
+}
+
+/// `iwilldo status`: account, server, space, changes waiting, last sync.
+fn status(profile: &Profile, config: &Config) -> Result<(), String> {
+    let runtime = headless(profile, config, None)?;
+    let vm = runtime.view();
+    let settings = settings(&runtime);
+    let row = |k: &str, v: &str| println!("{k:<9} {v}");
+    match &settings {
+        Some(s) => {
+            row("Account", &account_line(&s.account));
+            row("Server", &s.server_url);
+        }
+        None => row("Account", "signed out"),
+    }
+    if let Some(space) = &vm.space {
+        let mut line = space.name.clone();
+        if let Some(members) = settings.as_ref().and_then(|s| s.space.as_ref()) {
+            line.push_str(&format!(" ({} members)", members.members.len()));
+        }
+        row("Space", &line);
+    }
+    let pending = match vm.sync.pending {
+        0 => "nothing waiting to sync".to_owned(),
+        1 => "1 change waiting to sync".to_owned(),
+        n => format!("{n} changes waiting to sync"),
+    };
+    row("Pending", &pending);
+    row("Sync", &vm.sync.label);
+    row("Replica", &profile.replica.display().to_string());
+    Ok(())
+}
+
+/// `iwilldo keys`: the keymap as a table.
+fn keys(config: &Config) {
     for entry in config.keymap.help() {
         println!(
             "{:<22} {:<20} {}",
@@ -210,103 +510,5 @@ fn keys(config: Option<&Path>) {
             entry.keys.join(" / "),
             entry.doc
         );
-    }
-}
-
-enum UiMsg {
-    Render(Box<ViewModel>),
-    Term(event::Event),
-}
-
-fn tui(profile: &Profile, config: Option<&Path>) -> Result<(), String> {
-    let (config, mut notices) = iwilldo_config::load_or_default(config);
-    let (tx, rx) = mpsc::channel();
-    let render_tx = tx.clone();
-    let runtime = Runtime::start(
-        Options::new(profile.clone(), PlatformKind::Tui),
-        move |vm| {
-            let _ = render_tx.send(UiMsg::Render(Box::new(vm)));
-        },
-    )
-    .map_err(|e| e.to_string())?;
-    if let Some(e) = runtime.replica_error() {
-        notices.push(format!("replica: {e}"));
-    }
-    if let Some(degraded) = runtime.watcher_degraded() {
-        notices.push(degraded.to_owned());
-    }
-    runtime.start_core();
-    runtime.send(Event::App(AppEvent::Foreground));
-
-    let mut terminal = ratatui::init();
-    // Disambiguated keys (kitty protocol) where the terminal supports it:
-    // Ctrl-h/j and friends then never alias Backspace/Enter. This query
-    // reads the terminal, so it must run before the input thread takes
-    // crossterm's reader.
-    let enhanced = supports_keyboard_enhancement().unwrap_or(false)
-        && execute!(
-            io::stdout(),
-            PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
-        )
-        .is_ok();
-    let _ = execute!(io::stdout(), EnableFocusChange);
-
-    // Terminal input on its own thread, into the same channel as renders, so
-    // the loop wakes for either.
-    let input = thread::Builder::new()
-        .name("iwilldo-input".into())
-        .spawn(move || {
-            while let Ok(ev) = event::read() {
-                if tx.send(UiMsg::Term(ev)).is_err() {
-                    break;
-                }
-            }
-        });
-    if let Err(e) = input {
-        ratatui::restore();
-        return Err(e.to_string());
-    }
-    let mut app = App::new(config, notices);
-    let result = event_loop(&mut terminal, &rx, &runtime, &mut app);
-    let _ = execute!(io::stdout(), DisableFocusChange);
-    if enhanced {
-        let _ = execute!(io::stdout(), PopKeyboardEnhancementFlags);
-    }
-    ratatui::restore();
-    runtime.flush_store();
-    result.map_err(|e| e.to_string())
-}
-
-fn event_loop(
-    terminal: &mut ratatui::DefaultTerminal,
-    rx: &mpsc::Receiver<UiMsg>,
-    runtime: &Runtime,
-    app: &mut App,
-) -> io::Result<()> {
-    loop {
-        terminal.draw(|frame| ui::draw(frame, app))?;
-        let Ok(first) = rx.recv() else {
-            return Ok(());
-        };
-        for msg in std::iter::once(first).chain(rx.try_iter()) {
-            match msg {
-                UiMsg::Render(vm) => app.set_view(*vm),
-                UiMsg::Term(event::Event::Key(key)) if key.kind != KeyEventKind::Release => {
-                    for action in app.on_key(key) {
-                        match action {
-                            Action::Send(event) => runtime.send(event),
-                            Action::Quit => return Ok(()),
-                        }
-                    }
-                }
-                UiMsg::Term(event::Event::FocusGained) => {
-                    runtime.send(Event::App(AppEvent::Foreground));
-                }
-                UiMsg::Term(event::Event::FocusLost) => {
-                    runtime.send(Event::App(AppEvent::Background));
-                }
-                UiMsg::Term(_) => {}
-            }
-        }
     }
 }

@@ -29,6 +29,8 @@ fn sent(actions: &[Action]) -> Vec<String> {
         .map(|a| match a {
             Action::Send(e) => format!("{e:?}"),
             Action::Quit => "Quit".into(),
+            Action::ExternalEdit { text } => format!("ExternalEdit({text:?})"),
+            Action::Copy(text) => format!("Copy({text:?})"),
         })
         .collect()
 }
@@ -130,10 +132,10 @@ fn an_open_editor_takes_the_keys_and_submits_text() {
     assert!(char(&mut app, 'k').is_empty());
     assert!(char(&mut app, 'j').is_empty());
     press(&mut app, KeyCode::Backspace, KeyModifiers::NONE);
-    assert_eq!(app.input.as_ref().unwrap().text, "Buy milk");
+    assert_eq!(app.input.as_ref().unwrap().text(), "Buy milk");
     // A re-render of the same editor keeps what's typed.
     app.set_view(vm.clone());
-    assert_eq!(app.input.as_ref().unwrap().text, "Buy milk");
+    assert_eq!(app.input.as_ref().unwrap().text(), "Buy milk");
     assert_eq!(
         sent(&press(&mut app, KeyCode::Enter, KeyModifiers::NONE)),
         [format!(
@@ -150,7 +152,7 @@ fn an_open_editor_takes_the_keys_and_submits_text() {
     // Another editor reseeds; closing it closes the input.
     vm.editing = Some(editing(EditKind::NewTask, ""));
     app.set_view(vm.clone());
-    assert_eq!(app.input.as_ref().unwrap().text, "");
+    assert_eq!(app.input.as_ref().unwrap().text(), "");
     vm.editing = None;
     app.set_view(vm);
     assert!(app.input.is_none());
@@ -204,7 +206,7 @@ fn search_types_the_query_then_enter_hands_keys_back() {
         note: "No matches.".into(),
     });
     app.set_view(vm.clone());
-    assert_eq!(app.input.as_ref().unwrap().text, "mi");
+    assert_eq!(app.input.as_ref().unwrap().text(), "mi");
     assert!(press(&mut app, KeyCode::Enter, KeyModifiers::NONE).is_empty());
     assert!(app.input.is_none());
     app.set_view(vm.clone());
@@ -212,7 +214,7 @@ fn search_types_the_query_then_enter_hands_keys_back() {
     assert_eq!(commands(&char(&mut app, 'j')), [CommandId::FocusDown]);
     // `/` goes back into the box, with the query.
     assert!(char(&mut app, '/').is_empty());
-    assert_eq!(app.input.as_ref().unwrap().text, "mi");
+    assert_eq!(app.input.as_ref().unwrap().text(), "mi");
     // A closed overlay forgets; the next search opens in the box.
     let mut closed = vm.clone();
     closed.overlay = None;

@@ -1,0 +1,49 @@
+---
+source: crates/tui/src/ui/tests.rs
+expression: terminal.backend()
+---
+"┌ Personal ────────────────────────────┐┌ Today, Wed 16 Dec ───────────────────────────────────────────────────────────────────────────────────────────────────┐"
+"│  Today                           2 !1││Wed 16                                                                                                          2 left│"
+"│  Inbox                              3││ ○ Call the plumber                                                                                              Inbox│"
+"│  Stash                              2││▍○ Prepare slides                                                                                     💼 Work › Week ≡│" Hidden by multi-width symbols: [(144, " ")]
+"│▾ Areas                           5 !1││ ✓ Expense report                                                                                       💼 Work › Week│" Hidden by multi-width symbols: [(146, " ")]
+"│    🏠 Home                       3 !1││ ✓ Water the plants                                                                                     🏠 Home › Week│" Hidden by multi-width symbols: [(6, " "), (146, " ")]
+"│    💼 Work                          2││                                                                                                                      │" Hidden by multi-width symbols: [(6, " ")]
+"│▾ ● Side project                      ││                                                                                                                      │"
+"│    🌐 Website                       1││                                                                                                                      │" Hidden by multi-width symbols: [(6, " ")]
+"│                                      ││                                                                                                                      │"
+"│Overdue                         1 task││                                                                                                                      │"
+"│▍○ Fix the sink             overdue 2d││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│Today                       Wed 16 Dec││                                                                                                                      │"
+"│ ○ Call the plumber              Inbox││                                                                                                                      │"
+"│▍○ Prepare slides     💼 Work › Week ≡││                                                                                                                      │" Hidden by multi-width symbols: [(24, " ")]
+"│ ✓ Expense report       💼 Work › Week││                                                                                                                      │" Hidden by multi-width symbols: [(26, " ")]
+"│ ✓ Water the plants     🏠 Home › Week││                                                                                                                      │" Hidden by multi-width symbols: [(26, " ")]
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"│                                      ││                                                                                                                      │"
+"└──────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+"                                                                                                                               Synced just now · ? help · q quit"

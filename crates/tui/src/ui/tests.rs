@@ -123,7 +123,7 @@ fn the_help_overlay_shows_this_keymaps_keys() {
     app.set_view(vm);
     let text = screen(&render(&app, 100, 8));
     assert!(
-        text.contains("z                  Toggle done  Mark the task done, or not done."),
+        text.contains("z Toggle done  Mark the task done, or not done."),
         "{text}"
     );
     assert!(!text.contains("Space"), "{text}");
@@ -142,7 +142,7 @@ fn the_editor_line_shows_the_typed_text_and_the_error() {
         above: false,
     });
     let mut app = app_with(vm);
-    app.input.as_mut().unwrap().text = "Call the plumber".into();
+    app.input.as_mut().unwrap().editor.set("Call the plumber");
     let text = screen(&render(&app, 100, 10));
     let last = text.lines().last().unwrap();
     assert!(
@@ -184,4 +184,276 @@ fn every_core_fixture_renders() {
         count += 1;
     }
     assert!(count >= 50, "only {count} fixtures in {}", dir.display());
+}
+
+/// Every fixture in `fixtures/viewmodels/`, by name.
+fn fixtures() -> Vec<(String, ViewModel)> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/viewmodels");
+    let mut out: Vec<(String, ViewModel)> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .map(|path| {
+            let vm = serde_json::from_str(&std::fs::read_to_string(&path).unwrap())
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            (name, vm)
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+fn fixture(name: &str) -> ViewModel {
+    fixtures()
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap_or_else(|| panic!("no fixture {name}"))
+        .1
+}
+
+/// Snapshots `cases` (name, app, size), reporting every mismatch at once.
+fn snapshot_all(cases: Vec<(String, App, u16, u16)>) {
+    let mut failed = Vec::new();
+    for (name, app, width, height) in cases {
+        let terminal = render(&app, width, height);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            insta::assert_snapshot!(name.clone(), terminal.backend());
+        }));
+        if result.is_err() {
+            failed.push(name);
+        }
+    }
+    assert!(failed.is_empty(), "snapshots differ: {failed:?}");
+}
+
+/// The fixture contract (PLAN §6 T1): a buffer snapshot of every view model
+/// the core exports, at the standard size (160 × 45).
+#[test]
+fn every_fixture_at_the_standard_size() {
+    let cases = fixtures()
+        .into_iter()
+        .map(|(name, vm)| (format!("std__{name}"), app_with(vm), 160, 45))
+        .collect::<Vec<_>>();
+    assert!(cases.len() >= 56, "{} fixtures", cases.len());
+    snapshot_all(cases);
+}
+
+/// A narrow terminal (80 columns) shows one pane at a time: the focused
+/// one, with the detail below when there's room; 60 columns lists the two
+/// weeks as days.
+#[test]
+fn narrow_terminals_show_one_pane() {
+    let mut cases = Vec::new();
+    for name in [
+        "app__loaded",
+        "app__project",
+        "app__detail_task",
+        "app__plan_today",
+        "app__selection",
+        "dialog__rule",
+        "dialog__project_form",
+        "overlay__settings",
+        "overlay__help",
+        "overlay__search",
+    ] {
+        cases.push((format!("narrow__{name}"), app_with(fixture(name)), 80, 30));
+    }
+    cases.push((
+        "narrow60__app__loaded".to_owned(),
+        app_with(fixture("app__loaded")),
+        60,
+        30,
+    ));
+    snapshot_all(cases);
+
+    // Which pane shows follows the focus.
+    let mut vm = fixture("app__project");
+    let in_sources = vm
+        .sources
+        .lists
+        .iter()
+        .flat_map(|l| &l.rows)
+        .any(|r| r.focused);
+    let app = app_with(vm.clone());
+    let text = screen(&render(&app, 80, 30));
+    if in_sources {
+        assert_eq!(focused_pane(&app), Pane::Sources);
+        assert!(!text.contains(&vm.plan.title), "{text}");
+    }
+    for list in &mut vm.sources.lists {
+        for row in list.rows.iter_mut().chain(list.done.iter_mut()) {
+            row.focused = false;
+        }
+    }
+    for e in &mut vm.sources.entries {
+        e.focused = false;
+    }
+    let app = app_with(vm.clone());
+    assert_eq!(focused_pane(&app), Pane::Plan);
+    assert!(screen(&render(&app, 80, 30)).contains(&vm.plan.title));
+}
+
+/// Cells whose text starts with `needle`, as (x, y).
+fn find(terminal: &Terminal<TestBackend>, needle: &str) -> Vec<(u16, u16)> {
+    let buffer = terminal.backend().buffer();
+    let (w, h) = (buffer.area.width, buffer.area.height);
+    let chars: Vec<char> = needle.chars().collect();
+    let mut out = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            let matches = chars.iter().enumerate().all(|(i, c)| {
+                let xi = x + i as u16;
+                xi < w && buffer[(xi, y)].symbol() == c.to_string()
+            });
+            if matches {
+                out.push((x, y));
+            }
+        }
+    }
+    out
+}
+
+/// Nature markers, done rows, overdue days, member colours, selection and
+/// focus are styled, from the terminal palette by default and from
+/// `[theme]` when set.
+#[test]
+fn styles_follow_the_view_model_and_the_theme() {
+    use ratatui::style::Color;
+    let vm = fixture("app__shared");
+    let app = app_with(vm.clone());
+    let t = render(&app, 160, 45);
+    let buffer = t.backend().buffer();
+    // "Fix the sink" is a must: its marker is red; overdue is red too.
+    let (x, y) = find(&t, "Fix the sink")[0];
+    assert_eq!(buffer[(x - 3, y)].symbol(), "▍");
+    assert_eq!(buffer[(x - 3, y)].fg, Color::Red);
+    let (ox, oy) = find(&t, "overdue 2d")[0];
+    assert_eq!(buffer[(ox, oy)].fg, Color::Red);
+    // Done rows are crossed out; Noa's chip is pink (bright magenta).
+    let (dx, dy) = find(&t, "Expense report")[0];
+    assert!(buffer[(dx, dy)].modifier.contains(Modifier::CROSSED_OUT));
+    let call = find(&t, "Call the plumber")[0];
+    let chip = (call.0..buffer.area.width)
+        .find(|&x| buffer[(x, call.1)].symbol() == "N")
+        .expect("Noa's chip on the row");
+    assert_eq!(buffer[(chip, call.1)].fg, Color::LightMagenta);
+    // The focused row (Prepare slides) is reversed in the focused pane only
+    // (the plan), not in the Today source's copy.
+    let mut copies = find(&t, "Prepare");
+    copies.sort_by_key(|c| c.0);
+    assert_eq!(copies.len(), 2, "the Today source and the plan show it");
+    let reversed: Vec<bool> = copies
+        .iter()
+        .map(|&c| buffer[c].modifier.contains(Modifier::REVERSED))
+        .collect();
+    assert_eq!(reversed, [false, true], "the plan's copy (to the right)");
+    let plan_copy = copies[1];
+
+    // A theme: focus as a background, must in hex, pink remapped.
+    let loaded = iwilldo_config::parse(
+        "[theme]\nfocus = \"blue\"\nmust = \"#d14d41\"\n[theme.colors]\npink = \"#ff00aa\"\n",
+    );
+    assert_eq!(loaded.issues, []);
+    let mut app = App::new(loaded.config, Vec::new());
+    app.set_view(vm);
+    let t = render(&app, 160, 45);
+    let buffer = t.backend().buffer();
+    let (x, y) = find(&t, "Fix the sink")[0];
+    assert_eq!(buffer[(x - 3, y)].fg, Color::Rgb(0xd1, 0x4d, 0x41));
+    assert_eq!(buffer[plan_copy].bg, Color::Blue);
+    assert!(!buffer[plan_copy].modifier.contains(Modifier::REVERSED));
+    let call = find(&t, "Call the plumber")[0];
+    let chip = (call.0..buffer.area.width)
+        .find(|&x| buffer[(x, call.1)].symbol() == "N")
+        .unwrap();
+    assert_eq!(buffer[(chip, call.1)].fg, Color::Rgb(0xff, 0x00, 0xaa));
+
+    // Selected rows are bold and underlined.
+    let vm = fixture("app__selection");
+    let selected: Vec<String> = vm
+        .plan
+        .days
+        .iter()
+        .flat_map(|d| d.list.rows.iter())
+        .chain(vm.sources.lists.iter().flat_map(|l| l.rows.iter()))
+        .filter(|r| r.selected && !r.focused)
+        .map(|r| r.title.clone())
+        .collect();
+    assert!(!selected.is_empty());
+    let t = render(&app_with(vm), 160, 45);
+    let (sx, sy) = find(&t, &selected[0])[0];
+    let m = t.backend().buffer()[(sx, sy)].modifier;
+    assert!(m.contains(Modifier::BOLD | Modifier::UNDERLINED), "{m:?}");
+}
+
+/// Menus, the status line, the toast and the detail's hints show the keys
+/// of this keymap, not the core's defaults.
+#[test]
+fn key_hints_follow_a_remapped_keymap() {
+    let loaded = iwilldo_config::parse(
+        "[keymap]\ns = \"none\"\n\"ctrl-d\" = \"pick_date\"\nu = \"none\"\nU = \"none\"\nz = \"undo\"\n\"?\" = \"none\"\nF1 = \"help\"\n",
+    );
+    assert_eq!(loaded.issues, []);
+    let mut app = App::new(loaded.config.clone(), Vec::new());
+    app.set_view(fixture("dialog__actions"));
+    let text = screen(&render(&app, 160, 45));
+    let line = text
+        .lines()
+        .find(|l| l.contains("Schedule"))
+        .expect("the action menu offers scheduling");
+    assert!(line.contains("Ctrl-d"), "{line}");
+    let default = screen(&render(&app_with(fixture("dialog__actions")), 160, 45));
+    let line = default.lines().find(|l| l.contains("Schedule")).unwrap();
+    assert!(!line.contains("Ctrl-d") && line.contains(" s│"), "{line}");
+    // The project picker's paths are not hints.
+    let mut app2 = App::new(loaded.config.clone(), Vec::new());
+    app2.set_view(fixture("dialog__projects"));
+    let vm = fixture("dialog__projects");
+    let Some(DialogVm::Choose { choices, .. }) = &vm.dialog else {
+        panic!()
+    };
+    assert_eq!(
+        crate::ui::dialogs::choice_details(&app2, choices),
+        choices.iter().map(|c| c.detail.clone()).collect::<Vec<_>>()
+    );
+    // The toast's undo and the status line's help.
+    let mut app = App::new(loaded.config, Vec::new());
+    app.set_view(fixture("app__toast"));
+    let text = screen(&render(&app, 160, 45));
+    assert!(
+        text.contains("Unscheduled 1 task  Ctrl-z / z: undo"),
+        "{text}"
+    );
+    assert!(text.contains("F1 help"), "{text}");
+}
+
+#[test]
+fn the_rule_editor_and_project_form_draw_their_working_copies() {
+    let mut app = app_with(fixture("dialog__rule"));
+    for code in [
+        crossterm::event::KeyCode::Right,
+        crossterm::event::KeyCode::Down,
+        crossterm::event::KeyCode::Char('+'),
+        crossterm::event::KeyCode::Down,
+        crossterm::event::KeyCode::Char('1'),
+        crossterm::event::KeyCode::Char('5'),
+    ] {
+        app.on_key(crossterm::event::KeyEvent::new(
+            code,
+            crossterm::event::KeyModifiers::NONE,
+        ));
+    }
+    let text = screen(&render(&app, 100, 30));
+    assert!(text.contains("Weekly"), "{text}");
+    assert!(text.contains("2 weeks"), "{text}");
+    assert!(text.contains("[Mon]") && text.contains("[Fri]"), "{text}");
+    // The core's words for the rule (from the view model) stay shown.
+    assert!(text.contains("every day"), "{text}");
+
+    let app = app_with(fixture("dialog__project_form"));
+    let text = screen(&render(&app, 100, 30));
+    for part in ["Home", "🏠", "green", "Nobody (shared)"] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
 }
