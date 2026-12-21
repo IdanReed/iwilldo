@@ -59,14 +59,17 @@
 		# the REST subset take small JSON; /api/v1/events and /api/health
 		# take none.
 		#
-		# request_buffers: until F3's server-side timeouts land (review #3),
+		# Timeouts (review #3), until F3's server-side ones land. Caddy's own
+		# defaults already close a connection whose headers don't finish in
+		# 60 s and an idle keep-alive after 5 min (measured on BBS's image,
+		# 2.11.9), so only the body is left. Caddy 2.11.9 has no per-route
+		# body read timeout, and the server-wide `timeouts { read_body }`
+		# would also cut every other vhost's uploads. Hence request_buffers:
 		# Caddy reads each body (at most 1 MiB, the limit above) in full
 		# before it contacts the server, so a client that stalls mid-body
 		# holds a Caddy goroutine, not a server connection. MCP and REST
 		# parse the body before they check the bearer (the fork's order), so
-		# they must not see half a body either. Caddy 2.11.9 has no per-route
-		# body read timeout, and the server-wide `timeouts { read_body }`
-		# would also cut every other vhost's uploads.
+		# they must not see half a body either.
 		#
 		# flush_interval -1: the event stream (/api/v1/events,
 		# text/event-stream) is flushed hint by hint. Caddy also does that on
