@@ -1,7 +1,8 @@
 // swift-tools-version: 6.0
 // iOS shell (Idid's HabitsKit layout). One SwiftPM package serves three builds
 // over the same sources:
-//   - xtool on Linux (this file + xtool.yml) -> IWillDo.app / IWillDo.ipa
+//   - xtool on Linux (this file + xtool.yml) -> IWillDo.app / IWillDo.ipa,
+//     with the widget and share extensions as PlugIns/*.appex
 //   - `swift build` / `swift test` on Linux for everything that isn't SwiftUI
 //   - later, Xcode on a Mac (`xtool dev generate-xcode-project`)
 // Architecture and what each target may contain: docs/ios.md.
@@ -15,7 +16,7 @@ import PackageDescription
 let rustLibs = Context.packageDirectory + "/.rust"
 
 // Swift 5 language mode everywhere: the generated code isn't Swift 6 clean
-// (PLAN §10, Crux #670) and the UI target hasn't met the Darwin SDK yet.
+// (PLAN §10, Crux #670) and the UI targets haven't met the Darwin SDK yet.
 let swift5: [SwiftSetting] = [.swiftLanguageMode(.v5)]
 
 let package = Package(
@@ -25,6 +26,12 @@ let package = Package(
         // The app. xtool.yml selects it with `product: IWillDo`; the name
         // becomes the executable and bundle name (IWillDo.app).
         .library(name: "IWillDo", targets: ["IWillDoApp"]),
+        // The WidgetKit extension (PlugIns/IWillDoWidget.appex): the read-only
+        // Today widget. It reads the App Group and never links Rust.
+        .library(name: "IWillDoWidget", targets: ["IWillDoWidget"]),
+        // The share extension (PlugIns/IWillDoShare.appex): queues shared text
+        // in the App Group for the app to capture. Never links Rust.
+        .library(name: "IWillDoShare", targets: ["IWillDoShare"]),
         // Non-UI glue: what an Xcode project links as a local package.
         .library(name: "IWillDoCore", targets: ["IWillDoCore"]),
     ],
@@ -55,14 +62,27 @@ let package = Package(
 
         // ── hand-written ──
         // Foundation only, no Rust: the shell's Core (bridge, effect
-        // dispatch) and the Http handler. Built and tested on Linux.
+        // dispatch), the effect handlers behind protocols (Http, Time, Auth
+        // with OIDC + PKCE, Platform, Widgets), the App Group payloads, deep
+        // links, the share queue, background sync, the fixture reader, and
+        // every screen's view-model mapping (Present/). Built and tested on
+        // Linux.
         .target(name: "IWillDoKit", dependencies: ["SharedTypes"], swiftSettings: swift5),
         // IWillDoKit's Core over the real FFI (links libiwilldo_ffi.a).
         .target(name: "IWillDoCore", dependencies: ["IWillDoKit", "IWillDoFFI"], swiftSettings: swift5),
-        // The SwiftUI app. Empty on Linux (no SwiftUI there).
-        .target(name: "IWillDoApp", dependencies: ["IWillDoCore"], swiftSettings: swift5),
+        // SwiftUI shared by the app and the extensions: colours, rows, chips,
+        // the widget's view. Empty where SwiftUI doesn't exist.
+        .target(name: "IWillDoUI", dependencies: ["IWillDoKit"], swiftSettings: swift5),
+        // The SwiftUI app: the screens over IWillDoKit's mappings, and the
+        // iOS adapters (Keychain, ASWebAuthenticationSession, BGTaskScheduler,
+        // WidgetCenter, UIKit). Empty on Linux.
+        .target(name: "IWillDoApp", dependencies: ["IWillDoCore", "IWillDoUI"], swiftSettings: swift5),
+        // The widget extension: read-only, tapping opens the app. Empty on Linux.
+        .target(name: "IWillDoWidget", dependencies: ["IWillDoUI"], swiftSettings: swift5),
+        // The share extension. Empty on Linux.
+        .target(name: "IWillDoShare", dependencies: ["IWillDoUI"], swiftSettings: swift5),
 
-        // A test executor, a fake Http transport, a fake bridge.
+        // A test executor, fakes of the handler protocols, the fixture reader.
         .target(
             name: "IWillDoTestSupport",
             dependencies: ["IWillDoKit"],

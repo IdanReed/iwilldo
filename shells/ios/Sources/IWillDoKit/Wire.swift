@@ -56,3 +56,21 @@ extension AuthResult: WireType {}
 extension AuthSession: WireType {}
 extension PlatformOperation: WireType {}
 extension WidgetsOperation: WireType {}
+
+// View-model parts (fixtures, the widget's App Group payload).
+extension TodayWidgetVm: WireType {}
+extension RowVm: WireType {}
+extension ListVm: WireType {}
+extension DayVm: WireType {}
+extension PlanVm: WireType {}
+extension SourcesVm: WireType {}
+extension DetailVm: WireType {}
+extension EditingVm: WireType {}
+extension DialogVm: WireType {}
+extension OverlayVm: WireType {}
+extension SettingsVm: WireType {}
+extension SyncVm: WireType {}
+extension ToastVm: WireType {}
+extension SelectionVm: WireType {}
+extension RuleSpec: WireType {}
+extension ProjectForm: WireType {}

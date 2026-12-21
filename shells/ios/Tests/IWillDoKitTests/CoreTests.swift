@@ -95,12 +95,13 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try output(bridge, 4, as: AuthResult.self), .done)
         XCTAssertNil(try shell.secure.read())
 
-        // The browser sign-in comes with M3: an error the core shows.
+        // A handler built without a transport can't run the browser sign-in
+        // (AuthHandlerTests covers the real one): an error the core shows.
         bridge.emit([
             Request(id: 5, effect: .auth(.signIn(issuer: "https://auth.example/", clientId: "iwilldo", redirectUri: "com.idanreed.iwilldo:/oauth2redirect", scopes: ["openid"])))
         ])
         XCTAssertTrue(shell.executor.wait { bridge.resolved.count == 5 })
-        XCTAssertEqual(try output(bridge, 5, as: AuthResult.self), .error(message: AuthHandler.signInNotYet))
+        XCTAssertEqual(try output(bridge, 5, as: AuthResult.self), .error(message: "This build can't sign in"))
     }
 
     func testAnUnreadableSessionIsNone() {

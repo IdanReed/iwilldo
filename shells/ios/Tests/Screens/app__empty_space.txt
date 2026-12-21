@@ -1,0 +1,37 @@
+root: ready · tab: plan · theme: light
+bar: Personal · sync idle “Synced just now”
+plan: twoWeeks “14 – 27 Dec 2026”
+  # Monday, 14 December · past
+    (Nothing planned)
+  # Tuesday, 15 December · past
+    (Nothing planned)
+  # Wednesday, 16 December · today
+    (Nothing planned)
+  # Thursday, 17 December
+    (Nothing planned)
+  # Friday, 18 December
+    (Nothing planned)
+  # Saturday, 19 December
+    (Nothing planned)
+  # Sunday, 20 December
+    (Nothing planned)
+  # Monday, 21 December
+    (Nothing planned)
+  # Tuesday, 22 December
+    (Nothing planned)
+  # Wednesday, 23 December
+    (Nothing planned)
+  # Thursday, 24 December
+    (Nothing planned)
+  # Friday, 25 December
+    (Nothing planned)
+  # Saturday, 26 December
+    (Nothing planned)
+  # Sunday, 27 December
+    (Nothing planned)
+sources: today
+  › Today ◀ fixed
+  › Inbox fixed
+  › Stash fixed
+  # Today · Wed 16 Dec
+    (Nothing planned)
