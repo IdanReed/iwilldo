@@ -964,3 +964,24 @@ fn sync_requests_round_trip_as_json() {
         serde_json::from_str(r#"{"api_version":1,"node":7,"spaces":[]}"#).unwrap();
     assert_eq!((req.server_id.as_str(), req.dataset_id.as_str()), ("", ""));
 }
+
+#[test]
+fn users_are_found_by_username_and_every_space_is_listed() {
+    let mut s = ServerStore::open_in_memory().unwrap();
+    let idan = s.upsert_user("sub-1", "idan", "idan@example.com").unwrap();
+    let partner = s
+        .upsert_user("sub-2", "partner", "partner@example.com")
+        .unwrap();
+    assert_eq!(s.user_by_username("idan").unwrap(), Some(idan.clone()));
+    assert_eq!(
+        s.user_by_username("partner").unwrap(),
+        Some(partner.clone())
+    );
+    assert_eq!(s.user_by_username("Idan").unwrap(), None, "exact match");
+    assert!(s.space_ids().unwrap().is_empty());
+    let a = s.create_space(idan.id, "Mine").unwrap().id;
+    let b = s.create_space(partner.id, "Theirs").unwrap().id;
+    let mut expected = vec![a, b];
+    expected.sort();
+    assert_eq!(s.space_ids().unwrap(), expected);
+}

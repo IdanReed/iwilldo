@@ -521,6 +521,16 @@ impl ServerStore {
         server::user(&self.conn, id)
     }
 
+    /// A user by Authentik username (the admin CLI's agent commands).
+    pub fn user_by_username(&self, username: &str) -> StoreResult<Option<UserRecord>> {
+        server::user_by_username(&self.conn, username)
+    }
+
+    /// Every space (the purge job, `reset-dataset`'s inboxes).
+    pub fn space_ids(&self) -> StoreResult<Vec<SpaceId>> {
+        server::space_ids(&self.conn)
+    }
+
     pub fn set_profile(
         &mut self,
         user: UserId,

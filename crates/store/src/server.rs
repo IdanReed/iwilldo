@@ -113,6 +113,35 @@ pub(crate) fn user(conn: &Connection, id: UserId) -> StoreResult<Option<UserReco
         .transpose()
 }
 
+/// A user by Authentik username (exact match).
+pub(crate) fn user_by_username(
+    conn: &Connection,
+    username: &str,
+) -> StoreResult<Option<UserRecord>> {
+    conn.prepare_cached(&format!(
+        "SELECT {USER_COLS} FROM users WHERE username = ?1"
+    ))?
+    .query_row(params![username], user_from_row)
+    .optional()?
+    .map(to_user)
+    .transpose()
+}
+
+/// Every space id, in id order.
+pub(crate) fn space_ids(conn: &Connection) -> StoreResult<Vec<SpaceId>> {
+    let mut stmt = conn.prepare_cached("SELECT id FROM spaces ORDER BY id")?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    let mut out = Vec::new();
+    for row in rows {
+        let text = row?;
+        out.push(
+            text.parse()
+                .map_err(|_| StoreError::Sqlite(format!("corrupt space id {text:?}")))?,
+        );
+    }
+    Ok(out)
+}
+
 fn user_by_sub(conn: &Connection, sub: &str) -> StoreResult<Option<UserRecord>> {
     conn.prepare_cached(&format!("SELECT {USER_COLS} FROM users WHERE sub = ?1"))?
         .query_row(params![sub], user_from_row)
