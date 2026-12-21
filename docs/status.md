@@ -24,8 +24,9 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M2 contract (core events/commands/VMs/effects, management API, ADR 0003) | orchestrator | main | done | merged after m0; T1 on the branch 109/109. Spike core now `iwilldo-spike-core` (crates/spike), used by ffi/runtime/tui/desktop until B4/B5 move them. M2 briefs in docs/briefs/m2-*.md; tracks start as M1 lands (B1a/B1b/B2/B3 need domain+store bodies) |
 | M2 B3 MCP + REST + wbd-diff | agent | worktree | running (agent a10c9e273d82a2c48) | started early: protocol layer, renderers, runner against the fork; seam/domain wiring tested after M1 + B2 land |
 | M2 B1a core data half | agent | worktree | running (agent a391d345315ef3dfd) | brief docs/briefs/m2-b1a-core-data.md; B1b starts when testing.rs lands and a slot frees |
+| M2 B1b core UI half | agent | worktree | running (agent adb11bd9e1f30b752) | brief docs/briefs/m2-b1b-core-ui.md; rebases onto B1a's testing.rs when it lands |
 | M1 A-domain-core | agent | merged | done | f978008; T1 at merge 232/232 (139 domain); proptests 3k–20k cases; test-port: 60 ported (24 adapted), 3 skipped, 2 waiting for A-domain-rec; deviations order-3, sched-1, del-1b, trash-1 added. New public helpers: SpaceData::applied/kind_of, order_key::{is_canonical_key,keys_between,plan_move_by}, drop::paste_copies, query::{ancestors,project_counts,day_counts,default_member_name}. `query::agenda`'s `today` param now unused (fork: overdue = todo before `from`) |
-| M1 A-domain-rec | agent | worktree | running (agent a9bef8cd47fd2ce56) | brief docs/briefs/m1-a-domain-rec.md |
+| M1 A-domain-rec | agent | merged | done | 642108b; T1 309/309 at merge (216 domain); parity goldens from the fork's own code: rrule expansion 1,062 cases, toText 70, searchSpace 59 queries on 900 tasks (incl. the 500-row cap); proptests (idempotent generation, identical replicas, never regenerate known ids, index == rebuild). Test-port 30 ported (9 adapted), 7 skip; :522 ported by the orchestrator with the id guard. Deviations rec-4b, rec-2b, search-2. Additive API: recurrence::generate_template, search::highlights. Callers stamp Generated.writes with Hlc::generated(date) and checkpoints with their own tick |
 | S3 Android drag | agent | merged | done | d7ad723; T2 on branch: android JVM 30/30 + assembleDebug, swift 17/17; T3 12/12 on emulator-5584; PlanDragTest 20 runs 180/180; 5 mutation checks caught. Hand-rolled long-press detector (Initial pass), nearest-centre drop rule. M2 note: drops must carry ids (the M2 contract's Pointer::Drop does) |
 
 ## Gate checklist (M0)
@@ -50,6 +51,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Log
 
+- 2026-12-20: A-domain-rec merged (642108b); orchestrator added the conversion-id guard (taskTemplates:522). T1 on main 310/310. B1b launched. Domain complete; waiting on A-sync's report and A-migrate.
 - 2026-12-20: A-domain-core merged (f978008), T1 green. B1a launched.
 - 2026-12-20: M2 contract merged into main (spike core → crates/spike). A-sync must rebase over `pub mod api;` in crates/sync/src/lib.rs.
 - 2026-12-20: S2-desktop merged (c20f953), T1 green on main. **M0 gate met** (IME left as a manual user check) → tag m0. No fallback needed (Crux 0.20/BoltFFI, shared replica, gpui all held).
