@@ -380,7 +380,16 @@ impl MainView {
         let kind = event.drag(cx).kind;
         let inside = event.bounds.contains(&event.event.position);
         let hint = inside
-            .then(|| self.layout.borrow().drop_at(index, event.event.position))
+            .then(|| {
+                let layout = self.layout.borrow();
+                // A list's header or end shows an indicator only where the
+                // core accepts drops (`ListVm.accepts_drops`); the drop is
+                // sent either way, and the core decides.
+                let accepts = layout.lists.get(index).is_some_and(|l| l.accepts_drops);
+                layout
+                    .drop_at(index, event.event.position)
+                    .filter(|at| accepts || matches!(at, DropAt::Row { .. }))
+            })
             .flatten();
         let ours = self.drag.hint.as_ref().is_some_and(|h| {
             let layout = self.layout.borrow();

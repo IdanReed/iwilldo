@@ -29,7 +29,7 @@ use iwilldo_core::{
     event::{DropAt, PlatformKind, RowRef},
     view_model::{ListVm, RowKind, RowVm},
 };
-use iwilldo_desktop::{CoreLink, GuiShell, Layout, MainView, Pane, keymap};
+use iwilldo_desktop::{CoreLink, GuiShell, Layout, MainView, Pane, keymap, layout::ListBox};
 use iwilldo_runtime::{Clock, InlineRuntime, ManualClock, Options, Profile, SessionStorage};
 
 pub use seed::Week;
@@ -178,6 +178,21 @@ impl Harness {
             .row(pane, title)
             .unwrap_or_else(|| panic!("{title} isn't painted in {pane:?}:\n{}", layout.describe()));
         (row.row.clone(), row.bounds)
+    }
+
+    /// The painted list `list` in `pane`.
+    pub fn list(&mut self, pane: Pane, list: &iwilldo_core::event::ListRef) -> ListBox {
+        let layout = self.layout();
+        layout
+            .list(pane, list)
+            .cloned()
+            .unwrap_or_else(|| panic!("{list:?} isn't painted in {pane:?}:\n{}", layout.describe()))
+    }
+
+    /// A plan day's painted column.
+    pub fn day_column(&mut self, offset: i32) -> ListBox {
+        let date = seed::date(offset);
+        self.list(Pane::Plan, &iwilldo_core::event::ListRef::Day { date })
     }
 
     pub fn has_row(&mut self, pane: Pane, title: &str) -> bool {
