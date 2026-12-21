@@ -16,22 +16,45 @@ use iwilldo_sync::{Change, Hlc, SpaceReplica};
 
 use crate::{ApiFailure, Caller, Inner};
 
-/// New row ids: uuidv7 from the server clock and the OS's randomness.
+/// New row ids: uuidv7 from the server clock and the OS's randomness, rising
+/// within one operation (RFC 9562 §6.2 method 2: the first id's random bits
+/// are random, each next one is the previous plus one). One operation runs
+/// in one millisecond, and lists order equal dates and keys by id, so ids
+/// rise in creation order as the fork's do.
 pub struct ServerIds {
     now_ms: i64,
+    last: Option<Id>,
 }
 
 impl ServerIds {
     pub fn new(now_ms: i64) -> ServerIds {
-        ServerIds { now_ms }
+        ServerIds { now_ms, last: None }
     }
 }
 
 impl IdSource for ServerIds {
     fn next_id(&mut self) -> Id {
-        let mut unique = [0u8; 10];
-        getrandom::fill(&mut unique).expect("OS randomness");
-        Id::v7(self.now_ms.max(0) as u64, unique)
+        let id = match self.last {
+            None => {
+                let mut unique = [0u8; 10];
+                getrandom::fill(&mut unique).expect("OS randomness");
+                // Room to count up: the top random bit starts clear.
+                unique[0] &= 0x07;
+                Id::v7(self.now_ms.max(0) as u64, unique)
+            }
+            Some(last) => {
+                let next = (last.0.as_u128() + 1).to_be_bytes();
+                let ms = u64::from_be_bytes([
+                    0, 0, next[0], next[1], next[2], next[3], next[4], next[5],
+                ]);
+                let unique: [u8; 10] = next[6..].try_into().expect("10 bytes");
+                // The v7 builder rewrites the version and variant bits,
+                // which `last + 1` already has.
+                Id::v7(ms, unique)
+            }
+        };
+        self.last = Some(id);
+        id
     }
 }
 
@@ -316,4 +339,23 @@ pub(crate) fn purge(inner: &Inner, space: SpaceId) -> Result<(usize, Option<u64>
         .count();
     let seq = apply(inner, &mut store, &mut replica, Vec::new(), writes, now_ms)?;
     Ok((purged, seq))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_rise_within_an_operation_and_stay_v7() {
+        for _ in 0..50 {
+            let mut ids = ServerIds::new(1_797_724_800_123);
+            let made: Vec<Id> = (0..200).map(|_| ids.next_id()).collect();
+            assert!(made.windows(2).all(|w| w[0] < w[1]), "{made:?}");
+            let prefix = Id::v7(1_797_724_800_123, [0; 10]).to_string()[..13].to_owned();
+            for id in made {
+                assert_eq!(id.0.get_version_num(), 7);
+                assert_eq!(id.to_string()[..13], prefix, "the operation's millisecond");
+            }
+        }
+    }
 }
