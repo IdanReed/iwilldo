@@ -1,0 +1,48 @@
+{
+  "phase": "welcome",
+  "theme": {
+    "choice": "system",
+    "dark": false
+  },
+  "space": null,
+  "sources": {
+    "entries": [],
+    "selected": "today",
+    "lists": []
+  },
+  "plan": {
+    "mode": "two_weeks",
+    "title": "",
+    "days": []
+  },
+  "detail": null,
+  "editing": null,
+  "dialog": null,
+  "overlay": null,
+  "layout": {
+    "sources_visible": true,
+    "detail_visible": false,
+    "zen": false,
+    "mobile_tab": "plan",
+    "select_mode": false
+  },
+  "selection": {
+    "focus": null,
+    "label": "",
+    "count": 0,
+    "actions": [],
+    "clipboard": null
+  },
+  "sync": {
+    "state": "idle",
+    "label": "Synced just now",
+    "pending": 0
+  },
+  "toast": null,
+  "widget": {
+    "title": "Today",
+    "rows": [],
+    "overdue": "",
+    "empty": "Nothing planned"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "phase": "ready",
+  "theme": {
+    "choice": "system",
+    "dark": false
+  },
+  "space": {
+    "id": "e9d21909-c10d-574d-b2c6-74360e3a83d7",
+    "name": "Personal",
+    "shared": false,
+    "yours_only": false,
+    "others": []
+  },
+  "sources": {
+    "entries": [],
+    "selected": "today",
+    "lists": []
+  },
+  "plan": {
+    "mode": "two_weeks",
+    "title": "",
+    "days": []
+  },
+  "detail": null,
+  "editing": {
+    "kind": "capture",
+    "row": {
+      "list": "tree",
+      "item": "placeholder"
+    },
+    "text": "",
+    "multiline": false,
+    "placeholder": "Task @today #project/section !r +stash",
+    "error": null
+  },
+  "dialog": {
+    "capture": {
+      "preview": [
+        "Task: Call mum",
+        "In: Inbox",
+        "On: Tomorrow"
+      ]
+    }
+  },
+  "overlay": null,
+  "layout": {
+    "sources_visible": false,
+    "detail_visible": false,
+    "zen": false,
+    "mobile_tab": "plan",
+    "select_mode": false
+  },
+  "selection": {
+    "focus": null,
+    "label": "",
+    "count": 0,
+    "actions": [],
+    "clipboard": null
+  },
+  "sync": {
+    "state": "idle",
+    "label": "Synced just now",
+    "pending": 0
+  },
+  "toast": null,
+  "widget": {
+    "title": "Today",
+    "rows": [],
+    "overdue": "",
+    "empty": "Nothing planned"
+  }
+}
