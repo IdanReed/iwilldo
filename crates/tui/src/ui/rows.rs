@@ -116,7 +116,14 @@ pub fn row_line(p: &Palette, row: &RowVm, width: usize, fit: Fit, editing: bool)
         left.push(Span::styled("✎ ", p.accent()));
     }
     let base = title_style(p, row);
-    let title = inline(&row.title, base);
+    let mut title = inline(&row.title, base);
+    // A day column too narrow for "Nothing planned" shows a dot.
+    if row.kind == RowKind::Placeholder
+        && fit == Fit::Compact
+        && spans_width(&left) + spans_width(&title) > width
+    {
+        title = vec![Span::styled("·", base)];
+    }
     let title_w = spans_width(&title);
     let mut chips = extras(p, row, fit);
     let room = |chips: &[Vec<Span<'static>>]| {

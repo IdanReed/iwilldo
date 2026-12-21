@@ -1,0 +1,747 @@
+//! The TUI column of PLAN §5's matrix, row by row, through keys: each test
+//! presses the default keymap's keys on the real core and store and checks
+//! what the core did and what the screen shows. `docs/tui.md` maps each
+//! matrix row to its test here.
+
+mod support;
+
+use iwilldo_core::{
+    event::{PlanMode, Source},
+    view_model::{DialogVm, EditKind, NatureVm, OverlayVm, RowKind},
+};
+use support::Tui;
+
+/// Sources: Today (overdue + today), Inbox, Stash, the project tree; a
+/// source entry picked with the keys selects it.
+#[test]
+fn sources_are_picked_from_the_tree_by_keys() {
+    let mut t = Tui::open(&["Buy milk", "Water the plants @today", "Read +stash"], "");
+    // The first move focuses today's plan column; h enters the sources.
+    t.keys("j h");
+    // Up through the selected source's lists to its entries.
+    t.focus_by("k", "Inbox");
+    t.keys("enter");
+    assert_eq!(t.vm().sources.selected, Source::Inbox);
+    assert!(t.list_titles("Inbox").contains(&"Buy milk".to_owned()));
+    // `\` toggles the Stash source, and back.
+    t.keys("\\");
+    assert_eq!(t.vm().sources.selected, Source::Stash);
+    assert_eq!(t.list_titles("Stash"), ["Read"]);
+    t.keys("\\");
+    assert_eq!(t.vm().sources.selected, Source::Inbox);
+    // Today: today's list.
+    t.focus_by("k", "Today");
+    t.keys("enter");
+    assert_eq!(t.vm().sources.selected, Source::Today);
+    let screen = t.screen(160, 40);
+    for entry in ["Today", "Inbox", "Stash", "Water the plants"] {
+        assert!(screen.contains(entry), "{entry}\n{screen}");
+    }
+}
+
+/// Plan: two weeks ⇄ today (`w`), next/previous/this week (`]` `[` `.`).
+#[test]
+fn the_plan_toggles_today_and_pages_weeks() {
+    let mut t = Tui::open(&["Call mum @today"], "");
+    assert_eq!(t.vm().plan.mode, PlanMode::TwoWeeks);
+    assert_eq!(t.vm().plan.days.len(), 14);
+    let this_week = t.vm().plan.title.clone();
+    t.keys("]");
+    let next = t.vm().plan.title.clone();
+    assert_ne!(next, this_week);
+    t.keys("[ [");
+    assert_ne!(t.vm().plan.title, next);
+    assert_ne!(t.vm().plan.title, this_week);
+    t.keys(".");
+    assert_eq!(t.vm().plan.title, this_week);
+    // Monday first.
+    assert!(t.vm().plan.days[0].label.starts_with("Mon"));
+    assert!(t.vm().plan.days[7].label.starts_with("Mon"));
+    t.keys("w");
+    assert_eq!(t.vm().plan.mode, PlanMode::Today);
+    assert_eq!(t.vm().plan.days.len(), 1);
+    assert!(t.screen(120, 30).contains("Call mum"));
+    t.keys("w");
+    assert_eq!(t.vm().plan.mode, PlanMode::TwoWeeks);
+}
+
+/// Create (`o`), edit the title (`i`), complete (Space), nature (`1`/`2`/
+/// `3`).
+#[test]
+fn create_edit_complete_and_nature() {
+    let mut t = Tui::open(&["First"], "");
+    t.select(Source::Inbox);
+    t.keys("j h");
+    t.focus_by("j", "First");
+    t.keys("o");
+    assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::NewTask));
+    // Keys that are commands elsewhere are text in the editor.
+    t.type_text("Second jk");
+    t.keys("backspace backspace backspace enter");
+    assert_eq!(t.list_titles("Inbox"), ["First", "Second"]);
+    // The editor showed on the bottom line while open; it's closed now.
+    assert!(t.vm().editing.is_none());
+
+    t.focus_by("j", "Second");
+    t.keys("i");
+    assert_eq!(t.app.input.as_ref().unwrap().text(), "Second");
+    t.keys("ctrl-u");
+    t.type_text("Renamed");
+    t.keys("enter");
+    assert_eq!(t.list_titles("Inbox"), ["First", "Renamed"]);
+    // An empty title is refused and the editor stays, with the error shown.
+    t.keys("i ctrl-u enter");
+    let error = t.vm().editing.as_ref().and_then(|e| e.error.clone());
+    assert!(error.is_some(), "{:?}", t.vm().editing);
+    assert!(t.screen(120, 20).contains(&error.unwrap()));
+    t.keys("esc");
+    assert!(t.vm().editing.is_none());
+
+    t.focus_by("j", "Renamed");
+    t.keys("1");
+    assert_eq!(t.row("Renamed").unwrap().nature, NatureVm::Red);
+    t.keys("2");
+    assert_eq!(t.row("Renamed").unwrap().nature, NatureVm::Green);
+    t.keys("3");
+    assert_eq!(t.row("Renamed").unwrap().nature, NatureVm::Unknown);
+    t.focus_by("k", "First");
+    t.keys("space");
+    assert!(t.row("First").unwrap().done);
+    t.focus_by("j", "First");
+    t.keys("space");
+    assert!(!t.row("First").unwrap().done);
+}
+
+/// Checklists: `c` adds items (Enter saves and opens the next), shown in
+/// the detail pane (`v`), toggled there with Space.
+#[test]
+fn checklist_items_from_the_keys() {
+    let mut t = Tui::open(&["Pack"], "");
+    t.select(Source::Inbox);
+    t.keys("j h");
+    t.focus_by("j", "Pack");
+    t.keys("c");
+    assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::NewChecklistItem));
+    t.type_text("Passport");
+    t.keys("enter");
+    // Enter chains: the next item's editor is open.
+    assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::NewChecklistItem));
+    t.type_text("Charger");
+    t.keys("enter esc");
+    assert_eq!(t.row("Pack").unwrap().checklist.as_deref(), Some("0/2"));
+    // `c` opened the detail pane, where the checklist is.
+    assert!(t.vm().layout.detail_visible);
+    let detail = t.vm().detail.as_ref().expect("the detail pane");
+    let items: Vec<&str> = detail
+        .checklist
+        .rows
+        .iter()
+        .filter(|r| r.kind == RowKind::ChecklistItem)
+        .map(|r| r.title.as_str())
+        .collect();
+    assert_eq!(items, ["Passport", "Charger"]);
+    let screen = t.screen(160, 40);
+    assert!(
+        screen.contains("Details") && screen.contains("Passport"),
+        "{screen}"
+    );
+    // In the checklist column, toggle the first item.
+    t.focus_by("k", "Passport");
+    t.keys("space");
+    assert_eq!(t.row("Pack").unwrap().checklist.as_deref(), Some("1/2"));
+    // `v` closes the detail pane, and opens it again.
+    t.keys("v");
+    assert!(!t.vm().layout.detail_visible);
+    assert!(!t.screen(160, 40).contains("Details"));
+    t.keys("v");
+    assert!(t.vm().layout.detail_visible);
+}
+
+/// Descriptions go to `$EDITOR` (`e`), and what it saved comes back.
+#[test]
+fn descriptions_are_edited_externally() {
+    let mut t = Tui::open(&["Plan trip"], "");
+    t.select(Source::Inbox);
+    t.keys("j h");
+    t.focus_by("j", "Plan trip");
+    t.editor_answer = Some("# Plan\n- book **flights**".into());
+    t.keys("e");
+    assert_eq!(t.edited, [""]);
+    assert!(t.vm().editing.is_none(), "submitted");
+    let detail = t.vm().detail.as_ref().expect("e opens the detail");
+    assert_eq!(detail.description, "# Plan\n- book **flights**");
+    let screen = t.screen(160, 40);
+    assert!(screen.contains("• book flights"), "{screen}");
+    // An unchanged file cancels.
+    t.editor_answer = None;
+    t.keys("e");
+    assert_eq!(t.edited.len(), 2);
+    assert!(t.vm().editing.is_none());
+    assert_eq!(
+        t.vm().detail.as_ref().unwrap().description,
+        "# Plan\n- book **flights**"
+    );
+}
+
+/// The day each task is on, by title (`None`: no day).
+fn day_of(t: &Tui, title: &str) -> Option<String> {
+    t.vm()
+        .plan
+        .days
+        .iter()
+        .find(|d| {
+            d.list
+                .rows
+                .iter()
+                .chain(&d.list.done)
+                .any(|r| r.title == title)
+        })
+        .map(|d| d.date.clone())
+}
+
+fn today(t: &Tui) -> String {
+    t.vm()
+        .plan
+        .days
+        .iter()
+        .find(|d| d.is_today)
+        .map(|d| d.date.clone())
+        .expect("today is in the plan")
+}
+
+/// Moves by keys: reorder (`Ctrl-j`/`Ctrl-k`), schedule today (`t`), pick a
+/// date (`s`: a shortcut, or a typed date), move between days
+/// (`Ctrl-l`/`Ctrl-h`), unschedule (`r`), stash (`S`), move to a project
+/// (`m`, the picker's filter).
+#[test]
+fn moves_by_keys() {
+    let mut t = Tui::open(&["Alpha", "Bravo", "Charlie"], "");
+    t.add_project("Errands");
+    t.keys("j h");
+    t.focus("Alpha");
+    t.keys("ctrl-j");
+    assert_eq!(t.list_titles("Inbox"), ["Bravo", "Alpha", "Charlie"]);
+    t.keys("ctrl-k");
+    assert_eq!(t.list_titles("Inbox"), ["Alpha", "Bravo", "Charlie"]);
+
+    t.keys("t");
+    let today = today(&t);
+    assert_eq!(day_of(&t, "Alpha"), Some(today.clone()));
+    // The date picker: a shortcut by number…
+    t.focus_by("j", "Bravo");
+    t.keys("s");
+    let Some(DialogVm::Date { quick, .. }) = t.vm().dialog.clone() else {
+        panic!("{:?}", t.vm().dialog);
+    };
+    assert!(t.screen(120, 30).contains(&quick[1].label));
+    t.keys("2");
+    assert_eq!(day_of(&t, "Bravo"), Some(quick[1].date.clone()));
+    // …or a date typed in (Tab, YYYY-MM-DD, Enter).
+    t.focus_by("j", "Charlie");
+    t.keys("s tab");
+    let target = t.vm().plan.days[13].date.clone();
+    t.type_text(&target);
+    assert!(t.screen(120, 30).contains(&target));
+    t.keys("enter");
+    assert!(t.vm().dialog.is_none());
+    assert_eq!(day_of(&t, "Charlie"), Some(target));
+
+    // Across days in the plan: focus Alpha in today's column, move right.
+    let at = t.vm().plan.days.iter().position(|d| d.is_today).unwrap();
+    t.keys("esc esc esc j");
+    assert_eq!(t.focused().as_deref(), Some("Alpha"), "today's first row");
+    t.keys("ctrl-l");
+    let next = t.vm().plan.days[at + 1].date.clone();
+    assert_eq!(day_of(&t, "Alpha"), Some(next));
+    t.keys("ctrl-h");
+    assert_eq!(day_of(&t, "Alpha"), Some(today));
+    // `r` takes it off its day; `S` stashes.
+    t.keys("r");
+    assert_eq!(day_of(&t, "Alpha"), None);
+    assert!(t.row("Alpha").is_some(), "still in the Inbox");
+    t.keys("h");
+    t.focus("Alpha");
+    t.keys("shift-s");
+    assert!(t.row("Alpha").unwrap().stashed || t.vm().toast.is_some());
+    t.keys("\\");
+    assert_eq!(t.list_titles("Stash"), ["Alpha"]);
+    t.keys("\\");
+
+    // `m`: the project picker, filtered by typing.
+    t.focus_by("j", "Bravo");
+    t.keys("m");
+    assert!(matches!(
+        &t.vm().dialog,
+        Some(DialogVm::Choose {
+            filter: Some(_),
+            ..
+        })
+    ));
+    t.type_text("err");
+    let Some(DialogVm::Choose { choices, .. }) = &t.vm().dialog else {
+        panic!()
+    };
+    assert_eq!(
+        choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(),
+        ["Errands"]
+    );
+    t.keys("enter");
+    assert!(!t.list_titles("Inbox").contains(&"Bravo".to_owned()));
+}
+
+/// Multi-select (`J`/`K`, `Ctrl-Space`) with bulk actions; copy (`y`),
+/// cut (`Ctrl-x`) and paste (`p`); undo (`u`) and redo (`Ctrl-r`).
+#[test]
+fn selection_clipboard_and_undo() {
+    let mut t = Tui::open(&["One", "Two", "Three", "Four"], "");
+    t.select(Source::Inbox);
+    t.keys("j h");
+    t.focus("One");
+    t.keys("shift-j");
+    assert_eq!(t.vm().selection.label, "2 selected");
+    assert!(t.screen(160, 30).contains("2 selected"));
+    // A bulk action: both done.
+    t.keys("space");
+    assert!(t.row("One").unwrap().done && t.row("Two").unwrap().done);
+    t.keys("u");
+    assert!(!t.row("One").unwrap().done && !t.row("Two").unwrap().done);
+    t.keys("ctrl-r");
+    assert!(t.row("One").unwrap().done && t.row("Two").unwrap().done);
+    t.keys("u esc");
+    assert_eq!(t.vm().selection.count, 0);
+
+    // Toggle-select two apart, copy, paste after Four: duplicates.
+    t.focus("One");
+    t.keys("ctrl-space");
+    t.focus("Three");
+    t.keys("ctrl-space");
+    assert_eq!(t.vm().selection.count, 2);
+    t.keys("y");
+    assert!(t.vm().selection.clipboard.is_some());
+    t.keys("esc");
+    t.focus("Four");
+    t.keys("p");
+    assert_eq!(
+        t.list_titles("Inbox"),
+        ["One", "Two", "Three", "Four", "One", "Three"]
+    );
+    t.keys("u");
+    assert_eq!(t.list_titles("Inbox"), ["One", "Two", "Three", "Four"]);
+
+    // Cut Two, paste after Four: it moves.
+    t.keys("esc esc esc j h");
+    t.focus("Two");
+    t.keys("ctrl-x");
+    assert!(t.row("Two").unwrap().cut);
+    t.focus("Four");
+    t.keys("p");
+    assert_eq!(t.list_titles("Inbox"), ["One", "Three", "Four", "Two"]);
+}
+
+/// Templates: `T` converts a task (the rule editor: frequency, interval,
+/// weekdays, end), `T` on the template edits its rule, and the action
+/// menu converts it back.
+#[test]
+fn templates_convert_edit_and_convert_back() {
+    let mut t = Tui::open(&["Water plants"], "");
+    t.select(Source::Inbox);
+    t.keys("j h");
+    t.focus_by("j", "Water plants");
+    t.keys("shift-t");
+    assert!(matches!(&t.vm().dialog, Some(DialogVm::Rule { .. })));
+    // Weekly, every 2 weeks, on Monday and Thursday, 10 times.
+    t.keys("right down + down 1 4 down right down");
+    t.type_text("0");
+    let screen = t.screen(120, 40);
+    assert!(
+        screen.contains("Weekly") && screen.contains("[Thu]"),
+        "{screen}"
+    );
+    t.keys("enter");
+    assert!(t.vm().dialog.is_none(), "{:?}", t.vm().dialog);
+    let row = t.row("Water plants").expect("the template in the inbox");
+    assert_eq!(row.kind, RowKind::Template);
+    // Upcoming occurrences show in the plan.
+    let upcoming = t
+        .vm()
+        .plan
+        .days
+        .iter()
+        .flat_map(|d| &d.upcoming)
+        .filter(|r| r.title == "Water plants")
+        .count()
+        + t.vm()
+            .plan
+            .days
+            .iter()
+            .flat_map(|d| &d.list.rows)
+            .filter(|r| r.title == "Water plants")
+            .count();
+    assert!(upcoming >= 2, "occurrences in two weeks: {upcoming}");
+
+    // `T` on the template: its rule, as the core has it.
+    t.focus_by("j", "Water plants");
+    t.keys("shift-t");
+    let Some(DialogVm::Rule { rule, .. }) = &t.vm().dialog else {
+        panic!("{:?}", t.vm().dialog);
+    };
+    assert_eq!(rule.interval, 2);
+    assert_eq!(rule.weekdays, [0, 3]);
+    assert_eq!(rule.end, iwilldo_core::event::RuleEnd::Count { count: 10 });
+    t.keys("esc");
+    assert!(t.vm().dialog.is_none());
+
+    // The action menu: Convert to task.
+    t.keys("a");
+    let Some(DialogVm::Choose { choices, .. }) = &t.vm().dialog else {
+        panic!("{:?}", t.vm().dialog);
+    };
+    let at = choices
+        .iter()
+        .position(|c| c.label.contains("Convert to task"))
+        .expect("the menu offers Convert to task");
+    for _ in 0..at {
+        t.keys("j");
+    }
+    t.keys("enter");
+    assert_eq!(t.row("Water plants").unwrap().kind, RowKind::Task);
+}
+
+/// A bad rule keeps the editor open with the core's error.
+#[test]
+fn the_rule_editor_shows_the_cores_error() {
+    let mut t = Tui::open(&["Pay rent"], "");
+    t.select(Source::Inbox);
+    t.keys("j h");
+    t.focus_by("j", "Pay rent");
+    t.keys("shift-t right right down down");
+    // Monthly, on day 40.
+    t.keys("4 0 enter");
+    let Some(DialogVm::Rule { error, .. }) = &t.vm().dialog else {
+        panic!("{:?}", t.vm().dialog);
+    };
+    let error = error.clone().expect("refused");
+    assert!(t.screen(120, 40).contains(&error[..error.len().min(30)]));
+    // The form kept what was typed.
+    assert_eq!(t.app.rule.as_ref().unwrap().month_day.text(), "40");
+}
+
+/// Projects and folders: create (`o` on a tree row), rename (`i`), icon and
+/// colour (the project form), nest and reorder (`Ctrl-l`, `Ctrl-j`),
+/// delete with a confirmation (`d`).
+#[test]
+fn projects_and_folders() {
+    let mut t = Tui::open(&[], "");
+    t.add_project("Home");
+    t.add_project("Work");
+    t.keys("j h");
+    t.focus_by("k", "Home");
+    t.keys("o");
+    assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::NewProject));
+    t.type_text("Garden");
+    t.keys("enter");
+    let titles = |t: &Tui| -> Vec<(u32, String)> {
+        t.vm()
+            .sources
+            .entries
+            .iter()
+            .map(|e| (e.depth, e.title.clone()))
+            .collect()
+    };
+    assert!(
+        titles(&t).iter().any(|(_, n)| n == "Garden"),
+        "{:?}",
+        titles(&t)
+    );
+    // Rename.
+    t.focus_by("k", "Garden");
+    t.keys("i ctrl-u");
+    t.type_text("Yard");
+    t.keys("enter");
+    assert!(titles(&t).iter().any(|(_, n)| n == "Yard"));
+    // Nest under Home (its previous sibling) and back out.
+    let depth = |t: &Tui, name: &str| {
+        t.vm()
+            .sources
+            .entries
+            .iter()
+            .find(|e| e.title == name)
+            .map(|e| e.depth)
+    };
+    t.focus_by("k", "Yard");
+    let before = depth(&t, "Yard").unwrap();
+    t.keys("ctrl-l");
+    assert_eq!(depth(&t, "Yard"), Some(before + 1), "{:?}", titles(&t));
+    t.keys("ctrl-h");
+    assert_eq!(depth(&t, "Yard"), Some(before));
+    // Reorder: Yard up a place.
+    let order = |t: &Tui| -> Vec<String> { titles(&t).into_iter().map(|(_, n)| n).collect() };
+    let at = |t: &Tui, n: &str| order(t).iter().position(|x| x == n).unwrap();
+    let was = at(&t, "Yard");
+    t.keys("ctrl-k");
+    assert_eq!(at(&t, "Yard"), was - 1, "{:?}", order(&t));
+
+    // The project form from the action menu: icon and colour.
+    t.keys("a");
+    let Some(DialogVm::Choose { choices, .. }) = &t.vm().dialog else {
+        panic!("{:?}", t.vm().dialog);
+    };
+    let edit = choices
+        .iter()
+        .position(|c| c.label.starts_with("Edit project"))
+        .expect("Edit project…");
+    for _ in 0..edit {
+        t.keys("j");
+    }
+    t.keys("enter");
+    assert!(
+        matches!(&t.vm().dialog, Some(DialogVm::Project { .. })),
+        "{:?}",
+        t.vm().dialog
+    );
+    t.keys("down");
+    t.type_text("🌻");
+    t.keys("down right right");
+    t.keys("enter");
+    assert!(
+        t.vm().dialog.is_none(),
+        "{:?} {:?}",
+        t.vm().dialog,
+        t.vm().toast
+    );
+    let yard = t
+        .vm()
+        .sources
+        .entries
+        .iter()
+        .find(|e| e.title == "Yard")
+        .unwrap();
+    assert_eq!(yard.icon, "🌻");
+    assert_eq!(yard.color.as_deref(), Some("orange"));
+
+    // A folder from the action menu, then delete it with a confirmation.
+    t.keys("a");
+    let Some(DialogVm::Choose { choices, .. }) = &t.vm().dialog else {
+        panic!()
+    };
+    let folder = choices
+        .iter()
+        .position(|c| c.label.contains("folder"))
+        .expect("New folder…");
+    for _ in 0..folder {
+        t.keys("j");
+    }
+    t.keys("enter");
+    assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::NewFolder));
+    t.type_text("Areas");
+    t.keys("enter");
+    let entry = t
+        .vm()
+        .sources
+        .entries
+        .iter()
+        .find(|e| e.title == "Areas")
+        .unwrap();
+    assert!(entry.is_folder);
+    t.focus_by("j", "Areas");
+    t.keys("d");
+    assert!(matches!(&t.vm().dialog, Some(DialogVm::Confirm { .. })));
+    assert!(t.screen(120, 30).contains("Enter/y"));
+    t.keys("n");
+    assert!(t.vm().sources.entries.iter().any(|e| e.title == "Areas"));
+    t.keys("d enter");
+    assert!(!t.vm().sources.entries.iter().any(|e| e.title == "Areas"));
+}
+
+/// Search (`/`): every keystroke searches; Enter hands the keys to the
+/// results; Enter on a hit goes to it.
+#[test]
+fn search_from_the_keys() {
+    let mut t = Tui::open(&["Paint the fence", "Pay bills", "Call mum"], "");
+    t.keys("/");
+    assert!(matches!(&t.vm().overlay, Some(OverlayVm::Search { .. })));
+    t.type_text("pa");
+    let Some(OverlayVm::Search { results, .. }) = &t.vm().overlay else {
+        panic!()
+    };
+    let mut hits: Vec<&str> = results.iter().map(|r| r.title.as_str()).collect();
+    hits.sort_unstable();
+    assert_eq!(hits, ["Paint the fence", "Pay bills"]);
+    assert!(t.screen(120, 30).contains("/ pa"));
+    t.keys("enter");
+    assert!(t.app.input.is_none(), "the box is left");
+    t.focus_by("j", "Pay bills");
+    t.keys("enter");
+    assert!(t.vm().overlay.is_none());
+    assert_eq!(t.focused().as_deref(), Some("Pay bills"));
+}
+
+/// Trash: trash (`Ctrl-Backspace` or `d` on a section row), list (`g t`),
+/// restore (`U`), purge (`d` + confirm).
+#[test]
+fn trash_list_restore_and_purge() {
+    let mut t = Tui::open(&["Keep", "Toss"], "");
+    t.select(Source::Inbox);
+    t.keys("j h");
+    t.focus_by("j", "Toss");
+    t.keys("ctrl-backspace");
+    assert!(t.row("Toss").is_none());
+    t.focus_by("k", "Keep");
+    t.keys("d");
+    assert!(t.row("Keep").is_none());
+    t.keys("g t");
+    let Some(OverlayVm::Trash { rows, .. }) = &t.vm().overlay else {
+        panic!("{:?}", t.vm().overlay);
+    };
+    assert_eq!(rows.len(), 2);
+    let screen = t.screen(120, 30);
+    assert!(
+        screen.contains("Trash") && screen.contains("Toss"),
+        "{screen}"
+    );
+    // Restore the focused one.
+    t.keys("j");
+    let first = t.focused_trash();
+    t.keys("shift-u");
+    let Some(OverlayVm::Trash { rows, .. }) = &t.vm().overlay else {
+        panic!()
+    };
+    assert_eq!(rows.len(), 1);
+    t.keys("j d");
+    assert!(matches!(
+        &t.vm().dialog,
+        Some(DialogVm::Confirm {
+            destructive: true,
+            ..
+        })
+    ));
+    t.keys("enter");
+    let Some(OverlayVm::Trash { rows, .. }) = &t.vm().overlay else {
+        panic!()
+    };
+    assert!(rows.is_empty());
+    t.keys("esc");
+    assert!(t.vm().overlay.is_none());
+    assert!(t.row(&first).is_some(), "{first} is back");
+}
+
+trait TrashFocus {
+    fn focused_trash(&self) -> String;
+}
+
+impl TrashFocus for Tui {
+    fn focused_trash(&self) -> String {
+        match &self.vm().overlay {
+            Some(OverlayVm::Trash { rows, .. }) => rows
+                .iter()
+                .find(|r| r.focused)
+                .map(|r| r.title.clone())
+                .expect("a focused trash row"),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+/// Quick capture (`Ctrl-a`): the line with the core's live preview.
+#[test]
+fn quick_capture_with_its_live_preview() {
+    let mut t = Tui::open(&[], "");
+    t.add_project("Errands");
+    t.keys("ctrl-a");
+    assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::Capture));
+    t.type_text("Buy milk @tomorrow #err !r");
+    let Some(DialogVm::Capture { preview }) = &t.vm().dialog else {
+        panic!("{:?}", t.vm().dialog);
+    };
+    let preview = preview.join("\n");
+    assert!(
+        preview.contains("Buy milk") && preview.contains("Errands"),
+        "{preview}"
+    );
+    let screen = t.screen(120, 30);
+    assert!(
+        screen.contains("Quick add") && screen.contains("Buy milk @tomorrow"),
+        "{screen}"
+    );
+    t.keys("enter");
+    assert!(t.vm().editing.is_none());
+    let row = t.row("Buy milk");
+    assert!(row.is_some_and(|r| r.nature == NatureVm::Red));
+}
+
+/// Panes: zen (`z`), sources (`P`), detail (`v`); help (`?`) lists the
+/// keymap's keys.
+#[test]
+fn panes_zen_and_help() {
+    let mut t = Tui::open(&["Task @today"], "");
+    assert!(t.vm().layout.sources_visible);
+    t.keys("z");
+    assert!(t.vm().layout.zen && !t.vm().layout.sources_visible);
+    assert!(!t.screen(160, 30).contains("Personal"));
+    t.keys("z");
+    assert!(!t.vm().layout.zen && t.vm().layout.sources_visible);
+    t.keys("shift-p");
+    assert!(!t.vm().layout.sources_visible);
+    t.keys("shift-p");
+    t.keys("?");
+    assert!(matches!(&t.vm().overlay, Some(OverlayVm::Help { .. })));
+    let screen = t.screen(160, 50);
+    assert!(
+        screen.contains("Ctrl-j / Ctrl-Down") && screen.contains("Move down"),
+        "{screen}"
+    );
+    t.keys("esc");
+    assert!(t.vm().overlay.is_none());
+}
+
+/// `[layout]` opens the panes and picks the plan mode at start, as the
+/// commands a user would type.
+#[test]
+fn the_config_sets_the_start_layout() {
+    let t = Tui::open(
+        &["Task @today"],
+        "[layout]\nsources = false\nplan = \"today\"\n",
+    );
+    assert!(!t.vm().layout.sources_visible);
+    assert_eq!(t.vm().plan.mode, PlanMode::Today);
+}
+
+/// Settings (`g s`), signed out: sign in starts the browser flow; the
+/// highlighted line moves with j/k; Esc closes.
+#[test]
+fn settings_signed_out_offers_sign_in() {
+    let mut t = Tui::open(&["Task"], "");
+    t.keys("g s");
+    let Some(OverlayVm::Settings(s)) = &t.vm().overlay else {
+        panic!("{:?}", t.vm().overlay);
+    };
+    assert!(matches!(
+        s.account,
+        iwilldo_core::view_model::AccountVm::SignedOut
+    ));
+    let screen = t.screen(120, 40);
+    assert!(
+        screen.contains("Sign in") && screen.contains("Server:"),
+        "{screen}"
+    );
+    // The first line that does something is Sign in.
+    t.keys("enter");
+    let Some(OverlayVm::Settings(s)) = &t.vm().overlay else {
+        panic!()
+    };
+    assert!(matches!(
+        s.account,
+        iwilldo_core::view_model::AccountVm::SigningIn
+    ));
+    t.rt.answer_sign_in(iwilldo_core::effects::AuthResult::Cancelled);
+    t.refresh();
+    // Theme: the next line, Enter cycles it.
+    t.settings_cursor("Theme");
+    t.keys("enter");
+    let Some(OverlayVm::Settings(s)) = &t.vm().overlay else {
+        panic!()
+    };
+    assert_eq!(s.theme, iwilldo_core::event::ThemeChoice::Light);
+    t.keys("esc");
+    assert!(t.vm().overlay.is_none());
+}
