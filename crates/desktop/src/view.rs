@@ -720,7 +720,7 @@ impl MainView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .overflow_hidden()
+                    .truncate()
                     .when(row.done, |d| {
                         d.line_through().text_color(theme.muted_foreground)
                     })
