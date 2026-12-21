@@ -143,7 +143,7 @@ fn every_operation_reaches_the_device_store() {
     assert!(outbox.is_empty());
 
     // Another process reads what was written since its local_seq.
-    let StoreResult::Feed(now_seq, changes, reload) =
+    let StoreResult::Feed(now_seq, changes, reload, _) =
         store.execute(&StoreOperation::ChangesSince { local_seq: seq })
     else {
         panic!("a feed");
@@ -183,7 +183,7 @@ fn every_operation_reaches_the_device_store() {
     assert_eq!(reset.server_id, "");
     assert_eq!(reset.prefs.get("theme").map(String::as_str), Some("dark"));
     // Other processes see the reset as a reload marker.
-    let StoreResult::Feed(_, _, reload) =
+    let StoreResult::Feed(_, _, reload, _) =
         reopened.execute(&StoreOperation::ChangesSince { local_seq: seq })
     else {
         panic!("a feed");

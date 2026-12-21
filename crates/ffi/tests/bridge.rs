@@ -531,9 +531,15 @@ fn two_devices_sync_through_the_server() {
     phone.fire_timers();
     phone.wait("the outbox is acked", |vm| vm.sync.pending == 0);
     let server = phone.server.take().unwrap();
-    let pushed = server.syncs.last().expect("a sync request");
+    // Every timer fired (the periodic sync and the debounces among them), so
+    // a round with nothing left may follow the one that pushed (F2).
+    let pushed = server
+        .syncs
+        .iter()
+        .rev()
+        .find(|r| r.spaces.iter().any(|s| !s.changes.is_empty()))
+        .expect("a sync request pushed the capture");
     assert_eq!(pushed.node, phone.view_node());
-    assert!(pushed.spaces.iter().any(|s| !s.changes.is_empty()));
 
     // Another device of the same user pulls it.
     let tablet = Shell::open(&dir.path().join("tablet/iwilldo.db"), 2)
@@ -582,7 +588,18 @@ fn offline_edits_wait_and_a_replaced_dataset_exports_them_to_the_files_dir() {
     let mut server = phone.server.take().unwrap();
     phone.capture("Offline edit @today");
     phone.fire_timers();
-    let (id, request) = phone.next_http();
+    // Every timer fired, the token's refresh ahead of expiry among them
+    // (F2): it fails offline too; the sync round is what this test follows.
+    let (id, request) = loop {
+        let (id, request) = phone.next_http();
+        if request.url.ends_with("/api/v1/sync") {
+            break (id, request);
+        }
+        phone.resolve(
+            id,
+            &HttpResult::Err(HttpError::Io("unreachable".to_owned())),
+        );
+    };
     assert!(request.url.ends_with("/api/v1/sync"), "{}", request.url);
     phone.resolve(
         id,
