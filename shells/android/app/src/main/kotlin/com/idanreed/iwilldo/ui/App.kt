@@ -33,7 +33,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import com.idanreed.iwilldo.plan.LocalPaneDrag
+import com.idanreed.iwilldo.plan.PaneDrag
+import com.idanreed.iwilldo.plan.PaneDragOverlay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -224,6 +229,19 @@ private fun Tabs(tab: MobileTab, send: (Event) -> Unit) {
 private fun Wide(vm: ViewModel, send: (Event) -> Unit, entries: Boolean) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val panes = remember { PaneDrag() }
+    CompositionLocalProvider(LocalPaneDrag provides panes) { WidePanes(vm, send, entries, panes, drawer, scope) }
+}
+
+@Composable
+private fun WidePanes(
+    vm: ViewModel,
+    send: (Event) -> Unit,
+    entries: Boolean,
+    panes: PaneDrag,
+    drawer: androidx.compose.material3.DrawerState,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
     ModalNavigationDrawer(
         drawerState = drawer,
         gesturesEnabled = !entries,
@@ -240,7 +258,7 @@ private fun Wide(vm: ViewModel, send: (Event) -> Unit, entries: Boolean) {
                 Row(Modifier.fillMaxSize()) {
                     if (entries) {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(260.dp).fillMaxHeight()) {
-                            SourceEntries(vm, send, onPicked = {}, Modifier.fillMaxHeight())
+                            SourceEntries(vm, send, onPicked = {}, Modifier.fillMaxHeight(), dropTarget = true)
                         }
                         PaneDivider()
                     }
@@ -276,6 +294,7 @@ private fun Wide(vm: ViewModel, send: (Event) -> Unit, entries: Boolean) {
                         Icon(Icons.Add, contentDescription = "Add a task")
                     }
                 }
+                PaneDragOverlay(panes)
             }
             if (vm.layout.selectMode) SelectActions(vm.selection, send)
         }

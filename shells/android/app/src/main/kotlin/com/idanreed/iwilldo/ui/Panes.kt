@@ -31,7 +31,14 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import com.idanreed.iwilldo.plan.DragList
+import com.idanreed.iwilldo.plan.EntriesTarget
+import com.idanreed.iwilldo.plan.LocalPaneDrag
+import com.idanreed.iwilldo.plan.rememberBounds
 import com.idanreed.iwilldo.plan.HeaderInfo
 import com.idanreed.iwilldo.plan.listKey
 import com.idanreed.iwilldo.plan.planLists
@@ -180,9 +187,21 @@ fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modif
  * section, move, delete).
  */
 @Composable
-fun SourceEntries(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, modifier: Modifier = Modifier) {
+fun SourceEntries(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, modifier: Modifier = Modifier, dropTarget: Boolean = false) {
     val colors = MaterialTheme.colorScheme
-    LazyColumn(modifier.testTag("entries")) {
+    val state = rememberLazyListState()
+    val bounds = rememberBounds()
+    val panes = LocalPaneDrag.current
+    val rows by rememberUpdatedState(vm.sources.entries.map { it.row })
+    if (dropTarget && panes != null) {
+        // Wide layouts: a task dragged onto an entry moves to that source.
+        DisposableEffect(panes) {
+            val target = EntriesTarget(state, { rows }, { bounds.rect })
+            panes.register("entries", target)
+            onDispose { panes.unregister("entries", target) }
+        }
+    }
+    LazyColumn(modifier.then(bounds.modifier).testTag("entries"), state = state) {
         items(vm.sources.entries, key = { itemKeyOf(it) }) { entry ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,

@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -35,6 +36,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -96,6 +99,7 @@ fun DragList(
     bottomPadding: androidx.compose.ui.unit.Dp = 88.dp,
 ) {
     val controller = remember(listState) { PlanDragController(listState) }
+    val panes = LocalPaneDrag.current
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val currentSend by rememberUpdatedState(send)
@@ -109,6 +113,15 @@ fun DragList(
         controller.zonePx = with(density) { AutoScrollZone.toPx() }
         controller.emptyPx = with(density) { EmptyRowHeight.roundToPx() }
         controller.maxSpeedPx = with(density) { AutoScrollMaxSpeed.toPx() }
+        controller.panes = panes
+        controller.paneKey = tag
+    }
+    if (panes != null) {
+        DisposableEffect(panes, tag, controller) {
+            val target = ListTarget(listState, { controller.rows }, { controller.lists }, { controller.boundsInRoot })
+            panes.register(tag, target)
+            onDispose { panes.unregister(tag, target) }
+        }
     }
     LaunchedEffect(controller, lists) { controller.onLists(lists) }
     if (session != null) {
@@ -155,7 +168,10 @@ fun DragList(
             state = listState,
             contentPadding = PaddingValues(bottom = bottomPadding),
             modifier =
-                Modifier.fillMaxSize().testTag(tag).pointerInput(controller) {
+                Modifier.fillMaxSize()
+                    .testTag(tag)
+                    .onGloballyPositioned { controller.boundsInRoot = it.boundsInRoot() }
+                    .pointerInput(controller) {
                     detectLongPressDrag(
                         onStart = { at ->
                             controller.start(at).also { started ->
@@ -215,7 +231,7 @@ fun DragList(
                 }
             }
         }
-        if (session != null && !session.settled) {
+        if (session != null && !session.settled && !session.foreign) {
             rowOf(lists, session.taskId)?.let { task -> DragOverlay(task, top = { controller.overlayTop(session) }) }
         }
     }
