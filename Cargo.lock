@@ -4200,6 +4200,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "iwilldo-wbd-diff"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "iwilldo-domain",
+ "iwilldo-server",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "similar",
+ "tokio",
+]
+
+[[package]]
 name = "jiff"
 version = "0.2.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"

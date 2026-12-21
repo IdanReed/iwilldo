@@ -1,0 +1,23 @@
+[package]
+name = "iwilldo-wbd-diff"
+description = "T4: the old Ido server and IWillDo get the same generated op scripts through MCP and the REST subset; normalised outputs are diffed, failures minimised into fixtures/wbd-diff and replayed in T1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wbd-diff"
+path = "src/main.rs"
+
+[dependencies]
+iwilldo-domain = { path = "../domain" }
+iwilldo-server = { path = "../server" }
+axum = "0.8"
+reqwest = { version = "0.12.28", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+similar = "2.7"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true
