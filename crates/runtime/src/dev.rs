@@ -66,3 +66,63 @@ fn random_id() -> Id {
     getrandom::fill(&mut unique).expect("OS randomness");
     Id::v7(crate::time::system_ms().max(0).unsigned_abs(), unique)
 }
+
+/// One task as [`tasks`] reports it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskLine {
+    pub title: String,
+    /// `YYYY-MM-DD`, or "" when unscheduled.
+    pub day: String,
+    /// The position in that day's list (order keys sort as strings).
+    pub day_key: String,
+    pub done: bool,
+    pub stashed: bool,
+    pub trashed: bool,
+}
+
+/// Every task in the replica at `replica`, by day, then day position, then
+/// title. For scripts and tests that check a replica from outside.
+///
+/// # Errors
+/// If the replica can't be opened or read.
+pub fn tasks(replica: &Path) -> Result<Vec<TaskLine>, String> {
+    let store = DeviceStore::open(replica).map_err(|e| e.to_string())?;
+    let snapshot = store.load().map_err(|e| e.to_string())?;
+    let mut out: Vec<TaskLine> = snapshot
+        .spaces
+        .values()
+        .flat_map(|space| space.replica.materialize().tasks.into_values())
+        .map(|t| TaskLine {
+            title: t.title,
+            day: t
+                .day
+                .as_ref()
+                .map(|d| d.date.to_string())
+                .unwrap_or_default(),
+            day_key: t.day.map(|d| d.key).unwrap_or_default(),
+            done: t.state == iwilldo_domain::TaskState::Done,
+            stashed: t.stash.is_some(),
+            trashed: t.trashed_at.is_some(),
+        })
+        .collect();
+    out.sort_by(|a, b| (&a.day, &a.day_key, &a.title).cmp(&(&b.day, &b.day_key, &b.title)));
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_seeded_replica_has_one_space_and_no_tasks() {
+        let dir = tempfile::tempdir().unwrap();
+        let replica = dir.path().join("x/replica.db");
+        let space = seed_local_space(&replica, "Personal").unwrap();
+        let snapshot = DeviceStore::open(&replica).unwrap().load().unwrap();
+        assert_eq!(snapshot.memberships.len(), 1);
+        assert_eq!(snapshot.memberships[0].id, space);
+        assert_eq!(snapshot.memberships[0].name, "Personal");
+        assert!(snapshot.server_id.is_empty() && snapshot.dataset_id.is_empty());
+        assert_eq!(tasks(&replica).unwrap(), []);
+    }
+}

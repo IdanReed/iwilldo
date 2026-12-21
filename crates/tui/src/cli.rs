@@ -53,6 +53,21 @@ pub enum Command {
     },
     /// List the commands, their keys in your keymap and what they do.
     Keys,
+    /// Development tools (headless checks, local demos).
+    #[command(hide = true, subcommand)]
+    Dev(Dev),
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Dev {
+    /// Give the replica a space without a server (what a first sync does).
+    SeedSpace {
+        #[arg(default_value = "Personal")]
+        name: String,
+    },
+    /// Print the replica's tasks: title, day, day position, done, stashed,
+    /// trashed (tab-separated), by day.
+    Tasks,
 }
 
 /// How long `iwilldo add` waits for the core's verdict.
@@ -72,6 +87,24 @@ pub fn main() -> ExitCode {
         Some(Command::Keys) => {
             keys(cli.config.as_deref());
             Ok(())
+        }
+        Some(Command::Dev(Dev::SeedSpace { name })) => {
+            iwilldo_runtime::dev::seed_local_space(&profile.replica, &name).map(|_| ())
+        }
+        Some(Command::Dev(Dev::Tasks)) => {
+            iwilldo_runtime::dev::tasks(&profile.replica).map(|tasks| {
+                for t in tasks {
+                    println!(
+                        "{}\t{}\t{}\t{}\t{}\t{}",
+                        t.title,
+                        t.day,
+                        t.day_key,
+                        u8::from(t.done),
+                        u8::from(t.stashed),
+                        u8::from(t.trashed)
+                    );
+                }
+            })
         }
         None => tui(&profile, cli.config.as_deref()),
     };
