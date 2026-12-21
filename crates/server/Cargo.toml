@@ -1,0 +1,22 @@
+[package]
+name = "iwilldo-server"
+description = "Sync server: /api/v1/sync and events, the management API, MCP and the REST subset for Claude Code, admin CLI and jobs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "iwilldo-server"
+path = "src/main.rs"
+
+[dependencies]
+iwilldo-domain = { path = "../domain" }
+iwilldo-store = { path = "../store" }
+iwilldo-sync = { path = "../sync" }
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+
+[lints]
+workspace = true
