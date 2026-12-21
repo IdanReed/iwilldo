@@ -6,12 +6,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use iwilldo_domain::{
     AgentId, AgentProfile, Id, Member, MemberProfile, Role, SpaceId, SpaceInfo, UserId,
 };
-use iwilldo_sync::{
-    API_VERSION, Change, InvalidChange, SpaceSyncResponse, SyncRequest, SyncResponse,
-};
+use iwilldo_sync::{API_VERSION, Change, SpaceSyncResponse, SyncRequest, SyncResponse};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
-use crate::registers::{self, kind_conflict_error, kind_name, parse_id};
+use crate::registers::{self, CheckError, check_kinds, parse_id};
 use crate::{
     AgentRecord, ImportData, ImportReport, InviteRecord, StoreError, StoreResult, SyncError,
     TokenHash, UserRecord,
@@ -618,40 +616,6 @@ pub(crate) fn agent_profiles_for(
 
 // ─────────────────────────────── data ───────────────────────────────
 
-/// Checks that no change gives an id a second kind, against the stored
-/// kinds and the batch itself.
-pub(crate) fn check_kinds<'a>(
-    conn: &Connection,
-    batch: impl IntoIterator<Item = (SpaceId, &'a Change)>,
-) -> Result<(), CheckError> {
-    let mut seen: BTreeMap<(SpaceId, Id), &'static str> = BTreeMap::new();
-    for (space, change) in batch {
-        let kind = kind_name(change.field.kind());
-        let known = match seen.get(&(space, change.id)) {
-            Some(k) => Some((*k).to_owned()),
-            None => registers::kind_of(conn, space, change.id)?,
-        };
-        if let Some(k) = known
-            && k != kind
-        {
-            return Err(CheckError::Invalid(kind_conflict_error(change, &k)));
-        }
-        seen.insert((space, change.id), kind);
-    }
-    Ok(())
-}
-
-pub(crate) enum CheckError {
-    Invalid(InvalidChange),
-    Store(StoreError),
-}
-
-impl From<StoreError> for CheckError {
-    fn from(e: StoreError) -> Self {
-        CheckError::Store(e)
-    }
-}
-
 /// Merges `changes` into `space`'s log; returns the new seq.
 pub(crate) fn append(conn: &Connection, space: SpaceId, changes: &[Change]) -> StoreResult<i64> {
     let mut seq = space_seq(conn, space)?;
@@ -834,13 +798,7 @@ pub(crate) fn import_dataset(
     let mut changes = 0;
     for (info, space_changes) in &data.spaces {
         insert_space(&tx, info)?;
-        match check_kinds(&tx, space_changes.iter().map(|c| (info.id, c))) {
-            Ok(()) => {}
-            Err(CheckError::Invalid(e)) => {
-                return Err(StoreError::Invalid(e));
-            }
-            Err(CheckError::Store(e)) => return Err(e),
-        }
+        check_kinds(&tx, space_changes.iter().map(|c| (info.id, c)))?;
         append(&tx, info.id, space_changes)?;
         changes += space_changes.len();
     }

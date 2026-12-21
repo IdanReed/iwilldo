@@ -7,6 +7,8 @@
 //! therefore gives the same state as applying the changes in memory.
 //! HLCs are compared in Rust (the stored node is a bit-cast `u64`).
 
+use std::collections::BTreeMap;
+
 use iwilldo_domain::{Field, Id, Kind, SpaceId};
 use iwilldo_sync::{Applied, Change, Hlc, InvalidChange, Register, SpaceReplica, wins};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -79,6 +81,49 @@ pub(crate) fn kind_conflict_error(change: &Change, existing: &str) -> InvalidCha
 /// The stored kind of `id` in `space`, if any.
 pub(crate) fn kind_of(conn: &Connection, space: SpaceId, id: Id) -> StoreResult<Option<String>> {
     Ok(entity(conn, &space.to_string(), &id.to_string())?.map(|(k, _)| k))
+}
+
+/// Checks that no change gives an id a second kind, against the stored
+/// kinds and the batch itself.
+pub(crate) fn check_kinds<'a>(
+    conn: &Connection,
+    batch: impl IntoIterator<Item = (SpaceId, &'a Change)>,
+) -> Result<(), CheckError> {
+    let mut seen: BTreeMap<(SpaceId, Id), &'static str> = BTreeMap::new();
+    for (space, change) in batch {
+        let kind = kind_name(change.field.kind());
+        let known = match seen.get(&(space, change.id)) {
+            Some(k) => Some((*k).to_owned()),
+            None => kind_of(conn, space, change.id)?,
+        };
+        if let Some(k) = known
+            && k != kind
+        {
+            return Err(CheckError::Invalid(kind_conflict_error(change, &k)));
+        }
+        seen.insert((space, change.id), kind);
+    }
+    Ok(())
+}
+
+pub(crate) enum CheckError {
+    Invalid(InvalidChange),
+    Store(StoreError),
+}
+
+impl From<StoreError> for CheckError {
+    fn from(e: StoreError) -> Self {
+        CheckError::Store(e)
+    }
+}
+
+impl From<CheckError> for StoreError {
+    fn from(e: CheckError) -> Self {
+        match e {
+            CheckError::Invalid(e) => StoreError::Invalid(e),
+            CheckError::Store(e) => e,
+        }
+    }
 }
 
 /// LWW-merges one change into `space`'s registers. A winning change is

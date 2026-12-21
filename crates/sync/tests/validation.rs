@@ -326,7 +326,10 @@ fn generated_stamps_near_the_epoch_are_valid_and_never_zero() {
     for d in [date(1900, 1, 1), date(1969, 12, 31), date(1970, 1, 3)] {
         assert_eq!(Hlc::generated(d).wall_ms, 1, "{d}");
     }
-    assert_eq!(Hlc::generated(date(1970, 1, 4)).wall_ms, iwilldo_domain::DAY_MS);
+    assert_eq!(
+        Hlc::generated(date(1970, 1, 4)).wall_ms,
+        iwilldo_domain::DAY_MS
+    );
     // Only the clamp and day boundaries are generated stamps.
     for wall_ms in [2, -iwilldo_domain::DAY_MS, 0] {
         let off = Hlc {

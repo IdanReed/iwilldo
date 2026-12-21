@@ -163,6 +163,12 @@ impl DeviceStore {
 
     /// Merges local changes into `space`, queues them in the outbox and
     /// stores `last_hlc`, in one transaction. Returns the new `local_seq`.
+    ///
+    /// All or nothing: a change that fails `validate_shape` or gives an id a
+    /// second kind (against the stored kinds or the batch itself) is
+    /// [`StoreError::Invalid`] and nothing is written. A write to a
+    /// tombstoned id is not an error: it loses to the tombstone, as in
+    /// `SpaceReplica::apply`, and is neither stored nor queued.
     pub fn apply_local(
         &mut self,
         space: SpaceId,
@@ -175,6 +181,7 @@ impl DeviceStore {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        registers::check_kinds(&tx, changes.iter().map(|c| (space, c)))?;
         let mut seq = device::meta(&tx)?.local_seq;
         device::merge_local(&tx, space, changes, &mut seq)?;
         device::set_local_seq(&tx, seq)?;
@@ -719,11 +726,7 @@ impl ServerStore {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         server::require_space(&tx, space)?;
-        match server::check_kinds(&tx, changes.iter().map(|c| (space, c))) {
-            Ok(()) => {}
-            Err(server::CheckError::Invalid(e)) => return Err(StoreError::Invalid(e)),
-            Err(server::CheckError::Store(e)) => return Err(e),
-        }
+        registers::check_kinds(&tx, changes.iter().map(|c| (space, c)))?;
         let seq = server::append(&tx, space, changes)?;
         tx.commit()?;
         Ok(seq as u64)

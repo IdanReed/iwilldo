@@ -88,7 +88,7 @@ Schema v1: `crates/store/src/sql/device_v1.sql` (`application_id` "IWDV", migrat
 | `outbox` | `AUTOINCREMENT` id, space, change JSON |
 | `prefs` | per-device preferences (never synced) |
 
-- **Writes** take an `IMMEDIATE` transaction. `apply_local(space, changes, last_hlc)` validates, merges, queues everything but `Rejected` changes, and returns the new `local_seq`. Each winning register write takes the next `local_seq`.
+- **Writes** take an `IMMEDIATE` transaction. `apply_local(space, changes, last_hlc)` validates the shape and the kinds (a kind conflict, against the stored kinds or within the batch, is `StoreError::Invalid` and nothing is written, as on the server), merges, queues everything but writes to tombstoned ids (they lose to the tombstone in silence, as in `SpaceReplica::apply`), and returns the new `local_seq`. Each winning register write takes the next `local_seq`.
 - **`load()`** reads everything in one read transaction. Its `last_hlc` is at least every stored stamp (`(wall, counter)` of the newest register, with this node), so a clock restored from it never re-issues a stamp another process or a response already stored.
 - **`reset()`** (sign-out) forgets spaces, outbox, cursors, both ids and the server-owned data; keeps the node, the clock and the preferences; marks a reload point.
 - **`export_unsynced(dir)`** and the dataset change write the outbox as JSON lines (`ExportedChange {space, change}`) to `iwilldo-unsynced-<dataset>-<first id>-<last id>.jsonl` (a suffix if it exists), synced to disk before anything is discarded.

@@ -305,9 +305,9 @@ pub(crate) fn pref(conn: &Connection, key: &str) -> StoreResult<Option<String>> 
         .optional()?)
 }
 
-/// Merges `changes` into `space` as local writes: winners take the next
-/// `local_seq`s, and everything but kind conflicts and writes to tombstoned
-/// ids is queued.
+/// Merges `changes` into `space` as local writes (the caller has refused
+/// kind conflicts): winners take the next `local_seq`s, and everything but
+/// writes to tombstoned ids is queued.
 pub(crate) fn merge_local(
     conn: &Connection,
     space: SpaceId,

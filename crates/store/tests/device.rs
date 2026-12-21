@@ -211,9 +211,12 @@ fn kind_conflicts_and_writes_to_tombstones_are_not_queued() {
         field: Field::Project(ProjectField::Title("p".into())),
         hlc: at(NOW + 1, 3),
     };
-    store
-        .apply_local(space, &[as_project], at(NOW + 1, 3))
-        .unwrap();
+    // A kind conflict refuses the batch (review M1 #11, below); writes to a
+    // tombstoned id are dropped in silence, as `SpaceReplica::apply` does.
+    assert!(matches!(
+        store.apply_local(space, &[as_project], at(NOW + 1, 3)),
+        Err(StoreError::Invalid(_))
+    ));
     let tombstone = task(t, TaskField::Deleted(true), at(NOW + 2, 3));
     store
         .apply_local(space, std::slice::from_ref(&tombstone), at(NOW + 2, 3))
@@ -232,6 +235,61 @@ fn kind_conflicts_and_writes_to_tombstones_are_not_queued() {
     let r = replica_of(&store, space);
     assert!(r.is_tombstoned(t));
     assert_eq!(r.registers_of(t).count(), 1);
+}
+
+/// Review M1 #11: `apply_local` merged and queued the rest of a batch
+/// holding a kind conflict. `StoreError::Invalid` means nothing was written,
+/// as `ServerStore::apply_server_changes` already does.
+#[test]
+fn a_kind_conflict_refuses_the_whole_local_batch() {
+    let space = id(0x5);
+    let mut store = DeviceStore::open_in_memory().unwrap();
+    let t = id(0x7);
+    store
+        .apply_local(space, &create_task(t, "x", at(NOW, 3)), at(NOW, 3))
+        .unwrap();
+    let before = store.load().unwrap();
+    let other = id(0x8);
+    let conflicting = |hlc| Change {
+        id: t,
+        field: Field::Project(ProjectField::Title("p".into())),
+        hlc,
+    };
+    // Against the stored kind, after a valid change in the same batch.
+    let batch = vec![
+        title(t, "renamed", at(NOW + 1, 3)),
+        project_title(other, "fine", at(NOW + 1, 3)),
+        conflicting(at(NOW + 1, 3)),
+    ];
+    let err = store.apply_local(space, &batch, at(NOW + 1, 3));
+    assert!(
+        matches!(err, Err(StoreError::Invalid(ref e)) if e.id == t),
+        "{err:?}"
+    );
+    // Within the batch itself: a new id written as two kinds.
+    let fresh = id(0x9);
+    let batch = vec![
+        title(fresh, "a task", at(NOW + 2, 3)),
+        project_title(fresh, "and a project", at(NOW + 2, 3)),
+    ];
+    let err = store.apply_local(space, &batch, at(NOW + 2, 3));
+    assert!(
+        matches!(err, Err(StoreError::Invalid(ref e)) if e.id == fresh),
+        "{err:?}"
+    );
+    // Nothing of either batch was written, queued or fed.
+    let after = store.load().unwrap();
+    assert_eq!(after.outbox_len, before.outbox_len);
+    assert_eq!(after.local_seq, before.local_seq);
+    assert_eq!(after.last_hlc, before.last_hlc);
+    assert_eq!(after.spaces, before.spaces);
+    assert!(
+        store
+            .changes_since(before.local_seq)
+            .unwrap()
+            .changes
+            .is_empty()
+    );
 }
 
 #[test]
