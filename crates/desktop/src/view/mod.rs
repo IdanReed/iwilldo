@@ -748,6 +748,11 @@ impl MainView {
                 self.line
                     .update(cx, |input, cx| input.set_value("", window, cx));
             }
+            // Enter in a checklist item chains to the next one (core.md
+            // §Editing); Escape ends the chain.
+            LineMode::Editor(EditKind::ChecklistItem | EditKind::NewChecklistItem, _) => {
+                self.send(Event::Edit(EditEvent::SubmitAndNext { text }));
+            }
             LineMode::Editor(..) => self.send(Event::Edit(EditEvent::Submit { text })),
             // Enter goes to the focused hit.
             LineMode::Search => self.command(CommandId::Open),
