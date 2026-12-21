@@ -73,7 +73,7 @@ PLAN §9 gate items all met; milestone-end protocol left: B5 merge + T3, `/code-
 
 ## Log
 
-- 2026-12-21: B4 merged (b0fb531) + per-crate clippy fix; **T2 green on main**. M2 PLAN gate met (T1, T2, testkit convergence, T4). M2 review launched.
+- 2026-12-21: B4 merged (b0fb531) + per-crate clippy fix; **T2 green on main**. M2 PLAN gate met (T1, T2, testkit convergence, T4). M2 review launched (agent a5e726377ba8499d5 → docs/reviews/m2.md).
 - 2026-12-21: **T4 on main green:** `nix run .#wbd-diff -- --cases 2000 --seed 20261222 --jobs 5` → 2000 cases (55,142 steps) 0 differ; migration round trip 2000 cases (10,684 reads) 0 differ, 0 skipped; exit 0. Third usage limit stopped F1/B4/B5; resumed; F1 authorised to update B2/B3's upsert_user call sites (email_verified) in its own commit.
 - 2026-12-21: B2 + B3 merged (c5fa2d4, 78eab2d) with B3's real-server T4 commits; tests use the full router; T1 782/782. T4 2000-case run on main started (scratchpad/orch/t4-main.log).
 - 2026-12-21: B1b part 2 merged (d2d6c1d) + widget title fix; T1 645/645. **Core complete.**
