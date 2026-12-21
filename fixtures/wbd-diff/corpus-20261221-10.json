@@ -1,0 +1,404 @@
+{
+  "format": "iwilldo-wbd-diff/1",
+  "note": "regression corpus: identical on both servers when recorded",
+  "script": {
+    "format": "iwilldo-wbd-diff/1",
+    "seed": 20261221,
+    "case": 10,
+    "second_space": false,
+    "steps": [
+      {
+        "kind": "mcp",
+        "tool": "list_projects",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}"
+        },
+        "capture": {
+          "inbox": "- Inbox",
+          "inbox_s": "section: Inbox"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "partner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": []
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_agenda",
+        "who": "owner",
+        "args": {
+          "from": "${today-6}",
+          "includeDone": false,
+          "includeOverdue": false,
+          "to": "${today-2}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_projects",
+        "who": "partner",
+        "args": {
+          "spaceId": "${space}",
+          "updates": [
+            {
+              "id": "${inbox}",
+              "parentId": null
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "search",
+        "who": "owner",
+        "args": {
+          "limit": 4,
+          "query": "umbre",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": [
+            {
+              "sectionId": "${inbox_s}",
+              "title": "t1 gift"
+            },
+            {
+              "date": "${today+1}",
+              "nature": "unknown",
+              "sectionId": "${inbox_s}",
+              "stash": true,
+              "time": "09:30",
+              "title": "t2 needle"
+            }
+          ]
+        },
+        "capture": {
+          "t1": "t1 gift",
+          "t2": "t2 needle"
+        }
+      },
+      {
+        "kind": "rest",
+        "method": "POST",
+        "path": "/spaces/${space}/tasks/${t2}/move",
+        "who": "partner",
+        "body": {
+          "placement": {
+            "kind": "first"
+          },
+          "projectSectionId": "${inbox_s}"
+        }
+      },
+      {
+        "kind": "rest",
+        "method": "GET",
+        "path": "/spaces/${space}/sections/${inbox_s}/items",
+        "who": "partner"
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_tasks",
+        "who": "partner",
+        "args": {
+          "updates": [
+            {
+              "id": "${t1}",
+              "state": "done"
+            },
+            {
+              "content": "note nails",
+              "id": "${t2}"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "rest",
+        "method": "GET",
+        "path": "/spaces/${space}/daily-lists/${today-8}/items",
+        "who": "owner"
+      },
+      {
+        "kind": "mcp",
+        "tool": "delete_tasks",
+        "who": "owner",
+        "args": {
+          "ids": [
+            "${t1}",
+            "${gone_task}"
+          ],
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "search",
+        "who": "owner",
+        "args": {
+          "limit": 51,
+          "query": "x",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_tasks",
+        "who": "partner",
+        "args": {
+          "spaceId": "${space}",
+          "updates": [
+            {
+              "id": "${t2}"
+            },
+            {
+              "id": "${t1}",
+              "state": "todo"
+            },
+            {
+              "assignee": "${email.owner}",
+              "content": null,
+              "id": "${t1}",
+              "nature": null
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_items",
+        "who": "owner",
+        "args": {
+          "ids": [
+            "${t1}",
+            "${t1}",
+            "${t1}",
+            "${t1}"
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_tasks",
+        "who": "owner",
+        "args": {
+          "updates": [
+            {
+              "id": "${t2}",
+              "nature": "unknown"
+            },
+            {
+              "assignee": "${email.partner}",
+              "id": "${t1}",
+              "state": "done"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "list_projects",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_project",
+        "who": "owner",
+        "args": {
+          "projectId": "${inbox}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_agenda",
+        "who": "partner",
+        "args": {
+          "from": "${today-12}",
+          "includeDone": true,
+          "spaceId": "${space}",
+          "to": "${today+12}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_items",
+        "who": "owner",
+        "args": {
+          "ids": [
+            "${t1}",
+            "${t2}"
+          ],
+          "spaceId": "${space}"
+        }
+      }
+    ]
+  },
+  "expected": [
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_s>) · 0"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_tasks: Too small: expected array to have >=1 items at tasks"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "## <today-6> <weekday> · free\n## <today-5> <weekday> · free\n## <today-4> <weekday> · free\n## <today-3> <weekday> · free\n## <today-2> <weekday> · free\n## Stash\n- none"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "Nothing was applied. Entry #1: the inbox cannot be moved"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "No matches."
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created 2 tasks:\n- [ ] t1 gift (<t1>) · in Inbox\n- [ ] t2 needle (<t2>) · <today+1> · stash · in Inbox"
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "task": {
+          "assignee": null,
+          "createdAt": "<epoch-ms>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "id": "<t2>",
+          "lastToggledAt": "<epoch-ms>",
+          "nature": "unknown",
+          "projectSectionId": "<inbox_s>",
+          "scheduledDate": "<today+1>",
+          "state": "todo",
+          "title": "t2 needle",
+          "type": "task"
+        }
+      }
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "items": [
+          {
+            "assignee": null,
+            "createdAt": "<epoch-ms>",
+            "createdBy": "<user.owner>",
+            "createdByAgent": "<agent.owner>",
+            "id": "<t2>",
+            "lastToggledAt": "<epoch-ms>",
+            "nature": "unknown",
+            "projectSectionId": "<inbox_s>",
+            "scheduledDate": "<today+1>",
+            "state": "todo",
+            "title": "t2 needle",
+            "type": "task"
+          },
+          {
+            "assignee": null,
+            "createdAt": "<epoch-ms>",
+            "createdBy": "<user.owner>",
+            "createdByAgent": "<agent.owner>",
+            "id": "<t1>",
+            "lastToggledAt": "<epoch-ms>",
+            "nature": "unknown",
+            "projectSectionId": "<inbox_s>",
+            "scheduledDate": null,
+            "state": "todo",
+            "title": "t1 gift",
+            "type": "task"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Updated 2 tasks:\n- [x] t1 gift (<t1>) · in Inbox · by <email.owner> · via Claude\n- [ ] t2 needle (<t2>) · <today+1> · stash · in Inbox · by <email.owner> · via Claude"
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "items": []
+      }
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "Nothing was applied. Entry #2: task <id:1> not found"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool search: Too big: expected number to be <=50 at limit"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Updated 3 tasks:\n- [ ] t2 needle (<t2>) · <today+1> · stash · in Inbox · by <email.owner> · via Claude\n- [ ] t1 gift (<t1>) · for <email.owner> · in Inbox · by <email.owner> · via Claude\n- [ ] t1 gift (<t1>) · for <email.owner> · in Inbox · by <email.owner> · via Claude"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "### Task\n- [ ] t1 gift (<t1>) · for you · in Inbox\n\n### Task\n- [ ] t1 gift (<t1>) · for you · in Inbox\n\n### Task\n- [ ] t1 gift (<t1>) · for you · in Inbox\n\n### Task\n- [ ] t1 gift (<t1>) · for you · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Updated 2 tasks:\n- [ ] t2 needle (<t2>) · <today+1> · stash · in Inbox\n- [x] t1 gift (<t1>) · for <email.partner> · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 1 todo\n  - section: Inbox (<inbox_s>) · 1"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "# Inbox (<inbox>) [inbox]\n## Inbox (<inbox_s>) · 1 items\n- [ ] t2 needle (<t2>) · <today+1> · stash"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "## Overdue (scheduled before <today-12>)\n- none\n## <today-12> <weekday> · free\n## <today-11> <weekday> · free\n## <today-10> <weekday> · free\n## <today-9> <weekday> · free\n## <today-8> <weekday> · free\n## <today-7> <weekday> · free\n## <today-6> <weekday> · free\n## <today-5> <weekday> · free\n## <today-4> <weekday> · free\n## <today-3> <weekday> · free\n## <today-2> <weekday> · free\n## <today-1> <weekday> · free\n## <today> <weekday> · free\n## <today+1> <weekday>\n- [ ] t2 needle (<t2>) · <today+1> · stash · in Inbox · by <email.owner> · via Claude\n## <today+2> <weekday> · free\n## <today+3> <weekday> · free\n## <today+4> <weekday> · free\n## <today+5> <weekday> · free\n## <today+6> <weekday> · free\n## <today+7> <weekday> · free\n## <today+8> <weekday> · free\n## <today+9> <weekday> · free\n## <today+10> <weekday> · free\n## <today+11> <weekday> · free\n## <today+12> <weekday> · free\n## Stash\n- [ ] t2 needle (<t2>) · <today+1> · stash · in Inbox · by <email.owner> · via Claude"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "### Task\n- [x] t1 gift (<t1>) · for <email.partner> · in Inbox\n\n### Task\n- [ ] t2 needle (<t2>) · <today+1> · stash · in Inbox\ncontent:\nnote nails"
+    }
+  ]
+}

@@ -1,0 +1,542 @@
+{
+  "format": "iwilldo-wbd-diff/1",
+  "note": "regression corpus: identical on both servers when recorded",
+  "script": {
+    "format": "iwilldo-wbd-diff/1",
+    "seed": 20261221,
+    "case": 8,
+    "second_space": false,
+    "steps": [
+      {
+        "kind": "mcp",
+        "tool": "list_projects",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}"
+        },
+        "capture": {
+          "inbox": "- Inbox",
+          "inbox_s": "section: Inbox"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": [
+            {
+              "date": "${today-2}",
+              "sectionId": "${inbox_s}",
+              "title": "t1 milk"
+            },
+            {
+              "date": "${today}",
+              "sectionId": "${inbox_s}",
+              "title": "t2 garden"
+            },
+            {
+              "date": "${today-6}",
+              "sectionId": "${gone_section}",
+              "title": "t3 book"
+            }
+          ]
+        },
+        "capture": {
+          "t1": "t1 milk",
+          "t2": "t2 garden",
+          "t3": "t3 book"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_project",
+        "who": "partner",
+        "args": {
+          "projectId": "${inbox}",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "tasks": [
+            {
+              "date": "${today+8}",
+              "nature": "red",
+              "title": "t4 phone"
+            },
+            {
+              "nature": "red",
+              "sectionId": "${inbox_s}",
+              "title": "t5 olives"
+            },
+            {
+              "nature": "red",
+              "sectionId": "${inbox_s}",
+              "title": "t6 clean"
+            }
+          ]
+        },
+        "capture": {
+          "t4": "t4 phone",
+          "t5": "t5 olives",
+          "t6": "t6 clean"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_tasks",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}",
+          "updates": [
+            {
+              "id": "${t6}",
+              "state": "done"
+            },
+            {
+              "assignee": "${email.owner}",
+              "id": "${t4}"
+            },
+            {
+              "assignee": null,
+              "id": "${t4}"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "delete_tasks",
+        "who": "owner",
+        "args": {
+          "ids": [
+            "${t6}"
+          ]
+        }
+      },
+      {
+        "kind": "rest",
+        "method": "POST",
+        "path": "/spaces/${space}/tasks/${t4}/schedule",
+        "who": "partner",
+        "body": {
+          "date": "${today-10}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "move_tasks",
+        "who": "owner",
+        "args": {
+          "moves": [
+            {
+              "id": "${t4}",
+              "sectionId": "${gone_section}"
+            }
+          ],
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_folder",
+        "who": "owner",
+        "args": {
+          "projects": [
+            {
+              "sections": [
+                {
+                  "tasks": [
+                    {
+                      "title": "t10 email"
+                    },
+                    {
+                      "date": "${today+10}",
+                      "stash": true,
+                      "title": "t11 clean"
+                    }
+                  ],
+                  "title": "s9 bake"
+                },
+                {
+                  "tasks": [
+                    {
+                      "title": "t13 quiz"
+                    },
+                    {
+                      "date": "${today+8}",
+                      "nature": "red",
+                      "title": "t14 pay"
+                    }
+                  ],
+                  "title": "s12 pay"
+                }
+              ],
+              "title": "p8 read"
+            }
+          ],
+          "spaceId": "${space}",
+          "title": "f7 read"
+        },
+        "capture": {
+          "f7": "folder: f7 read",
+          "p8": "p8 read",
+          "s12": "section: s12 pay",
+          "s9": "section: s9 bake"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_project",
+        "who": "owner",
+        "args": {
+          "parentId": "${p8}",
+          "sections": [
+            {
+              "tasks": [
+                {
+                  "nature": "green",
+                  "stash": true,
+                  "title": "t17 order"
+                },
+                {
+                  "date": "${today-8}",
+                  "nature": "red",
+                  "time": "09:30",
+                  "title": "t18 report"
+                }
+              ],
+              "title": "s16 call"
+            }
+          ],
+          "spaceId": "${space}",
+          "title": "p15 walk"
+        },
+        "capture": {
+          "p15": "# p15 walk",
+          "s16": "## s16 call",
+          "t17": "t17 order",
+          "t18": "t18 report"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_projects",
+        "who": "partner",
+        "args": {
+          "spaceId": "${space}",
+          "updates": [
+            {
+              "id": "${p8}",
+              "title": "p8r19 email"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "tasks": [
+            {
+              "title": "  "
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_project",
+        "who": "partner",
+        "args": {
+          "offset": 1,
+          "projectId": "${p8}",
+          "sectionId": "${s12}",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "search",
+        "who": "owner",
+        "args": {
+          "limit": 2,
+          "query": "pho",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "schedule_tasks",
+        "who": "partner",
+        "args": {
+          "changes": [
+            {
+              "date": "${today-7}",
+              "id": "${t4}",
+              "stash": true
+            },
+            {
+              "date": "${today-6}",
+              "id": "${t18}"
+            },
+            {
+              "id": "${t4}"
+            }
+          ],
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "create_tasks",
+        "who": "owner",
+        "args": {
+          "tasks": [
+            {
+              "title": "t20 sofa"
+            }
+          ]
+        },
+        "capture": {
+          "t20": "t20 sofa"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "update_projects",
+        "who": "owner",
+        "args": {
+          "updates": [
+            {
+              "icon": "🚀",
+              "id": "${p15}",
+              "parentId": "${p8}"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_items",
+        "who": "owner",
+        "args": {
+          "ids": [
+            "${t17}",
+            "${t4}",
+            "${t4}",
+            "${t17}"
+          ]
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "list_projects",
+        "who": "owner",
+        "args": {
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_project",
+        "who": "partner",
+        "args": {
+          "projectId": "${inbox}",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_project",
+        "who": "owner",
+        "args": {
+          "projectId": "${p8}",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_project",
+        "who": "owner",
+        "args": {
+          "projectId": "${p15}",
+          "spaceId": "${space}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_agenda",
+        "who": "owner",
+        "args": {
+          "from": "${today-12}",
+          "includeDone": true,
+          "to": "${today+12}"
+        }
+      },
+      {
+        "kind": "mcp",
+        "tool": "get_items",
+        "who": "owner",
+        "args": {
+          "ids": [
+            "${t4}",
+            "${t5}",
+            "${t17}",
+            "${t18}",
+            "${t20}"
+          ],
+          "spaceId": "${space}"
+        }
+      }
+    ]
+  },
+  "expected": [
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_s>) · 0"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "Nothing was applied. Entry #3: section <id:1> not found"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "# Inbox (<inbox>) [inbox]\n## Inbox (<inbox_s>) · 0 items"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created 3 tasks:\n- [ ] t4 phone (<t4>) · <today+8> · red · in Inbox\n- [ ] t5 olives (<t5>) · red · in Inbox\n- [ ] t6 clean (<t6>) · red · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Updated 3 tasks:\n- [x] t6 clean (<t6>) · red · in Inbox\n- [ ] t4 phone (<t4>) · <today+8> · red · in Inbox\n- [ ] t4 phone (<t4>) · <today+8> · red · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Moved 1 tasks to the trash."
+    },
+    {
+      "kind": "http",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "date": "<today-10>",
+        "task": {
+          "assignee": "<assignee>",
+          "createdAt": "<epoch-ms>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "id": "<t4>",
+          "lastToggledAt": "<epoch-ms>",
+          "nature": "red",
+          "projectSectionId": "<inbox_s>",
+          "scheduledDate": "<today-10>",
+          "state": "todo",
+          "title": "t4 phone",
+          "type": "task"
+        }
+      }
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "Nothing was applied. Entry #1: section <id:1> not found"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created folder:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 2 todo\n  - section: Inbox (<inbox_s>) · 2\n- folder: f7 read (<f7>)\n  - p8 read (<p8>) · 4 todo\n    - section: s9 bake (<s9>) · 2\n    - section: s12 pay (<s12>) · 2"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created project:\n# p15 walk (<p15>)\n## s16 call (<s16>) · 2 items\n- [ ] t17 order (<t17>) · stash · green\n- [ ] t18 report (<t18>) · <today-8> · red"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Updated 1 projects:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 2 todo\n  - section: Inbox (<inbox_s>) · 2\n- folder: f7 read (<f7>)\n  - p8r19 email (<p8>) · 4 todo\n    - section: s9 bake (<s9>) · 2\n    - section: s12 pay (<s12>) · 2\n    - p15 walk (<p15>) · 2 todo\n      - section: s16 call (<s16>) · 2"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_tasks: Too small: expected string to have >=1 characters at tasks[0].title"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "# p8r19 email (<p8>)\n## s12 pay (<s12>) · 2 items\n- [ ] t14 pay (<id:2>) · <today+8> · red · by <email.owner> · via Claude"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "- [ ] t4 phone (<t4>) · <today-10> · red · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": true,
+      "text": "Nothing was applied. Entry #3: pass date or stash"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Created 1 tasks:\n- [ ] t20 sofa (<t20>) · in Inbox"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Updated 1 projects:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 3 todo\n  - section: Inbox (<inbox_s>) · 3\n- folder: f7 read (<f7>)\n  - p8r19 email (<p8>) · 4 todo\n    - section: s9 bake (<s9>) · 2\n    - section: s12 pay (<s12>) · 2\n    - p15 walk (<p15>) · 2 todo\n      - section: s16 call (<s16>) · 2"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "### Task\n- [ ] t17 order (<t17>) · stash · green · in p15 walk / s16 call\n\n### Task\n- [ ] t4 phone (<t4>) · <today-10> · red · in Inbox\n\n### Task\n- [ ] t4 phone (<t4>) · <today-10> · red · in Inbox\n\n### Task\n- [ ] t17 order (<t17>) · stash · green · in p15 walk / s16 call"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 3 todo\n  - section: Inbox (<inbox_s>) · 3\n- folder: f7 read (<f7>)\n  - p8r19 email (<p8>) · 4 todo\n    - section: s9 bake (<s9>) · 2\n    - section: s12 pay (<s12>) · 2\n    - p15 walk (<p15>) · 2 todo\n      - section: s16 call (<s16>) · 2"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "# Inbox (<inbox>) [inbox]\n## Inbox (<inbox_s>) · 3 items\n- [ ] t4 phone (<t4>) · <today-10> · red · by <email.owner> · via Claude\n- [ ] t5 olives (<t5>) · red · by <email.owner> · via Claude\n- [ ] t20 sofa (<t20>) · by <email.owner> · via Claude"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "# p8r19 email (<p8>)\n## s9 bake (<s9>) · 2 items\n- [ ] t10 email (<id:3>)\n- [ ] t11 clean (<id:4>) · <today+10> · stash\n## s12 pay (<s12>) · 2 items\n- [ ] t13 quiz (<id:5>)\n- [ ] t14 pay (<id:2>) · <today+8> · red"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "# p15 walk (<p15>)\n## s16 call (<s16>) · 2 items\n- [ ] t17 order (<t17>) · stash · green\n- [ ] t18 report (<t18>) · <today-8> · red"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "## Overdue (scheduled before <today-12>)\n- none\n## <today-12> <weekday> · free\n## <today-11> <weekday> · free\n## <today-10> <weekday>\n- [ ] t4 phone (<t4>) · <today-10> · red · in Inbox\n## <today-9> <weekday> · free\n## <today-8> <weekday>\n- [ ] t18 report (<t18>) · <today-8> · red · in p15 walk / s16 call\n## <today-7> <weekday> · free\n## <today-6> <weekday> · free\n## <today-5> <weekday> · free\n## <today-4> <weekday> · free\n## <today-3> <weekday> · free\n## <today-2> <weekday> · free\n## <today-1> <weekday> · free\n## <today> <weekday> · free\n## <today+1> <weekday> · free\n## <today+2> <weekday> · free\n## <today+3> <weekday> · free\n## <today+4> <weekday> · free\n## <today+5> <weekday> · free\n## <today+6> <weekday> · free\n## <today+7> <weekday> · free\n## <today+8> <weekday>\n- [ ] t14 pay (<id:2>) · <today+8> · red · in p8r19 email / s12 pay\n## <today+9> <weekday> · free\n## <today+10> <weekday>\n- [ ] t11 clean (<id:4>) · <today+10> · stash · in p8r19 email / s9 bake\n## <today+11> <weekday> · free\n## <today+12> <weekday> · free\n## Stash\n- [ ] t11 clean (<id:4>) · <today+10> · stash · in p8r19 email / s9 bake\n- [ ] t17 order (<t17>) · stash · green · in p15 walk / s16 call"
+    },
+    {
+      "kind": "tool",
+      "is_error": false,
+      "text": "### Task\n- [ ] t4 phone (<t4>) · <today-10> · red · in Inbox\n\n### Task\n- [ ] t5 olives (<t5>) · red · in Inbox\n\n### Task\n- [ ] t17 order (<t17>) · stash · green · in p15 walk / s16 call\n\n### Task\n- [ ] t18 report (<t18>) · <today-8> · red · in p15 walk / s16 call\n\n### Task\n- [ ] t20 sofa (<t20>) · in Inbox"
+    }
+  ]
+}

@@ -543,17 +543,17 @@ Notes for the porting tracks:
 | `apps/api/src/e2e/comments.test.ts:94` | rejects empty comments and items that take none |  | skip | cut: comments |
 | `apps/api/src/e2e/comments.test.ts:168` | replies join one thread and go with their comment |  | skip | cut: comments |
 | `apps/api/src/e2e/comments.test.ts:218` | a comment's files are used by its item, not listed on it |  | skip | cut: comments |
-| `apps/api/src/e2e/dailyLists.test.ts:15` | covers every daily-list operation | `server` | port (proposed) | adapt: keep only `GET /spaces/{s}/daily-lists/{date}/items`; drop time |
+| `apps/api/src/e2e/dailyLists.test.ts:15` | covers every daily-list operation | `crates/server/src/rest/tests.rs::schedules_positions_and_reschedules_a_task` | ported | adapt: only `GET …/daily-lists/{date}/items`; no time |
 | `apps/api/src/e2e/databaseConcurrency.test.ts:21` | queues concurrent writes to the same user database |  | skip | fork per-user databases; IWillDo keeps membership in the server store |
 | `apps/api/src/e2e/databaseConcurrency.test.ts:53` | queues concurrent writes to the same space database | `server` | port (proposed) | concurrent writes to one space serialize |
-| `apps/api/src/e2e/mcp.test.ts:65` | answers plain JSON-RPC requests and takes only an assistant's token | `server` | port (proposed) |  |
-| `apps/api/src/e2e/mcp.test.ts:104` | plans a day through bulk tools and reads it back | `server` | port (proposed) | adapt: drop `time`/`durationMinutes` |
-| `apps/api/src/e2e/mcp.test.ts:253` | a failing batch entry applies nothing | `server` | port (proposed) |  |
-| `apps/api/src/e2e/mcp.test.ts:278` | creates a project with its sections and tasks | `server` | port (proposed) |  |
-| `apps/api/src/e2e/mcp.test.ts:297` | asks for spaceId when the account has several spaces | `server` | port (proposed) |  |
-| `apps/api/src/e2e/mcp.test.ts:313` | viewers read but can't write, and see who made what | `server` | port (proposed) | adapt: viewer role cut; keep the creator attribution half |
-| `apps/api/src/e2e/mcp.test.ts:346` | assigns tasks to members by email and names the assignee | `server` | port (proposed) |  |
-| `apps/api/src/e2e/mcp.test.ts:396` | organizes projects into folders and deletes into the trash | `server` | port (proposed) | MCP folders + delete into trash |
+| `apps/api/src/e2e/mcp.test.ts:65` | answers plain JSON-RPC requests and takes only an assistant's token | `crates/server/src/mcp/tests.rs::answers_plain_json_rpc_and_takes_a_token` | ported | adapt: a user's own bearer is accepted too (proposed mcp-6); transport edges in `transport_rules_match_the_sdk` |
+| `apps/api/src/e2e/mcp.test.ts:104` | plans a day through bulk tools and reads it back | `crates/server/src/mcp/tests.rs::plans_a_day_through_bulk_tools_and_reads_it_back` | ported | adapt: `time` accepted and ignored (plan-2); state read from the space instead of REST v1 getTask |
+| `apps/api/src/e2e/mcp.test.ts:253` | a failing batch entry applies nothing | `crates/server/src/mcp/tests.rs::a_failing_batch_entry_applies_nothing` | ported |  |
+| `apps/api/src/e2e/mcp.test.ts:278` | creates a project with its sections and tasks | `crates/server/src/mcp/tests.rs::creates_a_project_with_its_sections_and_tasks` | ported |  |
+| `apps/api/src/e2e/mcp.test.ts:297` | asks for spaceId when the account has several spaces | `crates/server/src/mcp/tests.rs::asks_for_space_id_when_the_account_has_several_spaces` | ported |  |
+| `apps/api/src/e2e/mcp.test.ts:313` | viewers read but can't write, and see who made what | `crates/server/src/mcp/tests.rs::members_see_who_made_what` | ported | adapt: viewer role cut (roles-1); the creator attribution half kept |
+| `apps/api/src/e2e/mcp.test.ts:346` | assigns tasks to members by email and names the assignee | `crates/server/src/mcp/tests.rs::assigns_tasks_to_members_by_email_and_names_the_assignee` | ported |  |
+| `apps/api/src/e2e/mcp.test.ts:396` | organizes projects into folders and deletes into the trash | `crates/server/src/mcp/tests.rs::organizes_projects_into_folders_and_deletes_into_the_trash` | ported | adapt: the nested `time needs a date` error became a bad parent (times cut, plan-2); the template made through the domain (REST template routes are outside the subset) |
 | `apps/api/src/e2e/mcp.test.ts:520` | comments on items, replies, edits and deletes in batches |  | skip | cut: comments |
 | `apps/api/src/e2e/mindmaps.test.ts:25` | covers every mindmap operation |  | skip | cut: mindmaps |
 | `apps/api/src/e2e/mindmaps.test.ts:328` | a mindmap's background is set on create and update |  | skip | cut: mindmaps |
@@ -567,11 +567,11 @@ Notes for the porting tracks:
 | `apps/api/src/e2e/sharing.test.ts:58` | a viewer is refused every write to a space |  | skip | cut: viewer role |
 | `apps/api/src/e2e/sharing.test.ts:84` | a viewer of a shared space reads it but can't change it |  | skip | cut: viewer role |
 | `apps/api/src/e2e/sharing.test.ts:175` | a public link lets anyone read that space, without emails |  | skip | cut: public links |
-| `apps/api/src/e2e/spaces.test.ts:13` | covers every space operation and authentication boundaries | `server` | port (proposed) | adapt: only `GET /api/v1/spaces` is kept; keep the auth-boundary checks |
+| `apps/api/src/e2e/spaces.test.ts:13` | covers every space operation and authentication boundaries | `crates/server/src/rest/tests.rs::lists_spaces_and_guards_every_route` | ported | adapt: only `GET /api/v1/spaces`, roles owner/member (roles-1); the auth boundaries of every kept route |
 | `apps/api/src/e2e/stash.test.ts:17` | covers every stash operation |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
 | `apps/api/src/e2e/taskTemplates.test.ts:22` | covers every task-template operation and both conversions |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
 | `apps/api/src/e2e/taskTemplates.test.ts:157` | passes template time and duration to generated tasks |  | skip | cut: times/durations |
-| `apps/api/src/e2e/tasks.test.ts:27` | covers every task operation, including pagination and scheduling | `server` | port (proposed) | adapt: keep the `move`/`schedule`/section-items parts; drop other REST ops and time |
+| `apps/api/src/e2e/tasks.test.ts:27` | covers every task operation, including pagination and scheduling | `crates/server/src/rest/tests.rs::moves_tasks_using_id_based_placement_and_rejects_outside_anchors`, `crates/server/src/rest/tests.rs::schedules_positions_and_reschedules_a_task` | ported | adapt: the `move`/`schedule`/section-items parts; no time |
 | `apps/api/src/e2e/tasks.test.ts:185` | stores a schedule time and a duration estimate on tasks |  | skip | cut: times/durations |
 | `apps/api/src/e2e/tasks.test.ts:307` | assigns tasks and templates, and gives scheduled tasks the project's owner |  | reference | assignee REST ops are outside the subset; behaviour ported via assignees.test.ts and mcp.test.ts |
 | `apps/api/src/email/email.test.ts:145` | account email (${engine}) › email change links expire, are replaced on resend, and are cancelled by password recovery |  | skip | cut: password/email auth (email delivery, feedback) |
@@ -655,7 +655,7 @@ Notes for the porting tracks:
 | `apps/api/src/instrument.test.ts:42` | Sentry configuration › accepts zero to disable tracing |  | skip | cut: telemetry |
 | `apps/api/src/instrument.test.ts:51` | Sentry configuration › rejects an invalid trace sample rate |  | skip | cut: telemetry |
 | `apps/api/src/instrument.test.ts:61` | Sentry isolates authenticated users and skips expected request errors |  | skip | cut: telemetry |
-| `apps/api/src/mcp/views.test.ts:43` | stash paging keeps entries that share a token across a page edge | `server` | port (proposed) | stash paging in MCP views |
+| `apps/api/src/mcp/views.test.ts:43` | stash paging keeps entries that share a token across a page edge | `crates/server/src/mcp/tests.rs::stash_paging_keeps_entries_that_share_a_key` | ported |  |
 | `apps/api/src/rateLimit.test.ts:46` | tRPC rate limiting › limits login per trusted client IP without limiting unrelated procedures |  | skip | cut: Redis; rate limiting not in PLAN |
 | `apps/api/src/rateLimit.test.ts:93` | tRPC rate limiting › requires a URL for the Redis backend |  | skip | cut: Redis; rate limiting not in PLAN |
 | `apps/api/src/rateLimit.test.ts:105` | tRPC rate limiting › can disable global and procedure-specific limits explicitly |  | skip | cut: Redis; rate limiting not in PLAN |
@@ -673,19 +673,19 @@ Notes for the porting tracks:
 | `apps/api/src/services/projects.test.ts:185` | listSpaceProjects › does not let a user claim an unknown unregistered space |  | skip | fork per-user databases; IWillDo keeps membership in the server store |
 | `apps/api/src/services/sectionsTasks.test.ts:329` | section and task services › lists project sections in display order without order tokens |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
 | `apps/api/src/services/sectionsTasks.test.ts:366` | section and task services › gets individual projects and sections |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
-| `apps/api/src/services/sectionsTasks.test.ts:385` | section and task services › lists todo tasks and templates as items, or done tasks only | `server` | port (proposed) | `GET /sections/{id}/items` (kept REST) |
-| `apps/api/src/services/sectionsTasks.test.ts:417` | section and task services › creates and moves tasks using ID-based placement | `server` | port (proposed) | `POST /tasks/{id}/move` placement (kept REST) |
-| `apps/api/src/services/sectionsTasks.test.ts:459` | section and task services › rejects anchors outside the destination section | `server` | port (proposed) | `move` anchor validation (kept REST) |
+| `apps/api/src/services/sectionsTasks.test.ts:385` | section and task services › lists todo tasks and templates as items, or done tasks only | `crates/server/src/rest/tests.rs::lists_todo_tasks_and_templates_as_items_or_done_tasks_only` | ported |  |
+| `apps/api/src/services/sectionsTasks.test.ts:417` | section and task services › creates and moves tasks using ID-based placement | `crates/server/src/rest/tests.rs::moves_tasks_using_id_based_placement_and_rejects_outside_anchors` | ported | adapt: creation with a placement is outside the subset; the move half |
+| `apps/api/src/services/sectionsTasks.test.ts:459` | section and task services › rejects anchors outside the destination section | `crates/server/src/rest/tests.rs::moves_tasks_using_id_based_placement_and_rejects_outside_anchors` | ported | adapt: through `move` (create is outside the subset) |
 | `apps/api/src/services/sectionsTasks.test.ts:473` | section and task services › updates task state and deletes the task |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
 | `apps/api/src/services/sectionsTasks.test.ts:513` | section and task services › creates, updates, repositions, and deletes projects |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
 | `apps/api/src/services/sectionsTasks.test.ts:556` | section and task services › creates, updates, repositions, and deletes sections |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
 | `apps/api/src/services/sectionsTasks.test.ts:626` | section and task services › rejects creating, moving, or deleting inbox sections | `crates/domain/tests/projects.rs::rejects_creating_moving_or_deleting_inbox_sections` | ported | domain rules with the REST messages (create/move into the inbox, move/delete its section) |
-| `apps/api/src/services/sectionsTasks.test.ts:668` | section and task services › schedules, positions, and reschedules a task | `server` | port (proposed) | `POST /tasks/{id}/schedule` placement (kept REST); adapt: drop time |
-| `apps/api/src/services/sectionsTasks.test.ts:781` | section and task services › paginates tasks and lists daily-list ranges | `server` | port (proposed) | adapt: keep the daily-list items part; task pagination is REST outside the subset |
-| `apps/api/src/services/sectionsTasks.test.ts:862` | section and task services › lists overdue and upcoming tasks from the scheduled index | `server` | port (proposed) | agenda: overdue + upcoming scheduled tasks (MCP `get_agenda`) |
-| `apps/api/src/services/sectionsTasks.test.ts:913` | section and task services › keeps live scheduled tasks reachable across a same-date missing task | `server` | port (proposed) | agenda robustness |
+| `apps/api/src/services/sectionsTasks.test.ts:668` | section and task services › schedules, positions, and reschedules a task | `crates/server/src/rest/tests.rs::schedules_positions_and_reschedules_a_task` | ported | adapt: no time; unscheduling is MCP's `date: null` (in the MCP tests) |
+| `apps/api/src/services/sectionsTasks.test.ts:781` | section and task services › paginates tasks and lists daily-list ranges | `crates/server/src/rest/tests.rs::schedules_positions_and_reschedules_a_task` | ported | adapt: the daily-list items part (task pagination and ranges are outside the subset) |
+| `apps/api/src/services/sectionsTasks.test.ts:862` | section and task services › lists overdue and upcoming tasks from the scheduled index | `crates/server/src/mcp/tests.rs::overdue_tasks_by_date_then_id_with_a_more_line` | ported | adapt: through `get_agenda`'s overdue list; upcoming = its later days |
+| `apps/api/src/services/sectionsTasks.test.ts:913` | section and task services › keeps live scheduled tasks reachable across a same-date missing task | `crates/server/src/mcp/tests.rs::overdue_tasks_by_date_then_id_with_a_more_line` | ported | adapt: a trashed task on the same date instead of a missing row |
 | `apps/api/src/services/sectionsTasks.test.ts:944` | section and task services › lists, adds, repositions, and removes stash tasks |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
-| `apps/api/src/services/sectionsTasks.test.ts:1089` | section and task services › creates a stash task in the inbox | `server` | port (proposed) | adapt: via MCP `create_tasks` with `stash: true` (lands in the inbox) |
+| `apps/api/src/services/sectionsTasks.test.ts:1089` | section and task services › creates a stash task in the inbox | `crates/server/src/mcp/tests.rs::plans_a_day_through_bulk_tools_and_reads_it_back` | ported | adapt: via MCP `create_tasks` with `stash: true` (lands in the inbox) |
 | `apps/api/src/services/sectionsTasks.test.ts:1119` | section and task services › creates, updates, moves, and deletes task templates |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
 | `apps/api/src/services/sectionsTasks.test.ts:1187` | section and task services › converts between tasks and templates |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
 | `apps/api/src/services/sectionsTasks.test.ts:1220` | section and task services › manages and repositions checklist items for tasks and templates |  | skip | cut: REST outside the ido-api subset (PLAN §4); behaviour covered by domain/MCP rows |
