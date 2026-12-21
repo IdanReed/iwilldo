@@ -199,3 +199,111 @@ fn mobile_background_stops_live_updates_and_foreground_restarts_them() {
     shell.serve(&mut server);
     assert_eq!(listens(&shell), before + 1);
 }
+
+/// A daily template created on the device: today's instance at once, then
+/// tomorrow's when midnight passes, with the deterministic stamp.
+#[test]
+fn recurring_instances_are_generated_at_midnight() {
+    use iwilldo_domain::ops;
+    use iwilldo_sync::Hlc;
+    let mut shell = Shell::new().with_local_space("Personal").start();
+    let task = shell.create_task("Stretch");
+    let template = shell
+        .commit(None, |d, c| {
+            ops::convert_to_template(d, c, task, "FREQ=DAILY").map(|c| (c.id, c.writes))
+        })
+        .unwrap();
+    let dates = |shell: &Shell| -> Vec<LocalDate> {
+        let mut v: Vec<LocalDate> = shell
+            .space()
+            .tasks
+            .values()
+            .filter_map(|t| {
+                t.template
+                    .filter(|l| l.template == template)
+                    .map(|l| l.date)
+            })
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(dates(&shell), vec![test_today()]);
+    let midnight = 12 * 3_600_000 + 1_000;
+    shell.now_ms += midnight as i64;
+    shell.fire_timers_of(midnight);
+    let tomorrow = test_today().add_days(1);
+    assert_eq!(dates(&shell), vec![test_today(), tomorrow]);
+    let id = iwilldo_domain::ids::instance_id(shell.space_id(), template, tomorrow);
+    let stamps: Vec<Hlc> = shell
+        .store
+        .outbox
+        .iter()
+        .filter(|(_, _, c)| c.id == id)
+        .map(|(_, _, c)| c.hlc)
+        .collect();
+    assert!(!stamps.is_empty());
+    assert!(stamps.iter().all(|h| *h == Hlc::generated(tomorrow)));
+    // Generation is upkeep, not an undo step of its own.
+    assert_eq!(shell.undo_depth().0, 2);
+}
+
+#[test]
+fn a_device_asleep_over_midnight_catches_up_on_the_next_reading() {
+    use iwilldo_domain::ops;
+    let mut shell = Shell::new().with_local_space("Personal").start();
+    let task = shell.create_task("Stretch");
+    let template = shell
+        .commit(None, |d, c| {
+            ops::convert_to_template(d, c, task, "FREQ=DAILY").map(|c| (c.id, c.writes))
+        })
+        .unwrap();
+    // Two days later the app comes back; the midnight timer never fired.
+    shell.now_ms += 2 * DAY_MS;
+    shell.send(Event::App(AppEvent::Foreground));
+    let count = shell
+        .space()
+        .tasks
+        .values()
+        .filter(|t| t.template.is_some_and(|l| l.template == template))
+        .count();
+    assert_eq!(count, 3);
+    assert_eq!(data::today(&shell.model), test_today().add_days(2));
+}
+
+#[test]
+fn a_capture_only_process_neither_listens_nor_polls() {
+    let mut server = FakeServer::new(noon(test_today()));
+    server.add_space(fixture_id(0x5_0001), "Personal", &[me_id()]);
+    let mut shell = Shell::new().with_local_space("Personal").signed_in();
+    shell.platform.capture_only = true;
+    let mut shell = shell.start();
+    shell.serve(&mut server);
+    assert!(!shell.platform_log.iter().any(|p| matches!(
+        p,
+        iwilldo_core::effects::PlatformOperation::ListenEvents { .. }
+    )));
+    assert!(!shell.timer_millis().contains(&(15 * 60_000)));
+    assert!(!shell.timer_millis().contains(&60_000));
+    // A capture still syncs after the debounce.
+    shell.create_task("From the popup");
+    shell.fire_timers_of(2_000);
+    shell.serve(&mut server);
+    assert!(shell.store.outbox.is_empty());
+}
+
+#[test]
+fn a_running_app_syncs_every_fifteen_minutes() {
+    let mut server = FakeServer::new(noon(test_today()));
+    server.add_space(fixture_id(0x5_0001), "Personal", &[me_id()]);
+    let mut shell = Shell::new()
+        .with_local_space("Personal")
+        .signed_in()
+        .start();
+    shell.serve(&mut server);
+    let syncs = server.syncs.len();
+    assert!(shell.timer_millis().contains(&(15 * 60_000)));
+    shell.fire_timers_of(15 * 60_000);
+    shell.serve(&mut server);
+    assert_eq!(server.syncs.len(), syncs + 1);
+    assert!(shell.timer_millis().contains(&(15 * 60_000)), "re-armed");
+}
