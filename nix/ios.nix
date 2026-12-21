@@ -1,10 +1,17 @@
-# Track: ios (M0 S2-mobile, on iwilldo-core since M2 B5; Idid's nix/ios.nix, renamed). Builds the
-# SwiftUI shell on Linux with xtool. Pipeline and fallbacks: Idid's ADR 0003
-# (PLAN §7); the shell: docs/ios.md; the spike: docs/spikes/s2-mobile.md.
+# Track: ios (M0 S2-mobile, on iwilldo-core since M2 B5, the full shell in M3
+# C4; Idid's nix/ios.nix, renamed). Builds the SwiftUI shell on Linux with
+# xtool. Pipeline and fallbacks: Idid's ADR 0003 (PLAN §7); the shell and what
+# is verified where: docs/ios.md.
 #
 #   nix run .#ios-codegen        Swift types, BoltFFI bindings, type schema
-#   nix run .#swift-linux-test   swift build + swift test on Linux (no SDK)
-#   nix run .#ios-build          IWillDo.ipa + IWillDoFFI.xcframework (needs the SDK)
+#   nix run .#swift-linux-test   swift build + swift test on Linux (no SDK): every
+#                                fixture through every screen's mapping, the
+#                                handlers, the real core over FFI
+#   nix run .#ios-build          IWillDo.ipa (app, widget and share extensions) +
+#                                IWillDoFFI.xcframework (needs the SDK)
+#
+# T5 (screenshots) has no iOS step until the SDK exists: the Linux screen
+# digests (shells/ios/Tests/Screens/) are the evidence.
 #
 # The one impure input is xtool's Darwin SDK, which the user builds once from an
 # Xcode .xip they download with their Apple ID (`nix run .#ios-sdk-status` says
@@ -482,7 +489,12 @@ let
 
         echo "::: checking $ipa"
         listing=$(unzip -Z1 "$ipa")
-        for f in Payload/IWillDo.app/IWillDo Payload/IWillDo.app/Info.plist Payload/IWillDo.app/AppIcon.png; do
+        # The app, and the widget and share extensions (xtool.yml).
+        for f in Payload/IWillDo.app/IWillDo Payload/IWillDo.app/Info.plist Payload/IWillDo.app/AppIcon.png \
+          Payload/IWillDo.app/PlugIns/IWillDoWidget.appex/IWillDoWidget \
+          Payload/IWillDo.app/PlugIns/IWillDoWidget.appex/Info.plist \
+          Payload/IWillDo.app/PlugIns/IWillDoShare.appex/IWillDoShare \
+          Payload/IWillDo.app/PlugIns/IWillDoShare.appex/Info.plist; do
           if ! grep -qxF "$f" <<<"$listing"; then
             echo "error: $f missing from $ipa" >&2
             exit 1
@@ -490,6 +502,19 @@ let
         done
         info=$(unzip -p "$ipa" Payload/IWillDo.app/Info.plist)
         grep -qF "<string>com.idanreed.iwilldo</string>" <<<"$info"
+        grep -qF "<string>com.idanreed.iwilldo.sync</string>" <<<"$info"
+        unzip -p "$ipa" Payload/IWillDo.app/PlugIns/IWillDoWidget.appex/Info.plist |
+          grep -qF "<string>com.apple.widgetkit-extension</string>"
+        unzip -p "$ipa" Payload/IWillDo.app/PlugIns/IWillDoShare.appex/Info.plist |
+          grep -qF "<string>com.apple.share-services</string>"
+        # The extensions read the App Group and never link the core.
+        for appex in IWillDoWidget IWillDoShare; do
+          unzip -p "$ipa" "Payload/IWillDo.app/PlugIns/$appex.appex/$appex" >"$build/$appex.bin"
+          if llvm-nm "$build/$appex.bin" 2>/dev/null | grep -q boltffi_; then
+            echo "error: $appex links iwilldo-ffi" >&2
+            exit 1
+          fi
+        done
         # Plain HTTP: only a debug app may carry an ATS exception (xtool
         # writes XML plists).
         if [ "$configuration" = debug ]; then

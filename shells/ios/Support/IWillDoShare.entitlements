@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- xtool embeds these with an ad-hoc signature; SideStore reads them when it
+     re-signs and rewrites the group to group.com.idanreed.iwilldo.<TEAMID>.
+     The code resolves the signed ID at run time (IWillDoKit/AppGroup.swift). -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.idanreed.iwilldo</string>
+	</array>
+</dict>
+</plist>

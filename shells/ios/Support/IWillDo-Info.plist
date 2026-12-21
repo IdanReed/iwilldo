@@ -13,6 +13,29 @@
 	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<!-- The app's URL scheme: the OIDC redirect (Auth Code + PKCE via
+	     ASWebAuthenticationSession, com.idanreed.iwilldo:/oauth2redirect) and
+	     the widget's links (com.idanreed.iwilldo://plan, ://capture). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.idanreed.iwilldo</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.idanreed.iwilldo</string>
+			</array>
+		</dict>
+	</array>
+	<!-- BGAppRefreshTask sync. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.idanreed.iwilldo.sync</string>
+	</array>
 	<!-- No App Transport Security exception: the release app is https only.
 	     A debug build adds IWillDo-Info.debug.plist's keys (plain HTTP to local
 	     addresses, for test and dev servers). -->
