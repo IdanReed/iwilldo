@@ -143,11 +143,9 @@ fn readme(report: &Report) -> String {
         o.push_str(&format!("- `spaces/{}/`: {}\n", s.id, s.name));
     }
     o.push('\n');
-    o.push_str(
-        &report
-            .to_markdown()
-            .replacen("# Import report", "## Import report", 1),
-    );
+    // The report one heading level down.
+    let summary = report.to_markdown().replace("\n## ", "\n### ");
+    o.push_str(&summary.replacen("# Import report", "## Import report", 1));
     o
 }
 

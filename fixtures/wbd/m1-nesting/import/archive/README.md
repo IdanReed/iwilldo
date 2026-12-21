@@ -21,7 +21,7 @@ Spaces:
 
 Imported at 2026-12-22 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 
-## Imported
+### Imported
 
 - 4 users (0 with an OIDC subject), 1 spaces, 4 memberships
 - 3 agents (1 revoked) with 2 token hashes
@@ -34,14 +34,14 @@ Imported at 2026-12-22 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 |---|---|---|---|---|---|---|---|
 | Home (`01a29710-82b1-7b64-96e7-e7f98568fee5`) | 4 | 6 | 8 | 14 | 3 | 10 | 448 |
 
-## Archived (legacy archive)
+### Archived (legacy archive)
 
 - 3 notes (1 trashed), 2 comments
 - 0 attachments (0 bytes, 0 index rows)
 - 0 mindmaps with 0 nodes
 - 9 rows of times and durations
 
-## Converted
+### Converted
 
 - roles: admin → member × 1
 - roles: editor → member × 1
@@ -52,7 +52,7 @@ Imported at 2026-12-22 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 - trashed task "Try trail shoes" (`01a29710-842a-70cd-a5f0-54b15266bb91`): section `01a29710-8429-7a02-903c-4af4f6808d36` is gone, put into the inbox
 - trashed task "Return old pair" (`01a29710-842e-7ed4-8a6c-a8f99d3ec76a`): section `01a29710-8429-7a02-903c-4af4f6808d36` is gone, put into the inbox
 
-## Skipped
+### Skipped
 
 - deleted space "(name not kept)" (`01a29710-8371-7cf3-891e-01daa5da2a79`): 1 tasks, 0 in the trash
 - 1 plain API token(s) of owner@example.test (only agent tokens carry over)
@@ -63,6 +63,6 @@ Imported at 2026-12-22 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 - trash row of "Meditate" (`569cfb18-c424-5360-8eb1-18c11bc12254`): the task is live again, so the live one is imported
 - 1 built-in background photo links
 
-## Warnings
+### Warnings
 
 None.

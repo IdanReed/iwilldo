@@ -22,7 +22,7 @@ Spaces:
 
 Imported at 2026-12-21 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 
-## Imported
+### Imported
 
 - 4 users (0 with an OIDC subject), 2 spaces, 5 memberships
 - 3 agents (1 revoked) with 2 token hashes
@@ -36,21 +36,21 @@ Imported at 2026-12-21 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 | Home (`01a29493-93fc-7965-a5f5-751fb7a03022`) | 4 | 4 | 7 | 16 | 2 | 3 | 355 |
 | Studio (`01a29493-94ce-733a-b3bd-a07a395e7e47`) | 1 | 2 | 2 | 1 | 0 | 0 | 41 |
 
-## Archived (legacy archive)
+### Archived (legacy archive)
 
 - 1 notes (0 trashed), 3 comments
 - 1 attachments (28 bytes, 1 index rows)
 - 1 mindmaps with 2 nodes
 - 3 rows of times and durations
 
-## Converted
+### Converted
 
 - roles: admin → member × 1
 - roles: editor → member × 1
 - roles: viewer → member × 1
 - trashed task "Post job ad" (`01a29493-95cb-7dff-8c5c-527b173a3dec`): section `01a29493-9574-7c84-a920-0766ee2490bd` is gone, put into the inbox
 
-## Skipped
+### Skipped
 
 - 1 plain API token(s) of owner@example.test (only agent tokens carry over)
 - 1 plain API token(s) of partner@example.test (only agent tokens carry over)
@@ -59,6 +59,6 @@ Imported at 2026-12-21 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 - pending invite of pending@example.test as editor to space `01a29493-93fc-7965-a5f5-751fb7a03022` (invite again by username)
 - 2 built-in background photo links
 
-## Warnings
+### Warnings
 
 None.

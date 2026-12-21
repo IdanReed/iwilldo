@@ -22,7 +22,7 @@ Spaces:
 
 Imported at 2026-12-22 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 
-## Imported
+### Imported
 
 - 4 users (0 with an OIDC subject), 2 spaces, 5 memberships
 - 6 agents (2 revoked) with 4 token hashes
@@ -36,19 +36,19 @@ Imported at 2026-12-22 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 | Home (`01a29710-a39d-768f-bbf2-f32efbef16e9`) | 3 | 4 | 7 | 12 | 0 | 1 | 265 |
 | Shared studio (`01a29710-a451-7b2a-8b11-cc3c7e41e073`) | 2 | 2 | 2 | 2 | 0 | 0 | 54 |
 
-## Archived (legacy archive)
+### Archived (legacy archive)
 
 - 1 notes (0 trashed), 5 comments
 - 6 attachments (321 bytes, 10 index rows)
 - 1 mindmaps with 7 nodes
 - 6 rows of times and durations
 
-## Converted
+### Converted
 
 - roles: admin → member × 2
 - roles: editor → member × 1
 
-## Skipped
+### Skipped
 
 - 2 plain API token(s) of owner@example.test (only agent tokens carry over)
 - 1 plain API token(s) of partner@example.test (only agent tokens carry over)
@@ -59,6 +59,6 @@ Imported at 2026-12-22 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 - 2 built-in background photo links
 - 1 rows of `main.space_public_links`
 
-## Warnings
+### Warnings
 
 None.
