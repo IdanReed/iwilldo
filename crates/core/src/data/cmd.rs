@@ -29,9 +29,9 @@ pub(crate) fn store(
 
 pub(crate) fn auth(
     op: AuthOperation,
-    then: impl FnOnce(AuthResult) -> DataInternal + Send + 'static,
+    then: impl FnOnce(Box<AuthResult>) -> DataInternal + Send + 'static,
 ) -> Cmd {
-    Command::request_from_shell(op).then_send(move |r| event(then(r)))
+    Command::request_from_shell(op).then_send(move |r| event(then(Box::new(r))))
 }
 
 /// Ask for the time, then continue with `pending`.
@@ -103,7 +103,10 @@ pub(crate) fn timer(model: &mut Model, kind: TimerKind, millis: u64) -> Cmd {
 pub enum HttpOutcome<T> {
     Ok(T),
     /// The server answered with an error status.
-    Status { code: u16, body: String },
+    Status {
+        code: u16,
+        body: String,
+    },
     /// The request never completed (offline, timeout, bad URL).
     Transport(String),
     /// A success status whose body didn't decode.

@@ -19,7 +19,10 @@ fn shell() -> Shell {
 fn facts(space: &SpaceData) -> BTreeSet<String> {
     let section = |id: Id| {
         space.sections.get(&id).map_or("?".to_owned(), |s| {
-            let p = space.projects.get(&s.project).map_or("?", |p| p.title.as_str());
+            let p = space
+                .projects
+                .get(&s.project)
+                .map_or("?", |p| p.title.as_str());
             format!("{p}/{}", s.title)
         })
     };
@@ -34,7 +37,12 @@ fn facts(space: &SpaceData) -> BTreeSet<String> {
     };
     let mut out = BTreeSet::new();
     for f in space.folders.values() {
-        out.insert(format!("folder {} in {} @{}", f.title, tree_name(f.parent), f.key));
+        out.insert(format!(
+            "folder {} in {} @{}",
+            f.title,
+            tree_name(f.parent),
+            f.key
+        ));
     }
     for p in space.projects.values() {
         out.insert(format!(
@@ -112,7 +120,9 @@ fn round_trip<T>(
     op: impl FnOnce(&SpaceData, &mut ops::Ctx) -> iwilldo_domain::DomainResult<(T, Vec<Write>)>,
 ) -> T {
     let before = facts(shell.space());
-    let value = shell.commit(Some(label), op).expect("the operation applies");
+    let value = shell
+        .commit(Some(label), op)
+        .expect("the operation applies");
     let after = facts(shell.space());
     assert_ne!(before, after, "{label}: the operation changed something");
     assert_eq!(shell.toast().as_deref(), Some(label));
@@ -179,7 +189,10 @@ fn a_batch_is_one_tick_persisted_and_queued() {
     assert!(changes.iter().all(|c| c.id == task));
     assert_eq!(shell.store.outbox.len(), outbox + changes.len());
     assert_eq!(shell.space().tasks[&task].title, "Buy milk");
-    assert_eq!(data::sync_vm(&shell.model).pending as usize, shell.store.outbox.len());
+    assert_eq!(
+        data::sync_vm(&shell.model).pending as usize,
+        shell.store.outbox.len()
+    );
     assert_consistent(&shell);
 }
 
@@ -325,7 +338,8 @@ fn undo_and_redo_trash_restore_and_purge() {
     let mut shell = shell();
     let task = shell.create_task("Old");
     shell.commit(None, |d, c| {
-        let item = ops::add_checklist_item(d, c, ChecklistParent::Task(task), "step", Position::Last)?;
+        let item =
+            ops::add_checklist_item(d, c, ChecklistParent::Task(task), "step", Position::Last)?;
         Ok(((), item.writes))
     });
     round_trip(&mut shell, "Task \"Old\" was trashed", |d, c| {
@@ -495,7 +509,9 @@ fn a_chain_of_steps_undoes_and_redoes_in_order() {
             .map(|c| ((), c.writes))
     });
     states.push(facts(shell.space()));
-    shell.commit(None, |d, c| ops::toggle_done(d, c, &[task]).map(|w| ((), w)));
+    shell.commit(None, |d, c| {
+        ops::toggle_done(d, c, &[task]).map(|w| ((), w))
+    });
     states.push(facts(shell.space()));
     for expected in states.iter().rev().skip(1) {
         shell.undo();
@@ -516,7 +532,9 @@ fn a_chain_of_steps_undoes_and_redoes_in_order() {
 fn a_new_step_clears_redo() {
     let mut shell = shell();
     let task = shell.create_task("A");
-    shell.commit(None, |d, c| ops::toggle_done(d, c, &[task]).map(|w| ((), w)));
+    shell.commit(None, |d, c| {
+        ops::toggle_done(d, c, &[task]).map(|w| ((), w))
+    });
     shell.undo();
     assert_eq!(shell.undo_depth(), (1, 1));
     shell.create_task("B");
@@ -528,7 +546,9 @@ fn history_keeps_a_hundred_steps() {
     let mut shell = shell();
     let task = shell.create_task("A");
     for _ in 0..120 {
-        shell.commit(None, |d, c| ops::toggle_done(d, c, &[task]).map(|w| ((), w)));
+        shell.commit(None, |d, c| {
+            ops::toggle_done(d, c, &[task]).map(|w| ((), w))
+        });
     }
     assert_eq!(shell.undo_depth(), (100, 0));
 }
@@ -559,13 +579,7 @@ fn undo_refuses_a_step_changed_on_another_device_and_goes_on_to_the_one_before()
         shell.store.local_seq += 1;
         let seq = shell.store.local_seq;
         shell.store.feed.push((seq, space, change.clone()));
-        shell
-            .store
-            .spaces
-            .get_mut(&space)
-            .unwrap()
-            .1
-            .apply(change);
+        shell.store.spaces.get_mut(&space).unwrap().1.apply(change);
     }
     shell.send(iwilldo_core::event::Event::App(
         iwilldo_core::event::AppEvent::ReplicaChanged,
@@ -587,7 +601,9 @@ fn undo_refuses_a_step_changed_on_another_device_and_goes_on_to_the_one_before()
 fn an_older_toast_loses_its_undo_when_history_moves_on() {
     let mut shell = shell();
     let task = shell.create_task("A");
-    shell.commit(Some("Trashed"), |d, c| ops::trash(d, c, &[task]).map(|w| ((), w)));
+    shell.commit(Some("Trashed"), |d, c| {
+        ops::trash(d, c, &[task]).map(|w| ((), w))
+    });
     assert!(data::toast_vm(&shell.model).unwrap().undo);
     let other = shell.create_task("B");
     let toast = data::toast_vm(&shell.model).unwrap();
@@ -600,7 +616,9 @@ fn an_older_toast_loses_its_undo_when_history_moves_on() {
 fn toasts_expire() {
     let mut shell = shell();
     let task = shell.create_task("A");
-    shell.commit(Some("Trashed"), |d, c| ops::trash(d, c, &[task]).map(|w| ((), w)));
+    shell.commit(Some("Trashed"), |d, c| {
+        ops::trash(d, c, &[task]).map(|w| ((), w))
+    });
     let id = data::toast_vm(&shell.model).unwrap().id;
     shell.fire_timers_of(5_000);
     assert!(data::toast_vm(&shell.model).is_none());

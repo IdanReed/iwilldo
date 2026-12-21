@@ -9,28 +9,54 @@ use iwilldo_sync::api::{
     Agent, AgentBody, Invite, InviteBody, Me, NewAgent, ProfileBody, SpaceNameBody,
 };
 
+use super::DataInternal;
 use super::account::{self, Waiter};
 use super::cmd::{self, Http, HttpOutcome};
 use super::prefs::keys;
 use super::sync::{self, Problem};
-use super::DataInternal;
 use crate::{Cmd, Model};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApiCall {
     Me,
-    SetProfile { name: String, color: Option<String> },
+    SetProfile {
+        name: String,
+        color: Option<String>,
+    },
     /// `first`: the automatic "Personal" space after the first sync.
-    CreateSpace { name: String, first: bool },
-    RenameSpace { space: SpaceId, name: String },
-    DeleteSpace { space: SpaceId },
-    Invites { space: SpaceId },
-    Invite { space: SpaceId, username: String },
-    CancelInvite { space: SpaceId, username: String },
-    RemoveMember { space: SpaceId, user: UserId },
+    CreateSpace {
+        name: String,
+        first: bool,
+    },
+    RenameSpace {
+        space: SpaceId,
+        name: String,
+    },
+    DeleteSpace {
+        space: SpaceId,
+    },
+    Invites {
+        space: SpaceId,
+    },
+    Invite {
+        space: SpaceId,
+        username: String,
+    },
+    CancelInvite {
+        space: SpaceId,
+        username: String,
+    },
+    RemoveMember {
+        space: SpaceId,
+        user: UserId,
+    },
     Agents,
-    CreateAgent { name: String },
-    RevokeAgent { agent: AgentId },
+    CreateAgent {
+        name: String,
+    },
+    RevokeAgent {
+        agent: AgentId,
+    },
 }
 
 /// A call in flight: the account it was made for, and whether a 401
@@ -45,7 +71,10 @@ pub struct ApiTag {
 /// Starts a call (signed in only).
 pub(crate) fn call(model: &mut Model, call: ApiCall) -> Cmd {
     if model.data.account.session.is_none() {
-        if !matches!(call, ApiCall::Me | ApiCall::Agents | ApiCall::Invites { .. }) {
+        if !matches!(
+            call,
+            ApiCall::Me | ApiCall::Agents | ApiCall::Invites { .. }
+        ) {
             model.data.settings.error = Some("Sign in first".to_owned());
         }
         return Command::done();
@@ -69,10 +98,7 @@ fn segment(s: &str) -> String {
             if c.is_ascii_alphanumeric() || "-._~@".contains(c) {
                 c.to_string()
             } else {
-                c.to_string()
-                    .bytes()
-                    .map(|b| format!("%{b:02X}"))
-                    .collect()
+                c.to_string().bytes().map(|b| format!("%{b:02X}")).collect()
             }
         })
         .collect()
@@ -102,11 +128,9 @@ fn route(call: &ApiCall) -> (Method, String, Option<serde_json::Value>) {
             json(serde_json::to_value(SpaceNameBody { name: name.clone() })),
         ),
         ApiCall::DeleteSpace { space } => (Method::DELETE, format!("/api/v1/spaces/{space}"), None),
-        ApiCall::Invites { space } => (
-            Method::GET,
-            format!("/api/v1/spaces/{space}/invites"),
-            None,
-        ),
+        ApiCall::Invites { space } => {
+            (Method::GET, format!("/api/v1/spaces/{space}/invites"), None)
+        }
         ApiCall::Invite { space, username } => (
             Method::POST,
             format!("/api/v1/spaces/{space}/invites"),
@@ -160,7 +184,7 @@ pub(crate) fn send(tag: ApiTag, model: &mut Model) -> Cmd {
     }
     builder
         .build()
-        .then_send(move |r| cmd::event(DataInternal::Api(tag, r.into())))
+        .then_send(move |r| cmd::event(DataInternal::Api(Box::new(tag), Box::new(r.into()))))
 }
 
 fn done(model: &mut Model) -> Cmd {
@@ -195,8 +219,10 @@ pub(crate) fn on_answer(tag: ApiTag, outcome: HttpOutcome<Vec<u8>>, model: &mut 
             let _ = done(model);
             match answered(&tag.call, &body, model) {
                 Ok(cmd) => {
-                    if !matches!(tag.call, ApiCall::Me | ApiCall::Agents | ApiCall::Invites { .. })
-                    {
+                    if !matches!(
+                        tag.call,
+                        ApiCall::Me | ApiCall::Agents | ApiCall::Invites { .. }
+                    ) {
                         model.data.settings.error = None;
                     }
                     cmd

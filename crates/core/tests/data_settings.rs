@@ -32,13 +32,19 @@ fn error(shell: &Shell) -> Option<String> {
 #[test]
 fn signing_in_shows_progress_then_the_account() {
     let mut shell = Shell::new().start();
-    assert_eq!(data::settings_vm(&shell.model).account, AccountVm::SignedOut);
+    assert_eq!(
+        data::settings_vm(&shell.model).account,
+        AccountVm::SignedOut
+    );
     shell.park_auth = true;
     shell.sign_in_result = AuthResult::Session {
         session: session(shell.now_ms + 3_600_000),
     };
     settings(&mut shell, SettingsEvent::SignIn);
-    assert_eq!(data::settings_vm(&shell.model).account, AccountVm::SigningIn);
+    assert_eq!(
+        data::settings_vm(&shell.model).account,
+        AccountVm::SigningIn
+    );
     let AuthOperation::SignIn {
         issuer,
         client_id,
@@ -89,7 +95,10 @@ fn mobile_sign_in_uses_the_custom_scheme() {
 fn a_cancelled_or_failed_sign_in_stays_signed_out() {
     let mut shell = Shell::new().start();
     settings(&mut shell, SettingsEvent::SignIn);
-    assert_eq!(data::settings_vm(&shell.model).account, AccountVm::SignedOut);
+    assert_eq!(
+        data::settings_vm(&shell.model).account,
+        AccountVm::SignedOut
+    );
     assert_eq!(error(&shell), None);
     shell.sign_in_result = AuthResult::Error {
         message: "the browser closed".to_owned(),
@@ -105,9 +114,12 @@ fn a_cancelled_or_failed_sign_in_stays_signed_out() {
 #[test]
 fn sign_out_asks_first_then_wipes_the_replica_and_keeps_preferences() {
     let (mut shell, _server) = owner();
-    settings(&mut shell, SettingsEvent::SetTheme {
-        theme: ThemeChoice::Dark,
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::SetTheme {
+            theme: ThemeChoice::Dark,
+        },
+    );
     shell.create_task("Unsynced");
     settings(&mut shell, SettingsEvent::SignOut);
     let Some(DialogVm::Confirm {
@@ -136,7 +148,10 @@ fn sign_out_asks_first_then_wipes_the_replica_and_keeps_preferences() {
     assert!(shell.store.spaces.is_empty());
     assert!(shell.store.outbox.is_empty());
     assert!(shell.stored_session.is_none());
-    assert_eq!(data::settings_vm(&shell.model).account, AccountVm::SignedOut);
+    assert_eq!(
+        data::settings_vm(&shell.model).account,
+        AccountVm::SignedOut
+    );
     assert_eq!(data::sync_vm(&shell.model).state, SyncState::SignedOut);
     assert_eq!(data::theme_vm(&shell.model).choice, ThemeChoice::Dark);
     assert_eq!(shell.undo_depth(), (0, 0));
@@ -145,10 +160,13 @@ fn sign_out_asks_first_then_wipes_the_replica_and_keeps_preferences() {
 #[test]
 fn the_server_can_change_only_in_debug_builds() {
     let mut shell = Shell::new().start();
-    settings(&mut shell, SettingsEvent::SetServer {
-        url: "http://localhost:8080".into(),
-        issuer: "http://localhost:9000/".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::SetServer {
+            url: "http://localhost:8080".into(),
+            issuer: "http://localhost:9000/".into(),
+        },
+    );
     assert_eq!(
         error(&shell).as_deref(),
         Some("Only debug builds can change the server")
@@ -158,18 +176,24 @@ fn the_server_can_change_only_in_debug_builds() {
     let mut shell = Shell::new();
     shell.platform.debug = true;
     let mut shell = shell.start();
-    settings(&mut shell, SettingsEvent::SetServer {
-        url: "ftp://nope".into(),
-        issuer: "http://localhost:9000/".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::SetServer {
+            url: "ftp://nope".into(),
+            issuer: "http://localhost:9000/".into(),
+        },
+    );
     assert_eq!(
         error(&shell).as_deref(),
         Some("Server: Use an http:// or https:// address")
     );
-    settings(&mut shell, SettingsEvent::SetServer {
-        url: "http://localhost:8080/".into(),
-        issuer: "http://localhost:9000/".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::SetServer {
+            url: "http://localhost:8080/".into(),
+            issuer: "http://localhost:9000/".into(),
+        },
+    );
     assert_eq!(error(&shell), None);
     let vm = data::settings_vm(&shell.model);
     assert_eq!(vm.server_url, "http://localhost:8080");
@@ -191,15 +215,21 @@ fn switching_spaces() {
     let vm = data::space_vm(&shell.model).unwrap();
     assert_eq!(vm.others.len(), 1);
     let other = vm.others[0].id.clone();
-    settings(&mut shell, SettingsEvent::SwitchSpace {
-        space: other.clone(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::SwitchSpace {
+            space: other.clone(),
+        },
+    );
     assert_ne!(shell.space_id(), first);
     assert_eq!(shell.space_id().to_string(), other);
     assert_eq!(shell.store.prefs[keys::SPACE], other);
-    settings(&mut shell, SettingsEvent::SwitchSpace {
-        space: "not-a-space".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::SwitchSpace {
+            space: "not-a-space".into(),
+        },
+    );
     assert_eq!(error(&shell).as_deref(), Some("That space isn't available"));
 }
 
@@ -208,9 +238,12 @@ fn creating_a_space_switches_to_it_once_synced() {
     let (mut shell, mut server) = owner();
     settings(&mut shell, SettingsEvent::CreateSpace { name: "  ".into() });
     assert_eq!(error(&shell).as_deref(), Some("The name can't be empty"));
-    settings(&mut shell, SettingsEvent::CreateSpace {
-        name: " Work ".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::CreateSpace {
+            name: " Work ".into(),
+        },
+    );
     shell.serve(&mut server);
     assert_eq!(error(&shell), None);
     assert_eq!(shell.toast().as_deref(), Some("Created “Work”"));
@@ -222,25 +255,40 @@ fn creating_a_space_switches_to_it_once_synced() {
 #[test]
 fn the_owner_renames_invites_and_removes_members() {
     let (mut shell, mut server) = owner();
-    settings(&mut shell, SettingsEvent::RenameSpace {
-        name: "Our home".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::RenameSpace {
+            name: "Our home".into(),
+        },
+    );
     shell.serve(&mut server);
     assert_eq!(data::space_vm(&shell.model).unwrap().name, "Our home");
 
-    settings(&mut shell, SettingsEvent::Invite {
-        username: "@dana".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::Invite {
+            username: "@dana".into(),
+        },
+    );
     shell.serve(&mut server);
     assert_eq!(shell.toast().as_deref(), Some("Invited dana"));
     let space = data::settings_vm(&shell.model).space.unwrap();
     assert!(space.is_owner);
     assert_eq!(space.invites, vec!["dana".to_owned()]);
-    settings(&mut shell, SettingsEvent::CancelInvite {
-        username: "dana".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::CancelInvite {
+            username: "dana".into(),
+        },
+    );
     shell.serve(&mut server);
-    assert!(data::settings_vm(&shell.model).space.unwrap().invites.is_empty());
+    assert!(
+        data::settings_vm(&shell.model)
+            .space
+            .unwrap()
+            .invites
+            .is_empty()
+    );
     assert!(server.invites.is_empty());
 
     let members = data::settings_vm(&shell.model).space.unwrap().members;
@@ -250,13 +298,19 @@ fn the_owner_renames_invites_and_removes_members() {
     assert_eq!(members[1].chip.short, "N");
     assert_eq!(members[1].email, "noa@example.com");
 
-    settings(&mut shell, SettingsEvent::RemoveMember {
-        user: me_id().to_string(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::RemoveMember {
+            user: me_id().to_string(),
+        },
+    );
     assert_eq!(error(&shell).as_deref(), Some("The owner can't be removed"));
-    settings(&mut shell, SettingsEvent::RemoveMember {
-        user: partner_id().to_string(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::RemoveMember {
+            user: partner_id().to_string(),
+        },
+    );
     let Some(DialogVm::Confirm { title, .. }) = data::confirm_dialog(&shell.model) else {
         panic!("a confirmation")
     };
@@ -264,7 +318,10 @@ fn the_owner_renames_invites_and_removes_members() {
     let command = data::answer_confirm(&mut shell.model, true);
     shell.run(command);
     shell.serve(&mut server);
-    assert_eq!(data::settings_vm(&shell.model).space.unwrap().members.len(), 1);
+    assert_eq!(
+        data::settings_vm(&shell.model).space.unwrap().members.len(),
+        1
+    );
     assert!(!data::space_vm(&shell.model).unwrap().shared);
 }
 
@@ -278,7 +335,9 @@ fn a_member_who_isnt_the_owner_is_refused_locally() {
         .start();
     shell.serve(&mut server);
     for event in [
-        SettingsEvent::RenameSpace { name: "Mine".into() },
+        SettingsEvent::RenameSpace {
+            name: "Mine".into(),
+        },
         SettingsEvent::DeleteSpace,
         SettingsEvent::Invite {
             username: "x".into(),
@@ -288,7 +347,10 @@ fn a_member_who_isnt_the_owner_is_refused_locally() {
         },
     ] {
         settings(&mut shell, event);
-        assert_eq!(error(&shell).as_deref(), Some("Only the space's owner can do that"));
+        assert_eq!(
+            error(&shell).as_deref(),
+            Some("Only the space's owner can do that")
+        );
         shell.model.data_clear_error_for_tests();
     }
     assert!(data::confirm_dialog(&shell.model).is_none());
@@ -299,8 +361,7 @@ fn a_member_who_isnt_the_owner_is_refused_locally() {
 fn deleting_a_space_asks_then_drops_it() {
     let (mut shell, mut server) = owner();
     settings(&mut shell, SettingsEvent::DeleteSpace);
-    let Some(DialogVm::Confirm { title, confirm, .. }) = data::confirm_dialog(&shell.model)
-    else {
+    let Some(DialogVm::Confirm { title, confirm, .. }) = data::confirm_dialog(&shell.model) else {
         panic!("a confirmation")
     };
     assert_eq!(title, "Delete “Home”?");
@@ -319,18 +380,24 @@ fn deleting_a_space_asks_then_drops_it() {
 #[test]
 fn the_profile_is_validated_and_saved() {
     let (mut shell, mut server) = owner();
-    settings(&mut shell, SettingsEvent::SetProfile {
-        name: "Idan R".into(),
-        color: "chartreuse".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::SetProfile {
+            name: "Idan R".into(),
+            color: "chartreuse".into(),
+        },
+    );
     assert_eq!(
         error(&shell).as_deref(),
         Some("Pick a colour from the list or #rrggbb")
     );
-    settings(&mut shell, SettingsEvent::SetProfile {
-        name: "Idan R".into(),
-        color: "#12ab34".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::SetProfile {
+            name: "Idan R".into(),
+            color: "#12ab34".into(),
+        },
+    );
     shell.serve(&mut server);
     assert_eq!(error(&shell), None);
     assert_eq!(shell.toast().as_deref(), Some("Profile saved"));
@@ -347,9 +414,12 @@ fn a_new_token_is_shown_once() {
     shell.run(command);
     shell.serve(&mut server);
     assert!(data::settings_vm(&shell.model).tokens.is_empty());
-    settings(&mut shell, SettingsEvent::CreateToken {
-        name: "Claude Code".into(),
-    });
+    settings(
+        &mut shell,
+        SettingsEvent::CreateToken {
+            name: "Claude Code".into(),
+        },
+    );
     shell.serve(&mut server);
     let vm = data::settings_vm(&shell.model);
     assert_eq!(vm.new_token.as_deref(), Some("iwd_secret_1"));
@@ -369,11 +439,13 @@ fn a_new_token_is_shown_once() {
 fn server_errors_and_offline_land_in_the_settings_error() {
     let (mut shell, mut server) = owner();
     // Someone else became the owner on the server meanwhile.
-    server.spaces.get_mut(&shared()).unwrap().info.members[0].role =
-        iwilldo_domain::Role::Member;
-    settings(&mut shell, SettingsEvent::RenameSpace {
-        name: "Ours".into(),
-    });
+    server.spaces.get_mut(&shared()).unwrap().info.members[0].role = iwilldo_domain::Role::Member;
+    settings(
+        &mut shell,
+        SettingsEvent::RenameSpace {
+            name: "Ours".into(),
+        },
+    );
     shell.serve(&mut server);
     assert_eq!(
         error(&shell).as_deref(),
@@ -397,13 +469,21 @@ fn settings_events_before_the_load_wait_for_it() {
     let mut shell = Shell::new().with_local_space("Personal");
     shell.park_store = true;
     let platform = shell.platform.clone();
-    shell.send(Event::App(iwilldo_core::event::AppEvent::Start { platform }));
-    settings(&mut shell, SettingsEvent::SwitchSpace {
-        space: fixture_id(0x5_0001).to_string(),
-    });
+    shell.send(Event::App(iwilldo_core::event::AppEvent::Start {
+        platform,
+    }));
+    settings(
+        &mut shell,
+        SettingsEvent::SwitchSpace {
+            space: fixture_id(0x5_0001).to_string(),
+        },
+    );
     shell.resolve_store();
     assert_eq!(error(&shell), None);
-    assert_eq!(shell.store.prefs[keys::SPACE], fixture_id(0x5_0001).to_string());
+    assert_eq!(
+        shell.store.prefs[keys::SPACE],
+        fixture_id(0x5_0001).to_string()
+    );
 }
 
 /// Test-only: clear the settings error between checks.
@@ -416,9 +496,6 @@ impl ClearError for iwilldo_core::Model {
         // A successful local action clears it; switching to the current
         // space is one.
         let space = data::space_id(self).unwrap().to_string();
-        let _ = data::update(
-            Event::Settings(SettingsEvent::SwitchSpace { space }),
-            self,
-        );
+        let _ = data::update(Event::Settings(SettingsEvent::SwitchSpace { space }), self);
     }
 }

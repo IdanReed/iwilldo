@@ -232,7 +232,10 @@ pub(crate) fn on_outbox(tag: RoundTag, result: StoreResult, model: &mut Model) -
         return Command::done();
     }
     let StoreResult::Outbox(batch) = result else {
-        return fail(Problem::Failed("couldn't read the outbox".to_owned()), model);
+        return fail(
+            Problem::Failed("couldn't read the outbox".to_owned()),
+            model,
+        );
     };
     if let Some(round) = &mut model.data.sync.round {
         round.batch = batch;
@@ -282,8 +285,7 @@ fn request(model: &Model) -> SyncRequest {
 }
 
 fn post(model: &mut Model) -> Cmd {
-    let (Some(session), Some(round)) = (&model.data.account.session, &model.data.sync.round)
-    else {
+    let (Some(session), Some(round)) = (&model.data.account.session, &model.data.sync.round) else {
         return Command::done();
     };
     let tag = round.tag;
@@ -311,7 +313,7 @@ fn post(model: &mut Model) -> Cmd {
         Ok(builder) => builder
             .expect_json::<SyncResponse>()
             .build()
-            .then_send(move |r| cmd::event(DataInternal::SyncAnswered(tag, r.into()))),
+            .then_send(move |r| cmd::event(DataInternal::SyncAnswered(tag, Box::new(r.into())))),
         Err(e) => fail(Problem::Failed(e.to_string()), model),
     }
 }
@@ -419,7 +421,11 @@ fn dataset_changed(outcome: ResponseOutcome, model: &mut Model) -> Cmd {
             model.data.sync.exported = Some((path.clone(), *n));
             format!(
                 "The server's data was replaced. {n} unsynced {} saved to {path}",
-                if *n == 1 { "change was" } else { "changes were" }
+                if *n == 1 {
+                    "change was"
+                } else {
+                    "changes were"
+                }
             )
         }
         None => "The server's data was replaced; this device now shows it".to_owned(),
@@ -548,8 +554,7 @@ fn end_round(model: &mut Model) {
 
 fn finish(model: &mut Model) -> Cmd {
     end_round(model);
-    let first_space = if model.data.replica.memberships.is_empty() && !model.data.sync.first_space
-    {
+    let first_space = if model.data.replica.memberships.is_empty() && !model.data.sync.first_space {
         model.data.sync.first_space = true;
         api::call(
             model,

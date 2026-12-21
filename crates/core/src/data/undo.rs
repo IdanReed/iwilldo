@@ -52,7 +52,12 @@ pub(crate) struct Step {
 }
 
 impl Step {
-    pub fn record(space: SpaceId, label: Option<String>, data: &SpaceData, writes: &[Write]) -> Step {
+    pub fn record(
+        space: SpaceId,
+        label: Option<String>,
+        data: &SpaceData,
+        writes: &[Write],
+    ) -> Step {
         let mut created = BTreeSet::new();
         let mut deleted = BTreeMap::new();
         let writes: Vec<Write> = writes
@@ -97,9 +102,11 @@ impl Step {
             .chain(self.deleted.keys())
             .copied()
             .collect();
-        self.before.extend(next.before.into_iter().filter(|(id, key, _)| {
-            !written.contains(&(*id, *key)) && !whole.contains(id)
-        }));
+        self.before.extend(
+            next.before
+                .into_iter()
+                .filter(|(id, key, _)| !written.contains(&(*id, *key)) && !whole.contains(id)),
+        );
         self.created.extend(next.created);
         for (id, fields) in next.deleted {
             self.deleted.entry(id).or_insert(fields);
@@ -201,7 +208,10 @@ impl History {
 pub(crate) fn undo(model: &mut Model) -> Cmd {
     loop {
         let Some(step) = model.data.history.undo.pop() else {
-            model.data.toasts.show(strings::NOTHING_TO_UNDO.to_owned(), false);
+            model
+                .data
+                .toasts
+                .show(strings::NOTHING_TO_UNDO.to_owned(), false);
             return Command::done();
         };
         if model.data.replica.spaces.contains_key(&step.space) {
@@ -213,7 +223,10 @@ pub(crate) fn undo(model: &mut Model) -> Cmd {
 pub(crate) fn redo(model: &mut Model) -> Cmd {
     loop {
         let Some(step) = model.data.history.redo.pop() else {
-            model.data.toasts.show(strings::NOTHING_TO_REDO.to_owned(), false);
+            model
+                .data
+                .toasts
+                .show(strings::NOTHING_TO_REDO.to_owned(), false);
             return Command::done();
         };
         if model.data.replica.spaces.contains_key(&step.space) {
@@ -564,12 +577,21 @@ fn rewrite_ids(value: &mut serde_json::Value, map: &BTreeMap<String, String>) ->
             }
             None => false,
         },
-        serde_json::Value::Array(items) => items
-            .iter_mut()
-            .fold(false, |acc, v| rewrite_ids(v, map) || acc),
-        serde_json::Value::Object(fields) => fields
-            .values_mut()
-            .fold(false, |acc, v| rewrite_ids(v, map) || acc),
+        // Every element is rewritten (no short-circuit).
+        serde_json::Value::Array(items) => {
+            let mut changed = false;
+            for v in items {
+                changed |= rewrite_ids(v, map);
+            }
+            changed
+        }
+        serde_json::Value::Object(fields) => {
+            let mut changed = false;
+            for v in fields.values_mut() {
+                changed |= rewrite_ids(v, map);
+            }
+            changed
+        }
         _ => false,
     }
 }

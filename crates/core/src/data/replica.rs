@@ -366,7 +366,10 @@ pub(crate) fn compact(writes: Vec<Write>) -> Vec<Write> {
 /// first membership it holds, else the first space it holds.
 pub(crate) fn current_space(data: &super::Data) -> Option<SpaceId> {
     let replica = &data.replica;
-    if let Some(id) = data.prefs.get(keys::SPACE).and_then(|s| s.parse::<Id>().ok())
+    if let Some(id) = data
+        .prefs
+        .get(keys::SPACE)
+        .and_then(|s| s.parse::<Id>().ok())
         && replica.spaces.contains_key(&id)
     {
         return Some(id);
@@ -413,7 +416,10 @@ fn save(model: &Model, space: SpaceId, changes: Vec<Change>, last_hlc: Hlc) -> C
 
 pub(crate) fn on_saved(result: StoreResult, model: &mut Model) -> Cmd {
     if let StoreResult::Error(_) = result {
-        model.data.toasts.show(strings::SAVE_FAILED.to_owned(), false);
+        model
+            .data
+            .toasts
+            .show(strings::SAVE_FAILED.to_owned(), false);
     }
     Command::done()
 }

@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crux_core::Command;
 
-use super::cmd;
 use super::DataInternal;
+use super::cmd;
 use crate::effects::StoreOperation;
 use crate::{Cmd, Model};
 

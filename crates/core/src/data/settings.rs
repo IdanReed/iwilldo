@@ -16,9 +16,7 @@ use super::cmd;
 use super::prefs::keys;
 use super::{account, format, sync, vm};
 use crate::event::{SettingsEvent, ThemeChoice};
-use crate::view_model::{
-    AccountVm, DialogVm, MemberVm, SettingsVm, SpaceSettingsVm, TokenVm,
-};
+use crate::view_model::{AccountVm, DialogVm, MemberVm, SettingsVm, SpaceSettingsVm, TokenVm};
 use crate::{Cmd, Model};
 
 /// The project colour presets (`docs/fork/data-model.md`), also used for

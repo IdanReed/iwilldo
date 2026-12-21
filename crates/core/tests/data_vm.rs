@@ -33,7 +33,9 @@ fn task(shell: &mut Shell, title: &str, nature: Nature, assignee: Assignee) -> I
         ..NewTask::default()
     };
     shell
-        .commit(None, |d, c| ops::create_task(d, c, new).map(|c| (c.id, c.writes)))
+        .commit(None, |d, c| {
+            ops::create_task(d, c, new).map(|c| (c.id, c.writes))
+        })
         .unwrap()
 }
 
@@ -54,13 +56,30 @@ fn last_widget(shell: &Shell) -> TodayWidgetVm {
 fn planned() -> Shell {
     let mut shell = Shell::new().with_shared_space("Home").start();
     let a = task(&mut shell, "Pay rent", Nature::Red, Assignee::Unset);
-    let b = task(&mut shell, "Call the plumber", Nature::Unknown, Assignee::User(me_id()));
+    let b = task(
+        &mut shell,
+        "Call the plumber",
+        Nature::Unknown,
+        Assignee::User(me_id()),
+    );
     let c = task(&mut shell, "Water plants", Nature::Green, Assignee::Unset);
-    let d = task(&mut shell, "Noa's dentist", Nature::Unknown, Assignee::User(partner_id()));
-    let late = task(&mut shell, "Return the books", Nature::Unknown, Assignee::Unset);
+    let d = task(
+        &mut shell,
+        "Noa's dentist",
+        Nature::Unknown,
+        Assignee::User(partner_id()),
+    );
+    let late = task(
+        &mut shell,
+        "Return the books",
+        Nature::Unknown,
+        Assignee::Unset,
+    );
     schedule(&mut shell, &[a, b, c, d], 0);
     schedule(&mut shell, &[late], -2);
-    shell.commit(None, |dd, ctx| ops::toggle_done(dd, ctx, &[c]).map(|w| ((), w)));
+    shell.commit(None, |dd, ctx| {
+        ops::toggle_done(dd, ctx, &[c]).map(|w| ((), w))
+    });
     shell
 }
 
@@ -135,7 +154,10 @@ fn a_widget_toggle_finds_the_task_in_any_space() {
     shell.send(Event::Settings(SettingsEvent::SwitchSpace {
         space: home.to_string(),
     }));
-    assert_eq!(shell.space().tasks[&t].state, iwilldo_domain::TaskState::Done);
+    assert_eq!(
+        shell.space().tasks[&t].state,
+        iwilldo_domain::TaskState::Done
+    );
 }
 
 #[test]
@@ -197,7 +219,9 @@ fn settings_screens() {
     shell.serve(&mut server);
     snapshot!("settings__owner_new_token", data::settings_vm(&shell.model));
 
-    shell.send(Event::Settings(SettingsEvent::RenameSpace { name: String::new() }));
+    shell.send(Event::Settings(SettingsEvent::RenameSpace {
+        name: String::new(),
+    }));
     snapshot!("settings__error", data::settings_vm(&shell.model).error);
 
     shell.create_task("Unsynced");
@@ -217,7 +241,10 @@ fn settings_screens() {
     let mut debug = Shell::new();
     debug.platform.debug = true;
     let debug = debug.start();
-    snapshot!("settings__debug_signed_out", data::settings_vm(&debug.model));
+    snapshot!(
+        "settings__debug_signed_out",
+        data::settings_vm(&debug.model)
+    );
 }
 
 #[test]
@@ -228,6 +255,8 @@ fn text_edits_reach_the_widget() {
         title: Some("Pay the rent".into()),
         ..TaskPatch::default()
     };
-    shell.commit(None, |d, c| ops::update_tasks(d, c, &[(first, patch)]).map(|w| ((), w)));
+    shell.commit(None, |d, c| {
+        ops::update_tasks(d, c, &[(first, patch)]).map(|w| ((), w))
+    });
     assert_eq!(last_widget(&shell).rows[0].title, "Pay the rent");
 }

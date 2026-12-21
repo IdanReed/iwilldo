@@ -25,9 +25,6 @@
 
 mod account;
 mod api;
-#[cfg(any(test, feature = "testing"))]
-#[path = "testing.rs"]
-pub mod testing;
 mod cmd;
 mod format;
 mod lifecycle;
@@ -35,6 +32,9 @@ mod prefs;
 mod replica;
 mod settings;
 mod sync;
+#[cfg(any(test, feature = "testing"))]
+#[path = "testing.rs"]
+pub mod testing;
 mod undo;
 mod vm;
 
@@ -80,26 +80,32 @@ pub enum DataInternal {
     /// `Store::ApplyLocal` / `Store::SetPref` answered.
     Saved(effects::StoreResult),
     /// `Auth::Load`.
-    AuthLoaded(effects::AuthResult),
+    AuthLoaded(Box<effects::AuthResult>),
     /// `Auth::SignIn`.
-    SignedIn(u64, effects::AuthResult),
+    SignedIn(u64, Box<effects::AuthResult>),
     /// `Auth::Store` / an expiry's `Auth::SignOut` (nothing to do).
-    AuthDone(effects::AuthResult),
+    AuthDone(Box<effects::AuthResult>),
     /// A confirmed sign-out's `Auth::SignOut`.
-    SignedOut(u64, effects::AuthResult),
+    SignedOut(u64, Box<effects::AuthResult>),
     /// `Store::Reset` (then a fresh load).
     ResetDone(u64, effects::StoreResult),
     /// The token endpoint answered a refresh.
-    Refreshed(account::RefreshTag, cmd::HttpOutcome<account::TokenResponse>),
+    Refreshed(
+        account::RefreshTag,
+        Box<cmd::HttpOutcome<account::TokenResponse>>,
+    ),
     /// A sync round's steps.
     OutboxRead(sync::RoundTag, effects::StoreResult),
-    SyncAnswered(sync::RoundTag, cmd::HttpOutcome<iwilldo_sync::SyncResponse>),
+    SyncAnswered(
+        sync::RoundTag,
+        Box<cmd::HttpOutcome<iwilldo_sync::SyncResponse>>,
+    ),
     ResponseApplied(sync::RoundTag, effects::StoreResult),
     Acked(sync::RoundTag, effects::StoreResult),
     /// `Store::ChangesSince` (another desktop process wrote the replica).
     Feed(u64, effects::StoreResult),
     /// A management API call answered.
-    Api(api::ApiTag, cmd::HttpOutcome<Vec<u8>>),
+    Api(Box<api::ApiTag>, Box<cmd::HttpOutcome<Vec<u8>>>),
 }
 
 use crate::effects;
@@ -194,18 +200,18 @@ fn internal_event(event: DataInternal, model: &mut Model) -> Cmd {
         DataInternal::Now(time, pending) => lifecycle::on_now(time, pending, model),
         DataInternal::Timer(kind, generation) => lifecycle::on_timer(kind, generation, model),
         DataInternal::Saved(result) => replica::on_saved(result, model),
-        DataInternal::AuthLoaded(result) => account::on_auth_loaded(result, model),
-        DataInternal::SignedIn(epoch, result) => account::on_signed_in(epoch, result, model),
+        DataInternal::AuthLoaded(result) => account::on_auth_loaded(*result, model),
+        DataInternal::SignedIn(epoch, result) => account::on_signed_in(epoch, *result, model),
         DataInternal::AuthDone(_) => Command::done(),
         DataInternal::SignedOut(epoch, _) => account::on_signed_out(epoch, model),
         DataInternal::ResetDone(epoch, result) => account::on_reset(epoch, result, model),
-        DataInternal::Refreshed(tag, outcome) => account::on_refreshed(tag, outcome, model),
+        DataInternal::Refreshed(tag, outcome) => account::on_refreshed(tag, *outcome, model),
         DataInternal::OutboxRead(tag, result) => sync::on_outbox(tag, result, model),
-        DataInternal::SyncAnswered(tag, outcome) => sync::on_response(tag, outcome, model),
+        DataInternal::SyncAnswered(tag, outcome) => sync::on_response(tag, *outcome, model),
         DataInternal::ResponseApplied(tag, result) => sync::on_applied(tag, result, model),
         DataInternal::Acked(tag, result) => sync::on_acked(tag, result, model),
         DataInternal::Feed(epoch, result) => lifecycle::on_feed(epoch, result, model),
-        DataInternal::Api(tag, outcome) => api::on_answer(tag, outcome, model),
+        DataInternal::Api(tag, outcome) => api::on_answer(*tag, *outcome, model),
     }
 }
 

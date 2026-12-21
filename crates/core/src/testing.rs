@@ -329,8 +329,11 @@ impl FakeStore {
                     "{}/iwilldo-unsynced-{}-{first}-{last}.jsonl",
                     self.export_dir, self.dataset_id
                 );
-                let entries: Vec<(SpaceId, Change)> =
-                    self.outbox.iter().map(|(_, s, c)| (*s, c.clone())).collect();
+                let entries: Vec<(SpaceId, Change)> = self
+                    .outbox
+                    .iter()
+                    .map(|(_, s, c)| (*s, c.clone()))
+                    .collect();
                 out.exported = Some((path.clone(), entries.len()));
                 self.exports.push((path, entries));
             }
@@ -822,8 +825,7 @@ impl Shell {
         label: Option<&str>,
         op: impl FnOnce(&SpaceData, &mut iwilldo_domain::ops::Ctx) -> DomainResult<(T, Vec<Write>)>,
     ) -> Option<T> {
-        let (value, command) =
-            crate::data::commit(&mut self.model, label.map(str::to_owned), op);
+        let (value, command) = crate::data::commit(&mut self.model, label.map(str::to_owned), op);
         let after = crate::data::after_update(&mut self.model);
         self.run(command.and(after));
         value
@@ -1159,8 +1161,7 @@ impl FakeServer {
         // The server's identity rules (docs/sync.md): a request for another
         // database is served from 0; one for a replaced dataset isn't
         // merged at all (its changes belong to the replaced data).
-        let foreign_server =
-            !request.server_id.is_empty() && request.server_id != self.server_id;
+        let foreign_server = !request.server_id.is_empty() && request.server_id != self.server_id;
         let foreign_dataset =
             !request.dataset_id.is_empty() && request.dataset_id != self.dataset_id;
         let member_of = |s: &ServerSpace| s.info.members.iter().any(|m| m.user == user);

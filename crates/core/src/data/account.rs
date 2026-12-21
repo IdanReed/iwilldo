@@ -218,7 +218,9 @@ pub(crate) fn on_signed_out(epoch: u64, model: &mut Model) -> Cmd {
     }
     // Loads started before the reset must not install the old replica.
     model.data.life.load_epoch += 1;
-    cmd::store(StoreOperation::Reset, move |r| DataInternal::ResetDone(epoch, r))
+    cmd::store(StoreOperation::Reset, move |r| {
+        DataInternal::ResetDone(epoch, r)
+    })
 }
 
 pub(crate) fn on_reset(epoch: u64, result: crate::effects::StoreResult, model: &mut Model) -> Cmd {
@@ -267,8 +269,8 @@ pub(crate) fn listen(model: &mut Model) -> Cmd {
         return Command::done();
     }
     let url = format!("{}/api/v1/events", model.data.prefs.server_url());
-    let allowed = crux_http::Url::parse(&url)
-        .is_ok_and(|u| cmd::scheme_allowed(&u, model.data.life.debug()));
+    let allowed =
+        crux_http::Url::parse(&url).is_ok_and(|u| cmd::scheme_allowed(&u, model.data.life.debug()));
     if !allowed {
         return Command::done();
     }
@@ -347,7 +349,7 @@ fn start_refresh(model: &mut Model) -> Cmd {
             builder
                 .expect_json::<TokenResponse>()
                 .build()
-                .then_send(move |r| cmd::event(DataInternal::Refreshed(tag, r.into())))
+                .then_send(move |r| cmd::event(DataInternal::Refreshed(tag, Box::new(r.into()))))
         }
         Err(e) => fail_waiters(model, Problem::Failed(e.to_string())),
     }

@@ -36,11 +36,7 @@ fn setup() -> (Shell, FakeServer) {
 }
 
 fn sync_posts(shell: &Shell) -> usize {
-    shell
-        .http_log
-        .iter()
-        .filter(|r| r.url == SYNC_URL)
-        .count()
+    shell.http_log.iter().filter(|r| r.url == SYNC_URL).count()
 }
 
 fn token_posts(shell: &Shell) -> usize {
@@ -79,16 +75,25 @@ fn a_stored_session_syncs_at_start_and_listens() {
     assert_eq!(sync_posts(&shell), 1);
     shell.serve(&mut server);
     // The inbox the device created reached the server; the outbox is acked.
-    assert!(server.data(personal()).projects.contains_key(&inbox_project_id(personal())));
+    assert!(
+        server
+            .data(personal())
+            .projects
+            .contains_key(&inbox_project_id(personal()))
+    );
     assert!(shell.store.outbox.is_empty());
     let sync = data::sync_vm(&shell.model);
     assert_eq!(sync.state, SyncState::Idle);
     assert_eq!(sync.label, "Synced just now");
     assert_eq!(sync.pending, 0);
-    assert!(shell.platform_log.contains(&PlatformOperation::ListenEvents {
-        url: "https://iwilldo.svc.idanreed.com/api/v1/events".to_owned(),
-        bearer: "access-1".to_owned(),
-    }));
+    assert!(
+        shell
+            .platform_log
+            .contains(&PlatformOperation::ListenEvents {
+                url: "https://iwilldo.svc.idanreed.com/api/v1/events".to_owned(),
+                bearer: "access-1".to_owned(),
+            })
+    );
     // `GET /api/v1/me` named the user.
     assert_eq!(data::me(&shell.model), Some(me_id()));
 }
@@ -112,7 +117,12 @@ fn a_local_edit_syncs_after_the_debounce() {
 #[test]
 fn a_trigger_during_a_round_runs_one_more_round_after_it() {
     let (mut shell, mut server) = setup();
-    let posts_out = |s: &Shell| s.http.iter().filter(|r| r.operation.url == SYNC_URL).count();
+    let posts_out = |s: &Shell| {
+        s.http
+            .iter()
+            .filter(|r| r.operation.url == SYNC_URL)
+            .count()
+    };
     assert_eq!(posts_out(&shell), 1);
     shell.send(Event::Settings(SettingsEvent::SyncNow));
     shell.send(Event::Settings(SettingsEvent::SyncNow));
@@ -218,12 +228,22 @@ fn a_401_refreshes_once_and_retries_the_same_batch() {
     assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
     assert!(shell.store.outbox.is_empty());
     // The refreshed session is stored and the event stream re-opened.
-    assert_eq!(shell.stored_session.as_ref().unwrap().access_token, "access-2");
-    assert_eq!(shell.stored_session.as_ref().unwrap().refresh_token, "refresh-2");
-    assert!(shell.platform_log.contains(&PlatformOperation::ListenEvents {
-        url: "https://iwilldo.svc.idanreed.com/api/v1/events".to_owned(),
-        bearer: "access-2".to_owned(),
-    }));
+    assert_eq!(
+        shell.stored_session.as_ref().unwrap().access_token,
+        "access-2"
+    );
+    assert_eq!(
+        shell.stored_session.as_ref().unwrap().refresh_token,
+        "refresh-2"
+    );
+    assert!(
+        shell
+            .platform_log
+            .contains(&PlatformOperation::ListenEvents {
+                url: "https://iwilldo.svc.idanreed.com/api/v1/events".to_owned(),
+                bearer: "access-2".to_owned(),
+            })
+    );
 }
 
 #[test]
@@ -238,7 +258,10 @@ fn a_401_after_the_refresh_signs_out_and_keeps_the_data() {
     let sync = data::sync_vm(&shell.model);
     assert_eq!(sync.state, SyncState::SignedOut);
     assert!(sync.label.starts_with("Session expired · sign in again"));
-    assert!(shell.stored_session.is_none(), "the dead session is forgotten");
+    assert!(
+        shell.stored_session.is_none(),
+        "the dead session is forgotten"
+    );
     assert!(shell.platform_log.contains(&PlatformOperation::StopEvents));
     // The data and its outbox stay for the next sign-in.
     assert!(shell.space().tasks.contains_key(&task));
@@ -270,14 +293,16 @@ fn an_expiring_token_is_refreshed_before_the_round() {
     assert_eq!(shell.http.len(), 1);
     assert_eq!(shell.http[0].operation.url, TOKEN_ENDPOINT);
     shell.serve(&mut server);
-    assert_eq!(token_posts(&shell), 1, "/me and the round share one refresh");
+    assert_eq!(
+        token_posts(&shell),
+        1,
+        "/me and the round share one refresh"
+    );
     assert!(shell.http_log.iter().all(|r| {
         r.url == TOKEN_ENDPOINT
-            || r.headers
-                .iter()
-                .any(|h| {
-                    h.name.eq_ignore_ascii_case("authorization") && h.value == "Bearer access-1"
-                })
+            || r.headers.iter().any(|h| {
+                h.name.eq_ignore_ascii_case("authorization") && h.value == "Bearer access-1"
+            })
     }));
     assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
 }
@@ -398,7 +423,10 @@ fn a_response_after_sign_out_never_touches_the_new_replica() {
     assert!(shell.store.spaces.is_empty());
     assert_eq!(data::phase(&shell.model), Phase::Welcome);
     // The user id is forgotten with the account.
-    assert_eq!(shell.store.prefs.get(keys::ME).map(String::as_str), Some(""));
+    assert_eq!(
+        shell.store.prefs.get(keys::ME).map(String::as_str),
+        Some("")
+    );
 }
 
 #[test]
@@ -498,7 +526,10 @@ fn a_space_the_user_lost_is_dropped_with_a_toast() {
         .retain(|m| m.user != me_id());
     shell.send(Event::Settings(SettingsEvent::SyncNow));
     shell.serve(&mut server);
-    assert_eq!(shell.toast().as_deref(), Some("You no longer have access to “Home”"));
+    assert_eq!(
+        shell.toast().as_deref(),
+        Some("You no longer have access to “Home”")
+    );
     assert_eq!(shell.space_id(), personal());
     assert!(!shell.store.spaces.contains_key(&shared()));
 }

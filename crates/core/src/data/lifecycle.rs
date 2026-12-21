@@ -136,7 +136,9 @@ pub(crate) fn start(platform: PlatformInfo, model: &mut Model) -> Cmd {
 pub(crate) fn load(model: &mut Model) -> Cmd {
     model.data.life.load_epoch += 1;
     let epoch = model.data.life.load_epoch;
-    cmd::store(StoreOperation::Load, move |r| DataInternal::Loaded(epoch, r))
+    cmd::store(StoreOperation::Load, move |r| {
+        DataInternal::Loaded(epoch, r)
+    })
 }
 
 /// Replaces the in-memory replica with the stored one (a dataset change, a
@@ -164,7 +166,12 @@ pub(crate) fn on_loaded(epoch: u64, result: StoreResult, model: &mut Model) -> C
 /// Installs a snapshot; an unusable database runs unpersisted (S2 note:
 /// a failed load must not leave the app loading forever).
 pub(crate) fn install(result: StoreResult, model: &mut Model) -> Cmd {
-    let process_node = model.data.life.platform.as_ref().map_or(0, |p| p.process_node);
+    let process_node = model
+        .data
+        .life
+        .platform
+        .as_ref()
+        .map_or(0, |p| p.process_node);
     match result {
         StoreResult::Loaded(snapshot) => {
             let snapshot = *snapshot;
@@ -174,7 +181,10 @@ pub(crate) fn install(result: StoreResult, model: &mut Model) -> Cmd {
         }
         _ => {
             model.data.replica.install_unpersisted(process_node);
-            model.data.toasts.show(strings::DB_UNAVAILABLE.to_owned(), false);
+            model
+                .data
+                .toasts
+                .show(strings::DB_UNAVAILABLE.to_owned(), false);
             Command::done()
         }
     }
@@ -360,7 +370,10 @@ pub(crate) fn on_feed(epoch: u64, result: StoreResult, model: &mut Model) -> Cmd
     }
     let now = model.data.clock.now_ms();
     for (space, change) in changes {
-        model.data.replica.merge_remote(space, std::slice::from_ref(&change), now);
+        model
+            .data
+            .replica
+            .merge_remote(space, std::slice::from_ref(&change), now);
     }
     model.data.replica.local_seq = model.data.replica.local_seq.max(local_seq);
     vm::touch(model);

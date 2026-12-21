@@ -36,7 +36,10 @@ fn a_device_with_data_is_ready_and_gets_its_inbox() {
     assert!(space.sections.contains_key(&inbox_section_id(space.id)));
     // The inbox writes were persisted and queued.
     assert!(shell.store.outbox.len() >= 8);
-    assert_eq!(data::sync_vm(&shell.model).pending as usize, shell.store.outbox.len());
+    assert_eq!(
+        data::sync_vm(&shell.model).pending as usize,
+        shell.store.outbox.len()
+    );
     // A second start changes nothing.
     let before = shell.store.outbox.len();
     let mut shell = shell;
@@ -109,7 +112,10 @@ fn preferences_persist_and_survive_a_restart() {
     let mut again = Shell::new();
     again.store = shell.store.clone();
     let again = again.start();
-    assert_eq!(data::pref(&again.model, "ui.plan_mode").as_deref(), Some("today"));
+    assert_eq!(
+        data::pref(&again.model, "ui.plan_mode").as_deref(),
+        Some("today")
+    );
     assert_eq!(data::theme_vm(&again.model).choice, ThemeChoice::Light);
 }
 
@@ -174,7 +180,12 @@ fn mobile_background_stops_live_updates_and_foreground_restarts_them() {
     let listens = |s: &Shell| {
         s.platform_log
             .iter()
-            .filter(|p| matches!(p, iwilldo_core::effects::PlatformOperation::ListenEvents { .. }))
+            .filter(|p| {
+                matches!(
+                    p,
+                    iwilldo_core::effects::PlatformOperation::ListenEvents { .. }
+                )
+            })
             .count()
     };
     let before = listens(&shell);
