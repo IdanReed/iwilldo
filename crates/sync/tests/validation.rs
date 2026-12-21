@@ -295,6 +295,49 @@ fn stamps_need_a_node_or_a_generated_stamp() {
     assert!(with(Hlc { counter: 1, ..g }).validate(NOW).is_err());
 }
 
+/// Review M1 #10: `Hlc::generated` of 1970-01-03 was `Hlc::ZERO` (and
+/// earlier dates negative), so validation refused a generation batch made
+/// near the epoch. Stamps for dates up to 1970-01-03 clamp to `wall_ms = 1`.
+#[test]
+fn generated_stamps_near_the_epoch_are_valid_and_never_zero() {
+    let title = Field::Task(TaskField::Title("t".into()));
+    let mut d = date(1969, 12, 20);
+    while d <= date(1970, 1, 10) {
+        let g = Hlc::generated(d);
+        assert_ne!(g, Hlc::ZERO, "{d}");
+        assert!(g.wall_ms >= 1, "{d}: {g:?}");
+        assert!(g.is_generated(), "{d}: {g:?}");
+        let c = Change {
+            id: id(42),
+            field: title.clone(),
+            hlc: g,
+        };
+        assert_eq!(c.validate(NOW), Ok(()), "{d}");
+        // Still older than any real edit of the instance: one made once its
+        // day has started somewhere (UTC midnight - 14 h), at least 1 ms.
+        let real = Hlc {
+            wall_ms: (d.utc_midnight_ms() - 14 * 3_600_000).max(1),
+            counter: 0,
+            node: 1,
+        };
+        assert!(g < real, "{d}");
+        d = d.add_days(1);
+    }
+    for d in [date(1900, 1, 1), date(1969, 12, 31), date(1970, 1, 3)] {
+        assert_eq!(Hlc::generated(d).wall_ms, 1, "{d}");
+    }
+    assert_eq!(Hlc::generated(date(1970, 1, 4)).wall_ms, iwilldo_domain::DAY_MS);
+    // Only the clamp and day boundaries are generated stamps.
+    for wall_ms in [2, -iwilldo_domain::DAY_MS, 0] {
+        let off = Hlc {
+            wall_ms,
+            counter: 0,
+            node: 0,
+        };
+        assert!(!off.is_generated(), "{off:?}");
+    }
+}
+
 #[test]
 fn stamps_may_run_at_most_a_day_ahead_of_the_server() {
     let title = Field::Task(TaskField::Title("t".into()));

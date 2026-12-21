@@ -13,7 +13,7 @@ How replicas, the `/api/v1/sync` protocol and the two SQLite stores work. The co
   - **One kind per id.** A change whose kind differs from the id's is `Rejected`. Ids are uuidv7 (or the fork's per-kind uuidv5), so only a bug or a forged request produces one; the server refuses such requests (400) and devices never queue such changes.
   - **Tombstones are final.** When an id's `Deleted(true)` wins, its other registers are dropped and every later change to them is `Rejected`; only a newer `Deleted(true)` still replaces the tombstone's stamp. Edits arriving before or after a tombstone therefore end in the same state.
   - It returns `Won` (the register changed), `Lost` (the register already held a winner, or this very value) or `Rejected`.
-- **Stamps.** `HlcClock::tick` once per local batch; `observe` every received stamp. `Hlc::generated(date)` (node 0, two days before the date's UTC midnight) stamps recurring instances, so replicas that generate the same instance write identical registers and any real edit wins.
+- **Stamps.** `HlcClock::tick` once per local batch; `observe` every received stamp. `Hlc::generated(date)` (node 0, two days before the date's UTC midnight, never below 1 ms: dates up to 1970-01-03 share `wall_ms = 1`) stamps recurring instances, so replicas that generate the same instance write identical registers and any real edit wins.
 - **`materialize`** feeds every register through `SpaceData::apply` (the domain's materialisation rules); server-owned data (name, members, profiles, agents) is the caller's to fill in.
 
 ### Validation (`validate.rs`)
