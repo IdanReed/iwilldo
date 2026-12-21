@@ -218,6 +218,14 @@ impl Seed {
             _ => Assignee::User(self.reference()),
         }
     }
+    fn rule(&mut self) -> String {
+        [
+            "FREQ=DAILY;INTERVAL=1",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO,TH",
+            "FREQ=MONTHLY;BYMONTHDAY=15",
+        ][self.next(3) as usize]
+            .to_owned()
+    }
     fn nature(&mut self) -> Nature {
         [Nature::Red, Nature::Green, Nature::Unknown][self.next(3) as usize]
     }
@@ -270,13 +278,14 @@ pub fn field_for(kind: Kind, seed: u64) -> Field {
             2 => ChecklistField::CheckedAt(s.bool().then(|| s.ts())),
             _ => ChecklistField::Key(s.key()),
         }),
-        Kind::Template => Field::Template(match s.next(7) {
+        Kind::Template => Field::Template(match s.next(8) {
             0 => TemplateField::Title(s.text()),
             1 => TemplateField::Description(s.text()),
             2 => TemplateField::Start(s.date()),
             3 => TemplateField::Nature(s.nature()),
             4 => TemplateField::Assignee(s.assignee()),
             5 => TemplateField::Checkpoint(s.date()),
+            6 => TemplateField::Rule(s.rule()),
             _ => TemplateField::Home(s.home()),
         }),
     }
@@ -324,6 +333,7 @@ fn creation(kind: Kind, seed: u64) -> Vec<Field> {
             Field::Template(TemplateField::CreatedAt(ts)),
             Field::Template(TemplateField::Home(s.home())),
             Field::Template(TemplateField::Start(s.date())),
+            Field::Template(TemplateField::Rule(s.rule())),
         ],
     }
 }

@@ -94,6 +94,37 @@ proptest! {
 }
 
 #[test]
+fn rules_must_parse_and_be_daily_or_coarser() {
+    let rule = |r: &str| Change {
+        id: id(42),
+        field: Field::Template(iwilldo_domain::TemplateField::Rule(r.into())),
+        hlc: at(NOW, 7),
+    };
+    for ok in [
+        "FREQ=DAILY;INTERVAL=1",
+        "RRULE:FREQ=WEEKLY;BYDAY=MO,WE",
+        "FREQ=MONTHLY;BYMONTHDAY=1",
+        "FREQ=YEARLY",
+    ] {
+        assert_eq!(rule(ok).validate(NOW), Ok(()), "{ok}");
+        assert_eq!(rule(ok).validate_shape(), Ok(()), "{ok}");
+    }
+    let long = format!("FREQ=DAILY;{}", "X".repeat(iwilldo_sync::MAX_TEXT_LEN));
+    for bad in [
+        "",
+        "garbage",
+        "FREQ=HOURLY",
+        "FREQ=MINUTELY;INTERVAL=5",
+        "FREQ=DAILY;BYHOUR=9",
+        long.as_str(),
+    ] {
+        let e = rule(bad).validate(NOW).unwrap_err();
+        assert_eq!(e.field, "template.rule", "{bad}");
+        assert!(rule(bad).validate_shape().is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn fork_order_keys_are_accepted() {
     for k in ["a0", "a0Xk9", "Zz0", "0"] {
         let c = task(id(42), TaskField::Stash(Some(k.into())), at(NOW, 7));
