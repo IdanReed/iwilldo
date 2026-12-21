@@ -20,16 +20,16 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M1 contract: domain | orchestrator | main | done | 05372a9 + 6f… (query::upcoming delegate); ADR 0002, deviations order-1..sync-1; T1 on main 56/56 |
 | M1 contract: sync + store | orchestrator | main | done | 4b4d8fd; T1 on main 60/60 |
 | M1 A-sync (sync + store) | agent | worktree | running (agent aaeb23e3b462f727d) | brief docs/briefs/m1-a-sync.md |
-| M1 A-migrate (importer + archive) | agent | — | waiting for a slot | brief docs/briefs/m1-a-migrate.md |
+| M1 A-migrate (importer + archive) | agent | worktree | running (agent a99be9beee5a04e7f) | brief docs/briefs/m1-a-migrate.md |
 | M2 contract (core events/commands/VMs/effects, management API, ADR 0003) | orchestrator | branch m2-contract (worktree .claude/worktrees/orchestrator-m2) | drafted | 54bd5da + 9568d0e; spike core moved to crates/spike (`iwilldo-spike-core`), ffi repointed (25/25). Merge after S2-desktop + S3 + M1 merge (repoint runtime/tui/desktop to iwilldo-spike-core in that merge). Also on the branch: core data/ui seam (9994ea8), server B2/B3 seam (26a40b2), M2 briefs b4f9ae4: B1a core data, B1b core UI, B2 server + dev-oidc + image, B3 MCP + REST + wbd-diff, B4 runtime + config + testkit + desktop shells on the new core, B5 mobile bridge (after B1) |
 | M1 A-domain-core | agent | worktree | running (agent a022deaffef06bdc2) | brief docs/briefs/m1-a-domain-core.md |
 | M1 A-domain-rec | agent | worktree | running (agent a9bef8cd47fd2ce56) | brief docs/briefs/m1-a-domain-rec.md |
-| S3 Android drag | agent | worktree | running (agent a13aceef236a0b8c1, resumed after the pause) | from main 090a9a3 (S2-mobile skeleton merged early); emulator port 5584; brief docs/briefs/m0-s3-android-drag.md |
+| S3 Android drag | agent | merged | done | d7ad723; T2 on branch: android JVM 30/30 + assembleDebug, swift 17/17; T3 12/12 on emulator-5584; PlanDragTest 20 runs 180/180; 5 mutation checks caught. Hand-rolled long-press detector (Initial pass), nearest-centre drop rule. M2 note: drops must carry ids (the M2 contract's Pointer::Drop does) |
 
 ## Gate checklist (M0)
 
 - [ ] T1 green (`nix flake check`)
-- [ ] Android: emulator round-trip instrumented test (S2) and drag tests (S3)
+- [x] Android: emulator round-trip instrumented test (S2: 3/3) and drag tests (S3: 9 gesture tests, 180/180 over 20 runs)
 - [x] iOS: Swift-on-Linux test over the FFI (S2): 17/17
 - [ ] gpui checks on this desktop: renders on niri/Wayland; text input + IME; keymap → core command; drag → one core gesture; headless `test-support` drag; one headless-compositor screenshot from a nix app (S2)
 - [ ] Shared replica: an `iwilldo add` write appears in a running TUI within 1 s, offline (S2)
@@ -46,6 +46,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Log
 
+- 2026-12-20: S3 merged (d7ad723); A-migrate launched; T2 running on main.
 - 2026-12-20: **Resumed** (user goal: continue PLAN.md, same rules). Deadman re-armed; S2-desktop and S3 resumed; A-domain-core, A-domain-rec, A-sync relaunched fresh. A-migrate queued for the next free slot.
 - 2026-12-20: **Paused at the user's request**: 5 agents stopped, deadman cancelled, emulator stopped.
 - 2026-12-20: sync/store contract merged (4b4d8fd, T1 60/60); A-sync launched; A-migrate waits for a free slot (5 running: S2-desktop, S3, A-domain-core, A-domain-rec, A-sync).
