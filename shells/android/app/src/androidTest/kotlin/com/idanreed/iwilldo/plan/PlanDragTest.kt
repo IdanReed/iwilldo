@@ -93,6 +93,31 @@ class PlanDragTest {
         plan.assertScreenMatchesCore()
     }
 
+    /**
+     * A fast finger: the first event after the long press is a jump of two
+     * rows, far past touch slop. The list's own scrolling must not take the
+     * gesture over (the drag consumes in the Initial pass, before it; in the
+     * Main pass, as Foundation's `detectDragGesturesAfterLongPress` does, the
+     * scrollable sees this event first and starts a scroll).
+     */
+    @Test
+    fun aFastFirstMoveStillDrags() {
+        // Long enough to scroll, so "the list did not scroll" means something.
+        val inbox = (1..20).map { "I$it" }
+        plan.seed(inbox = inbox, today = listOf("T1"))
+        val aim = plan.row("I3").center.y
+        val jump = aim - plan.row("I1").center.y
+        assertTrue("a jump past touch slop", jump > 2 * android.view.ViewConfiguration.get(plan.context()).scaledTouchSlop)
+        plan.press("I1", still = false)
+        plan.moveTo(aim, step = jump)
+        plan.hold(100)
+        assertTrue("still dragging", plan.exists("drag-overlay"))
+        assertEquals("the list did not scroll", 0f, plan.scroll().first)
+        plan.release()
+        plan.awaitCore(inbox = listOf("I2", "I3", "I1") + inbox.drop(3), today = listOf("T1"))
+        plan.assertScreenMatchesCore()
+    }
+
     @Test
     fun anEmptyListTakesADrop() {
         plan.seed(inbox = listOf("I1", "I2"), today = emptyList())

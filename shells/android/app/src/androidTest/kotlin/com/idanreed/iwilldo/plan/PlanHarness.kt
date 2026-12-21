@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import com.idanreed.iwilldo.TIMEOUT_MS
 import com.idanreed.iwilldo.core.Core
 import com.idanreed.iwilldo.deleteDatabase
@@ -42,6 +43,8 @@ class PlanHarness(private val compose: ComposeTestRule) : AutoCloseable {
         scenario.close()
         deleteDatabase()
     }
+
+    fun context(): android.content.Context = InstrumentationRegistry.getInstrumentation().targetContext
 
     /** The core's current view model (read on the main thread). */
     fun vm(): ViewModel = compose.runOnUiThread { core.view }
@@ -123,22 +126,28 @@ class PlanHarness(private val compose: ComposeTestRule) : AutoCloseable {
      * Puts a finger on [title]'s row (at its centre, so the dragged row's
      * centre is the finger) and holds it past the long-press timeout. The
      * gesture continues across [moveTo], [hold] and [release] calls.
+     *
+     * The long press fires on the clock, not on an event. With [still] a
+     * still finger also reports a move after it, as a real one does; without
+     * it the next event the drag sees is whatever the test sends next.
      */
-    fun press(title: String) {
+    fun press(title: String, still: Boolean = true) {
         val r = row(title)
         compose.onNodeWithTag("plan-list").performTouchInput {
             down(Offset(width * 0.5f, r.center.y))
-            advanceEventTime(viewConfiguration.longPressTimeoutMillis + LONG_PRESS_MARGIN_MS)
-            move() // the long press fires on the clock; this event lets it be seen
+            if (still) {
+                advanceEventTime(viewConfiguration.longPressTimeoutMillis + LONG_PRESS_MARGIN_MS)
+                move()
+            }
         }
         compose.waitUntil(TIMEOUT_MS) { exists("drag-overlay") }
     }
 
-    /** Moves the finger to [y] in steps of at most [STEP_PX], one frame apart. */
-    fun moveTo(y: Float) {
+    /** Moves the finger to [y] in steps of at most [step] px, one frame apart. */
+    fun moveTo(y: Float, step: Float = STEP_PX) {
         compose.onNodeWithTag("plan-list").performTouchInput {
             val from = currentPosition() ?: error("no finger down")
-            val steps = ceil(abs(y - from.y) / STEP_PX).toInt().coerceAtLeast(1)
+            val steps = ceil(abs(y - from.y) / step).toInt().coerceAtLeast(1)
             for (i in 1..steps) {
                 advanceEventTime(FRAME_MS)
                 moveTo(Offset(from.x, from.y + (y - from.y) * i / steps))
