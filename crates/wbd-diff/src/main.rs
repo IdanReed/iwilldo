@@ -4,6 +4,7 @@
 //! wbd-diff --fork-state <old-ido state.json> [--cases N] [--seed S] [--jobs J]
 //!          [--fixtures DIR] [--corpus K] [--budget B] [--max-failures F]
 //! wbd-diff --replay DIR          IWillDo alone against stored cases
+//! (--memory: the in-memory double instead of the real server)
 //! wbd-diff --show SEED CASE      print a generated script
 //! ```
 
@@ -26,6 +27,7 @@ struct Args {
     budget: usize,
     max_failures: usize,
     replay: Option<PathBuf>,
+    memory: bool,
     show: Option<(u64, u64)>,
 }
 
@@ -50,6 +52,7 @@ fn parse() -> Args {
         budget: 120,
         max_failures: 5,
         replay: None,
+        memory: false,
         show: None,
     };
     let mut it = std::env::args().skip(1);
@@ -79,6 +82,7 @@ fn parse() -> Args {
                 )
             }
             "--fork" => args.fork = it.next(),
+            "--memory" => args.memory = true,
             "--fork-state" => {
                 let path = it
                     .next()
@@ -110,7 +114,11 @@ async fn main() {
         );
         return;
     }
-    let ours = Ours::start().await;
+    let ours = if args.memory {
+        Ours::start_memory().await
+    } else {
+        Ours::start().await
+    };
     if let Some(dir) = &args.replay {
         let mut failed = 0;
         let cases = iwilldo_wbd_diff::fixtures(dir);
@@ -121,10 +129,12 @@ async fn main() {
             }
         }
         println!(
-            "::: wbd-diff replay: {} cases, {} differ",
+            "::: wbd-diff replay: {} cases, {} differ ({})",
             cases.len(),
-            failed
+            failed,
+            ours.kind()
         );
+        ours.stop().await;
         std::process::exit(i32::from(failed > 0));
     }
     let Some(fork) = args.fork.clone() else {
@@ -133,8 +143,12 @@ async fn main() {
     let fork = Server::new(&fork);
     let nonce = format!("{:x}{:x}", args.seed, std::process::id());
     println!(
-        "wbd-diff: {} cases, seed {}, {} jobs, fork {}",
-        args.cases, args.seed, args.jobs, fork.base
+        "wbd-diff: {} cases, seed {}, {} jobs, fork {}, IWillDo: {}",
+        args.cases,
+        args.seed,
+        args.jobs,
+        fork.base,
+        ours.kind()
     );
 
     let next = Arc::new(AtomicU64::new(0));
@@ -246,6 +260,7 @@ async fn main() {
     println!(
         "::: wbd-diff: migration round trip (fork dump → import-wbd → MCP): PENDING (needs A-migrate's import and B2's import-wbd)"
     );
+    ours.stop().await;
     std::process::exit(i32::from(!failures.is_empty()));
 }
 

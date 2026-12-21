@@ -20,6 +20,8 @@ pub const MCP_ACCEPT: &str = "application/json, text/event-stream";
 pub struct Server {
     pub base: String,
     client: reqwest::Client,
+    /// Runs before each request (our server's clock moves on).
+    before: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 /// A raw answer.
@@ -41,6 +43,7 @@ impl Server {
                 .no_proxy()
                 .build()
                 .expect("an HTTP client"),
+            before: None,
         }
     }
 
@@ -51,6 +54,9 @@ impl Server {
         headers: &[(&str, &str)],
         body: Option<Vec<u8>>,
     ) -> Answer {
+        if let Some(before) = &self.before {
+            before();
+        }
         let method = reqwest::Method::from_bytes(method.as_bytes()).expect("a method");
         let mut request = self.client.request(method, format!("{}{path}", self.base));
         for (name, value) in headers {
@@ -246,15 +252,98 @@ pub async fn provision_fork(fork: &Server, nonce: &str, case: u64, second_space:
     )
 }
 
-/// Our server in process over the in-memory backend, on a local port.
+/// The real server in process: `iwilldo_server::start_with` over a fresh
+/// SQLite store in a temporary directory, serving the crate's whole router
+/// (B2's seam under MCP and REST).
+struct Real {
+    running: tokio::sync::Mutex<iwilldo_server::Running>,
+    state: iwilldo_server::SharedState,
+    dir: std::path::PathBuf,
+}
+
+impl Drop for Real {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[derive(Clone)]
+enum Backend {
+    Real(Arc<Real>),
+    Memory(Arc<Memory>),
+}
+
+/// IWillDo in process, on a local port: the real server (its store and
+/// seam), or the in-memory double the unit tests use.
 #[derive(Clone)]
 pub struct Ours {
-    pub memory: Arc<Memory>,
+    backend: Backend,
     pub server: Server,
 }
 
+fn system_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
 impl Ours {
+    /// The real server.
     pub async fn start() -> Ours {
+        use iwilldo_server::config::{self, Config, OidcConfig};
+        static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("iwilldo-wbd-diff-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a data directory");
+        let minute = std::time::Duration::from_secs(60);
+        // Only agent tokens are used, so the issuer is never contacted.
+        let config = Config {
+            data_dir: dir.clone(),
+            listen: "127.0.0.1:0".parse().expect("an address"),
+            oidc: OidcConfig {
+                issuer: "http://127.0.0.1:9/unused/".into(),
+                audiences: vec!["iwilldo".into()],
+                jwks_url: Some("http://127.0.0.1:9/unused/jwks".into()),
+                leeway: minute,
+                refresh_cooldown: minute,
+                jwks_ttl: minute,
+            },
+            tz: config::parse_tz("UTC").expect("UTC"),
+            max_body_bytes: config::DEFAULT_MAX_BODY_BYTES,
+            purge_interval: config::DEFAULT_PURGE_INTERVAL,
+            sse_keepalive: minute,
+        };
+        let store = iwilldo_store::ServerStore::open(&config.db_path()).expect("a store");
+        // Every request gets a later millisecond than the one before, as
+        // separate requests to the fork always do: rows of different calls
+        // never share a creation time (search ties break by it).
+        let clock = iwilldo_server::ManualClock::at_system_time();
+        let tick = clock.clone();
+        let options = iwilldo_server::ServerOptions {
+            clock: clock.clock(),
+            router: iwilldo_server::router,
+        };
+        let running = iwilldo_server::start_with(config, store, options)
+            .await
+            .expect("the server starts");
+        let mut server = Server::new(&running.base_url());
+        server.before = Some(Arc::new(move || {
+            tick.set(system_ms().max(tick.now_ms() + 1));
+        }));
+        let state = running.state.clone();
+        Ours {
+            backend: Backend::Real(Arc::new(Real {
+                running: tokio::sync::Mutex::new(running),
+                state,
+                dir,
+            })),
+            server,
+        }
+    }
+
+    /// The in-memory double (`iwilldo_server::mcp::memory`): MCP and REST
+    /// without the store.
+    pub async fn start_memory() -> Ours {
         let memory = Arc::new(Memory::empty(Clock::System(0)));
         let app = axum::Router::new()
             .nest("/api/mcp", iwilldo_server::mcp::router_with(memory.clone()))
@@ -267,26 +356,89 @@ impl Ours {
             axum::serve(listener, app).await.expect("serves");
         });
         Ours {
-            memory,
+            backend: Backend::Memory(memory),
             server: Server::new(&base),
+        }
+    }
+
+    /// Which backend answers (for reports).
+    pub fn kind(&self) -> &'static str {
+        match self.backend {
+            Backend::Real(_) => "the server (store-backed seam)",
+            Backend::Memory(_) => "the in-memory double",
+        }
+    }
+
+    /// Stops the real server cleanly.
+    pub async fn stop(&self) {
+        if let Backend::Real(real) = &self.backend {
+            let _ = real.running.lock().await.stop().await;
         }
     }
 
     /// The same world as [`provision_fork`]'s, on our server.
     pub fn provision(&self, nonce: &str, case: u64, second_space: bool) -> World {
+        match &self.backend {
+            Backend::Real(real) => provision_real(real, nonce, case, second_space),
+            Backend::Memory(memory) => provision_memory(memory, nonce, case, second_space),
+        }
+    }
+}
+
+/// Users, spaces, membership and agent tokens written straight into the
+/// server's store (as the management API and `agent create` would); each
+/// space gets its inbox from the server's upkeep on first access.
+fn provision_real(real: &Real, nonce: &str, case: u64, second_space: bool) -> World {
+    let emails = emails(nonce, case);
+    let owner_token = format!("ours-owner-{nonce}-{case}");
+    let partner_token = format!("ours-partner-{nonce}-{case}");
+    let (owner_name, partner_name) = (
+        format!("owner-{nonce}-{case}"),
+        format!("partner-{nonce}-{case}"),
+    );
+    let now = system_ms();
+    let mut store = real.state.store();
+    let owner = store
+        .upsert_user(&owner_name, &owner_name, &emails.0)
+        .expect("the owner");
+    let space = store.create_space(owner.id, "Home").expect("a space");
+    store
+        .invite(space.id, &partner_name, owner.id, now)
+        .expect("an invite");
+    let partner = store
+        .upsert_user(&partner_name, &partner_name, &emails.1)
+        .expect("the partner");
+    let space2 = second_space.then(|| store.create_space(owner.id, "Studio").expect("a space"));
+    let hash = iwilldo_server::auth::token_hash;
+    let claude = store
+        .create_agent(owner.id, "Claude", hash(&owner_token), now)
+        .expect("an agent");
+    let codex = store
+        .create_agent(partner.id, "Codex", hash(&partner_token), now)
+        .expect("an agent");
+    world(
+        space.id.to_string(),
+        space2.map(|s| s.id.to_string()),
+        emails,
+        [
+            ("user.owner", owner.id.to_string()),
+            ("user.partner", partner.id.to_string()),
+            ("agent.owner", claude.id.to_string()),
+            ("agent.partner", codex.id.to_string()),
+        ],
+        [owner_token, partner_token],
+    )
+}
+
+fn provision_memory(memory: &Memory, nonce: &str, case: u64, second_space: bool) -> World {
+    {
         let emails = emails(nonce, case);
         let owner_token = format!("ours-owner-{nonce}-{case}");
         let partner_token = format!("ours-partner-{nonce}-{case}");
-        let owner = self
-            .memory
-            .add_user(&owner_token, &emails.0, "Owner", Some("Claude"));
-        let partner = self
-            .memory
-            .add_user(&partner_token, &emails.1, "Partner", Some("Codex"));
-        let space = self
-            .memory
-            .add_space(&owner_token, "Home", &[partner_token.as_str()]);
-        let space2 = second_space.then(|| self.memory.add_space(&owner_token, "Studio", &[]));
+        let owner = memory.add_user(&owner_token, &emails.0, "Owner", Some("Claude"));
+        let partner = memory.add_user(&partner_token, &emails.1, "Partner", Some("Codex"));
+        let space = memory.add_space(&owner_token, "Home", &[partner_token.as_str()]);
+        let space2 = second_space.then(|| memory.add_space(&owner_token, "Studio", &[]));
         let agent = |c: &iwilldo_server::Caller| match c {
             iwilldo_server::Caller::Agent { agent, .. } => agent.to_string(),
             iwilldo_server::Caller::User { .. } => String::new(),

@@ -4408,6 +4408,7 @@ dependencies = [
  "axum",
  "iwilldo-domain",
  "iwilldo-server",
+ "iwilldo-store",
  "reqwest",
  "serde",
  "serde_json",
