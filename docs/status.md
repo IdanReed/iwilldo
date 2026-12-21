@@ -33,7 +33,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M3 C1 TUI | agent | worktree | running (agent ad04bf8967b981f28) | brief docs/briefs/m3-c1-tui.md |
 | M3 C2 GUI | agent | worktree | running (agent a8ec6a49fb22b242d) | brief docs/briefs/m3-c2-gui.md |
 | M3 C3 Android | agent | worktree | running (agent a777edc5ce0b153a7) | brief docs/briefs/m3-c3-android.md |
-| M3 C4 iOS | agent | worktree | running (agent a71a76dbf2fe73a54) | brief docs/briefs/m3-c4-ios.md |
+| M3 C4 iOS | agent | merged | done (SDK-blocked parts) | 0792cea; T2 on main green (swift-linux 103/103, ios-build SKIP); all 56 fixtures through screen digests + invariants + key facts; SwiftUI app, read-only widget, share extension (queues captures in the App Group until the app opens), ASWebAuthenticationSession, BGAppRefresh — syntax-checked only until the Xcode SDK. Core requests (default-assignee ids, PointerEvent::Run, ViewModel.commands, ChoiceVm.hint, SourceEntryVm.draggable) → F2 |
 | M1 A-domain-core | agent | merged | done | f978008; T1 at merge 232/232 (139 domain); proptests 3k–20k cases; test-port: 60 ported (24 adapted), 3 skipped, 2 waiting for A-domain-rec; deviations order-3, sched-1, del-1b, trash-1 added. New public helpers: SpaceData::applied/kind_of, order_key::{is_canonical_key,keys_between,plan_move_by}, drop::paste_copies, query::{ancestors,project_counts,day_counts,default_member_name}. `query::agenda`'s `today` param now unused (fork: overdue = todo before `from`) |
 | M1 A-domain-rec | agent | merged | done | 642108b; T1 309/309 at merge (216 domain); parity goldens from the fork's own code: rrule expansion 1,062 cases, toText 70, searchSpace 59 queries on 900 tasks (incl. the 500-row cap); proptests (idempotent generation, identical replicas, never regenerate known ids, index == rebuild). Test-port 30 ported (9 adapted), 7 skip; :522 ported by the orchestrator with the id guard. Deviations rec-4b, rec-2b, search-2. Additive API: recurrence::generate_template, search::highlights. Callers stamp Generated.writes with Hlc::generated(date) and checkpoints with their own tick |
 | S3 Android drag | agent | merged | done | d7ad723; T2 on branch: android JVM 30/30 + assembleDebug, swift 17/17; T3 12/12 on emulator-5584; PlanDragTest 20 runs 180/180; 5 mutation checks caught. Hand-rolled long-press detector (Initial pass), nearest-centre drop rule. M2 note: drops must carry ids (the M2 contract's Pointer::Drop does) |
@@ -73,12 +73,15 @@ PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake che
 
 ## Blocked on user
 
+- **iOS App IDs:** IWillDo uses 3 of the free Apple ID's 10 App IDs per week (app, widget, share extension), not 2 as PLAN §11.3 says. If that's too many, the share extension can be dropped from `shells/ios/xtool.yml` (documented in docs/ios.md).
+
 - **Manual IME check (non-blocking):** type Japanese (or any IME input) into `iwilldo-desktop`'s add field with fcitx5/ibus running; steps in `docs/spikes/s2-desktop.md`. Everything else in gpui check 2 is automated and green.
 
 - iOS SDK (PLAN §11.2): until `Xcode_27.1.xip` is installed via `nix run .#ios-sdk-setup`, iOS is verified only by Swift-on-Linux tests.
 
 ## Log
 
+- 2026-12-21: C4 (iOS) merged (0792cea); T2 on main green (verify 3 steps; swift-linux 103/103). C4's 4 core requests → F2.
 - 2026-12-21 ~16:30: fourth usage limit stopped F2, C2, C3, C4 (C1 still alive); resumed each by message; F2 and C3 told to commit their uncommitted work first. C1's five core requests (ChoiceVm.id/command, Date.error, CopyToken, ViewModel.account + distinct pending count) batched into F2.
 - 2026-12-21: F1 merged (81bec19), deviations orphan-1/text-1/mig-8; T1 green; **tag m1**. F2 launched.
 - 2026-12-21: M2 review merged (45262ab). M3 started early (shell paths are disjoint from the fix rounds): C1–C4 launched. F2 brief written; F2 starts when F1 merges.
