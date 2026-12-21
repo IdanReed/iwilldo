@@ -41,8 +41,15 @@ fn two_clients_and_the_server_converge() {
     alice.trash("Fix the bike");
     env.converge(&[&alice, &bob]);
     assert!(bob.is_done("Buy milk"));
-    assert!(alice.all_titles().contains("Call the plumber about the sink"));
-    assert!(!bob.all_titles().contains("Fix the bike"), "trashed everywhere");
+    assert!(
+        alice
+            .all_titles()
+            .contains("Call the plumber about the sink")
+    );
+    assert!(
+        !bob.all_titles().contains("Fix the bike"),
+        "trashed everywhere"
+    );
 
     // A second device of Alice's pulls everything.
     let tablet = env.device("alice", "tablet");
@@ -85,7 +92,10 @@ fn offline_edits_on_both_then_sync() {
             assert!(titles.contains(&format!("laptop offline {i}")));
             assert!(titles.contains(&format!("desktop offline {i}")));
         }
-        assert!(d.is_done("Walk the dog twice"), "both edits of one task kept");
+        assert!(
+            d.is_done("Walk the dog twice"),
+            "both edits of one task kept"
+        );
     }
 }
 

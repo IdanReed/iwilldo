@@ -125,7 +125,11 @@ impl TestEnv {
     /// once. Its first sync creates the user's "Personal" space if they
     /// have none.
     pub fn device(&self, user: &str, name: &str) -> Device {
-        let dir = self.dir.path().join("devices").join(format!("{user}-{name}"));
+        let dir = self
+            .dir
+            .path()
+            .join("devices")
+            .join(format!("{user}-{name}"));
         let proxy = Arc::new(Proxy::start(self.rt.handle(), self.upstream.clone()));
         let device = Device::open(
             name,
@@ -149,8 +153,12 @@ impl TestEnv {
     /// If the backup fails.
     pub fn snapshot_server(&mut self) -> PathBuf {
         self.databases += 1;
-        let path = self.dir.path().join(format!("snapshot-{}.db", self.databases));
-        self.with_store(|s| s.backup_to(&path)).expect("server backup");
+        let path = self
+            .dir
+            .path()
+            .join(format!("snapshot-{}.db", self.databases));
+        self.with_store(|s| s.backup_to(&path))
+            .expect("server backup");
         path
     }
 
@@ -204,7 +212,8 @@ impl TestEnv {
     }
 
     pub fn dataset_id(&self) -> String {
-        self.with_store(ServerStore::dataset_id).expect("dataset id")
+        self.with_store(ServerStore::dataset_id)
+            .expect("dataset id")
     }
 
     /// A space's registers on the server.
@@ -269,10 +278,12 @@ impl TestEnv {
             // other's (a contract request in B4's report); the file's
             // outbox, checked above, is the truth there.
             if d.sole_process() && vm.sync.pending != 0 {
-                return Some(format!("{name}: the core counts {} pending", vm.sync.pending));
+                return Some(format!(
+                    "{name}: the core counts {} pending",
+                    vm.sync.pending
+                ));
             }
-            let Some(space) = vm.space.as_ref().and_then(|s| s.id.parse::<SpaceId>().ok())
-            else {
+            let Some(space) = vm.space.as_ref().and_then(|s| s.id.parse::<SpaceId>().ok()) else {
                 return Some(format!("{name}: no current space"));
             };
             let on_server: BTreeSet<String> = self
@@ -511,7 +522,9 @@ impl Device {
 
     /// Switches to the space `id`.
     pub fn switch_space(&self, id: &str) {
-        self.send(Event::Settings(SettingsEvent::SwitchSpace { space: id.into() }));
+        self.send(Event::Settings(SettingsEvent::SwitchSpace {
+            space: id.into(),
+        }));
         self.select(Source::Inbox);
     }
 
