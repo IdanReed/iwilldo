@@ -1038,13 +1038,11 @@ pub fn add_checklist_item(
     if !text.is_empty() {
         writes.push(checklist_w(id, ChecklistField::Text(text.to_owned())));
     }
-    let mut batch = Batch::new(space);
-    batch.push(writes);
-    let keys = checklist_writes(&batch.work, id, parent, to);
-    batch.push(keys);
+    // Keyed before the item exists (it would sit first with the default key).
+    writes.extend(checklist_writes(space, id, parent, to));
     Ok(Created {
         id,
-        writes: batch.finish(space),
+        writes: compact(space, writes),
     })
 }
 
