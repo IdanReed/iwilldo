@@ -249,6 +249,8 @@ pub struct MainView {
     notices: Vec<String>,
     /// Where to report, once, that the loaded panes are on screen.
     ready_file: Option<PathBuf>,
+    /// What was last written there.
+    layout_written: Rc<RefCell<String>>,
     _subscriptions: Vec<Subscription>,
     _views: Task<()>,
 }
@@ -307,6 +309,7 @@ impl MainView {
             drop_hint: None,
             notices,
             ready_file: None,
+            layout_written: Rc::default(),
             _subscriptions: vec![on_input, on_activation],
             _views: views_task,
         }
@@ -330,8 +333,9 @@ impl MainView {
     }
 
     /// Once the loaded panes have been presented, write the painted layout
-    /// ([`Layout::describe`]) to `path`. For tools that drive the real
-    /// binary (the headless screenshot and pointer checks).
+    /// ([`Layout::describe`]) to `path`, and again whenever it changes
+    /// (atomically, by rename). For tools that drive the real binary (the
+    /// headless screenshot and pointer checks).
     pub fn report_ready_to(&mut self, path: PathBuf) {
         self.ready_file = Some(path);
     }
@@ -1246,14 +1250,23 @@ impl Focusable for MainView {
 impl Render for MainView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.vm.phase == Phase::Ready
-            && let Some(path) = self.ready_file.take()
+            && let Some(path) = self.ready_file.clone()
         {
             let layout = Rc::clone(&self.layout);
+            let written = Rc::clone(&self.layout_written);
             // Next-frame callbacks run before that frame is presented: two
             // hops mean this frame is on screen.
             window.on_next_frame(move |window, _| {
                 window.on_next_frame(move |_, _| {
-                    let _ = std::fs::write(&path, layout.borrow().describe());
+                    let text = layout.borrow().describe();
+                    if *written.borrow() != text {
+                        let tmp = path.with_extension("tmp");
+                        if std::fs::write(&tmp, &text).is_ok()
+                            && std::fs::rename(&tmp, &path).is_ok()
+                        {
+                            *written.borrow_mut() = text;
+                        }
+                    }
                 });
             });
         }
