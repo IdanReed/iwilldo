@@ -63,17 +63,36 @@ public final class TestExecutor: Executor {
 public final class FakeTransport: HttpTransport {
     public typealias Completion = (Result<(HTTPURLResponse, Data), Error>) -> Void
 
+    public typealias Responder = (URLRequest) -> Result<(HTTPURLResponse, Data), Error>
+
     private let lock = NSLock()
     private var log: [URLRequest] = []
     private var pending: [(URLRequest, Completion)] = []
+    private let responder: Responder?
 
-    public init() {}
+    /// Requests wait for `respond`/`fail`.
+    public init() {
+        responder = nil
+    }
+
+    /// Every request is answered at once by `responder`.
+    public init(responder: @escaping Responder) {
+        self.responder = responder
+    }
 
     public func send(_ request: URLRequest, completion: @escaping Completion) {
         lock.lock()
         log.append(request)
-        pending.append((request, completion))
+        if responder == nil { pending.append((request, completion)) }
         lock.unlock()
+        if let responder { completion(responder(request)) }
+    }
+
+    /// A JSON answer for a responder.
+    public static func response(_ url: URL, status: Int, json: String) -> Result<(HTTPURLResponse, Data), Error> {
+        let response = HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        return .success((response, Data(json.utf8)))
     }
 
     /// Every request sent so far.
@@ -215,20 +234,30 @@ public final class TestShell {
     public let streams = FakeEventStreams()
     public let ui = RecordingPlatformUI()
     public let secure: InMemorySecureStore
-    public let widgets = WidgetsHandler()
+    public let widgets: WidgetsHandler
     public private(set) var core: Core!
 
+    /// `browser` enables the sign-in (over the same hand-answered transport);
+    /// `widgets` may write an App Group payload.
     public init(
         allowInsecure: Bool = true,
         clock: Clock = FixedClock.testDay,
         session: AuthSession? = nil,
+        browser: WebAuthenticator? = nil,
+        widgets: WidgetsHandler = WidgetsHandler(),
         makeBridge: @escaping (_ processEffects: @escaping ([UInt8]) -> Void) -> CoreBridge
     ) {
         secure = InMemorySecureStore(session.map { Data($0.bincode()) })
+        self.widgets = widgets
+        let auth = browser.map {
+            AuthHandler(
+                store: secure, browser: $0, transport: transport, clock: clock,
+                config: AuthConfig(allowInsecureIssuer: allowInsecure))
+        } ?? AuthHandler(store: secure)
         let handlers = EffectHandlers(
             time: TimeHandler(clock: clock),
             http: HttpHandler(transport: transport, allowInsecure: allowInsecure),
-            auth: AuthHandler(store: secure),
+            auth: auth,
             platform: PlatformHandler(
                 ui: ui, events: ServerEvents(transport: streams, allowInsecure: allowInsecure)),
             widgets: widgets)
@@ -242,6 +271,14 @@ public final class TestShell {
     public func send(_ event: Event) {
         executor.sync { core.update(event) }
     }
+
+    /// Several events for one gesture, in order.
+    public func send(_ gesture: [Event]) {
+        executor.sync { gesture.forEach(core.update) }
+    }
+
+    /// The screen the SwiftUI views would draw now.
+    public var screen: AppScreen { AppScreen(view) }
 
     /// Waits until `condition` holds for the shell's view.
     public func wait(timeout: TimeInterval = 10, until condition: @escaping (ViewModel) -> Bool) -> Bool {

@@ -179,27 +179,3 @@ public final class URLSessionEventStreams: NSObject, EventStreamTransport, URLSe
         lock.unlock()
     }
 }
-
-/// `Widgets`: the Today widget's latest view model. The WidgetKit extension
-/// that shows it (read-only) is M3's; for now it is kept for whoever asks.
-public final class WidgetsHandler {
-    private let lock = NSLock()
-    private var _latest: TodayWidgetVm?
-
-    public init() {}
-
-    public var latest: TodayWidgetVm? {
-        lock.lock()
-        defer { lock.unlock() }
-        return _latest
-    }
-
-    public func handle(_ operation: WidgetsOperation) {
-        switch operation {
-        case .update(let today):
-            lock.lock()
-            _latest = today
-            lock.unlock()
-        }
-    }
-}

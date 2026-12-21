@@ -1,0 +1,61 @@
+root: ready · tab: plan · theme: light
+bar: Home · sync idle “Synced just now” · All
+plan: twoWeeks “14 – 27 Dec 2026”
+  # Monday, 14 December · 1 left · past
+    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759
+  # Tuesday, 15 December · past
+    (Nothing planned)
+  # Wednesday, 16 December · 2 left · today
+    [ ] Call the plumber · I Inbox · @N #ff2d55
+    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · @I #007aff · notes
+    [x] Expense report · 💼 Work › Week #007aff
+    [x] Water the plants · 🏠 Home › Week #34c759
+  # Thursday, 17 December · 1 left
+    [ ] Vacuum · 🏠 Home › Week #34c759 · @N #ff2d55 · ☑1/3
+    ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
+  # Friday, 18 December · 1 left
+    [ ] Review PR #42 · 💼 Work › Week #007aff · stashed
+  # Saturday, 19 December
+    (Nothing planned)
+  # Sunday, 20 December
+    (Nothing planned)
+  # Monday, 21 December
+    (Nothing planned)
+    ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
+  # Tuesday, 22 December
+    (Nothing planned)
+  # Wednesday, 23 December
+    (Nothing planned)
+  # Thursday, 24 December
+    (Nothing planned)
+    ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
+  # Friday, 25 December
+    (Nothing planned)
+  # Saturday, 26 December
+    (Nothing planned)
+  # Sunday, 27 December
+    (Nothing planned)
+sources: today · roll overdue
+  › Today (2) !1 ◀ fixed
+  › Inbox (3) fixed
+  › Stash (2) fixed
+  ▸ Areas (5) !1 [open]
+  · › 🏠 Home #34c759 (3) !1
+  · › 💼 Work #007aff (2)
+  › Side project #af52de [open]
+  · › 🌐 Website (1)
+  # Overdue · 1 task · no drops
+    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759 · !overdue 2d
+  # Today · Wed 16 Dec
+    [ ] Call the plumber · I Inbox · @N #ff2d55
+    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · @I #007aff · notes
+    [x] Expense report · 💼 Work › Week #007aff
+    [x] Water the plants · 🏠 Home › Week #34c759
+overlay: settings
+  account: Idan <idan@example.com> #007aff
+  server: https://iwilldo.svc.idanreed.com
+  space: Home (owner)
+    member: I Idan <idan@example.com> #007aff owner you
+    member: N Noa <noa@example.com> #ff2d55 [remove]
+  theme: system
+  about: IWillDo 0.1.0

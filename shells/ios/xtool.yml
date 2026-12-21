@@ -1,5 +1,5 @@
 # xtool project config (schema: xtool 1.24.0 Sources/PackLib/PackSchema.swift).
-# `xtool dev build --ipa` merges the plist below over xtool's defaults and
+# `xtool dev build --ipa` merges the plists below over xtool's defaults and
 # writes xtool/IWillDo.ipa; `nix run .#ios-build` copies it to out/IWillDo.ipa.
 version: 1
 bundleID: com.idanreed.iwilldo
@@ -9,8 +9,22 @@ product: IWillDo
 # Support/IWillDo-Info*.plist, ios-build copies IWILLDO_IOS_CONFIGURATION's
 # here): only debug allows plain HTTP.
 infoPath: Generated/Info/IWillDo-Info.plist
+# The App Group shared with the extensions (the widget payload, shared text).
+entitlementsPath: Support/IWillDo.entitlements
 # No asset catalogs in xtool: a single PNG, copied to the bundle root and named
 # by CFBundleIconFile.
 iconPath: Resources/AppIcon.png
-# M0: no extensions yet. The read-only WidgetKit Today widget arrives in M3
-# (PLAN §5), as Idid's HabitsWidget does.
+# Each extension is a product of Package.swift, packed as PlugIns/<product>.appex,
+# and takes one of the free Apple ID's 10 App IDs a week (3 with the app).
+extensions:
+  # The read-only Today widget (PLAN §5).
+  - product: IWillDoWidget
+    bundleID: com.idanreed.iwilldo.widget
+    infoPath: Support/IWillDoWidget-Info.plist
+    entitlementsPath: Support/IWillDoWidget.entitlements
+  # Share → IWillDo (quick capture). If the first SDK build shows xtool can't
+  # pack a share extension, drop this entry (docs/ios.md, "Share extension").
+  - product: IWillDoShare
+    bundleID: com.idanreed.iwilldo.share
+    infoPath: Support/IWillDoShare-Info.plist
+    entitlementsPath: Support/IWillDoShare.entitlements
