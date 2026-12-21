@@ -265,7 +265,10 @@ pub(crate) fn listen(model: &mut Model) -> Cmd {
     let Some(session) = &model.data.account.session else {
         return Command::done();
     };
-    if model.data.life.capture_only() || !model.data.life.foreground {
+    // Mobile shells listen only in the foreground; a desktop window that
+    // lost focus keeps its stream (and needs the refreshed token).
+    let life = &model.data.life;
+    if life.capture_only() || (life.mobile() && !life.foreground) {
         return Command::done();
     }
     let url = format!("{}/api/v1/events", model.data.prefs.server_url());

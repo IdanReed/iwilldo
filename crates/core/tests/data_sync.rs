@@ -789,3 +789,37 @@ fn a_stale_refresh_reply_is_dropped() {
         }
     );
 }
+
+#[test]
+fn the_event_stream_follows_token_refreshes_unless_a_phone_is_in_the_background() {
+    for (kind, expect_listen) in [
+        (iwilldo_core::event::PlatformKind::Desktop, true),
+        (iwilldo_core::event::PlatformKind::Android, false),
+    ] {
+        let mut server = FakeServer::new(noon(test_today()));
+        server.add_space(personal(), "Personal", &[me_id()]);
+        let mut shell = Shell::new()
+            .with_kind(kind)
+            .with_local_space("Personal")
+            .signed_in()
+            .start();
+        shell.serve(&mut server);
+        shell.send(Event::App(AppEvent::Background));
+        // The server now wants a refreshed token.
+        server.tokens = [("access-2".to_owned(), me_id())].into();
+        server.refresh = Some(json_response(
+            200,
+            &serde_json::json!({"access_token": "access-2", "expires_in": 300}),
+        ));
+        shell.send(Event::App(AppEvent::BackgroundSync));
+        shell.serve(&mut server);
+        let listened = shell
+            .platform_log
+            .contains(&PlatformOperation::ListenEvents {
+                url: "https://iwilldo.svc.idanreed.com/api/v1/events".to_owned(),
+                bearer: "access-2".to_owned(),
+            });
+        assert_eq!(listened, expect_listen, "{kind:?}");
+        assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
+    }
+}
