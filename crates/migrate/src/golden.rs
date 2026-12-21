@@ -83,7 +83,27 @@ pub fn import_json(data: &ImportData, stamp: Hlc) -> Value {
             space
         })
         .collect();
-    json!({ "stamp": stamp, "users": users, "agents": agents, "spaces": spaces })
+    canonical(json!({ "stamp": stamp, "users": users, "agents": agents, "spaces": spaces }))
+}
+
+/// Every object's keys in sorted order, whether or not another crate in the
+/// build turns on serde_json's `preserve_order` (feature unification makes
+/// the workspace build differ from a single-crate one otherwise).
+pub fn canonical(v: Value) -> Value {
+    match v {
+        Value::Object(map) => {
+            let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(k, v)| (k, canonical(v)))
+                    .collect(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(canonical).collect()),
+        other => other,
+    }
 }
 
 /// `{"task": {"title": "x"}}` → `("task", "title", "x")`.
@@ -105,4 +125,18 @@ fn split_field(v: Value) -> (String, String, Value) {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_come_out_sorted_whatever_the_map_type() {
+        let v = canonical(json!({ "b": 1, "a": { "d": [{ "z": 0, "y": 1 }], "c": 2 } }));
+        assert_eq!(
+            serde_json::to_string(&v).unwrap(),
+            r#"{"a":{"c":2,"d":[{"y":1,"z":0}]},"b":1}"#
+        );
+    }
 }
