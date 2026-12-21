@@ -446,6 +446,61 @@ mod tests {
             .map_err(|issues| render_issues(&issues))
     }
 
+    /// `tools.json` is the fork's `tools/list` (captured by S4) with only
+    /// the documented changes (`docs/mcp.md` §2).
+    #[test]
+    fn tools_are_the_forks_minus_the_documented_changes() {
+        let fork: Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/wbd/m0-first/tools-list.json"
+        ))
+        .unwrap();
+        let ours: Value = serde_json::from_str(include_str!("tools.json")).unwrap();
+        let kept: Vec<&Value> = fork["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| !t["name"].as_str().unwrap().ends_with("_comments"))
+            .collect();
+        let ours = ours.as_array().unwrap();
+        assert_eq!(kept.len(), ours.len());
+        let changed_descriptions = [
+            "get_project",
+            "search",
+            "get_items",
+            "update_tasks",
+            "schedule_tasks",
+            "move_tasks",
+            "delete_projects",
+        ];
+        fn strip(schema: &mut Value) {
+            if let Value::Object(map) = schema {
+                if let Some(Value::Object(props)) = map.get_mut("properties") {
+                    for key in ["time", "durationMinutes", "placement"] {
+                        props.remove(key);
+                    }
+                }
+                map.values_mut().for_each(strip);
+            }
+        }
+        for (fork, ours) in kept.iter().zip(ours) {
+            let name = fork["name"].as_str().unwrap();
+            assert_eq!(fork["name"], ours["name"]);
+            for key in ["title", "annotations", "execution"] {
+                assert_eq!(fork[key], ours[key], "{name}.{key}");
+            }
+            if !changed_descriptions.contains(&name) {
+                assert_eq!(fork["description"], ours["description"], "{name}");
+            }
+            let (mut a, mut b) = (fork["inputSchema"].clone(), ours["inputSchema"].clone());
+            strip(&mut a);
+            strip(&mut b);
+            assert_eq!(a, b, "{name}");
+        }
+        let text = include_str!("tools.json");
+        assert!(!text.contains("durationMinutes") && !text.contains("\"time\""));
+        assert!(!text.contains("note") && !text.contains("comment"));
+    }
+
     #[test]
     fn every_kept_tool_has_a_schema() {
         let tools: Value =
