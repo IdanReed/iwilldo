@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use iwilldo_domain::ids::{inbox_project_id, inbox_section_id};
-use iwilldo_domain::{Field, Id, Kind, SpaceId};
+use iwilldo_domain::{Field, Id, Kind, ProjectField, SectionField, SpaceId};
 use iwilldo_sync::{Applied, Change, Hlc, InvalidChange, Register, SpaceReplica, wins};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -90,16 +90,31 @@ pub(crate) fn kind_of(conn: &Connection, space: SpaceId, id: Id) -> StoreResult<
 /// buggy or forged request can't remove the Inbox for good. Every other
 /// tombstone is accepted from any member (there is no permission model);
 /// `SpaceReplica::apply` itself stays generic.
+///
+/// The inbox's other registers too (F2): the inbox project can't stop being
+/// the inbox (`inbox = false`), and its section can't move to another
+/// project.
 pub(crate) fn check_inbox(space: SpaceId, change: &Change) -> Result<(), InvalidChange> {
-    let inbox = change.id == inbox_project_id(space) || change.id == inbox_section_id(space);
-    if inbox && change.field.deleted_value() == Some(true) {
-        return Err(InvalidChange {
-            id: change.id,
-            field: change.field.key().as_string(),
-            reason: "the inbox and its section can't be deleted".into(),
-        });
+    let project = inbox_project_id(space);
+    let section = inbox_section_id(space);
+    let invalid = |reason: &str| InvalidChange {
+        id: change.id,
+        field: change.field.key().as_string(),
+        reason: reason.into(),
+    };
+    if (change.id == project || change.id == section) && change.field.deleted_value() == Some(true)
+    {
+        return Err(invalid("the inbox and its section can't be deleted"));
     }
-    Ok(())
+    match &change.field {
+        Field::Project(ProjectField::Inbox(false)) if change.id == project => {
+            Err(invalid("the inbox project stays the inbox"))
+        }
+        Field::Section(SectionField::Project(p)) if change.id == section && *p != project => {
+            Err(invalid("the inbox section stays in the inbox"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Checks that no change gives an id a second kind, against the stored
