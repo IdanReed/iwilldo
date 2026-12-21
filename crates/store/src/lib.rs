@@ -15,6 +15,19 @@ use std::path::{Path, PathBuf};
 
 use iwilldo_domain::{AgentId, AgentProfile, MemberProfile, Role, SpaceId, SpaceInfo, UserId};
 use iwilldo_sync::{Change, Hlc, InvalidChange, SpaceReplica, SyncRequest, SyncResponse};
+use rusqlite::{Connection, TransactionBehavior, params};
+
+mod device;
+mod registers;
+mod schema;
+mod server;
+
+pub use device::ExportedChange;
+
+/// Latest device schema version (`PRAGMA user_version`).
+pub const DEVICE_SCHEMA_VERSION: i64 = schema::latest_version(schema::Kind::Device);
+/// Latest server schema version (`PRAGMA user_version`).
+pub const SERVER_SCHEMA_VERSION: i64 = schema::latest_version(schema::Kind::Server);
 
 #[derive(Debug)]
 pub enum StoreError {
@@ -98,21 +111,50 @@ pub struct LocalFeed {
 }
 
 pub struct DeviceStore {
-    _private: (),
+    conn: Connection,
 }
 
 impl DeviceStore {
     pub fn open(path: &Path) -> StoreResult<DeviceStore> {
-        let _ = path;
-        todo!("A-sync")
+        DeviceStore::init(Connection::open(path)?, true)
     }
 
     pub fn open_in_memory() -> StoreResult<DeviceStore> {
-        todo!("A-sync")
+        DeviceStore::init(Connection::open_in_memory()?, false)
     }
 
     pub fn load(&self) -> StoreResult<DeviceSnapshot> {
-        todo!("A-sync")
+        let tx = self.conn.unchecked_transaction()?;
+        let m = device::meta(&tx)?;
+        let spaces = device::load_spaces(&tx)?;
+        let newest = spaces
+            .values()
+            .map(|s| s.replica.max_hlc())
+            .max()
+            .unwrap_or(Hlc::ZERO);
+        // Never behind a stored stamp, so a restored clock never re-issues
+        // one (another process may have written newer stamps).
+        let (wall_ms, counter) = device::later_clock(m.last_hlc, newest);
+        let owned = device::server_owned(&tx)?;
+        let snapshot = DeviceSnapshot {
+            node: m.node,
+            last_hlc: Hlc {
+                wall_ms,
+                counter,
+                node: m.node,
+            },
+            server_id: m.server_id,
+            dataset_id: m.dataset_id,
+            spaces,
+            memberships: owned.memberships,
+            profiles: owned.profiles,
+            agents: owned.agents,
+            outbox_len: device::outbox_len(&tx)?,
+            local_seq: m.local_seq as u64,
+            prefs: device::prefs(&tx)?,
+        };
+        tx.commit()?;
+        Ok(snapshot)
     }
 
     /// Merges local changes into `space`, queues them in the outbox and
@@ -123,20 +165,32 @@ impl DeviceStore {
         changes: &[Change],
         last_hlc: Hlc,
     ) -> StoreResult<u64> {
-        let _ = (space, changes, last_hlc);
-        todo!("A-sync")
+        for change in changes {
+            change
+                .validate_shape()
+                .map_err(|e| StoreError::Conflict(e.to_string()))?;
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut seq = device::meta(&tx)?.local_seq;
+        device::merge_local(&tx, space, changes, &mut seq)?;
+        device::set_local_seq(&tx, seq)?;
+        device::store_last_hlc(&tx, last_hlc)?;
+        tx.commit()?;
+        Ok(seq as u64)
     }
 
     /// The oldest unacknowledged changes, at most `limit`.
     pub fn outbox(&self, limit: usize) -> StoreResult<Vec<OutboxEntry>> {
-        let _ = limit;
-        todo!("A-sync")
+        device::outbox(&self.conn, limit)
     }
 
     /// Acknowledges outbox entries up to and including `up_to`.
     pub fn ack(&mut self, up_to: i64) -> StoreResult<()> {
-        let _ = up_to;
-        todo!("A-sync")
+        self.conn
+            .execute("DELETE FROM outbox WHERE id <= ?1", params![up_to])?;
+        Ok(())
     }
 
     /// Applies a sync response in one transaction: the dataset check first
@@ -151,30 +205,160 @@ impl DeviceStore {
         last_hlc: Hlc,
         export_dir: &Path,
     ) -> StoreResult<ResponseOutcome> {
-        let _ = (response, last_hlc, export_dir);
-        todo!("A-sync")
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let m = device::meta(&tx)?;
+        let mut seq = m.local_seq;
+        let mut out = ResponseOutcome::default();
+        if iwilldo_sync::dataset_changed(&m.dataset_id, &response.dataset_id) {
+            // Written and synced to disk before anything is discarded; if the
+            // transaction then fails, the file is a harmless duplicate.
+            out.exported = device::export_outbox(&tx, export_dir, &m.dataset_id)?;
+            device::clear_replica(&tx)?;
+            device::mark_reload(&tx, &mut seq)?;
+            out.dataset_changed = true;
+        }
+        let server_changed =
+            !out.dataset_changed && iwilldo_sync::server_changed(&m.server_id, &response.server_id);
+        for s in &response.spaces {
+            if s.forbidden {
+                device::drop_space(&tx, s.space)?;
+                out.dropped.push(s.space);
+                continue;
+            }
+            device::ensure_space(&tx, s.space)?;
+            for change in &s.changes {
+                // Devices drop remote changes that fail validation.
+                if change.validate_shape().is_ok() {
+                    registers::merge(&tx, s.space, change, &mut seq)?;
+                }
+            }
+            device::set_cursor(&tx, s.space, if server_changed { 0 } else { s.cursor })?;
+        }
+        if !out.dropped.is_empty() {
+            device::mark_reload(&tx, &mut seq)?;
+        }
+        if server_changed {
+            tx.execute("UPDATE spaces SET cursor = 0", [])?;
+            out.requeued = device::enqueue_full_state(&tx)?;
+            out.server_changed = true;
+        }
+        if !response.server_id.is_empty() {
+            tx.execute(
+                "UPDATE meta SET server_id = ?1 WHERE id = 1",
+                params![response.server_id],
+            )?;
+        }
+        if !response.dataset_id.is_empty() {
+            tx.execute(
+                "UPDATE meta SET dataset_id = ?1 WHERE id = 1",
+                params![response.dataset_id],
+            )?;
+        }
+        if device::store_server_owned(
+            &tx,
+            &response.memberships,
+            &response.profiles,
+            &response.agents,
+        )? {
+            device::mark_reload(&tx, &mut seq)?;
+        }
+        device::set_local_seq(&tx, seq)?;
+        device::store_last_hlc(&tx, last_hlc)?;
+        tx.commit()?;
+        Ok(out)
     }
 
     /// Changes written after `local_seq` by any process (local edits and
     /// applied responses), in write order.
     pub fn changes_since(&self, local_seq: u64) -> StoreResult<LocalFeed> {
-        let _ = local_seq;
-        todo!("A-sync")
+        let tx = self.conn.unchecked_transaction()?;
+        let m = device::meta(&tx)?;
+        let since = i64::try_from(local_seq).unwrap_or(i64::MAX);
+        let mut feed = LocalFeed {
+            local_seq: m.local_seq as u64,
+            changes: Vec::new(),
+            reload: m.reload_seq > since,
+        };
+        if !feed.reload {
+            let mut stmt = tx.prepare_cached(
+                "SELECT space, id, value, hlc_wall, hlc_counter, hlc_node FROM registers
+                 WHERE seq > ?1 ORDER BY seq",
+            )?;
+            let mut rows = stmt.query(params![since])?;
+            while let Some(r) = rows.next()? {
+                let space: String = r.get(0)?;
+                feed.changes.push((
+                    registers::parse_id(&space)?,
+                    registers::change_from_row(r, 1)?,
+                ));
+            }
+        }
+        drop(tx);
+        Ok(feed)
     }
 
     pub fn local_seq(&self) -> StoreResult<u64> {
-        todo!("A-sync")
+        Ok(device::meta(&self.conn)?.local_seq as u64)
     }
 
     pub fn set_pref(&mut self, key: &str, value: &str) -> StoreResult<()> {
-        let _ = (key, value);
-        todo!("A-sync")
+        self.conn.execute(
+            "INSERT INTO prefs (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
     }
 
     /// Sign-out: forgets every space, the outbox, cursors and ids; keeps the
     /// node id and the preferences.
     pub fn reset(&mut self) -> StoreResult<()> {
-        todo!("A-sync")
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut seq = device::meta(&tx)?.local_seq;
+        device::clear_replica(&tx)?;
+        tx.execute(
+            "UPDATE meta SET server_id = '', dataset_id = '', memberships = '[]',
+                 profiles = '[]', agents = '[]' WHERE id = 1",
+            [],
+        )?;
+        device::mark_reload(&tx, &mut seq)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn init(mut conn: Connection, file: bool) -> StoreResult<DeviceStore> {
+        schema::prepare(&mut conn, schema::Kind::Device, file)?;
+        device::init(&conn)?;
+        Ok(DeviceStore { conn })
+    }
+
+    /// The `/api/v1/sync` request for the stored state: every known space
+    /// with its cursor, the stored server and dataset ids, and the oldest
+    /// `limit` outbox entries; plus the last outbox id included, to
+    /// [`ack`](DeviceStore::ack) once the response is applied. Built from
+    /// the database, so it is current even when another process synced.
+    pub fn sync_request(&self, limit: usize) -> StoreResult<(SyncRequest, Option<i64>)> {
+        let tx = self.conn.unchecked_transaction()?;
+        let out = device::sync_request(&tx, limit)?;
+        drop(tx);
+        Ok(out)
+    }
+
+    /// One device preference.
+    pub fn pref(&self, key: &str) -> StoreResult<Option<String>> {
+        device::pref(&self.conn, key)
+    }
+
+    /// Writes the unacknowledged outbox to a JSON-lines file in `dir`
+    /// ([`ExportedChange`] per line) without discarding it (before a
+    /// sign-out with unsynced changes). `None` when the outbox is empty.
+    pub fn export_unsynced(&self, dir: &Path) -> StoreResult<Option<(PathBuf, usize)>> {
+        let m = device::meta(&self.conn)?;
+        device::export_outbox(&self.conn, dir, &m.dataset_id)
     }
 }
 
@@ -248,17 +432,16 @@ pub struct ImportReport {
 }
 
 pub struct ServerStore {
-    _private: (),
+    conn: Connection,
 }
 
 impl ServerStore {
     pub fn open(path: &Path) -> StoreResult<ServerStore> {
-        let _ = path;
-        todo!("A-sync")
+        ServerStore::init(Connection::open(path)?, true)
     }
 
     pub fn open_in_memory() -> StoreResult<ServerStore> {
-        todo!("A-sync")
+        ServerStore::init(Connection::open_in_memory()?, false)
     }
 
     // ── identity (Idid ADR 0004 Amendment 1, ADR 0002) ──
@@ -267,29 +450,50 @@ impl ServerStore {
     /// an online backup restored) gets a new server id first. Returns
     /// whether it rotated.
     pub fn begin_serving(&mut self) -> StoreResult<bool> {
-        todo!("A-sync")
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let serving: bool = tx.query_row("SELECT serving FROM meta WHERE id = 1", [], |r| {
+            r.get::<_, i64>(0).map(|v| v != 0)
+        })?;
+        if serving {
+            server::rotate_server_id(&tx)?;
+        }
+        tx.execute("UPDATE meta SET serving = 1 WHERE id = 1", [])?;
+        tx.commit()?;
+        Ok(serving)
     }
 
     pub fn end_serving(&mut self) -> StoreResult<()> {
-        todo!("A-sync")
+        self.conn
+            .execute("UPDATE meta SET serving = 0 WHERE id = 1", [])?;
+        Ok(())
     }
 
     pub fn server_id(&self) -> StoreResult<String> {
-        todo!("A-sync")
+        Ok(server::identities(&self.conn)?.0)
     }
 
     pub fn dataset_id(&self) -> StoreResult<String> {
-        todo!("A-sync")
+        Ok(server::identities(&self.conn)?.1)
     }
 
     pub fn rotate_server_id(&mut self) -> StoreResult<String> {
-        todo!("A-sync")
+        server::rotate_server_id(&self.conn)
     }
 
     /// Empties every space's data and starts a new dataset id (users,
     /// spaces, members and agents stay).
     pub fn reset_dataset(&mut self) -> StoreResult<String> {
-        todo!("A-sync")
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute_batch(
+            "DELETE FROM registers; DELETE FROM entities; UPDATE spaces SET seq = 0;",
+        )?;
+        let id = server::new_dataset_id(&tx)?;
+        tx.commit()?;
+        Ok(id)
     }
 
     // ── users and profiles ──
@@ -303,13 +507,16 @@ impl ServerStore {
         username: &str,
         email: &str,
     ) -> StoreResult<UserRecord> {
-        let _ = (sub, username, email);
-        todo!("A-sync")
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let user = server::upsert_user(&tx, sub, username, email)?;
+        tx.commit()?;
+        Ok(user)
     }
 
     pub fn user(&self, id: UserId) -> StoreResult<Option<UserRecord>> {
-        let _ = id;
-        todo!("A-sync")
+        server::user(&self.conn, id)
     }
 
     pub fn set_profile(
@@ -318,8 +525,7 @@ impl ServerStore {
         name: &str,
         color: Option<&str>,
     ) -> StoreResult<()> {
-        let _ = (user, name, color);
-        todo!("A-sync")
+        server::set_profile(&self.conn, user, name, color)
     }
 
     // ── spaces, members, invites ──
@@ -327,28 +533,57 @@ impl ServerStore {
     /// A new space owned by `owner` (the caller then writes `ensure_inbox`
     /// through `apply_server_changes`).
     pub fn create_space(&mut self, owner: UserId, name: &str) -> StoreResult<SpaceInfo> {
-        let _ = (owner, name);
-        todo!("A-sync")
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if server::user(&tx, owner)?.is_none() {
+            return Err(StoreError::NotFound(format!("user {owner}")));
+        }
+        let info = SpaceInfo {
+            id: server::new_id()?,
+            name: name.to_owned(),
+            members: vec![iwilldo_domain::Member {
+                user: owner,
+                role: Role::Owner,
+            }],
+        };
+        server::insert_space(&tx, &info)?;
+        tx.commit()?;
+        Ok(info)
     }
 
     pub fn rename_space(&mut self, space: SpaceId, name: &str) -> StoreResult<()> {
-        let _ = (space, name);
-        todo!("A-sync")
+        let n = self.conn.execute(
+            "UPDATE spaces SET name = ?2 WHERE id = ?1",
+            params![space.to_string(), name],
+        )?;
+        if n == 0 {
+            return Err(StoreError::NotFound(format!("space {space}")));
+        }
+        Ok(())
     }
 
     pub fn delete_space(&mut self, space: SpaceId) -> StoreResult<()> {
-        let _ = space;
-        todo!("A-sync")
+        // Members, invites, kinds and registers go with it (ON DELETE CASCADE).
+        let n = self.conn.execute(
+            "DELETE FROM spaces WHERE id = ?1",
+            params![space.to_string()],
+        )?;
+        if n == 0 {
+            return Err(StoreError::NotFound(format!("space {space}")));
+        }
+        Ok(())
     }
 
     pub fn spaces_of(&self, user: UserId) -> StoreResult<Vec<SpaceInfo>> {
-        let _ = user;
-        todo!("A-sync")
+        let tx = self.conn.unchecked_transaction()?;
+        let out = server::spaces_of(&tx, user)?;
+        drop(tx);
+        Ok(out)
     }
 
     pub fn role(&self, space: SpaceId, user: UserId) -> StoreResult<Option<Role>> {
-        let _ = (space, user);
-        todo!("A-sync")
+        server::role(&self.conn, space, user)
     }
 
     /// An invite by Authentik username; bound at that user's next request.
@@ -359,31 +594,48 @@ impl ServerStore {
         by: UserId,
         now_ms: i64,
     ) -> StoreResult<InviteRecord> {
-        let _ = (space, username, by, now_ms);
-        todo!("A-sync")
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let invite = server::invite(&tx, space, username, by, now_ms)?;
+        tx.commit()?;
+        Ok(invite)
     }
 
     pub fn invites(&self, space: SpaceId) -> StoreResult<Vec<InviteRecord>> {
-        let _ = space;
-        todo!("A-sync")
+        server::invites(&self.conn, space)
     }
 
     pub fn cancel_invite(&mut self, space: SpaceId, username: &str) -> StoreResult<()> {
-        let _ = (space, username);
-        todo!("A-sync")
+        let n = self.conn.execute(
+            "DELETE FROM invites WHERE space = ?1 AND username = ?2",
+            params![space.to_string(), username],
+        )?;
+        if n == 0 {
+            return Err(StoreError::NotFound(format!(
+                "invite of {username} to space {space}"
+            )));
+        }
+        Ok(())
     }
 
     /// The owner can't be removed.
     pub fn remove_member(&mut self, space: SpaceId, user: UserId) -> StoreResult<()> {
-        let _ = (space, user);
-        todo!("A-sync")
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        server::remove_member(&tx, space, user)?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Profiles of everyone sharing a space with `user` (former members of
     /// those spaces included).
     pub fn profiles_for(&self, user: UserId) -> StoreResult<Vec<MemberProfile>> {
-        let _ = user;
-        todo!("A-sync")
+        let tx = self.conn.unchecked_transaction()?;
+        let out = server::profiles_for(&tx, user)?;
+        drop(tx);
+        Ok(out)
     }
 
     // ── agents ──
@@ -395,31 +647,39 @@ impl ServerStore {
         token: TokenHash,
         now_ms: i64,
     ) -> StoreResult<AgentRecord> {
-        let _ = (user, name, token, now_ms);
-        todo!("A-sync")
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let agent = server::create_agent(&tx, user, name, &token, now_ms)?;
+        tx.commit()?;
+        Ok(agent)
     }
 
     pub fn agents_of(&self, user: UserId) -> StoreResult<Vec<AgentRecord>> {
-        let _ = user;
-        todo!("A-sync")
+        server::agents_of(&self.conn, user)
     }
 
     /// A live (not revoked) agent holding this token.
     pub fn agent_by_token(&self, token: &TokenHash) -> StoreResult<Option<AgentRecord>> {
-        let _ = token;
-        todo!("A-sync")
+        server::agent_by_token(&self.conn, token)
     }
 
     /// Revokes the agent and all its tokens.
     pub fn revoke_agent(&mut self, agent: AgentId) -> StoreResult<()> {
-        let _ = agent;
-        todo!("A-sync")
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        server::revoke_agent(&tx, agent)?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Agents of everyone sharing a space with `user`.
     pub fn agent_profiles_for(&self, user: UserId) -> StoreResult<Vec<AgentProfile>> {
-        let _ = user;
-        todo!("A-sync")
+        let tx = self.conn.unchecked_transaction()?;
+        let out = server::agent_profiles_for(&tx, user)?;
+        drop(tx);
+        Ok(out)
     }
 
     // ── data ──
@@ -433,33 +693,80 @@ impl ServerStore {
         request: &SyncRequest,
         now_ms: i64,
     ) -> Result<SyncResponse, SyncError> {
-        let _ = (user, request, now_ms);
-        todo!("A-sync")
+        server::sync(&mut self.conn, user, request, now_ms)
     }
 
     /// Server-side writes (MCP, REST, generation, purge), already stamped
     /// with the server's node; merged and logged like a device push.
     /// Returns the space's new `seq`.
     pub fn apply_server_changes(&mut self, space: SpaceId, changes: &[Change]) -> StoreResult<u64> {
-        let _ = (space, changes);
-        todo!("A-sync")
+        for change in changes {
+            change
+                .validate_shape()
+                .map_err(|e| StoreError::Conflict(e.to_string()))?;
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        server::require_space(&tx, space)?;
+        match server::check_kinds(&tx, changes.iter().map(|c| (space, c))) {
+            Ok(()) => {}
+            Err(server::CheckError::Invalid(e)) => return Err(StoreError::Conflict(e.to_string())),
+            Err(server::CheckError::Store(e)) => return Err(e),
+        }
+        let seq = server::append(&tx, space, changes)?;
+        tx.commit()?;
+        Ok(seq as u64)
     }
 
     pub fn space_replica(&self, space: SpaceId) -> StoreResult<SpaceReplica> {
-        let _ = space;
-        todo!("A-sync")
+        let tx = self.conn.unchecked_transaction()?;
+        server::require_space(&tx, space)?;
+        let replica = registers::load_replica(&tx, space)?;
+        drop(tx);
+        Ok(replica)
     }
 
     /// The log after `cursor`: (new cursor, newest winning change per
     /// register).
     pub fn log_since(&self, space: SpaceId, cursor: u64) -> StoreResult<(u64, Vec<Change>)> {
-        let _ = (space, cursor);
-        todo!("A-sync")
+        let tx = self.conn.unchecked_transaction()?;
+        let out = server::log_since(&tx, space, cursor)?;
+        drop(tx);
+        Ok(out)
     }
 
     /// Replaces everything with an import, under a new dataset id.
     pub fn import_dataset(&mut self, data: &ImportData) -> StoreResult<ImportReport> {
-        let _ = data;
-        todo!("A-sync")
+        server::import_dataset(&mut self.conn, data)
+    }
+
+    fn init(mut conn: Connection, file: bool) -> StoreResult<ServerStore> {
+        schema::prepare(&mut conn, schema::Kind::Server, file)?;
+        server::init(&conn)?;
+        Ok(ServerStore { conn })
+    }
+
+    /// Writes a consistent copy of the database to `path` (`VACUUM INTO`),
+    /// like `sqlite3 .backup`; `path` must not exist yet. The copy keeps the
+    /// serving mark, so starting a server on it rotates the server id.
+    pub fn backup_to(&self, path: &Path) -> StoreResult<()> {
+        let path = path
+            .to_str()
+            .ok_or_else(|| StoreError::Conflict(format!("not a UTF-8 path: {}", path.display())))?;
+        self.conn.execute("VACUUM INTO ?1", params![path])?;
+        Ok(())
+    }
+
+    /// Liveness probe for `/api/health`: the database answers a query.
+    pub fn health_check(&self) -> StoreResult<()> {
+        self.conn
+            .query_row("SELECT 1", [], |r| r.get::<_, i64>(0))?;
+        Ok(())
+    }
+
+    /// The pending invites for `username`, in every space.
+    pub fn invites_for(&self, username: &str) -> StoreResult<Vec<InviteRecord>> {
+        server::invites_for(&self.conn, username)
     }
 }
