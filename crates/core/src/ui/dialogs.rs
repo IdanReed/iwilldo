@@ -502,8 +502,11 @@ fn menu(h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
     {
         out.extend(section_menu(space, s));
     }
-    if !bulk && let Some(Row::Template(id)) = single {
-        out.extend(section_menu(space, space.templates[&id].home.section));
+    if !bulk
+        && let Some(Row::Template(id)) = single
+        && let Some(template) = space.templates.get(&id)
+    {
+        out.extend(section_menu(space, template.home.section));
     }
     out
 }
@@ -1083,9 +1086,12 @@ pub(crate) fn confirm_delete_project(h: &mut dyn Host, id: Id) {
     let Some(space) = h.space() else {
         return;
     };
+    let Some(project) = space.projects.get(&id) else {
+        return;
+    };
     let message = format!(
         "“{}” and its sections will be deleted; its {} go to the trash.",
-        space.projects[&id].title,
+        project.title,
         format::plural(
             query::project_counts(space, id, h.today()).todo,
             "open task",
@@ -1132,6 +1138,9 @@ pub(crate) fn confirm_delete_section(h: &mut dyn Host, id: Id) {
     let Some(space) = h.space() else {
         return;
     };
+    let Some(section) = space.sections.get(&id) else {
+        return;
+    };
     let tasks = query::section_items(space, id)
         .todo
         .iter()
@@ -1139,7 +1148,7 @@ pub(crate) fn confirm_delete_section(h: &mut dyn Host, id: Id) {
         .count();
     let message = format!(
         "“{}” will be deleted; its {} go to the trash.",
-        space.sections[&id].title,
+        section.title,
         format::plural(tasks, "open task", "open tasks")
     );
     ask(

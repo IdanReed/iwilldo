@@ -546,11 +546,11 @@ fn open(h: &mut dyn Host, screen: &Screen) -> Cmd {
             set_flag(h, keys::DETAIL_PANE, true);
         }
         Some(Row::Project(id)) => {
-            let source = screen::resolve_source(
-                h.space().expect("a tree row has a space"),
-                &Source::Project { id: id.to_string() },
-            );
-            select_source(h, source);
+            // A stale row (the space is gone) selects nothing.
+            if let Some(space) = h.space() {
+                let source = screen::resolve_source(space, &Source::Project { id: id.to_string() });
+                select_source(h, source);
+            }
         }
         Some(Row::Folder(id)) => toggle_expanded(h, id),
         Some(Row::TodayEntry) => select_source(h, Source::Today),
@@ -625,8 +625,11 @@ pub(crate) fn go_to_task(h: &mut dyn Host, id: Id) {
         return;
     };
     close_overlay(h);
+    let Some(space) = h.space() else {
+        return;
+    };
     let source = screen::resolve_source(
-        h.space().expect("checked"),
+        space,
         &Source::Project {
             id: project.to_string(),
         },
@@ -928,10 +931,13 @@ fn convert_to_template(h: &mut dyn Host, screen: &Screen) {
                 error: None,
             }
         }
-        Some(Row::Template(id)) => Dialog::Rule {
-            target: RuleTarget::Template(id),
-            rule: dialogs::rule_spec(&space.templates[&id].rule),
-            error: None,
+        Some(Row::Template(id)) => match space.templates.get(&id) {
+            Some(template) => Dialog::Rule {
+                target: RuleTarget::Template(id),
+                rule: dialogs::rule_spec(&template.rule),
+                error: None,
+            },
+            None => return,
         },
         _ => return,
     };

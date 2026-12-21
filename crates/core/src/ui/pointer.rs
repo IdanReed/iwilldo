@@ -77,11 +77,11 @@ fn click(h: &mut dyn Host, row: &RowRef, modifiers: Modifiers) {
         Some(Row::TodayEntry) => select_source(h, Source::Today),
         Some(Row::StashEntry) => select_source(h, Source::Stash),
         Some(Row::Project(id)) => {
-            let source = screen::resolve_source(
-                h.space().expect("a tree row has a space"),
-                &Source::Project { id: id.to_string() },
-            );
-            select_source(h, source);
+            // A stale row (the space is gone) selects nothing.
+            if let Some(space) = h.space() {
+                let source = screen::resolve_source(space, &Source::Project { id: id.to_string() });
+                select_source(h, source);
+            }
         }
         _ => {}
     }
