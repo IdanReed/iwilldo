@@ -823,3 +823,32 @@ fn the_event_stream_follows_token_refreshes_unless_a_phone_is_in_the_background(
         assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
     }
 }
+
+#[test]
+fn a_round_sends_the_cursors_the_replica_file_holds() {
+    let (mut shell, mut server) = setup();
+    shell.serve(&mut server);
+    // Another process of this profile synced since: the file's cursor is
+    // ahead of this process's memory.
+    let log_len = server.spaces[&personal()].log.len() as u64;
+    server.write(
+        personal(),
+        &stamp(
+            vec![Write {
+                id: fixture_id(0x4545),
+                field: Field::Folder(iwilldo_domain::FolderField::CreatedAt(1)),
+            }],
+            shell.now_ms,
+        ),
+    );
+    shell.store.spaces.get_mut(&personal()).unwrap().0 = log_len + 1;
+    shell.send(Event::Settings(SettingsEvent::SyncNow));
+    shell.serve(&mut server);
+    let last = server.syncs.last().unwrap();
+    assert_eq!(last.spaces[0].cursor, log_len + 1);
+    assert!(
+        shell
+            .store_log
+            .contains(&StoreOperation::SyncRequest { limit: 500 })
+    );
+}

@@ -31,7 +31,8 @@ use iwilldo_sync::api::{
     Agent, AgentBody, ApiError, Invite, InviteBody, Me, NewAgent, ProfileBody, SpaceNameBody,
 };
 use iwilldo_sync::{
-    Applied, Change, Hlc, SpaceReplica, SpaceSyncResponse, SyncRequest, SyncResponse,
+    Applied, Change, Hlc, SpaceReplica, SpaceSyncRequest, SpaceSyncResponse, SyncRequest,
+    SyncResponse,
 };
 use serde::Serialize;
 
@@ -218,6 +219,47 @@ impl FakeStore {
             }
             StoreOperation::Outbox { limit } => {
                 StoreResult::Outbox(self.outbox.iter().take(*limit).cloned().collect())
+            }
+            StoreOperation::SyncRequest { limit } => {
+                // `DeviceStore::sync_request`: every held space with its
+                // stored cursor, plus the oldest `limit` outbox entries.
+                let mut spaces: BTreeMap<SpaceId, SpaceSyncRequest> = self
+                    .spaces
+                    .iter()
+                    .map(|(id, (cursor, _))| {
+                        (
+                            *id,
+                            SpaceSyncRequest {
+                                space: *id,
+                                cursor: *cursor,
+                                changes: Vec::new(),
+                            },
+                        )
+                    })
+                    .collect();
+                let batch: Vec<(i64, SpaceId, Change)> =
+                    self.outbox.iter().take(*limit).cloned().collect();
+                for (_, space, change) in &batch {
+                    spaces
+                        .entry(*space)
+                        .or_insert_with(|| SpaceSyncRequest {
+                            space: *space,
+                            cursor: 0,
+                            changes: Vec::new(),
+                        })
+                        .changes
+                        .push(change.clone());
+                }
+                StoreResult::Request(
+                    Box::new(SyncRequest {
+                        api_version: iwilldo_sync::API_VERSION,
+                        node: self.node,
+                        server_id: self.server_id.clone(),
+                        dataset_id: self.dataset_id.clone(),
+                        spaces: spaces.into_values().collect(),
+                    }),
+                    batch.last().map(|(id, _, _)| *id),
+                )
             }
             StoreOperation::Ack { up_to } => {
                 self.outbox.retain(|(id, _, _)| id > up_to);

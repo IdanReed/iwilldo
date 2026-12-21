@@ -2,10 +2,12 @@
 //! "Sync"; Idid ADR 0005's flow, per space).
 //!
 //! A round: a fresh clock → a token valid for a minute (refresh first if
-//! not) → `Store::Outbox` → `POST /api/v1/sync` (every space the device
-//! holds, with its cursor, and the outbox batch) → `Store::ApplyResponse`
-//! → merge into memory (or reload on a new dataset) → `Store::Ack` → again
-//! while the batch was full.
+//! not) → `Store::SyncRequest` (the request built from the replica file:
+//! every space with its stored cursor, the stored ids, the oldest outbox
+//! batch — so desktop processes sharing a replica never send stale
+//! cursors) → `POST /api/v1/sync` → `Store::ApplyResponse` → merge into
+//! memory (or reload on a new dataset) → `Store::Ack` → again while the
+//! batch was full.
 //!
 //! - 401: refresh once, retry the same batch once, then signed out.
 //! - 400 (an invalid change): an error; that batch isn't retried until the
@@ -30,7 +32,7 @@ use std::collections::BTreeMap;
 
 use crux_core::Command;
 use iwilldo_domain::SpaceId;
-use iwilldo_sync::{API_VERSION, Change, SpaceSyncRequest, SyncRequest, SyncResponse};
+use iwilldo_sync::{SyncRequest, SyncResponse};
 
 use super::account::{self, Waiter};
 use super::cmd::{self, Http, HttpOutcome, TimerKind};
@@ -65,10 +67,13 @@ pub struct RoundTag {
 #[derive(Debug)]
 pub(crate) struct Round {
     pub tag: RoundTag,
-    /// `(outbox id, space, change)` being pushed.
-    batch: Vec<(i64, SpaceId, Change)>,
-    /// The outbox batch was read (a refresh resumes with the POST).
-    batch_read: bool,
+    /// The request being pushed, once the store built it (a refresh then
+    /// resumes with the POST).
+    request: Option<Box<SyncRequest>>,
+    /// The last outbox id it carries (acked after the response).
+    up_to: Option<i64>,
+    /// How many outbox changes it carries.
+    sent: usize,
     /// A 401 already led to a refresh and a retry.
     retried: bool,
     /// The response, between `ApplyResponse` and the in-memory merge.
@@ -141,8 +146,9 @@ pub(crate) fn trigger(model: &mut Model) -> Cmd {
     };
     data.sync.round = Some(Round {
         tag,
-        batch: Vec::new(),
-        batch_read: false,
+        request: None,
+        up_to: None,
+        sent: 0,
         retried: false,
         response: None,
     });
@@ -211,77 +217,48 @@ pub(crate) fn start_round(tag: RoundTag, model: &mut Model) -> Cmd {
     account::with_token(model, Waiter::Sync(tag))
 }
 
-/// The token is valid: read the outbox, or re-post the batch read before
+/// The token is valid: build the request, or re-post the one built before
 /// a refresh.
 pub(crate) fn resume(tag: RoundTag, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
         return Command::done();
     }
-    let read = model.data.sync.round.as_ref().is_some_and(|r| r.batch_read);
-    if read { post(model) } else { read_outbox(tag) }
+    let built = model
+        .data
+        .sync
+        .round
+        .as_ref()
+        .is_some_and(|r| r.request.is_some());
+    if built {
+        post(model)
+    } else {
+        read_request(tag)
+    }
 }
 
-fn read_outbox(tag: RoundTag) -> Cmd {
-    cmd::store(StoreOperation::Outbox { limit: BATCH_LIMIT }, move |r| {
-        DataInternal::OutboxRead(tag, r)
-    })
+fn read_request(tag: RoundTag) -> Cmd {
+    cmd::store(
+        StoreOperation::SyncRequest { limit: BATCH_LIMIT },
+        move |r| DataInternal::RequestRead(tag, r),
+    )
 }
 
-pub(crate) fn on_outbox(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
+pub(crate) fn on_request(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
         return Command::done();
     }
-    let StoreResult::Outbox(batch) = result else {
+    let StoreResult::Request(request, up_to) = result else {
         return fail(
             Problem::Failed("couldn't read the outbox".to_owned()),
             model,
         );
     };
     if let Some(round) = &mut model.data.sync.round {
-        round.batch = batch;
-        round.batch_read = true;
+        round.sent = request.spaces.iter().map(|s| s.changes.len()).sum();
+        round.request = Some(request);
+        round.up_to = up_to;
     }
     post(model)
-}
-
-/// The request: every space the device holds with its cursor, plus the
-/// batch's changes per space.
-fn request(model: &Model) -> SyncRequest {
-    let replica = &model.data.replica;
-    let mut spaces: BTreeMap<SpaceId, SpaceSyncRequest> = replica
-        .spaces
-        .iter()
-        .map(|(id, s)| {
-            (
-                *id,
-                SpaceSyncRequest {
-                    space: *id,
-                    cursor: s.cursor,
-                    changes: Vec::new(),
-                },
-            )
-        })
-        .collect();
-    if let Some(round) = &model.data.sync.round {
-        for (_, space, change) in &round.batch {
-            spaces
-                .entry(*space)
-                .or_insert_with(|| SpaceSyncRequest {
-                    space: *space,
-                    cursor: 0,
-                    changes: Vec::new(),
-                })
-                .changes
-                .push(change.clone());
-        }
-    }
-    SyncRequest {
-        api_version: API_VERSION,
-        node: replica.node,
-        server_id: replica.server_id.clone(),
-        dataset_id: replica.dataset_id.clone(),
-        spaces: spaces.into_values().collect(),
-    }
 }
 
 fn post(model: &mut Model) -> Cmd {
@@ -305,10 +282,12 @@ fn post(model: &mut Model) -> Cmd {
     let Some(bearer) = cmd::bearer(&session.access_token) else {
         return fail(Problem::Failed("invalid access token".to_owned()), model);
     };
-    let body = request(model);
+    let Some(body) = round.request.clone() else {
+        return fail(Problem::Failed("no request to send".to_owned()), model);
+    };
     match Http::request(crux_http::http::Method::POST, parsed)
         .header("Authorization", &bearer)
-        .body_json(&body)
+        .body_json(&*body)
     {
         Ok(builder) => builder
             .expect_json::<SyncResponse>()
@@ -397,12 +376,7 @@ pub(crate) fn on_applied(tag: RoundTag, result: StoreResult, model: &mut Model) 
         return dataset_changed(outcome, model);
     }
     let maintain = merge_response(*response, &outcome, model);
-    let up_to = model
-        .data
-        .sync
-        .round
-        .as_ref()
-        .and_then(|r| r.batch.iter().map(|(id, _, _)| *id).max());
+    let up_to = model.data.sync.round.as_ref().and_then(|r| r.up_to);
     let next = match up_to {
         Some(up_to) => cmd::store(StoreOperation::Ack { up_to }, move |r| {
             DataInternal::Acked(tag, r)
@@ -528,16 +502,17 @@ pub(crate) fn on_acked(tag: RoundTag, result: StoreResult, model: &mut Model) ->
     if let StoreResult::Error(e) = result {
         return fail(Problem::Failed(e), model);
     }
-    let sent = model.data.sync.round.as_ref().map_or(0, |r| r.batch.len());
+    let sent = model.data.sync.round.as_ref().map_or(0, |r| r.sent);
     model.data.replica.outbox_len = model.data.replica.outbox_len.saturating_sub(sent);
     if sent >= BATCH_LIMIT {
         // More in the outbox: the next batch, same round.
         if let Some(round) = &mut model.data.sync.round {
-            round.batch.clear();
-            round.batch_read = false;
+            round.request = None;
+            round.up_to = None;
+            round.sent = 0;
             round.retried = false;
         }
-        return read_outbox(tag);
+        return read_request(tag);
     }
     finish(model)
 }

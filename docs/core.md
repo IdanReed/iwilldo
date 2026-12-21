@@ -18,7 +18,7 @@ Contents: [Lifecycle](#lifecycle) · [Effects](#effects) · [Auth](#auth) · [Sy
 | Effect | Who | Contract |
 |---|---|---|
 | `Render` | shell | Re-read `view()`. Sent after every event. |
-| `Store` | Rust (`iwilldo-ffi` worker / `iwilldo-runtime`) | Mirrors `iwilldo_store::DeviceStore` one to one: `Load → Loaded(Snapshot)`, `ApplyLocal → Applied(local_seq)`, `Outbox → Outbox(entries)`, `Ack → Done`, `ApplyResponse → Responded(outcome)` (the handler supplies the export directory, normally `PlatformInfo.files_dir`), `ChangesSince → Feed(local_seq, changes, reload)`, `SetPref → Done`, `Reset → Loaded(snapshot)` (reset, then a fresh load; `Done` also works: the core then loads). Any failure: `Error(message)`. Operations must run in the order issued (a FIFO worker). |
+| `Store` | Rust (`iwilldo-ffi` worker / `iwilldo-runtime`) | Mirrors `iwilldo_store::DeviceStore` one to one: `Load → Loaded(Snapshot)`, `ApplyLocal → Applied(local_seq)`, `SyncRequest { limit } → Request(request, last outbox id)` (`DeviceStore::sync_request`), `Outbox → Outbox(entries)`, `Ack → Done`, `ApplyResponse → Responded(outcome)` (the handler supplies the export directory, normally `PlatformInfo.files_dir`), `ChangesSince → Feed(local_seq, changes, reload)`, `SetPref → Done`, `Reset → Loaded(snapshot)` (reset, then a fresh load; `Done` also works: the core then loads). Any failure: `Error(message)`. Operations must run in the order issued (a FIFO worker). |
 | `Time` | shell | `Now → Now { epoch_ms, utc_offset_ms }` with the zone's current offset (the core derives "today" from it). `After { millis } → Elapsed` after that long. Timers are never cancelled: the core ignores stale ones by generation, so a shell may also drop timers when suspended, as long as `Foreground` follows. |
 | `Http` | shell | `crux_http`'s protocol. Answer every request with `HttpResult::Ok(response)` whatever the status (the core reads 4xx/5xx itself) or `HttpResult::Err(Io/Timeout/Url)` when the exchange didn't complete. A request that hangs blocks its sync round, so use a timeout (30 s is fine). |
 | `Auth` | shell | See [Auth](#auth). |
@@ -44,7 +44,7 @@ Release builds send tokens and data only over https; debug builds also allow htt
 
 Triggers: 2 s after the last local edit, `Foreground`, `ServerHint` (when its `seq` is past the space's cursor, or names a space the device doesn't hold), every 15 minutes while running (not in capture-only processes), `AppEvent::BackgroundSync` (WorkManager / BGAppRefresh), `SettingsEvent::SyncNow` / `CommandId::Sync`, and sign-in. One round runs at a time; a trigger during a round runs one more after it.
 
-A round: a fresh `Time::Now` → a valid token → `Store::Outbox { limit: 500 }` → `POST /api/v1/sync` (every held space with its cursor, the batch, the stored server and dataset ids) → `Store::ApplyResponse` → the merge in memory → `Store::Ack` → again while the batch was full. Outcomes:
+A round: a fresh `Time::Now` → a valid token → `Store::SyncRequest { limit: 500 }` (the request built from the replica file: every space with its stored cursor, the stored server and dataset ids, the oldest outbox batch — so desktop processes sharing a replica never send stale cursors) → `POST /api/v1/sync` → `Store::ApplyResponse` → the merge in memory → `Store::Ack` → again while the batch was full. Outcomes:
 
 | Answer | What happens | `SyncVm` |
 |---|---|---|

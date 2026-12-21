@@ -107,9 +107,8 @@ pub(crate) struct Replica {
     /// Bumped by every install: replies addressed to an older replica are
     /// dropped.
     pub epoch: u64,
-    /// The install's node (HLC stamps).
-    pub node: u64,
-    /// This process's node (new ids).
+    /// This process's node (new ids; HLC stamps use the install's node,
+    /// which the clock holds).
     pub process_node: u64,
     pub hlc: HlcClock,
     pub server_id: String,
@@ -131,7 +130,6 @@ impl Default for Replica {
             loaded: false,
             persisted: false,
             epoch: 0,
-            node: 0,
             process_node: 0,
             hlc: HlcClock::new(0),
             server_id: String::new(),
@@ -190,7 +188,6 @@ impl Replica {
             loaded: true,
             persisted: true,
             epoch: self.epoch + 1,
-            node,
             process_node: if process_node != 0 {
                 process_node
             } else {
@@ -221,7 +218,6 @@ impl Replica {
             loaded: true,
             persisted: false,
             epoch: self.epoch + 1,
-            node,
             process_node: node,
             hlc: HlcClock::new(node),
             ids: std::mem::take(&mut self.ids),

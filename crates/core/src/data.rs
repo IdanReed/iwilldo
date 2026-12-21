@@ -96,7 +96,7 @@ pub enum DataInternal {
         Box<cmd::HttpOutcome<account::TokenResponse>>,
     ),
     /// A sync round's steps.
-    OutboxRead(sync::RoundTag, effects::StoreResult),
+    RequestRead(sync::RoundTag, effects::StoreResult),
     SyncAnswered(
         sync::RoundTag,
         Box<cmd::HttpOutcome<iwilldo_sync::SyncResponse>>,
@@ -207,7 +207,7 @@ fn internal_event(event: DataInternal, model: &mut Model) -> Cmd {
         DataInternal::SignedOut(epoch, _) => account::on_signed_out(epoch, model),
         DataInternal::ResetDone(epoch, result) => account::on_reset(epoch, result, model),
         DataInternal::Refreshed(tag, outcome) => account::on_refreshed(tag, *outcome, model),
-        DataInternal::OutboxRead(tag, result) => sync::on_outbox(tag, result, model),
+        DataInternal::RequestRead(tag, result) => sync::on_request(tag, result, model),
         DataInternal::SyncAnswered(tag, outcome) => sync::on_response(tag, *outcome, model),
         DataInternal::ResponseApplied(tag, result) => sync::on_applied(tag, result, model),
         DataInternal::Acked(tag, result) => sync::on_acked(tag, result, model),
