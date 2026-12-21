@@ -1,16 +1,20 @@
-//! The FFI surface over `iwilldo-core`, exported with BoltFFI (PLAN §1, §2).
+//! The FFI surface over `iwilldo-core`, exported with BoltFFI (PLAN §1, §2;
+//! ADR 0003 §Effects).
 //!
 //! An [`EffectRouter`] wraps the Crux [`Core`]:
-//! - `Store` requests go to the store worker ([`store::Store`], rusqlite on its
-//!   own thread);
-//! - everything else (`Render`, `Http`) is serialized (bincode) as the
-//!   shell-facing [`Effect`] and handed to the shell through
-//!   [`CruxShell::process_effects`].
+//! - `Store` requests go to the store worker ([`store::Store`] over
+//!   `iwilldo_store::DeviceStore`, on its own thread);
+//! - everything else (`Render`, `Http`, `Time`, `Auth`, `Platform`,
+//!   `Widgets`) is serialized (bincode) as the shell-facing [`Effect`] and
+//!   handed to the shell through [`CruxShell::process_effects`].
 //!
 //! All effects reach the shell through that callback, asynchronously and
 //! possibly from a Rust worker thread, so [`CoreFfi::update`] and
 //! [`CoreFfi::resolve`] return nothing. Shells must hop to their UI thread.
+//! `Platform` and `Widgets` are notifications: the shell performs them and
+//! never resolves them.
 
+mod dev;
 mod log;
 pub mod store;
 pub mod worker;
@@ -28,19 +32,28 @@ use crux_core::{
     render::RenderOperation,
 };
 use crux_http::protocol::HttpRequest;
-use iwilldo_spike_core::{IWillDo, StoreOperation, StoreResult};
+use iwilldo_core::IWillDo;
+use iwilldo_core::effects::{
+    AuthOperation, PlatformOperation, StoreOperation, StoreResult, TimeOperation, WidgetsOperation,
+};
 
+pub use crate::dev::seed_local_space;
 use crate::worker::{AfterPanic, Worker};
 
-/// The effects a shell performs. This, not `iwilldo_spike_core::Effect`, is what
+/// The effects a shell performs. This, not `iwilldo_core::Effect`, is what
 /// gets serialized and what gets foreign types, so the Rust-handled `Store`
 /// never appears in shell code (Idid S2 gotcha 4). Each shell-bound core
-/// effect is mapped onto it explicitly in the routing closure below.
+/// effect is mapped onto it explicitly in the routing closure below. The
+/// variant order is the wire format: append, never reorder.
 #[effect(facet_typegen)]
 #[derive(Debug)]
 pub enum Effect {
     Render(RenderOperation),
     Http(HttpRequest),
+    Time(TimeOperation),
+    Auth(AuthOperation),
+    Platform(PlatformOperation),
+    Widgets(WidgetsOperation),
 }
 
 /// Implemented by the shell.
@@ -88,18 +101,22 @@ impl Drop for CoreFfi {
 #[boltffi::export]
 #[allow(clippy::needless_pass_by_value)] // FFI signatures take owned values
 impl CoreFfi {
-    /// Create a core persisting to the SQLite file at `db_path` (created if
-    /// missing, parent directories included). Send `Event::Start` next.
+    /// Create a core over the replica at `db_path` (created if missing,
+    /// parent directories included). `files_dir` is where the store may
+    /// write files the core asks for (the unsynced changes it exports when
+    /// the server's dataset was replaced); pass the same directory as
+    /// `PlatformInfo.files_dir`. Send `AppEvent::Start` next.
     ///
     /// # Panics
     /// If the store's worker thread can't be spawned.
-    pub fn new(shell: Arc<dyn CruxShell>, db_path: String) -> Self {
+    pub fn new(shell: Arc<dyn CruxShell>, db_path: String, files_dir: String) -> Self {
         let mut slot = None;
         let out = &mut slot;
         // The route builder is `FnOnce` with no `'static` bound, so it can hand
         // the worker back out through `out` (Idid S2 gotcha 17).
         let router = EffectRouter::new(Core::new(), move |routes: EffectRoutes| {
             let path = PathBuf::from(db_path);
+            let files = PathBuf::from(files_dir);
             // A panic answers its request with an error rather than killing
             // the thread (which would leave every later request unresolved).
             // The store may be mid-transaction then, so it stops for good.
@@ -107,17 +124,21 @@ impl CoreFfi {
                 "iwilldo-store",
                 routes.router.clone(),
                 AfterPanic::Fail,
-                move || store::Store::open(&path),
+                move || store::Store::open(&path, &files),
                 store::Store::execute,
-                |message| StoreResult::Error { message },
+                StoreResult::Error,
             ));
             *out = Some(Arc::clone(&store));
 
             move |effect| {
                 let to_shell = match effect {
-                    iwilldo_spike_core::Effect::Store(request) => return store.handle(request),
-                    iwilldo_spike_core::Effect::Render(r) => Effect::Render(r),
-                    iwilldo_spike_core::Effect::Http(r) => Effect::Http(r),
+                    iwilldo_core::Effect::Store(request) => return store.handle(request),
+                    iwilldo_core::Effect::Render(r) => Effect::Render(r),
+                    iwilldo_core::Effect::Http(r) => Effect::Http(r),
+                    iwilldo_core::Effect::Time(r) => Effect::Time(r),
+                    iwilldo_core::Effect::Auth(r) => Effect::Auth(r),
+                    iwilldo_core::Effect::Platform(r) => Effect::Platform(r),
+                    iwilldo_core::Effect::Widgets(r) => Effect::Widgets(r),
                 };
                 let bytes = routes
                     .serialized
@@ -143,6 +164,8 @@ impl CoreFfi {
     }
 
     /// Resolve the request `effect_id` with a bincode-serialized output.
+    /// Only `Http`, `Time` and `Auth` requests are resolved; `Platform` and
+    /// `Widgets` are notifications.
     ///
     /// # Panics
     /// If the id is unknown or already resolved, or `output` doesn't decode.

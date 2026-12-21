@@ -1,241 +1,120 @@
-//! The Rust-side handler for `iwilldo_spike_core::Effect::Store` (the M0 spike
-//! replica): one SQLite file with a `tasks` table. It runs on the store
-//! worker, which owns the connection. M1's `crates/store` (DeviceStore)
-//! replaces it behind the same worker.
+//! The Rust-side handler for `iwilldo_core::Effect::Store` (ADR 0003
+//! §Effects): every operation is the matching `iwilldo_store::DeviceStore`
+//! call, one to one. It runs on the store worker, which owns the connection
+//! and serves requests in the order the core issued them.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use iwilldo_spike_core::{ListId, StoreOperation, StoreResult, TaskRow};
-use rusqlite::{Connection, params};
+use iwilldo_core::effects::{ResponseOutcome, Snapshot, StoreOperation, StoreResult};
+use iwilldo_store::{DeviceSnapshot, DeviceStore};
 
-const SCHEMA: &str = "
-    CREATE TABLE IF NOT EXISTS tasks (
-        id    TEXT PRIMARY KEY NOT NULL,
-        title TEXT NOT NULL,
-        done  INTEGER NOT NULL,
-        list  TEXT NOT NULL,
-        ord   INTEGER NOT NULL
-    );
-";
-
-/// The device database, or why it couldn't be opened. An unusable database
-/// answers every operation with `StoreResult::Error`; the core then runs
-/// unpersisted and shows the error.
+/// The device replica, or why it couldn't be opened. An unusable database
+/// answers every operation with `StoreResult::Error`; the core then runs in
+/// memory only and says so.
 pub struct Store {
-    db: Result<Connection, String>,
+    db: Result<DeviceStore, String>,
+    /// Where `ApplyResponse` exports the unsynced outbox when the server's
+    /// dataset changed (the shell's files directory).
+    files_dir: PathBuf,
 }
 
 impl Store {
-    /// Open (creating if needed, parent directories included) the database at
-    /// `path`, in WAL mode.
-    pub fn open(path: &Path) -> Self {
-        let db = (|| -> Result<Connection, String> {
-            if let Some(dir) = path.parent() {
+    /// Opens (creating it and its parent directories if needed) the replica
+    /// at `path`; `files_dir` is where exports go.
+    pub fn open(path: &Path, files_dir: &Path) -> Self {
+        let db = (|| {
+            if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
-            let db = Connection::open(path).map_err(|e| e.to_string())?;
-            db.pragma_update(None, "journal_mode", "WAL")
-                .map_err(|e| e.to_string())?;
-            db.pragma_update(None, "synchronous", "NORMAL")
-                .map_err(|e| e.to_string())?;
-            db.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
-            Ok(db)
+            DeviceStore::open(path).map_err(|e| e.to_string())
         })()
         .map_err(|e| format!("open {}: {e}", path.display()));
-        Store { db }
+        Store {
+            db,
+            files_dir: files_dir.to_path_buf(),
+        }
     }
 
-    /// Perform one operation.
+    /// Performs one operation.
     pub fn execute(&mut self, operation: &StoreOperation) -> StoreResult {
         let db = match &mut self.db {
             Ok(db) => db,
-            Err(message) => {
-                return StoreResult::Error {
-                    message: message.clone(),
-                };
-            }
+            Err(message) => return StoreResult::Error(message.clone()),
         };
         let result = match operation {
-            StoreOperation::Load => load(db).map(|rows| StoreResult::Loaded { rows }),
-            StoreOperation::Put { rows } => put(db, rows).map(|()| StoreResult::Written),
+            StoreOperation::Load => db.load().map(loaded),
+            StoreOperation::ApplyLocal {
+                space,
+                changes,
+                last_hlc,
+            } => db
+                .apply_local(*space, changes, *last_hlc)
+                .map(StoreResult::Applied),
+            StoreOperation::Outbox { limit } => db.outbox(*limit).map(|entries| {
+                StoreResult::Outbox(
+                    entries
+                        .into_iter()
+                        .map(|e| (e.id, e.space, e.change))
+                        .collect(),
+                )
+            }),
+            StoreOperation::SyncRequest { limit } => db
+                .sync_request(*limit)
+                .map(|(request, last)| StoreResult::Request(Box::new(request), last)),
+            StoreOperation::Ack { up_to } => db.ack(*up_to).map(|()| StoreResult::Done),
+            StoreOperation::ApplyResponse { response, last_hlc } => {
+                if let Err(e) = std::fs::create_dir_all(&self.files_dir) {
+                    return StoreResult::Error(format!(
+                        "create {}: {e}",
+                        self.files_dir.display()
+                    ));
+                }
+                db.apply_response(response, *last_hlc, &self.files_dir)
+                    .map(|o| {
+                        StoreResult::Responded(ResponseOutcome {
+                            server_changed: o.server_changed,
+                            dataset_changed: o.dataset_changed,
+                            requeued: o.requeued,
+                            exported: o
+                                .exported
+                                .map(|(path, n)| (path.to_string_lossy().into_owned(), n)),
+                            dropped: o.dropped,
+                        })
+                    })
+            }
+            StoreOperation::ChangesSince { local_seq } => db
+                .changes_since(*local_seq)
+                .map(|feed| StoreResult::Feed(feed.local_seq, feed.changes, feed.reload)),
+            StoreOperation::SetPref { key, value } => {
+                db.set_pref(key, value).map(|()| StoreResult::Done)
+            }
+            // Reset, then a fresh load (the core installs it).
+            StoreOperation::Reset => db.reset().and_then(|()| db.load()).map(loaded),
         };
-        result.unwrap_or_else(|message| StoreResult::Error { message })
+        result.unwrap_or_else(|e| StoreResult::Error(e.to_string()))
     }
 }
 
-fn load(db: &Connection) -> Result<Vec<TaskRow>, String> {
-    let mut statement = db
-        .prepare("SELECT id, title, done, list, ord FROM tasks ORDER BY list, ord, id")
-        .map_err(|e| e.to_string())?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, bool>(2)?,
-                row.get::<_, String>(3)?,
-                row.get::<_, i64>(4)?,
-            ))
-        })
-        .map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    for row in rows {
-        let (id, title, done, list, ord) = row.map_err(|e| e.to_string())?;
-        let list =
-            ListId::parse(&list).ok_or_else(|| format!("task {id}: unknown list {list:?}"))?;
-        out.push(TaskRow {
-            id,
-            title,
-            done,
-            list,
-            ord,
-        });
-    }
-    Ok(out)
-}
-
-fn put(db: &mut Connection, rows: &[TaskRow]) -> Result<(), String> {
-    let tx = db.transaction().map_err(|e| e.to_string())?;
-    {
-        let mut upsert = tx
-            .prepare_cached(
-                "INSERT INTO tasks (id, title, done, list, ord) VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT(id) DO UPDATE SET
-                   title = excluded.title, done = excluded.done,
-                   list = excluded.list, ord = excluded.ord",
-            )
-            .map_err(|e| e.to_string())?;
-        for row in rows {
-            upsert
-                .execute(params![
-                    row.id,
-                    row.title,
-                    row.done,
-                    row.list.as_str(),
-                    row.ord
-                ])
-                .map_err(|e| e.to_string())?;
-        }
-    }
-    tx.commit().map_err(|e| e.to_string())
+/// `DeviceSnapshot` in the core's types.
+fn loaded(s: DeviceSnapshot) -> StoreResult {
+    StoreResult::Loaded(Box::new(Snapshot {
+        node: s.node,
+        last_hlc: s.last_hlc,
+        server_id: s.server_id,
+        dataset_id: s.dataset_id,
+        spaces: s
+            .spaces
+            .into_iter()
+            .map(|(id, space)| (id, (space.cursor, space.replica)))
+            .collect(),
+        memberships: s.memberships,
+        profiles: s.profiles,
+        agents: s.agents,
+        outbox_len: s.outbox_len,
+        local_seq: s.local_seq,
+        prefs: s.prefs,
+    }))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn row(id: &str, done: bool, list: ListId, ord: i64) -> TaskRow {
-        TaskRow {
-            id: id.to_owned(),
-            title: format!("title {id}"),
-            done,
-            list,
-            ord,
-        }
-    }
-
-    fn loaded(result: StoreResult) -> Vec<TaskRow> {
-        match result {
-            StoreResult::Loaded { rows } => rows,
-            other => panic!("expected rows, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn put_upserts_and_load_returns_every_row_after_reopening() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nested/dir/iwilldo.db");
-        let mut store = Store::open(&path);
-        assert!(loaded(store.execute(&StoreOperation::Load)).is_empty());
-
-        let a = row("a", false, ListId::Inbox, 0);
-        let b = row("b", false, ListId::Today, 0);
-        assert_eq!(
-            store.execute(&StoreOperation::Put {
-                rows: vec![a.clone(), b.clone()]
-            }),
-            StoreResult::Written
-        );
-        // An upsert by id: moved and done.
-        let a2 = TaskRow {
-            done: true,
-            list: ListId::Today,
-            ord: 1,
-            ..a
-        };
-        store.execute(&StoreOperation::Put {
-            rows: vec![a2.clone()],
-        });
-        drop(store);
-
-        let mut reopened = Store::open(&path);
-        let mut rows = loaded(reopened.execute(&StoreOperation::Load));
-        rows.sort_by(|x, y| x.id.cmp(&y.id));
-        assert_eq!(rows, [a2, b]);
-    }
-
-    #[test]
-    fn the_database_is_in_wal_mode() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("iwilldo.db");
-        let store = Store::open(&path);
-        let mode: String = store
-            .db
-            .as_ref()
-            .unwrap()
-            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(mode, "wal");
-    }
-
-    #[test]
-    fn a_put_is_one_transaction() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("iwilldo.db");
-        let mut store = Store::open(&path);
-        store.execute(&StoreOperation::Put {
-            rows: vec![row("keep", false, ListId::Inbox, 0)],
-        });
-        // A trigger refuses the second row of the batch: the first must roll
-        // back with it.
-        store
-            .db
-            .as_ref()
-            .unwrap()
-            .execute_batch(
-                "CREATE TRIGGER refuse BEFORE INSERT ON tasks WHEN NEW.id = 'bad'
-                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
-            )
-            .unwrap();
-        let result = store.execute(&StoreOperation::Put {
-            rows: vec![
-                row("first", false, ListId::Inbox, 1),
-                row("bad", false, ListId::Inbox, 2),
-            ],
-        });
-        assert!(
-            matches!(&result, StoreResult::Error { message } if message.contains("refused")),
-            "{result:?}"
-        );
-        let ids: Vec<String> = loaded(store.execute(&StoreOperation::Load))
-            .into_iter()
-            .map(|r| r.id)
-            .collect();
-        assert_eq!(ids, ["keep"]);
-    }
-
-    #[test]
-    fn unopenable_store_answers_errors() {
-        let dir = tempfile::tempdir().unwrap();
-        // A directory where the database file should be.
-        let mut store = Store::open(dir.path());
-        assert!(matches!(
-            store.execute(&StoreOperation::Load),
-            StoreResult::Error { .. }
-        ));
-        assert!(matches!(
-            store.execute(&StoreOperation::Put { rows: vec![] }),
-            StoreResult::Error { .. }
-        ));
-    }
-}
+mod tests;

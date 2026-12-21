@@ -185,7 +185,9 @@ mod tests {
     use std::time::Duration;
 
     use crux_core::{Command, Request, ResolveError};
-    use iwilldo_spike_core::{Event, ListId, StoreOperation, StoreResult, TaskRow};
+    use iwilldo_core::Event;
+    use iwilldo_core::effects::{StoreOperation, StoreResult};
+    use iwilldo_core::event::AppEvent;
 
     use super::*;
     use crate::store;
@@ -228,23 +230,19 @@ mod tests {
 
     /// The core's request for `op`.
     fn store_request(op: StoreOperation) -> Request<StoreOperation> {
-        let mut command: Command<iwilldo_spike_core::Effect, Event> =
-            Command::request_from_shell(op).then_send(|_| Event::ReplicaChanged);
+        let mut command: Command<iwilldo_core::Effect, Event> = Command::request_from_shell(op)
+            .then_send(|_| Event::App(AppEvent::ReplicaChanged));
         match command.effects().next().expect("one request") {
-            iwilldo_spike_core::Effect::Store(request) => request,
+            iwilldo_core::Effect::Store(request) => request,
             other => panic!("expected a Store request, got {other:?}"),
         }
     }
 
-    fn put(title: &str) -> StoreOperation {
-        StoreOperation::Put {
-            rows: vec![TaskRow {
-                id: title.to_owned(),
-                title: title.to_owned(),
-                done: false,
-                list: ListId::Inbox,
-                ord: 0,
-            }],
+    /// A cheap, distinguishable write.
+    fn put(key: &str) -> StoreOperation {
+        StoreOperation::SetPref {
+            key: key.to_owned(),
+            value: "1".to_owned(),
         }
     }
 
@@ -256,34 +254,35 @@ mod tests {
     }
 
     fn is_error(result: &StoreResult, containing: &str) -> bool {
-        matches!(result, StoreResult::Error { message } if message.contains(containing))
+        matches!(result, StoreResult::Error(message) if message.contains(containing))
     }
 
     #[test]
     fn a_store_panic_fails_that_request_and_every_later_one() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("iwilldo.db");
+        let files = dir.path().join("files");
         let (sink, answers) = recorder(None);
         let worker = Worker::spawn(
             "test-store",
             Arc::downgrade(&sink),
             AfterPanic::Fail,
-            move || store::Store::open(&path),
-            // The real handler, except that putting "boom" panics, as a
+            move || store::Store::open(&path, &files),
+            // The real handler, except that writing "boom" panics, as a
             // store bug would.
             |db, op: &StoreOperation| match op {
-                StoreOperation::Put { rows } if rows.iter().any(|r| r.id == "boom") => {
+                StoreOperation::SetPref { key, .. } if key == "boom" => {
                     panic!("injected store bug")
                 }
                 _ => db.execute(op),
             },
-            |message| StoreResult::Error { message },
+            StoreResult::Error,
         );
         worker.handle(store_request(put("a")));
         worker.handle(store_request(put("boom")));
         worker.handle(store_request(put("b")));
         worker.handle(store_request(StoreOperation::Load));
-        assert_eq!(answer(&answers), (put("a"), StoreResult::Written));
+        assert_eq!(answer(&answers), (put("a"), StoreResult::Done));
         let (op, result) = answer(&answers);
         assert_eq!(op, put("boom"));
         assert!(is_error(&result, "injected store bug"), "{result:?}");
@@ -305,7 +304,7 @@ mod tests {
             AfterPanic::Continue,
             || -> store::Store { panic!("cannot start") },
             store::Store::execute,
-            |message| StoreResult::Error { message },
+            StoreResult::Error,
         );
         worker.handle(store_request(StoreOperation::Load));
         worker.handle(store_request(put("a")));
@@ -325,12 +324,12 @@ mod tests {
             Arc::downgrade(&sink),
             AfterPanic::Fail,
             || (),
-            |(), _: &StoreOperation| StoreResult::Written,
-            |message| StoreResult::Error { message },
+            |(), _: &StoreOperation| StoreResult::Done,
+            StoreResult::Error,
         );
         worker.handle(store_request(put("boom")));
         worker.handle(store_request(put("a")));
-        assert_eq!(answer(&answers), (put("a"), StoreResult::Written));
+        assert_eq!(answer(&answers), (put("a"), StoreResult::Done));
         worker.shutdown();
     }
 
@@ -344,12 +343,12 @@ mod tests {
             || (),
             |(), _: &StoreOperation| {
                 std::thread::sleep(Duration::from_millis(20));
-                StoreResult::Written
+                StoreResult::Done
             },
-            |message| StoreResult::Error { message },
+            StoreResult::Error,
         );
-        for title in ["a", "b", "c"] {
-            worker.handle(store_request(put(title)));
+        for key in ["a", "b", "c"] {
+            worker.handle(store_request(put(key)));
         }
         worker.shutdown();
         worker.shutdown();
