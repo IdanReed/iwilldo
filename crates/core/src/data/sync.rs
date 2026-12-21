@@ -500,6 +500,9 @@ fn merge_response(response: SyncResponse, outcome: &ResponseOutcome, model: &mut
     replica.agents = agents;
     replica.refresh_server_owned();
     for space in &dropped {
+        if model.data.settings.deleted.remove(space) {
+            continue;
+        }
         let name = old_names.get(space).cloned().unwrap_or_default();
         let text = if name.is_empty() {
             "You no longer have access to a space".to_owned()

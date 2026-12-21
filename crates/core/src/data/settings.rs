@@ -38,6 +38,8 @@ pub(crate) struct SettingsState {
     pub confirm: Option<Confirm>,
     /// Management calls in flight.
     pub pending: usize,
+    /// Spaces this user deleted (their drop needs no second toast).
+    pub deleted: std::collections::BTreeSet<SpaceId>,
 }
 
 impl SettingsState {

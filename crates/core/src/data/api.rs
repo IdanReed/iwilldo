@@ -271,6 +271,7 @@ fn answered(call: &ApiCall, body: &[u8], model: &mut Model) -> Result<Cmd, Strin
                 .map(|m| m.name.clone())
                 .unwrap_or_default();
             data.toasts.show(format!("Deleted “{name}”"), false);
+            data.settings.deleted.insert(*space);
             // The next response marks it forbidden: store and memory drop it.
             sync::trigger(model)
         }
