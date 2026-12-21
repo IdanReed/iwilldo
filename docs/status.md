@@ -26,7 +26,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M2 B1a core data half | agent | merged | done | b756828 + 74452ab (testing re-export); T1 633/633; 164 core tests (91 data); fake shell iwilldo_core::testing; seam additions for B1b; deviations undo-2, undo-3, sync-3. Gaps: no core-side request timeout (shells/runtime must time out); data VM parts are insta-only (not exported) |
 | M2 B1b core UI half | agent | merged | done | bfaeaf4 + d2d6c1d; T1 645/645 (175 core); 56 VM fixtures through the real core (54 changed: ids, real data parts, clicks select projects, 1 wrong old fixture fixed; all reviewed), 12 e2e ui flows; docs/core.md folded. Orchestrator: widget title blank before the first clock reading (app__loading, diff viewed). Open: no keyboard command to unfold a section's done tasks (M3) |
 | M2 B2 server + dev-oidc + image | agent | merged | done | c5fa2d4 (with B3); T1 on main 782/782 all checks incl. server-smoke + server-image. Follow-ups (track F2): purge all spaces (ServerStore::space_ids now exists), reset-dataset restores every inbox, agent CLI by username, upsert_user email_verified wiring after F1, monotonic uuidv7 ServerIds, spaces_of → SpaceInfo |
-| M2 B4 runtime + config + testkit + desktop shells | agent | worktree | running (agent ab7b7a8c184e7ac5b) | brief docs/briefs/m2-b4-runtime.md; starts with config/effect handlers, rebases as A-sync/B1a/B2 land |
+| M2 B4 runtime + config + testkit + desktop shells | agent | merged | done | b0fb531; T1 832/832 (99 B4 tests); T2 3 steps incl. desktop-shot + desktop-wayland-e2e 4/4; **testkit 6/6 against the real server** (2 users + shared space + 2nd device = the gate; offline edits + restart; server restore; dataset reset; 2 processes on one replica + phone; token refresh rotation); shared replica worst 17–20 ms, 180/180 captures under 6 concurrent `iwilldo add`. Shells minimal (M3 C1/C2). Contract request: Feed carries the replica's outbox length (pending count across processes) → F2 |
 | M2 B5 mobile bridge (ffi + Android/iOS on the new core) | agent | worktree | running (agent a42258e7043b39f8e) | brief docs/briefs/m2-b5-mobile-bridge.md; deletes crates/spike only if B4's move is on main |
 | M1 A-domain-core | agent | merged | done | f978008; T1 at merge 232/232 (139 domain); proptests 3k–20k cases; test-port: 60 ported (24 adapted), 3 skipped, 2 waiting for A-domain-rec; deviations order-3, sched-1, del-1b, trash-1 added. New public helpers: SpaceData::applied/kind_of, order_key::{is_canonical_key,keys_between,plan_move_by}, drop::paste_copies, query::{ancestors,project_counts,day_counts,default_member_name}. `query::agenda`'s `today` param now unused (fork: overdue = todo before `from`) |
 | M1 A-domain-rec | agent | merged | done | 642108b; T1 309/309 at merge (216 domain); parity goldens from the fork's own code: rrule expansion 1,062 cases, toText 70, searchSpace 59 queries on 900 tasks (incl. the 500-row cap); proptests (idempotent generation, identical replicas, never regenerate known ids, index == rebuild). Test-port 30 ported (9 adapted), 7 skip; :522 ported by the orchestrator with the id guard. Deviations rec-4b, rec-2b, search-2. Additive API: recurrence::generate_template, search::highlights. Callers stamp Generated.writes with Hlc::generated(date) and checkpoints with their own tick |
@@ -34,9 +34,12 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Gate checklist (M2)
 
+PLAN §9 gate items all met; milestone-end protocol left: B5 merge + T3, `/code-review high` + fix round (F2 also carries finding M1-2 and the integration follow-ups), then tag m2.
+
+
 - [x] T1 green on main (782/782 after B2+B3)
-- [ ] T2 green on main (after B4/B5 merge)
-- [ ] 2 testkit clients and the server converge (B4)
+- [x] T2 green on main (b0fb531+): verify 3 steps — flake check 832/832, android JVM 30/30 + assembleDebug, swift-linux 17/17 (ios-build SKIP: no SDK), desktop-verify-t2
+- [x] 2 testkit clients and the server converge (B4: testkit 6/6 against the real server)
 - [x] T4 0 diffs over 2k cases: main, seed 20261222: 2000 cases / 55,142 steps 0 differ; migration round trip 0 differ
 
 ## Gate checklist (M1)
@@ -70,6 +73,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Log
 
+- 2026-12-21: B4 merged (b0fb531) + per-crate clippy fix; **T2 green on main**. M2 PLAN gate met (T1, T2, testkit convergence, T4). M2 review launched.
 - 2026-12-21: **T4 on main green:** `nix run .#wbd-diff -- --cases 2000 --seed 20261222 --jobs 5` → 2000 cases (55,142 steps) 0 differ; migration round trip 2000 cases (10,684 reads) 0 differ, 0 skipped; exit 0. Third usage limit stopped F1/B4/B5; resumed; F1 authorised to update B2/B3's upsert_user call sites (email_verified) in its own commit.
 - 2026-12-21: B2 + B3 merged (c5fa2d4, 78eab2d) with B3's real-server T4 commits; tests use the full router; T1 782/782. T4 2000-case run on main started (scratchpad/orch/t4-main.log).
 - 2026-12-21: B1b part 2 merged (d2d6c1d) + widget title fix; T1 645/645. **Core complete.**
