@@ -38,7 +38,8 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 - [x] Ported fork tests pass (domain 60+30 ported, sync/store rows ported; test-port.md)
 - [x] Proptests green at 10k cases (129/129)
 - [x] Importer goldens pass + the ServerStore round trip (1856198)
-- [ ] `/code-review high` on domain/sync/store/migrate (reviewer agent aea5bcdeccd693dc0 → docs/reviews/m1.md) → fix round → tag m1
+- [x] `/code-review high` on domain/sync/store/migrate: docs/reviews/m1.md (94e3b09): 11 findings — 1 high (orphans after concurrent deletes), 3 medium (clock skew blocks a device; re-key reverts concurrent moves; deep nesting stack overflow), 7 low
+- [ ] Fix round F1 (agent a34794b9745cf1a7c, brief docs/briefs/m1-f1-review-fixes.md): findings 1, 3–11; finding 2 (clock skew) → a later track after B2+B3 merge (server error with server time + device re-stamp of unsynced changes) → tag m1
 
 ## Gate checklist (M0) — done, tagged m0
 
