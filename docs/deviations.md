@@ -33,3 +33,8 @@ Every intentional divergence from the behaviour of the Ido fork (`IdanReed/Ido` 
 | mig-5 | Import: text bounds | Titles may hold line breaks; no length limit | Line breaks in titles are joined; text over 1 KiB (titles) or 16 KiB (descriptions) is cut, the full text archived | ADR 0002 validation bounds |
 | mig-6 | Import: space names | Each member names the space in their own list | The owner's name wins | One name per space (PLAN §3) |
 | mig-7 | Import: what's dropped | Deleted spaces keep their files; invites by email link; plain API tokens | Deleted spaces aren't imported or archived; pending invites and plain tokens are dropped (listed); imported users get their email's local part as username until first sign-in | PLAN §3/§4 (agent tokens only; invites by username) |
+| clip-1 | Paste | Pastes only while the system clipboard still holds the copied text | Pastes the core's own clipboard (a core can't read the system clipboard); a cut is used up by one paste | Platform-independent |
+| del-2 | Deleting projects, folders, sections | Undo toast only | Asks for confirmation first | Tombstones are final; undo re-creates under new ids |
+| done-1 | Done tasks in a section | 5 shown plus "Show more" | All shown, under a per-section fold (persisted) | Simpler on every shell |
+| tmpl-1 | Template → task | No UI path (REST/MCP only) | `T` on a template edits its rule; the action menu offers "Convert to task" | PLAN §5 asks for both directions |
+| sel-1 | Selection size | Empty or at least 2 rows | Can hold one row (mobile select mode); commands act on the selection, else the focus | Mobile select mode |
