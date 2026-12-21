@@ -113,7 +113,10 @@ impl MainView {
 
     fn render_sources(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
+        let start = self.lists_painted();
         let entries = self.render_entries(cx);
+        self.mark_scroll(start, "sources-tree");
+        let start = self.lists_painted();
         let lists: Vec<AnyElement> = self
             .vm
             .sources
@@ -132,6 +135,7 @@ impl MainView {
                 .into_any_element()
             })
             .collect();
+        self.mark_scroll(start, "sources-lists");
         let width = f32::from(self.config.layout.sources_width) / 100.;
         div()
             .id("sources")
@@ -149,6 +153,7 @@ impl MainView {
                     .flex_none()
                     .max_h(relative(0.5))
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll("sources-tree"))
                     .p_1()
                     .child(entries),
             )
@@ -159,6 +164,7 @@ impl MainView {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll("sources-lists"))
                     .p_1()
                     .children(lists),
             )
@@ -650,6 +656,8 @@ impl MainView {
                     }),
             )
             .into_any_element();
+        let scroll = format!("day:{}", day.date);
+        let start = self.lists_painted();
         let list = self
             .render_list(
                 Pane::Plan,
@@ -660,6 +668,7 @@ impl MainView {
                 cx,
             )
             .min_h_full();
+        self.mark_scroll(start, &scroll);
         div()
             .id(sid(&["day", &day.date]))
             .flex_1()
@@ -669,6 +678,7 @@ impl MainView {
             .border_color(theme.border)
             .when(day.is_today, |d| d.bg(theme.primary.opacity(0.04)))
             .overflow_y_scroll()
+            .track_scroll(&self.scroll(&scroll))
             .px_1()
             .child(list)
             .into_any_element()
@@ -748,6 +758,7 @@ impl MainView {
         );
         let checklist_header =
             self.list_header(&detail.checklist.title, &detail.checklist.subtitle, cx);
+        let start = self.lists_painted();
         let checklist = self.render_list(
             Pane::Detail,
             &detail.checklist,
@@ -756,6 +767,7 @@ impl MainView {
             super::rows::Density::Full,
             cx,
         );
+        self.mark_scroll(start, "detail");
         let actions: Vec<AnyElement> = detail
             .actions
             .iter()
@@ -797,6 +809,7 @@ impl MainView {
                 .border_l_1()
                 .border_color(theme.border)
                 .overflow_y_scroll()
+                .track_scroll(&self.scroll("detail"))
                 .child(
                     div()
                         .flex()

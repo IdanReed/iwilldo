@@ -211,6 +211,7 @@ impl MainView {
             bounds: Bounds::default(),
             rows: Vec::with_capacity(rows),
             accepts_drops: accepts,
+            scroll: None,
         });
         layout.lists.len() - 1
     }
@@ -651,6 +652,7 @@ impl MainView {
             bounds: Bounds::default(),
             toggle: None,
             chevron: None,
+            focused: row.focused,
         });
         rows.len() - 1
     }

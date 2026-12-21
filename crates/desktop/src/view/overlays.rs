@@ -36,6 +36,7 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme().clone();
+        let start = self.lists_painted();
         let body: AnyElement = match overlay {
             OverlayVm::Search { results, note, .. } => {
                 let list = ListVm {
@@ -115,12 +116,14 @@ impl MainView {
             // Drawn as its own layer (it has fields).
             OverlayVm::Settings(_) => div().into_any_element(),
         };
+        self.mark_scroll(start, "overlay");
         div()
             .id("overlay")
             .flex_1()
             .h_full()
             .p_3()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll("overlay"))
             .child(body)
             .into_any_element()
     }

@@ -176,6 +176,48 @@ fn the_config_sets_pane_widths_and_colours(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_focused_row_scrolls_into_view(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    for n in 0..40 {
+        h.core.core.borrow_mut().send(Event::Capture {
+            text: format!("Errand {n:02} @today"),
+        });
+    }
+    h.settle();
+    let name = format!("day:{}", date(0));
+    // j walks down today's column (the plumber, the slides, the errands);
+    // the column follows the focus.
+    for _ in 0..41 {
+        h.cx.simulate_keystrokes("j");
+    }
+    h.settle();
+    h.settle();
+    let focus = focused(&h.vm()).expect("a focused row");
+    assert_eq!(focus, "Errand 38");
+    let view = h
+        .view
+        .read_with(&h.cx, |v, _| v.scroll_bounds(&name))
+        .expect("today's column scrolls");
+    let (_, row) = h.row(Pane::Plan, &focus);
+    assert!(
+        view.top() <= row.top() && row.bottom() <= view.bottom(),
+        "{row:?} not inside {view:?}"
+    );
+    // And back up.
+    for _ in 0..40 {
+        h.cx.simulate_keystrokes("k");
+    }
+    h.settle();
+    h.settle();
+    assert_eq!(focused(&h.vm()).as_deref(), Some("Call the plumber"));
+    let (_, first) = h.row(Pane::Plan, "Call the plumber");
+    assert!(
+        view.top() <= first.top() && first.bottom() <= view.bottom(),
+        "{first:?} not inside {view:?}"
+    );
+}
+
+#[gpui::test]
 fn another_process_s_write_shows_up(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);
     // `iwilldo add` (another process on the same replica) captures a task.

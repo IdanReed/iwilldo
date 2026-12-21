@@ -40,6 +40,8 @@ pub struct RowBox {
     pub toggle: Option<Bounds<Pixels>>,
     /// A tree entry's expand/collapse chevron.
     pub chevron: Option<Bounds<Pixels>>,
+    /// The core focused this copy of the row.
+    pub focused: bool,
 }
 
 /// One painted list (a source list, a plan day, the source entries, the
@@ -55,6 +57,8 @@ pub struct ListBox {
     /// Whether a drop on its header or container is accepted (the core's
     /// `ListVm.accepts_drops`); rows always are drop targets.
     pub accepts_drops: bool,
+    /// The scroll container it is painted in (`MainView`'s scroll handles).
+    pub scroll: Option<String>,
 }
 
 /// A painted control, by name (`button <name>`, `input <name>`).

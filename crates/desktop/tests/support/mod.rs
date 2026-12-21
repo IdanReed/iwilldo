@@ -138,6 +138,14 @@ impl Harness {
         self.cx.run_until_parked();
         self.cx.update(|window, _| window.refresh());
         self.cx.run_until_parked();
+        // The test platform has no frame loop: deliver the after-paint
+        // callbacks (bringing the focus into view) and paint again.
+        let ran = self.cx.update(|window, cx| window.simulate_next_frame(cx));
+        if ran > 0 {
+            self.cx.run_until_parked();
+            self.cx.update(|window, _| window.refresh());
+            self.cx.run_until_parked();
+        }
     }
 
     /// The core's view model now.

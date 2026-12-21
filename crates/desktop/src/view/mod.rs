@@ -29,13 +29,13 @@ mod overlays;
 mod panes;
 mod rows;
 
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc};
 
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver};
 use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task, Window,
-    WindowAppearance, canvas, div, prelude::FluentBuilder,
+    IntoElement, ParentElement, Render, ScrollHandle, SharedString, Styled, Subscription, Task,
+    Window, WindowAppearance, canvas, div, point, prelude::FluentBuilder,
 };
 use gpui_component::{
     ActiveTheme,
@@ -202,6 +202,11 @@ pub struct MainView {
     pub(crate) panes_focus: FocusHandle,
     pub(crate) modal_focus: FocusHandle,
     pub(crate) layout: Rc<RefCell<Layout>>,
+    /// The scroll containers (the sources' tree and lists, each day, the
+    /// detail, overlays), by name.
+    scrolls: Rc<RefCell<HashMap<String, ScrollHandle>>>,
+    /// The core moved the focus: bring it into view after the next paint.
+    reveal_focus: bool,
     pub(crate) drag: DragState,
     pub(crate) notices: Vec<String>,
     /// Where to report the painted layout once the loaded panes are on
@@ -280,6 +285,8 @@ impl MainView {
             panes_focus,
             modal_focus,
             layout: Rc::default(),
+            scrolls: Rc::default(),
+            reveal_focus: false,
             drag: DragState::default(),
             notices,
             ready_file: None,
@@ -477,6 +484,9 @@ impl MainView {
             self.settings = None;
         }
         self.sync_form(&vm, window, cx);
+        if vm.selection.focus.is_some() && vm.selection.focus != self.vm.selection.focus {
+            self.reveal_focus = true;
+        }
         self.vm = vm;
         let signature = self.focus_signature();
         if line_changed || signature != self.focus_signature {
@@ -931,6 +941,73 @@ impl MainView {
         )
     }
 
+    /// The scroll handle of the container `name` (made on first use).
+    pub(crate) fn scroll(&self, name: &str) -> ScrollHandle {
+        self.scrolls
+            .borrow_mut()
+            .entry(name.to_owned())
+            .or_default()
+            .clone()
+    }
+
+    /// The visible bounds of the scroll container `name`, as last painted.
+    pub fn scroll_bounds(&self, name: &str) -> Option<gpui::Bounds<gpui::Pixels>> {
+        self.scrolls.borrow().get(name).map(ScrollHandle::bounds)
+    }
+
+    /// Marks the lists painted since `start` (a `layout.lists` length) as
+    /// inside the scroll container `name`.
+    pub(crate) fn mark_scroll(&self, start: usize, name: &str) {
+        let mut layout = self.layout.borrow_mut();
+        for list in layout.lists.iter_mut().skip(start) {
+            list.scroll.get_or_insert_with(|| name.to_owned());
+        }
+    }
+
+    pub(crate) fn lists_painted(&self) -> usize {
+        self.layout.borrow().lists.len()
+    }
+
+    /// After this frame is painted, scrolls the focused row's container so
+    /// the row is visible (once per focus change, so it never fights the
+    /// user's own scrolling).
+    fn reveal_focused(&mut self, window: &mut Window) {
+        if !std::mem::take(&mut self.reveal_focus) {
+            return;
+        }
+        let layout = Rc::clone(&self.layout);
+        let scrolls = Rc::clone(&self.scrolls);
+        window.on_next_frame(move |window, _| {
+            let target = {
+                let layout = layout.borrow();
+                layout.lists.iter().find_map(|list| {
+                    let row = list.rows.iter().find(|r| r.focused)?;
+                    Some((list.scroll.clone()?, row.bounds))
+                })
+            };
+            let Some((name, row)) = target else {
+                return;
+            };
+            let Some(handle) = scrolls.borrow().get(&name).cloned() else {
+                return;
+            };
+            let view = handle.bounds();
+            let offset = handle.offset();
+            let mut y = offset.y;
+            if row.top() < view.top() {
+                y += view.top() - row.top();
+            } else if row.bottom() > view.bottom() {
+                y -= row.bottom() - view.bottom();
+            }
+            let max = handle.max_offset().y;
+            let y = y.min(gpui::px(0.)).max(-max);
+            if y != offset.y {
+                handle.set_offset(point(offset.x, y));
+                window.refresh();
+            }
+        });
+    }
+
     fn report_layout(&self, window: &mut Window) {
         let Some(path) = self.ready_file.clone() else {
             return;
@@ -967,6 +1044,7 @@ impl Focusable for MainView {
 impl Render for MainView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.report_layout(window);
+        self.reveal_focused(window);
         // Rebuilt by this render's elements.
         *self.layout.borrow_mut() = Layout::default();
         let theme = cx.theme().clone();
