@@ -617,11 +617,11 @@ pub(crate) fn go_to_task(h: &mut dyn Host, id: Id) {
     let Some(task) = h.space().and_then(|s| s.tasks.get(&id)).cloned() else {
         return;
     };
-    let Some(project) = h
-        .space()
-        .and_then(|s| s.project_of_section(task.home.section))
-        .map(|p| p.id)
-    else {
+    // An orphan shows in the inbox (read repair, ADR 0002).
+    let Some((project, section)) = h.space().and_then(|s| {
+        let section = s.home_section(&task.home);
+        s.project_of_section(section).map(|p| (p.id, section))
+    }) else {
         return;
     };
     close_overlay(h);
@@ -641,7 +641,7 @@ pub(crate) fn go_to_task(h: &mut dyn Host, id: Id) {
     if !prefs(h).sources_pane {
         set_flag(h, keys::SOURCES_PANE, true);
     }
-    let row = row_ref(ListKey::Section(task.home.section), Item::Task(id));
+    let row = row_ref(ListKey::Section(section), Item::Task(id));
     let ui = h.ui_mut();
     ui.selection.clear();
     set_focus(

@@ -91,14 +91,14 @@ pub(crate) fn new_next_to(h: &mut dyn Host, screen: &Screen, below: bool) {
             if !commands::is_todo(space, id) {
                 return; // never on done rows
             }
-            let section = Some(task.home.section);
+            let section = Some(space.home_section(&task.home));
             match at {
                 TaskList::Section(_) => NewTaskAt {
                     section,
                     position: anchor(id),
                     day: None,
                     stash: None,
-                    list: rows::list_ref(ListKey::Section(task.home.section)),
+                    list: rows::list_ref(ListKey::Section(space.home_section(&task.home))),
                 },
                 TaskList::Day(_) | TaskList::Overdue => {
                     let Some(day) = task.day.as_ref() else {
@@ -126,7 +126,7 @@ pub(crate) fn new_next_to(h: &mut dyn Host, screen: &Screen, below: bool) {
             let Some(template) = space.templates.get(&id) else {
                 return;
             };
-            let section = template.home.section;
+            let section = space.home_section(&template.home);
             NewTaskAt {
                 section: Some(section),
                 position: anchor(id),

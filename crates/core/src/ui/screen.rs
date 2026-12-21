@@ -369,7 +369,7 @@ pub(crate) fn upcoming_assignee(space: &SpaceData, template: Id) -> Assignee {
         return t.assignee;
     }
     space
-        .project_of_section(t.home.section)
+        .project_of_section(space.home_section(&t.home))
         .and_then(|p| p.default_assignee)
         .map_or(Assignee::Unset, Assignee::User)
 }
@@ -844,7 +844,7 @@ pub(crate) fn counts(space: &SpaceData, today: LocalDate, filter: &Filter) -> Co
         if task.stash.is_some() {
             counts.stash += 1;
         }
-        if let Some(section) = space.sections.get(&task.home.section) {
+        if let Some(section) = space.sections.get(&space.home_section(&task.home)) {
             let entry = counts.projects.entry(section.project).or_default();
             entry.0 += 1;
             if overdue {

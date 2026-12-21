@@ -149,8 +149,13 @@ fn project_choices(space: &SpaceData, rows: &[RowRef], filter: &str) -> Vec<Choi
             let section = space
                 .tasks
                 .get(&id)
-                .map(|t| t.home.section)
-                .or_else(|| space.templates.get(&id).map(|t| t.home.section))?;
+                .map(|t| space.home_section(&t.home))
+                .or_else(|| {
+                    space
+                        .templates
+                        .get(&id)
+                        .map(|t| space.home_section(&t.home))
+                })?;
             space.project_of_section(section).map(|p| p.id)
         })
         .collect();
@@ -304,7 +309,7 @@ fn sheet_choices(space: &SpaceData, today: LocalDate, row: &RowRef) -> Vec<Choic
     let inbox = rows::inbox(space);
     let in_inbox = rows::parse(row)
         .and_then(Row::item_id)
-        .and_then(|id| space.tasks.get(&id).map(|t| t.home.section))
+        .and_then(|id| space.tasks.get(&id).map(|t| space.home_section(&t.home)))
         .and_then(|s| space.project_of_section(s))
         .is_some_and(|p| p.id == inbox);
     out.push(
@@ -506,7 +511,7 @@ fn menu(h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
         && let Some(Row::Template(id)) = single
         && let Some(template) = space.templates.get(&id)
     {
-        out.extend(section_menu(space, template.home.section));
+        out.extend(section_menu(space, space.home_section(&template.home)));
     }
     out
 }
@@ -892,8 +897,7 @@ fn act(h: &mut dyn Host, dialog: &Dialog, action: Action) -> Cmd {
             if let Some(task) = created
                 && let Some(section) = h
                     .space()
-                    .and_then(|s| s.tasks.get(&task))
-                    .map(|t| t.home.section)
+                    .and_then(|s| s.tasks.get(&task).map(|t| s.home_section(&t.home)))
             {
                 set_focus(
                     h,
@@ -1340,8 +1344,7 @@ fn submit_rule(h: &mut dyn Host, dialog: Dialog, rule: RuleSpec) -> Cmd {
             );
             match created.and_then(|t| {
                 h.space()
-                    .and_then(|s| s.templates.get(&t))
-                    .map(|tp| (t, tp.home.section))
+                    .and_then(|s| s.templates.get(&t).map(|tp| (t, s.home_section(&tp.home))))
             }) {
                 Some((template, section)) => set_focus(
                     h,

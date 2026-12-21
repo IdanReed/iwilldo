@@ -235,8 +235,8 @@ fn row_vm(c: &Ctx, list: ListKey, item: Item, pane: Pane) -> RowVm {
             vm.done = t.state == TaskState::Done;
             vm.nature = nature_vm(t.nature);
             vm.assignee = assignee_chip(c, t.assignee);
-            if list != ListKey::Section(t.home.section) {
-                vm.home = Some(home_chip(space, t.home.section));
+            if list != ListKey::Section(space.home_section(&t.home)) {
+                vm.home = Some(home_chip(space, space.home_section(&t.home)));
             }
             if !matches!(list, ListKey::Day(_)) {
                 vm.day = t
@@ -258,8 +258,8 @@ fn row_vm(c: &Ctx, list: ListKey, item: Item, pane: Pane) -> RowVm {
             vm.kind = RowKind::Template;
             vm.nature = nature_vm(t.nature);
             vm.assignee = assignee_chip(c, t.assignee);
-            if list != ListKey::Section(t.home.section) {
-                vm.home = Some(home_chip(space, t.home.section));
+            if list != ListKey::Section(space.home_section(&t.home)) {
+                vm.home = Some(home_chip(space, space.home_section(&t.home)));
             }
             vm.recurring = true;
             vm.has_description = !t.description.trim().is_empty();
@@ -274,7 +274,7 @@ fn row_vm(c: &Ctx, list: ListKey, item: Item, pane: Pane) -> RowVm {
             vm.kind = RowKind::Upcoming;
             vm.nature = nature_vm(t.nature);
             vm.assignee = assignee_chip(c, screen::upcoming_assignee(space, template));
-            vm.home = Some(home_chip(space, t.home.section));
+            vm.home = Some(home_chip(space, space.home_section(&t.home)));
             vm.recurring = true;
             vm.checklist = checklist_label(space, template);
         }
@@ -541,7 +541,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 done,
                 nature: nature_vm(t.nature),
                 assignee: assignee_chip(c, t.assignee),
-                home: home_label(space, t.home.section),
+                home: home_label(space, space.home_section(&t.home)),
                 day: t
                     .day
                     .as_ref()
@@ -586,7 +586,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 done: false,
                 nature: nature_vm(t.nature),
                 assignee: assignee_chip(c, t.assignee),
-                home: home_label(space, t.home.section),
+                home: home_label(space, space.home_section(&t.home)),
                 day: None,
                 stashed: false,
                 recurrence: Some(rule_text(&t.rule)),
@@ -612,7 +612,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 done: false,
                 nature: nature_vm(t.nature),
                 assignee: assignee_chip(c, screen::upcoming_assignee(space, template)),
-                home: home_label(space, t.home.section),
+                home: home_label(space, space.home_section(&t.home)),
                 day: Some(format::row_day(date, c.today, false)),
                 stashed: false,
                 recurrence: Some(rule_text(&t.rule)),
