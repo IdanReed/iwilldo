@@ -1,0 +1,57 @@
+# BBS TARGET: stacks/gatus/gatus.yaml
+# WHERE:  in `endpoints:`, where "iwilldo" sorts (the list is alphabetical):
+#         after the "ido" endpoints. [CONFIRM] the neighbours on the day.
+#
+# Three probes: the vhost end to end, the bearer check behind it, and the
+# service on its loopback port. There is no forward-authed half (no web UI),
+# so unlike Idid there is no 302 probe. Copy from the line below to the end
+# of the file.
+
+  # The path: Caddy, the certificate and the server. /api/health runs a
+  # database query, so 200 {"ok":true} means a live listener over an openable
+  # iwilldo.db. A 302 here means the route fell under forward auth and every
+  # app's sync is failing: fix the route, never relax the condition.
+  - name: "iwilldo (path: caddy -> service)"
+    group: "path"
+    url: "https://iwilldo.svc.idanreed.com/api/health"
+    interval: 2m
+    client:
+      ignore-redirect: true
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+      - "[CERTIFICATE_EXPIRATION] > 240h"
+    alerts:
+      - type: ntfy
+
+  # The apps' route: an anonymous POST must reach the SERVER and be refused
+  # by its bearer check (401 with its own JSON, before the body is read).
+  # Anything else (a 302, Caddy's 404, a 502) means the apps can't sync.
+  # POST because the route takes nothing else.
+  - name: "iwilldo api (path: caddy -> service, bearer)"
+    group: "path"
+    url: "https://iwilldo.svc.idanreed.com/api/v1/sync"
+    method: "POST"
+    interval: 2m
+    client:
+      ignore-redirect: true
+    conditions:
+      - "[STATUS] == 401"
+      - "[BODY].code == unauthorized"
+      - "[CERTIFICATE_EXPIRATION] > 240h"
+    alerts:
+      - type: ntfy
+
+  # The service alone, as the container's healthcheck sees it. Blind to
+  # Authentik: the JWKS is fetched only when a client signs in or syncs.
+  - name: "iwilldo (service)"
+    group: "service"
+    url: "http://127.0.0.1:10312/api/health"
+    interval: 1m
+    client:
+      ignore-redirect: true
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+    alerts:
+      - type: ntfy

@@ -1,0 +1,15 @@
+# BBS TARGET: stacks/util/glance.yml
+# WHERE:  the Home page, next to Ido's link (the same bookmarks group), as
+#         the link after it. A text link like every other (rule 1 in the
+#         file header: no icons, no monitor widget). [CONFIRM] the group and
+#         anchor on the day.
+#
+# IWillDo has no web UI (the clients are the apps), so the vhost's root
+# answers the fork's 404 `{"error":"Not found"}`. The link goes to the health
+# endpoint, where a click shows `{"ok":true}`, the one page a browser can
+# open. [CONFIRM] whether a tile is wanted at all; the alternative is the
+# GitHub releases page, where the Android APK is (Obtainium).
+# Copy the two lines below.
+
+                  - title: IWillDo
+                    url: https://iwilldo.svc.idanreed.com/api/health

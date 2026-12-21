@@ -1,0 +1,14 @@
+# BBS TARGET: tests/default.nix
+# WHERE:  the `stackChecks = lib.genAttrs [ … ]` list, as its last name.
+#         [CONFIRM] the anchor on the day.
+#
+# The generic suite fits: one long-running service, no restart:"no"
+# one-shot, a healthcheck that does not lie (/api/health queries the
+# database), and no Authentik at boot (the JWKS is lazy; the issuer and
+# audience are plain env), so it comes up healthy offline. No fixture under
+# tests/fixtures/stacks/: the stack has no secrets, and a fixture would make
+# komodo-sync-coverage demand an env file for it. Run with
+# `./tests/run.sh stack iwilldo` once tests/update-images.sh has pinned the
+# published image.
+
+    "iwilldo"
