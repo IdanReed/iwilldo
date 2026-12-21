@@ -68,6 +68,7 @@ pub struct Harness {
     pub cx: VisualTestContext,
     pub core: Rc<Recorder>,
     pub week: Week,
+    pub replica: std::path::PathBuf,
     _dir: tempfile::TempDir,
 }
 
@@ -123,6 +124,7 @@ impl Harness {
             cx: VisualTestContext::from_window(window.into(), cx),
             core,
             week,
+            replica,
             _dir: dir,
         };
         h.settle();
