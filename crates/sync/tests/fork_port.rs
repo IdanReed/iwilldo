@@ -610,8 +610,9 @@ fn equal_clock_schedules_break_deterministically() {
     let t = id(0xe5);
     let a = task(t, day((2026, 12, 21), "V"), at(10, 0xa));
     let b = task(t, day((2026, 12, 22), "V"), at(10, 0xb));
-    assert_eq!(state(&[&[a.clone(), b.clone()]]), state(&[&[b.clone(), a]]));
-    assert_eq!(day_of(&state(&[&[b.clone()]]), t), Some(b.field.clone()));
+    let merged = state(&[&[a.clone(), b.clone()]]);
+    assert_eq!(merged, state(&[&[b.clone(), a]]));
+    assert_eq!(day_of(&merged, t), Some(b.field.clone()), "node 0xb > 0xa");
     // Same stamp (deterministic generation), different values: by value.
     let g = Hlc::generated(LocalDate::from_ymd(2026, 12, 21).unwrap());
     let x = task(t, day((2026, 12, 21), "V"), g);
