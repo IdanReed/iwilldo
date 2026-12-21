@@ -380,30 +380,6 @@ fn deleting_a_project_asks_and_refusals_toast() {
 }
 
 #[test]
-fn ui_confirmations_forward_settings_events() {
-    let (w, _) = standard();
-    let mut fake = w.host();
-    crate::ui::dialogs::ask(
-        &mut fake,
-        crate::ui::ConfirmRequest {
-            title: "Delete space?".to_owned(),
-            message: "Everything in “Personal” will be deleted.".to_owned(),
-            confirm: "Delete".to_owned(),
-            destructive: true,
-            action: crate::ui::ConfirmAction::Forward(Box::new(Event::Settings(
-                crate::event::SettingsEvent::DeleteSpace,
-            ))),
-        },
-    );
-    fake.send(Event::Dialog(DialogEvent::Confirm));
-    assert!(matches!(
-        fake.forwarded.as_slice(),
-        [Event::Settings(crate::event::SettingsEvent::DeleteSpace)]
-    ));
-    assert!(fake.ui.dialog.is_none());
-}
-
-#[test]
 fn sections_are_renamed_moved_and_deleted_from_the_menu() {
     let (w, s) = standard();
     let mut fake = w.host();

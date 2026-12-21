@@ -980,7 +980,6 @@ fn act(h: &mut dyn Host, dialog: &Dialog, action: Action) -> Cmd {
 fn confirmed(h: &mut dyn Host, action: ConfirmAction) -> Cmd {
     let before = screen::build(h);
     let cmd = match action {
-        ConfirmAction::Forward(event) => return h.forward(*event),
         ConfirmAction::Purge(ids) => {
             let label = format!("Deleted {} forever", format::tasks(ids.len()));
             h.commit(Some(label), Box::new(move |s, _| ops::purge(s, &ids)))

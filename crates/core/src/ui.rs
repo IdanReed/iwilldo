@@ -34,7 +34,7 @@ mod tests;
 use crate::view_model::ViewModel;
 use crate::{Cmd, Event, Model};
 
-pub use state::{ConfirmAction, ConfirmRequest, Ui};
+pub use state::Ui;
 
 /// B1b's internal events (none: every ui flow is synchronous).
 #[derive(Clone, Debug, PartialEq)]
@@ -50,13 +50,6 @@ pub fn update(event: Event, model: &mut Model) -> Cmd {
 /// through `crate::data`'s API.
 pub fn view(model: &Model) -> ViewModel {
     view::view(model)
-}
-
-/// Asks the user to confirm, then sends `request.event` back through
-/// [`crate::data::update`] (seam for B1a's settings confirmations: deleting
-/// the space, removing a member). The dialog is `DialogVm::Confirm`.
-pub fn confirm(model: &mut Model, request: ConfirmRequest) {
-    dialogs::ask(model, request);
 }
 
 pub(crate) fn handle(h: &mut dyn host::Host, event: Event) -> Cmd {
