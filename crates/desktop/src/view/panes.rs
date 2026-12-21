@@ -61,7 +61,7 @@ impl MainView {
                     .when(layout.sources_visible && !layout.zen, |d| {
                         d.child(self.render_sources(cx))
                     })
-                    .child(self.render_plan(cx))
+                    .child(self.render_plan(self.week_density(window), cx))
                     .children(self.render_detail(cx))
                     .into_any_element()
             }
@@ -483,7 +483,22 @@ impl MainView {
 
     // ───────────────────────────── the plan ─────────────────────────────
 
-    fn render_plan(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// How dense a two-week day column is: from the window's width and the
+    /// panes beside the plan.
+    fn week_density(&self, window: &Window) -> super::rows::Density {
+        let layout = &self.vm.layout;
+        let mut share = 1.0;
+        if layout.sources_visible && !layout.zen {
+            share -= f32::from(self.config.layout.sources_width) / 100.;
+        }
+        if layout.detail_visible && !layout.zen && self.vm.detail.is_some() {
+            share -= f32::from(self.config.layout.detail_width) / 100.;
+        }
+        let width = f32::from(window.viewport_size().width) * share / 7.;
+        super::rows::Density::for_width(width)
+    }
+
+    fn render_plan(&self, columns: super::rows::Density, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let plan = self.vm.plan.clone();
         let header = div()
@@ -559,7 +574,7 @@ impl MainView {
                     .map(|week| {
                         let columns: Vec<AnyElement> = week
                             .iter()
-                            .map(|day| self.render_day(day, super::rows::Density::Compact, cx))
+                            .map(|day| self.render_day(day, columns, cx))
                             .collect();
                         div()
                             .flex_1()
@@ -630,7 +645,9 @@ impl MainView {
                 div()
                     .text_size(px(11.))
                     .text_color(theme.muted_foreground)
-                    .child(day.list.subtitle.clone()),
+                    .when(density != super::rows::Density::Tight, |d| {
+                        d.child(day.list.subtitle.clone())
+                    }),
             )
             .into_any_element();
         let list = self

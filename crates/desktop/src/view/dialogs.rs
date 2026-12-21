@@ -84,7 +84,13 @@ impl MainView {
                 .size_full()
                 .flex()
                 .justify_center()
-                .bg(theme.overlay)
+                .items_start()
+                .bg(gpui::hsla(
+                    0.,
+                    0.,
+                    0.,
+                    if self.vm.theme.dark { 0.55 } else { 0.25 },
+                ))
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(
                     div()
@@ -823,7 +829,7 @@ impl MainView {
                     .child(self.tracked(
                         true,
                         "color",
-                        div().w(px(100.)).child(Input::new(&color).small()),
+                        div().w(px(84.)).child(Input::new(&color).small()),
                     ))
                     .into_any_element(),
             ))

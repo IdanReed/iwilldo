@@ -208,7 +208,6 @@ impl Render for QuickAddView {
             .font_family(theme.font_family.clone())
             .border_1()
             .border_color(theme.border)
-            .rounded(theme.radius_lg)
             .child(
                 div()
                     .flex()

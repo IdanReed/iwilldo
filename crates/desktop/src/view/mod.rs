@@ -215,6 +215,8 @@ pub struct MainView {
     pub(crate) marks: Marks,
     /// Screenshot runs: no caret blink.
     steady: bool,
+    /// The next view model starts from scratch (fixture mode).
+    fresh: bool,
     focus_signature: String,
     form_subscriptions: Vec<Subscription>,
     _subscriptions: Vec<Subscription>,
@@ -287,6 +289,7 @@ impl MainView {
             applied_dark: None,
             marks,
             steady: false,
+            fresh: false,
             focus_signature: String::new(),
             form_subscriptions: Vec::new(),
             _subscriptions: vec![on_line, on_activation, on_appearance],
@@ -299,6 +302,16 @@ impl MainView {
     /// Screenshot runs: the caret doesn't blink.
     pub fn steady(&mut self) {
         self.steady = true;
+    }
+
+    /// Fixture mode: the next view model is shown as if it were the first
+    /// (no typed text, dialog fields or Settings fields carried over).
+    pub fn forget(&mut self) {
+        self.form = None;
+        self.form_subscriptions.clear();
+        self.settings = None;
+        self.fresh = true;
+        self.focus_signature.clear();
     }
 
     pub fn view_model(&self) -> &ViewModel {
@@ -430,7 +443,7 @@ impl MainView {
             (_, Some(OverlayVm::Search { .. })) => LineMode::Search,
             _ => LineMode::Capture,
         };
-        let line_changed = line != self.line_mode;
+        let line_changed = line != self.line_mode || std::mem::take(&mut self.fresh);
         if line_changed {
             let (text, placeholder) = match (&line, &vm.editing, &vm.overlay) {
                 (LineMode::Editor(..), Some(e), _) => (e.text.clone(), e.placeholder.clone()),
@@ -514,7 +527,9 @@ impl MainView {
     /// Builds (or drops) the open dialog's fields.
     fn sync_form(&mut self, vm: &ViewModel, window: &mut Window, cx: &mut Context<Self>) {
         let wanted = match (&vm.editing, &vm.dialog) {
-            (_, Some(DialogVm::Confirm { title, .. })) => Some(FormKey::Confirm(title.clone())),
+            (_, Some(DialogVm::Confirm { title, message, .. })) => {
+                Some(FormKey::Confirm(format!("{title}|{message}")))
+            }
             (Some(e), _) if e.kind == EditKind::Description => {
                 Some(FormKey::Description(e.row.clone()))
             }
@@ -526,9 +541,20 @@ impl MainView {
                     ..
                 }),
             ) => Some(FormKey::Filter(title.clone())),
-            (_, Some(DialogVm::Date { title, .. })) => Some(FormKey::Date(title.clone())),
-            (_, Some(DialogVm::Rule { title, .. })) => Some(FormKey::Rule(title.clone())),
-            (_, Some(DialogVm::Project { form, .. })) => Some(FormKey::Project(form.title.clone())),
+            (
+                _,
+                Some(DialogVm::Date {
+                    title, selected, ..
+                }),
+            ) => Some(FormKey::Date(format!("{title}|{selected:?}"))),
+            // The core changes `rule` and `form` only when it answers a submit
+            // (with what was submitted), so the fields reset only then.
+            (_, Some(DialogVm::Rule { title, rule, .. })) => {
+                Some(FormKey::Rule(format!("{title}|{rule:?}")))
+            }
+            (_, Some(DialogVm::Project { form, .. })) => {
+                Some(FormKey::Project(format!("{form:?}")))
+            }
             _ => None,
         };
         if self.form.as_ref().map(|f| &f.key) == wanted.as_ref() {

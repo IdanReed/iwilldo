@@ -4,8 +4,8 @@
 //! notices).
 
 use gpui::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div,
-    prelude::FluentBuilder, px,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     ActiveTheme, Disableable, Icon, IconName, Sizable,
@@ -302,10 +302,13 @@ impl MainView {
                         self.tracked(
                             false,
                             "toast:undo",
-                            Button::new("toast-undo")
-                                .xsmall()
-                                .ghost()
-                                .label("Undo")
+                            div()
+                                .id("toast-undo")
+                                .px_1()
+                                .cursor_pointer()
+                                .font_weight(FontWeight::BOLD)
+                                .underline()
+                                .child("Undo")
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     window.focus(&this.panes_focus, cx);
                                     this.command(CommandId::Undo);

@@ -324,6 +324,7 @@ pub trait ShowsFixtures: Render {
 
 impl ShowsFixtures for MainView {
     fn show(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
+        self.forget();
         self.set_view(vm, window, cx);
     }
 }

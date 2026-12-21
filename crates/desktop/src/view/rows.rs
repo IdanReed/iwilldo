@@ -90,9 +90,24 @@ impl Render for DragPreview {
 /// How rows of a list are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Density {
+    /// A narrow plan day: the title, its checkbox, nature and assignee.
+    Tight,
     /// A plan day of the two-week grid: chips shrink to their short form.
     Compact,
     Full,
+}
+
+impl Density {
+    /// The density for a column `width` logical pixels wide.
+    pub(crate) fn for_width(width: f32) -> Density {
+        if width < 130. {
+            Density::Tight
+        } else if width < 190. {
+            Density::Compact
+        } else {
+            Density::Full
+        }
+    }
 }
 
 /// A colour preset or `#rrggbb` for the current theme.
@@ -428,29 +443,32 @@ impl MainView {
         } else {
             row.title.clone()
         };
-        let compact = density == Density::Compact;
+        let compact = density != Density::Full;
+        let tight = density == Density::Tight;
         let muted = theme.muted_foreground;
         let mut meta: Vec<AnyElement> = Vec::new();
-        if row.recurring {
+        // Narrow columns keep the title readable: the details are in the
+        // detail pane.
+        if row.recurring && !tight {
             meta.push(meta_icon(IconName::RefreshCw, muted));
         }
-        if row.has_description {
+        if row.has_description && !compact {
             meta.push(meta_icon(IconName::FileText, muted));
         }
-        if row.stashed && !matches!(row.row.list, ListRef::Stash) {
+        if row.stashed && !compact && !matches!(row.row.list, ListRef::Stash) {
             meta.push(meta_icon(IconName::GalleryVerticalEnd, muted));
         }
-        if let Some(checklist) = &row.checklist {
+        if let Some(checklist) = row.checklist.as_ref().filter(|_| !tight) {
             meta.push(meta_text(checklist.clone(), muted));
         }
-        if let Some(day) = &row.day {
+        if let Some(day) = row.day.as_ref().filter(|_| !compact) {
             let overdue = day.starts_with("overdue");
             meta.push(meta_text(
                 day.clone(),
                 if overdue { self.marks.must } else { muted },
             ));
         }
-        if let Some(home) = &row.home {
+        if let Some(home) = row.home.as_ref().filter(|_| !tight) {
             meta.push(home_chip(home, compact, dark, cx));
         }
         if let Some(chip) = &row.assignee {
