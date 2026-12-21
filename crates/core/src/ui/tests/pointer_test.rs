@@ -275,3 +275,33 @@ fn nav_selects_sources_weeks_and_plan_modes() {
     }));
     assert_eq!(fake.view().sources.selected, Source::Today);
 }
+
+#[test]
+fn sections_fold_their_done_tasks() {
+    let (w, s) = standard();
+    let mut fake = w.host();
+    fake.source(Source::Project {
+        id: s.home.to_string(),
+    });
+    fake.send(Event::Pointer(PointerEvent::ToggleExpanded {
+        id: s.home_week.to_string(),
+    }));
+    let vm = fake.view();
+    let week = &vm.sources.lists[0];
+    assert!(week.done_folded);
+    assert_eq!(week.done.len(), 1);
+    // folded done rows are out of the focus order
+    fake.focus_in(section_row(s.home_week, s.vacuum), Pane::Sources);
+    fake.command(crate::event::CommandId::FocusDown);
+    fake.command(crate::event::CommandId::FocusDown);
+    assert_eq!(
+        fake.focused(),
+        Some(row_ref(
+            ListKey::Section(s.home_month),
+            Item::Task(
+                iwilldo_domain::query::section_items(fake.space(), s.home_month).todo[0].id()
+            )
+        ))
+    );
+    assert_eq!(fake.prefs["ui.folded"], s.home_week.to_string());
+}
