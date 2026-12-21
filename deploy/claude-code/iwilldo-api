@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# iwilldo-api: ido-api's successor for the IWillDo REST subset (docs/rest.md).
+# Draft for BBS nixos-de (deploy/claude-code/iwilldo.nix wraps it with
+# writeShellApplication, which adds the strict-mode lines and puts curl, jq
+# and coreutils on PATH). Same calls and output as ido-api:
+#   iwilldo-api METHOD PATH [JSON]   PATH under /api/v1; {space} = the only space
+# The token is Claude Code's agent token (the MCP one). IWILLDO_URL and
+# IWILLDO_MCP_TOKEN_FILE override the defaults, for a local server.
+set -o errexit
+set -o nounset
+set -o pipefail
+
+base="${IWILLDO_URL:-https://iwilldo.svc.idanreed.com}"
+token_file="${IWILLDO_MCP_TOKEN_FILE:-/run/secrets/iwilldo/mcp-token}"
+
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+  echo "usage: iwilldo-api METHOD PATH [JSON]   (PATH under /api/v1; {space} = the only space)" >&2
+  exit 2
+fi
+if [ ! -r "$token_file" ]; then
+  echo "iwilldo: $token_file is missing. Add iwilldo/mcp-token with" >&2
+  echo "  sopsedit nixos-de/secrets.sops.yaml, then nrs." >&2
+  exit 1
+fi
+
+auth() { printf 'Authorization: Bearer %s\n' "$(tr -d '\n' <"$token_file")"; }
+req() {
+  if [ -n "${3-}" ]; then
+    curl -sS --fail-with-body -w '\n' -X "$1" -H @<(auth) \
+      -H 'content-type: application/json' --data-binary "$3" "$base/api/v1$2"
+  else
+    curl -sS --fail-with-body -w '\n' -X "$1" -H @<(auth) "$base/api/v1$2"
+  fi
+}
+
+method=$1 path=$2 body=${3-}
+if [[ $path == *"{space}"* ]]; then
+  spaces=$(req GET /spaces)
+  if [ "$(jq '.spaces | length' <<<"$spaces")" -ne 1 ]; then
+    echo "iwilldo-api: {space} needs exactly one space; put one of these in the path:" >&2
+    jq -r '.spaces[] | "  \(.id)  \(.name)"' <<<"$spaces" >&2
+    exit 1
+  fi
+  path=${path//"{space}"/$(jq -r '.spaces[0].id' <<<"$spaces")}
+fi
+req "$method" "$path" "$body"

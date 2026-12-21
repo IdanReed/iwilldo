@@ -1,0 +1,5 @@
+{
+  "type": "http",
+  "url": "https://iwilldo.svc.idanreed.com/api/mcp",
+  "headersHelper": "iwilldo-mcp-headers"
+}

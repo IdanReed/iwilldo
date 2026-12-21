@@ -1,0 +1,23 @@
+# BBS TARGET: nixos/backup-prepare.sh
+# WHERE:  with the other sqlite_backup lines, right after Ido's line(s) (or
+#         Idid's `sqlite_backup idid …`), before the Grist block.
+#         [CONFIRM] the anchor on the day.
+#
+# The backup-coverage lint checks that the path sits inside a bind mount a
+# compose file declares (stacks/iwilldo: /mnt/fast/iwilldo). sqlite_backup
+# returns 0 for a MISSING source, which is why compose.yaml pins
+# IWILLDO_DATA_DIR=/data: the file is always /mnt/fast/iwilldo/iwilldo.db.
+#
+# The legacy archive written at the migration (/mnt/fast/iwilldo/
+# legacy-archive/, plain files) is not a database; it rides the file backup
+# of /mnt/fast. [CONFIRM] /mnt/fast/iwilldo is in that set.
+#
+# A dump is a copy of a RUNNING server's database, so it keeps the serving
+# mark: restoring it rotates the server id at the next start, and every
+# device re-sends what the dump lacks (docs/deploy.md "Rollback").
+#
+# Copy from the line below to the end of the file.
+
+# IWillDo: the sync server's whole state (users, spaces, members, agents and
+# token hashes, every space's change log) in one SQLite file (WAL).
+sqlite_backup iwilldo      /mnt/fast/iwilldo/iwilldo.db

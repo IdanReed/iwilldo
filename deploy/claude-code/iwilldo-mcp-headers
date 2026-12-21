@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# iwilldo-mcp-headers: Claude Code's headersHelper for the `iwilldo` MCP
+# server (ido-mcp-headers' successor). Prints {"Authorization":"Bearer …"} from
+# the agent token in sops. Draft for BBS nixos-de (deploy/claude-code/
+# iwilldo.nix wraps it with writeShellApplication and jq on PATH).
+# IWILLDO_MCP_TOKEN_FILE overrides the path, for a local server.
+set -o errexit
+set -o nounset
+set -o pipefail
+
+token_file="${IWILLDO_MCP_TOKEN_FILE:-/run/secrets/iwilldo/mcp-token}"
+
+if [ ! -r "$token_file" ]; then
+  echo "iwilldo: $token_file is missing. Add iwilldo/mcp-token with" >&2
+  echo "  sopsedit nixos-de/secrets.sops.yaml, then nrs." >&2
+  exit 1
+fi
+
+jq -cn --rawfile t "$token_file" '{Authorization: "Bearer \($t | rtrimstr("\n"))"}'

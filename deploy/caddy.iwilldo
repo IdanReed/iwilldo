@@ -1,0 +1,96 @@
+# BBS TARGET: stacks/caddy/Caddyfile
+# WHERE:  inside the `*.svc.idanreed.com` site block, right after the Ido
+#         handle (`handle @ido { … }`, 10311), so the two sit together.
+#         Tab-indented one level, like its neighbours. [CONFIRM] the anchor
+#         on the day: these drafts were written without reading BBS.
+#
+# No dependency on the VPS: there is no forward auth, so this route can land
+# before or after the Authentik blueprint (the apps simply can't sign in
+# until the blueprint is live). Copy from the line below to the end of the
+# file.
+
+	@iwilldo host iwilldo.svc.idanreed.com
+	handle @iwilldo {
+		# IWillDo (stacks/iwilldo, 10312): the sync server, its event stream,
+		# the management API, Claude Code's MCP and the REST subset. Every
+		# client is a bearer client (the apps: Authentik access tokens from
+		# a public PKCE client; Claude Code: agent tokens), so there is NO
+		# `import protected`: forward auth would answer the apps with a 302
+		# they read as a failed sync. The server verifies every bearer
+		# itself, and there is no browser UI behind this host.
+		#
+		# Reachability: like every *.svc host, only the tailnet reaches this
+		# listener ([CONFIRM] the site block binds the tailnet only). Both
+		# phones therefore need Tailscale on Headscale to sync; signing in
+		# works anywhere (auth.idanreed.com is public).
+		#
+		# The server trusts no identity header, but nothing a client sends
+		# should look like one: the site-level `request_header -X-Authentik-*`
+		# already strips them, and the line below repeats it so this route's
+		# posture doesn't depend on a line far up the file. Forwarding
+		# headers are Caddy's own: X-Forwarded-For/-Proto/-Host are replaced
+		# by Caddy for clients that aren't trusted proxies (the default), and
+		# `Forwarded` / `X-Real-IP`, which Caddy passes through, are dropped,
+		# so the server's per-IP limit (F3) sees only Caddy's X-Forwarded-For.
+		# Hop-by-hop headers (Connection, Keep-Alive, TE, Upgrade, Proxy-*)
+		# are removed by reverse_proxy itself.
+		request_header -X-Authentik-*
+
+		# /api/v1/sync: up to 16 MiB (the server's IWILLDO_MAX_BODY_BYTES; a
+		# device's first push of a large replica). The server checks the
+		# bearer BEFORE it reads the body, so the body is streamed, not
+		# buffered: an anonymous push is refused without Caddy holding it.
+		@iwilldo-sync path /api/v1/sync
+		handle @iwilldo-sync {
+			request_body {
+				max_size 16MiB
+			}
+			reverse_proxy localhost:10312 {
+				header_up -Forwarded
+				header_up -X-Real-IP
+				transport http {
+					dial_timeout 5s
+				}
+			}
+		}
+
+		# Everything else: 1 MiB, about 100 times the largest legal MCP tool
+		# call (docs/reviews/m4-security.md #1). The management API, MCP and
+		# the REST subset take small JSON; /api/v1/events and /api/health
+		# take none.
+		#
+		# Timeouts (review #3), until F3's server-side ones land. Caddy's own
+		# defaults already close a connection whose headers don't finish in
+		# 60 s and an idle keep-alive after 5 min (measured on BBS's image,
+		# 2.11.9), so only the body is left. Caddy 2.11.9 has no per-route
+		# body read timeout, and the server-wide `timeouts { read_body }`
+		# would also cut every other vhost's uploads. Hence request_buffers:
+		# Caddy reads each body (at most 1 MiB, the limit above) in full
+		# before it contacts the server, so a client that stalls mid-body
+		# holds a Caddy goroutine, not a server connection. MCP and REST
+		# parse the body before they check the bearer (the fork's order), so
+		# they must not see half a body either.
+		#
+		# flush_interval -1: the event stream (/api/v1/events,
+		# text/event-stream) is flushed hint by hint. Caddy also does that on
+		# its own for that content type; -1 states it. The stream has no
+		# write timeout here: it ends when its access token expires (the
+		# clients reconnect with a fresh one), and the server's keep-alive
+		# comments every 15 s keep it from looking idle. [CONFIRM] the global
+		# `servers { timeouts { write … } }` is unset, or the streams are cut
+		# (and reconnect) at that interval.
+		handle {
+			request_body {
+				max_size 1MiB
+			}
+			reverse_proxy localhost:10312 {
+				request_buffers 1MiB
+				flush_interval -1
+				header_up -Forwarded
+				header_up -X-Real-IP
+				transport http {
+					dial_timeout 5s
+				}
+			}
+		}
+	}
