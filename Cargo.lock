@@ -4163,7 +4163,7 @@ dependencies = [
 name = "iwilldo-store"
 version = "0.1.0"
 dependencies = [
- "getrandom",
+ "getrandom 0.4.4",
  "iwilldo-domain",
  "iwilldo-sync",
  "proptest",
