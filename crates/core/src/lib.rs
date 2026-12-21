@@ -8,38 +8,59 @@
 //! ([`event::PointerEvent`]) and submitted text, never deciding what they
 //! mean.
 //!
-//! - Domain rules come from `iwilldo-domain` (operations, drop rules,
-//!   queries, recurrence, capture, search); replication from `iwilldo-sync`.
-//! - Every local edit is one batch: the domain's writes, stamped with one
-//!   HLC tick, applied to the in-memory replica, persisted with
-//!   `Store::ApplyLocal`, recorded for undo, and followed by a debounced sync.
+//! Internally the core is two halves with one seam (M2 tracks B1a, B1b):
+//! - [`data`] (B1a): lifecycle, the replica and its batches ([`data::commit`]),
+//!   undo/redo, recurring generation, auth, sync, settings and the management
+//!   API, widgets, toasts. It handles `App`, `Settings`, `Widget` and
+//!   internal events.
+//! - [`ui`] (B1b): navigation, focus and selection, the command set,
+//!   editing, dialogs, drops, capture, search and trash views, and the whole
+//!   view model. It handles `Command`, `Pointer`, `Edit`, `Nav`, `Dialog` and
+//!   `Capture` events, and changes data only through [`data::commit`].
 //! - Every multi-step flow is a chain of single-await requests and internal
 //!   events (Crux #577; Idid ADR 0005 task discipline).
 
+pub mod data;
 pub mod effects;
 pub mod event;
+pub mod ui;
 pub mod view_model;
 
-use crux_core::{App, Command};
+use crux_core::{App, Command, render::render};
 
 pub use effects::Effect;
 pub use event::{CommandId, Event};
 pub use view_model::ViewModel;
 
+pub type Cmd = Command<Effect, Event>;
+
 /// The app.
 #[derive(Default)]
 pub struct IWillDo;
 
-/// The core's state. Its fields are B1's (M2) to design; ADR 0003 §Model
-/// lists what it holds.
+/// The core's state: B1a's half and B1b's half.
 #[derive(Default, Debug)]
 pub struct Model {
-    _private: (),
+    pub data: data::Data,
+    pub ui: ui::Ui,
 }
 
-/// Replies of multi-step flows (never cross the FFI). B1's to design.
+/// Replies of multi-step flows (never cross the FFI).
 #[derive(Clone, Debug, PartialEq)]
-pub enum Internal {}
+pub enum Internal {
+    /// B1a's internal events.
+    Data(data::DataInternal),
+    /// B1b's internal events (if it needs any).
+    Ui(ui::UiInternal),
+}
+
+impl Event {
+    // Used by B1a/B1b's flows (M2); unused in the bare contract.
+    #[allow(dead_code)]
+    pub(crate) fn internal(internal: Internal) -> Event {
+        Event::Internal(Box::new(internal))
+    }
+}
 
 impl App for IWillDo {
     type Event = Event;
@@ -47,13 +68,22 @@ impl App for IWillDo {
     type ViewModel = ViewModel;
     type Effect = Effect;
 
-    fn update(&self, event: Event, model: &mut Model) -> Command<Effect, Event> {
-        let _ = (event, model);
-        todo!("M2 B1")
+    fn update(&self, event: Event, model: &mut Model) -> Cmd {
+        let command = match event {
+            Event::App(_) | Event::Settings(_) | Event::Widget(_) | Event::Internal(_) => {
+                data::update(event, model)
+            }
+            Event::Command { .. }
+            | Event::Pointer(_)
+            | Event::Edit(_)
+            | Event::Nav(_)
+            | Event::Dialog(_)
+            | Event::Capture { .. } => ui::update(event, model),
+        };
+        command.and(data::after_update(model)).and(render())
     }
 
     fn view(&self, model: &Model) -> ViewModel {
-        let _ = model;
-        todo!("M2 B1")
+        ui::view(model)
     }
 }
