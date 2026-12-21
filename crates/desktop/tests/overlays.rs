@@ -69,10 +69,7 @@ fn search_types_in_the_box_and_goes_to_a_hit(cx: &mut TestAppContext) {
     // a command on the focused hit.
     h.keys("/");
     h.type_text("p");
-    let first = focused(&{
-        let vm = h.vm();
-        vm
-    });
+    let first = focused(&h.vm());
     h.keys("down");
     let Some(OverlayVm::Search { results, .. }) = h.vm().overlay else {
         panic!("search");

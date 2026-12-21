@@ -72,20 +72,11 @@ pub struct Harness {
 }
 
 /// How to open the harness.
+#[derive(Default)]
 pub struct Open {
     pub shared: bool,
     pub config: Config,
     pub debug: bool,
-}
-
-impl Default for Open {
-    fn default() -> Self {
-        Open {
-            shared: false,
-            config: Config::default(),
-            debug: false,
-        }
-    }
 }
 
 impl Harness {
