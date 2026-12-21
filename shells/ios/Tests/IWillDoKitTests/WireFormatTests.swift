@@ -8,21 +8,42 @@ import XCTest
 /// side fails a test. Change all three together.
 final class WireFormatTests: XCTestCase {
     func testEventsEncodeAsVariantIndicesAndFields() {
-        // Event::Start = 0, node u64
-        XCTAssertEqual(Event.start(node: 1).bincode(), [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])
-        // Event::Add = 1, ListId::Today = 1, title "a" (u64 length + UTF-8)
-        XCTAssertEqual(
-            Event.add(list: .today, title: "a").bincode(),
-            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 97])
-        // Event::Command = 3, CommandId::ToggleDone = 3
-        XCTAssertEqual(Event.command(command: .toggleDone).bincode(), [3, 0, 0, 0, 3, 0, 0, 0])
-        // Event::Drag = 5, Inbox = 0, from_index u32 1, Today = 1, to_index u32 2
-        XCTAssertEqual(
-            Event.drag(from: .inbox, fromIndex: 1, to: .today, toIndex: 2).bincode(),
-            [5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0])
+        // Event::App = 0, AppEvent::Foreground = 1
+        XCTAssertEqual(Event.app(.foreground).bincode(), [0, 0, 0, 0, 1, 0, 0, 0])
+        // Event::Command = 1, CommandId::ToggleDone = 19
+        XCTAssertEqual(Event.command(command: .toggleDone).bincode(), [1, 0, 0, 0, 19, 0, 0, 0])
+        // Event::Capture = 7, text "a" (u64 length + UTF-8)
+        XCTAssertEqual(Event.capture(text: "a").bincode(), [7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 97])
     }
 
-    func testHttpResultEncodes() {
+    func testADropNamesItsRowsAndTarget() {
+        // Event::Pointer = 2, PointerEvent::Drop = 3, one row (Day "d", Task
+        // "t"), DropAt::Row = 0 (Day "d", Task "u"), Edge::Bottom = 1.
+        let drop = Event.pointer(
+            .drop(
+                rows: [RowRef(list: .day(date: "d"), item: .task(id: "t"))],
+                at: .row(row: RowRef(list: .day(date: "d"), item: .task(id: "u")), edge: .bottom)))
+        XCTAssertEqual(
+            drop.bincode(),
+            [
+                2, 0, 0, 0, 3, 0, 0, 0,
+                1, 0, 0, 0, 0, 0, 0, 0,
+                1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 100,
+                0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 116,
+                0, 0, 0, 0,
+                1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 100,
+                0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 117,
+                1, 0, 0, 0,
+            ])
+    }
+
+    func testOutputsEncode() {
+        // TimeResult::Now = 0, epoch_ms i64 1, utc_offset_ms i64 -1
+        XCTAssertEqual(
+            TimeResult.now(epochMs: 1, utcOffsetMs: -1).bincode(),
+            [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255])
+        // AuthResult::None = 1
+        XCTAssertEqual(AuthResult.none.bincode(), [1, 0, 0, 0])
         // HttpResult::Ok = 0, status u16 200, no headers (u64 0), body "ok"
         XCTAssertEqual(
             HttpResult.ok(HttpResponse(status: 200, headers: [], body: Array("ok".utf8))).bincode(),
@@ -42,9 +63,23 @@ final class WireFormatTests: XCTestCase {
             [Request(id: 3, effect: .http(HttpRequest(method: "GET", url: "u", headers: [], body: [])))])
     }
 
+    func testTimeAndPlatformRequestsDecode() throws {
+        // Two requests: Time::After { millis: 2000 } with id 4 (Effect::Time =
+        // 2, After = 1, u64 millis), then Platform::Haptic with id 5
+        // (Effect::Platform = 4, Haptic = 2).
+        let wire: [UInt8] = [
+            2, 0, 0, 0, 0, 0, 0, 0,
+            4, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 208, 7, 0, 0, 0, 0, 0, 0,
+            5, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0,
+        ]
+        XCTAssertEqual(
+            try Requests.fromBincode(wire).value,
+            [Request(id: 4, effect: .time(.after(millis: 2000))), Request(id: 5, effect: .platform(.haptic))])
+    }
+
     func testTrailingBytesAreAnError() {
-        XCTAssertThrowsError(try Event.fromBincode([6, 0, 0, 0, 0])) { error in
-            XCTAssertEqual(error as? WireError, .trailingBytes(type: "Event", read: 4, total: 5))
+        XCTAssertThrowsError(try Event.fromBincode([0, 0, 0, 0, 1, 0, 0, 0, 9])) { error in
+            XCTAssertEqual(error as? WireError, .trailingBytes(type: "Event", read: 8, total: 9))
         }
     }
 }

@@ -6,9 +6,11 @@ import IWillDoFFI
 public final class FfiBridge: CoreBridge {
     private var ffi: CoreFfi?
 
-    /// Opens (or creates) the SQLite database at `databasePath`.
-    public init(databasePath: String, processEffects: @escaping ([UInt8]) -> Void) {
-        ffi = CoreFfi(shell: Shell(processEffects), dbPath: databasePath)
+    /// Opens (or creates) the replica at `databasePath`; the store writes
+    /// files the core asks for (the unsynced export on a dataset change)
+    /// into `filesDir`.
+    public init(databasePath: String, filesDir: String, processEffects: @escaping ([UInt8]) -> Void) {
+        ffi = CoreFfi(shell: Shell(processEffects), dbPath: databasePath, filesDir: filesDir)
     }
 
     public func update(_ event: [UInt8]) {
@@ -45,19 +47,38 @@ public final class FfiBridge: CoreBridge {
 }
 
 extension Core {
-    /// A core over the real FFI, persisting to the SQLite file at
-    /// `databasePath`. Send `start(node:)` next.
+    /// A core over the real FFI on the replica at `databasePath`. Send
+    /// `start(filesDir:…)` next.
     public static func open(
-        databasePath: String, executor: Executor = QueueExecutor.main, http: HttpHandler
+        databasePath: String, filesDir: String, executor: Executor = QueueExecutor.main,
+        handlers: EffectHandlers
     ) -> Core {
-        Core(executor: executor, http: http) { processEffects in
-            FfiBridge(databasePath: databasePath, processEffects: processEffects)
+        Core(executor: executor, handlers: handlers) { processEffects in
+            FfiBridge(databasePath: databasePath, filesDir: filesDir, processEffects: processEffects)
         }
     }
 
-    /// `Event.start` with a random node: each core mints task ids that can't
-    /// collide with another core's (or process's) on the same replica.
-    public func start(node: UInt64 = UInt64.random(in: 1...UInt64.max)) {
-        update(.start(node: node))
+    /// `AppEvent.start`, then `foreground` (a mobile app starts on the
+    /// screen). `processNode` is random per process: each mints ids that
+    /// can't collide with another's on the same replica.
+    public func start(
+        filesDir: String, systemDark: Bool = false, appVersion: String = "0.1.0", debug: Bool,
+        processNode: UInt64 = UInt64.random(in: 1...UInt64.max)
+    ) {
+        let platform = PlatformInfo(
+            kind: .ios, processNode: processNode, filesDir: filesDir, systemDark: systemDark,
+            appVersion: appVersion, debug: debug, captureOnly: false)
+        update(.app(.start(platform: platform)))
+        update(.app(.foreground))
+    }
+}
+
+/// Development and test helpers over iwilldo-ffi.
+public enum DevTools {
+    /// Gives a replica one local space (what a first sync would write), so
+    /// tasks can be added without a server; returns its id, or "" if the
+    /// file can't be written. Call it before a core opens the file.
+    public static func seedLocalSpace(databasePath: String, name: String) -> String {
+        IWillDoFFI.seedLocalSpace(dbPath: databasePath, name: name)
     }
 }
