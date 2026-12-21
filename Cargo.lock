@@ -4285,8 +4285,11 @@ dependencies = [
  "crux_http",
  "facet",
  "facet_generate",
- "iwilldo-spike-core",
- "rusqlite",
+ "getrandom 0.4.4",
+ "iwilldo-core",
+ "iwilldo-domain",
+ "iwilldo-store",
+ "iwilldo-sync",
  "serde",
  "serde_json",
  "tempfile",
@@ -4355,18 +4358,6 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
-]
-
-[[package]]
-name = "iwilldo-spike-core"
-version = "0.1.0"
-dependencies = [
- "crux_core",
- "crux_http",
- "crux_macros",
- "facet",
- "serde",
- "serde_json",
 ]
 
 [[package]]

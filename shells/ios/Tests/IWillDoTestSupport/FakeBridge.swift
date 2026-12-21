@@ -11,7 +11,7 @@ public final class FakeBridge: CoreBridge {
     private var _closed = false
     private var processEffects: (([UInt8]) -> Void)?
 
-    public init(view: ViewModel = ViewModel(loaded: false, lists: [], server: "", error: nil)) {
+    public init(view: ViewModel = .placeholder) {
         _view = view
     }
 

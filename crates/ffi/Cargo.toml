@@ -1,6 +1,6 @@
 [package]
 name = "iwilldo-ffi"
-description = "BoltFFI bridge over iwilldo-core for the mobile shells: an EffectRouter sends Store to a rusqlite worker thread and every other effect (Render, Http) to the shell"
+description = "BoltFFI bridge over iwilldo-core for the mobile shells: an EffectRouter sends Store to a DeviceStore worker thread and every other effect (Render, Http, Time, Auth, Platform, Widgets) to the shell"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -26,12 +26,15 @@ required-features = ["codegen"]
 facet_typegen = [
   "crux_core/facet_typegen",
   "crux_http/facet_typegen",
-  "iwilldo-spike-core/facet_typegen",
+  "iwilldo-core/facet_typegen",
 ]
 codegen = ["facet_typegen", "dep:facet_generate", "dep:serde_json"]
 
 [dependencies]
-iwilldo-spike-core = { path = "../spike" }
+iwilldo-core = { path = "../core" }
+iwilldo-domain = { path = "../domain" }
+iwilldo-store = { path = "../store" }
+iwilldo-sync = { path = "../sync" }
 # Exact pins: docs/adr/0001-toolchain-and-pins.md.
 # `boltffi` must equal the CLI version in nix/boltffi.nix (flake check
 # `boltffi-version-pin`).
@@ -42,13 +45,18 @@ facet = "=0.46.5"
 # Not used directly: pins crux_core's typegen backend so `cargo update`
 # can't move it (crux_core 0.20.0 asks for ^0.19).
 facet_generate = { version = "=0.19.1", optional = true }
-rusqlite = { version = "=0.43.0", features = ["bundled"] }
+# Ids for `seed_local_space` (the same version iwilldo-store uses).
+getrandom = "0.4"
 serde = { version = "1.0", features = ["derive"] }
 # codegen's `schema` mode (the facet registry as JSON).
 serde_json = { version = "1.0", optional = true }
 
 [dev-dependencies]
+# The fake sync server (`iwilldo_core::testing::FakeServer`) answers the
+# bridge tests' Http requests.
+iwilldo-core = { path = "../core", features = ["testing"] }
 crux_core = { version = "=0.20.0", features = ["testing"] }
+serde_json = "1.0"
 tempfile = "3.27"
 
 [lints]

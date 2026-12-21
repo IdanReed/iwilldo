@@ -49,3 +49,10 @@ extension ViewModel: WireType {}
 // Effect operations and their outputs.
 extension HttpRequest: WireType {}
 extension HttpResult: WireType {}
+extension TimeOperation: WireType {}
+extension TimeResult: WireType {}
+extension AuthOperation: WireType {}
+extension AuthResult: WireType {}
+extension AuthSession: WireType {}
+extension PlatformOperation: WireType {}
+extension WidgetsOperation: WireType {}

@@ -1,8 +1,10 @@
 package com.idanreed.iwilldo.plan
 
+import com.idanreed.iwilldo.shared.DropAt
+import com.idanreed.iwilldo.shared.Edge
 import com.idanreed.iwilldo.shared.Event
-import com.idanreed.iwilldo.shared.ListId
-import com.idanreed.iwilldo.shared.ListVm
+import com.idanreed.iwilldo.shared.ListRef
+import com.idanreed.iwilldo.shared.PointerEvent
 
 /*
  * The plan's drag math, kept free of Compose so the JVM tests cover it. All
@@ -29,9 +31,9 @@ fun slotAt(y: Float, slots: List<Slot>, rows: List<PlanRow>): Slot? =
 /**
  * Where the dragged row (key [draggedKey], [size] px tall, its centre at
  * [center]) belongs, given the laid-out [slots] of [rows] (which show the
- * dragged row's slot at its current target). Returns its new target, or
- * null while the layout doesn't match [rows] yet (the caller retries on the
- * next layout).
+ * dragged row's slot at its current target). [emptySize] is the height of a
+ * day's "No tasks" row. Returns its new target, or null while the layout
+ * doesn't match [rows] yet (the caller retries on the next layout).
  *
  * The rule: the slot goes where its centre would be nearest the dragged
  * row's centre. That is computed against the rows as they'd lie without the
@@ -42,31 +44,55 @@ fun slotAt(y: Float, slots: List<Slot>, rows: List<PlanRow>): Slot? =
  * means the centre is past R's top (without the slot) plus half of R and
  * half of the dragged row.
  *
- * Headers count like any row, so crossing the `Today` header moves the
- * target into Today: a cross-list move is a reorder in one list. A header
- * pinned at the top (sticky, away from its place) isn't counted.
+ * Without the slot, a day it is alone in shows its "No tasks" row instead:
+ * that row counts as an anchor in the slot's place, and the rows below move
+ * up by the difference only. Otherwise an empty day's row would vanish as the
+ * slot enters it, the days below would jump up, and the target could flip to
+ * the next day and back on every layout.
+ *
+ * Headers count like any row, so crossing a day's header moves the target
+ * into that day: a cross-day move is a reorder in one list. A header pinned
+ * at the top (sticky, away from its place) isn't counted.
  */
-fun retarget(rows: List<PlanRow>, draggedKey: String, center: Float, size: Int, slots: List<Slot>): Pos? {
+fun retarget(
+    rows: List<PlanRow>,
+    draggedKey: String,
+    center: Float,
+    size: Int,
+    slots: List<Slot>,
+    emptySize: Int,
+): Pos? {
     val from = rows.indexOfFirst { it.key == draggedKey }
     if (from < 0 || slots.isEmpty()) return null
     if (slots.any { rows.getOrNull(it.index)?.key != it.key }) return null
     val byIndex = slots.associateBy { it.index }
-    val anchors = slots.filter { it.index != from && !pinned(it, rows, byIndex) }.sortedBy { it.index }
+    val alone = rows.getOrNull(from - 1) is PlanRow.Header && rows.getOrNull(from + 1).let { it == null || it is PlanRow.Header }
+    val shift = if (alone) size - emptySize else size
+    val anchors =
+        slots
+            .filter { it.index != from && !pinned(it, rows, byIndex) }
+            .map { if (it.index > from) it.copy(offset = it.offset - shift) else it }
+            .toMutableList()
+    // The day's "No tasks" row, where the slot is (only one anchor has index `from`).
+    if (alone) byIndex[from]?.let { anchors += Slot(from, EMPTY_IN_PLACE, it.offset, emptySize) }
+    anchors.sortBy { it.index }
     if (anchors.isEmpty()) return null
     var after: Slot? = null
     for (a in anchors) {
-        val top = if (a.index > from) a.offset - size else a.offset
-        if (center > top + (a.size + size) / 2f) after = a else break
+        if (center > a.offset + (a.size + size) / 2f) after = a else break
     }
-    // In posAfterMove's terms: the dragged row leaves `from`, then goes in at `to`.
+    // In posAfterMove's terms: the dragged row leaves `from`, then goes in at
+    // `to`. After the slot's own "No tasks" row is where it is.
     val to =
         when {
             after == null -> anchors.first().index.let { if (it > from) it - 1 else it }
-            after.index > from -> after.index
+            after.index >= from -> after.index
             else -> after.index + 1
         }
     return posAfterMove(rows, from, to.coerceAtLeast(FIRST_DROP_INDEX))
 }
+
+private const val EMPTY_IN_PLACE = "empty-in-place"
 
 /** A sticky header drawn pinned at the top, rather than right above its next row. */
 private fun pinned(s: Slot, rows: List<PlanRow>, byIndex: Map<Int, Slot>): Boolean {
@@ -75,58 +101,55 @@ private fun pinned(s: Slot, rows: List<PlanRow>, byIndex: Map<Int, Slot>): Boole
     return kotlin.math.abs(next.offset - (s.offset + s.size)) > 1
 }
 
-/** Nothing can go above the first list's header. */
+/** Nothing can go above the first day's header. */
 private const val FIRST_DROP_INDEX = 1
 
 /**
- * The target that moving row [from] to flat index [to] means: the list of the
- * nearest header above it, and how many of that list's tasks sit above it.
+ * The target that moving row [from] to flat index [to] means: the day of the
+ * nearest header above it, and how many of that day's tasks sit above it.
  */
 fun posAfterMove(rows: List<PlanRow>, from: Int, to: Int): Pos? {
     val moved = rows.toMutableList()
     val row = moved.removeAt(from)
     moved.add(to.coerceIn(0, moved.size), row)
     val at = moved.indexOf(row)
-    var list: ListId? = null
+    var day: String? = null
     var index = 0
     for (i in 0 until at) {
         when (val r = moved[i]) {
             is PlanRow.Header -> {
-                list = r.list
+                day = r.day
                 index = 0
             }
             is PlanRow.Task -> index++
             is PlanRow.Empty -> {}
         }
     }
-    return list?.let { Pos(it, index) }
+    return day?.let { Pos(it, index) }
 }
 
 /**
  * The one event a drop sends: task [taskId], dropped at [target] (its place
- * in the target list once moved), as an `Event.Drag` in the core's terms
- * (indices into the lists as displayed before the drag). Null for a drop
- * where it started: a cancelled drag sends nothing.
+ * in the target day once moved), as `PointerEvent.Drop` with the dragged row
+ * and where it landed, by id: before the task it now precedes, after the one
+ * it follows, or into an empty day. The core checks the ids against its own
+ * state and decides what the drop means (ADR 0003, "Pointer drops"). Null
+ * for a drop where it started: a cancelled drag sends nothing.
  */
-fun dropEvent(lists: List<ListVm>, taskId: String, target: Pos): Event.Drag? {
+fun dropEvent(lists: List<PlanList>, taskId: String, target: Pos): Event.Pointer? {
     val from = positionOf(lists, taskId) ?: return null
-    val size = lists.find { it.id == target.list }?.tasks?.size ?: return null
-    if (from.list == target.list) {
-        val pos = target.index.coerceIn(0, size - 1)
-        if (pos == from.index) return null
-        // In its own list the dragged row sits above any target below it.
-        val toIndex = if (pos > from.index) pos + 1 else pos
-        return Event.Drag(from.list, from.index.toUInt(), target.list, toIndex.toUInt())
-    }
-    return Event.Drag(from.list, from.index.toUInt(), target.list, target.index.coerceIn(0, size).toUInt())
-}
-
-/** The schedule sheet's move: task [taskId] to the end of [list], or null if it is already there. */
-fun moveToEndEvent(lists: List<ListVm>, taskId: String, list: ListId): Event.Drag? {
-    val from = positionOf(lists, taskId) ?: return null
-    val size = lists.find { it.id == list }?.tasks?.size ?: return null
-    if (from.list == list && from.index == size - 1) return null
-    return Event.Drag(from.list, from.index.toUInt(), list, size.toUInt())
+    val dragged = rowOf(lists, taskId) ?: return null
+    val into = lists.find { it.date == target.day } ?: return null
+    val others = into.tasks.filter { taskId(it) != taskId }
+    val index = target.index.coerceIn(0, others.size)
+    if (from.day == target.day && index == from.index) return null
+    val at =
+        when {
+            others.isEmpty() -> DropAt.List(ListRef.Day(into.date), Edge.TOP)
+            index == 0 -> DropAt.Row(others[0].row, Edge.TOP)
+            else -> DropAt.Row(others[index - 1].row, Edge.BOTTOM)
+        }
+    return Event.Pointer(PointerEvent.Drop(listOf(dragged.row), at))
 }
 
 /**

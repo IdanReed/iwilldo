@@ -12,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import com.idanreed.iwilldo.shared.Event
-import com.idanreed.iwilldo.shared.ListVm
 import kotlin.math.sign
 
 /** One drag, from the long press until the core has answered the drop. */
@@ -43,12 +42,12 @@ internal class DragSession(
 
     /** The core has answered the drop (or there was nothing to send). */
     internal var answered = false
-    internal var listsAtDrop: List<ListVm>? = null
+    internal var listsAtDrop: List<PlanList>? = null
 }
 
 /**
  * The plan list's drag state. It owns the in-flight preview only: the drop is
- * one `Event.Drag` to the core, and the preview ends as soon as the core's
+ * one `PointerEvent.Drop` to the core, and the preview ends as soon as the core's
  * next view model arrives (or after [ANSWER_TIMEOUT_MILLIS]), so the list
  * then shows whatever the core decided.
  *
@@ -60,8 +59,9 @@ internal class PlanDragController(private val listState: LazyListState) {
         private set
 
     var rows: List<PlanRow> = emptyList()
-    var lists: List<ListVm> = emptyList()
+    var lists: List<PlanList> = emptyList()
     var zonePx = 0f
+    var emptyPx = 0
     var maxSpeedPx = 0f
 
     val preview: Preview?
@@ -86,7 +86,8 @@ internal class PlanDragController(private val listState: LazyListState) {
         session?.let { if (it.dropped) finish(it) else return false }
         val slot = slotAt(at.y, slots(), rows) ?: return false
         val row = rows.getOrNull(slot.index) as? PlanRow.Task ?: return false
-        session = DragSession(row.task.id, at.y - slot.offset, slot.size, Pos(row.list, row.index), at.y)
+        if (!row.row.draggable) return false
+        session = DragSession(row.id, at.y - slot.offset, slot.size, Pos(row.day, row.index), at.y)
         return true
     }
 
@@ -100,7 +101,7 @@ internal class PlanDragController(private val listState: LazyListState) {
     fun retarget() {
         val s = session?.takeUnless { it.dropped } ?: return
         val center = overlayTop(s) + s.rowHeight / 2f
-        val pos = retarget(rows, taskKey(s.taskId), center, s.rowHeight, slots()) ?: return
+        val pos = retarget(rows, taskKey(s.taskId), center, s.rowHeight, slots(), emptyPx) ?: return
         if (pos != s.target) {
             // Anchor the next layout by index, not by key: with key anchoring a
             // slot that is the first visible row would drag the list along.
@@ -110,7 +111,7 @@ internal class PlanDragController(private val listState: LazyListState) {
     }
 
     /** The finger lifted: the event to send, or null if it was dropped where it started. */
-    fun drop(): Event.Drag? {
+    fun drop(): Event.Pointer? {
         val s = session?.takeUnless { it.dropped } ?: return null
         retarget()
         val event = dropEvent(lists, s.taskId, s.target)
@@ -139,7 +140,7 @@ internal class PlanDragController(private val listState: LazyListState) {
     }
 
     /** The core's lists changed. */
-    fun onLists(lists: List<ListVm>) {
+    fun onLists(lists: List<PlanList>) {
         val s = session ?: return
         if (positionOf(lists, s.taskId) == null) {
             finish(s) // the task is gone (deleted elsewhere): drop the drag

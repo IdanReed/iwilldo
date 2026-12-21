@@ -11,67 +11,82 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
-import androidx.test.platform.app.InstrumentationRegistry
 import com.idanreed.iwilldo.TIMEOUT_MS
 import com.idanreed.iwilldo.core.Core
-import com.idanreed.iwilldo.deleteDatabase
+import com.idanreed.iwilldo.freshDevice
+import com.idanreed.iwilldo.seedSpace
 import com.idanreed.iwilldo.shared.Event
-import com.idanreed.iwilldo.shared.ListId
+import com.idanreed.iwilldo.shared.RowKind
 import com.idanreed.iwilldo.shared.ViewModel
 import kotlin.math.abs
 import kotlin.math.ceil
 import org.junit.Assert.assertEquals
 
 /**
- * Drives [PlanActivity] against the real Rust core: seeds tasks through the
- * core, performs real touch gestures (Compose touch injection: MotionEvents
- * into the activity's root view, long-press timing included, with the test
- * clock advanced between events so frame-driven auto-scroll runs), and reads
- * results from the core's view model.
+ * Drives [PlanActivity] against the real Rust core on a replica with one
+ * local space: seeds tasks through the core (quick capture onto the plan's
+ * days, by date), performs real touch gestures (Compose touch injection:
+ * MotionEvents into the activity's root view, long-press timing included,
+ * with the test clock advanced between events so frame-driven auto-scroll
+ * runs), and reads results from the core's view model.
+ *
+ * The plan is the two weeks from this week's Monday, whatever the date; the
+ * tests use [day] indices, not dates.
  */
 class PlanHarness(private val compose: ComposeTestRule) : AutoCloseable {
     private val scenario: ActivityScenario<PlanActivity>
     private lateinit var core: Core
 
     init {
-        deleteDatabase()
+        freshDevice()
+        seedSpace()
         scenario = ActivityScenario.launch(PlanActivity::class.java)
         scenario.onActivity { core = ViewModelProvider(it)[Core::class.java] }
+        compose.waitUntil(TIMEOUT_MS) { vm().plan.days.size == 14 }
     }
 
     override fun close() {
         scenario.close()
-        deleteDatabase()
+        freshDevice()
     }
 
-    fun context(): android.content.Context = InstrumentationRegistry.getInstrumentation().targetContext
+    fun context(): android.content.Context = com.idanreed.iwilldo.context()
 
     /** The core's current view model (read on the main thread). */
     fun vm(): ViewModel = compose.runOnUiThread { core.view }
 
-    /** The core's order of [list]. */
-    fun titles(list: ListId): List<String> = vm().lists.first { it.id == list }.tasks.map { it.title }
+    /** The date of the plan's [index]th day (0 = this week's Monday). */
+    fun day(index: Int): String = vm().plan.days[index].date
 
-    /** The title of the core's focused task. */
-    fun focused(): String? = vm().lists.flatMap { it.tasks }.firstOrNull { it.focused }?.title
+    /** The core's order of [day]'s tasks (todo). */
+    fun titles(day: String): List<String> =
+        vm().plan.days.first { it.date == day }.list.rows.filter { it.kind == RowKind.TASK }.map { it.title }
 
-    /** Adds the tasks through the core, in order, and waits for them. */
-    fun seed(inbox: List<String>, today: List<String>) {
-        for (t in inbox) core.update(Event.Add(ListId.INBOX, t))
-        for (t in today) core.update(Event.Add(ListId.TODAY, t))
-        awaitCore(inbox, today)
+    /** How many events the core has been sent so far. */
+    fun sent(): Int = core.sent.get()
+
+    /** Adds the tasks through the core (quick capture onto each day), in order, and waits for them. */
+    fun seed(vararg days: Pair<String, List<String>>) {
+        for ((day, titles) in days) {
+            for (t in titles) core.update(Event.Capture("$t @$day"))
+        }
+        awaitCore(*days)
     }
 
-    /** Waits until the core's lists are exactly [inbox] and [today]. */
-    fun awaitCore(inbox: List<String>, today: List<String>) {
+    /** Waits until the core's days are exactly these. */
+    fun awaitCore(vararg days: Pair<String, List<String>>) {
         try {
-            compose.waitUntil(TIMEOUT_MS) { titles(ListId.INBOX) == inbox && titles(ListId.TODAY) == today }
+            compose.waitUntil(TIMEOUT_MS) { days.all { (day, want) -> titles(day) == want } }
         } catch (e: Throwable) {
-            assertEquals("Inbox (core)", inbox, titles(ListId.INBOX))
-            assertEquals("Today (core)", today, titles(ListId.TODAY))
+            for ((day, want) in days) assertEquals("$day (core)", want, titles(day))
             throw e
         }
         compose.waitForIdle()
+    }
+
+    /** Waits until the core's toast has gone (it covers the bottom of the list meanwhile). */
+    fun awaitNoToast() {
+        compose.waitUntil(TIMEOUT_MS) { !exists("toast") }
     }
 
     /** Asserts the rows on screen are in the core's order (top to bottom, tasks only). */
@@ -82,7 +97,7 @@ class PlanHarness(private val compose: ComposeTestRule) : AutoCloseable {
                 .fetchSemanticsNodes()
                 .sortedBy { it.boundsInRoot.top }
                 .map { it.config[SemanticsProperties.TestTag].removePrefix("task:") }
-        val core = vm().lists.flatMap { l -> l.tasks.map { it.title } }
+        val core = vm().plan.days.flatMap { d -> d.list.rows.filter { it.kind == RowKind.TASK }.map { it.title } }
         // Only some rows are composed (it's lazy): they must be a run of the core's order.
         val start = core.indexOf(shown.firstOrNull() ?: return)
         assertEquals("rows on screen", core.subList(start, start + shown.size), shown)

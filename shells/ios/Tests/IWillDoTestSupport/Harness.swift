@@ -7,8 +7,11 @@ import FoundationNetworking
 
 /// The executor of a test: a private serial queue. Test code reads and
 /// drives the `Core` only through `sync`, as the app does on the main queue.
+/// Timers (`asyncAfter`) are parked until the test fires them.
 public final class TestExecutor: Executor {
     public let queue = DispatchQueue(label: "iwilldo.test.executor")
+    private let lock = NSLock()
+    private var timers: [(UInt64, () -> Void)] = []
 
     public init() {}
 
@@ -17,6 +20,28 @@ public final class TestExecutor: Executor {
         // concurrently with each other, so sending them is safe.
         nonisolated(unsafe) let work = work
         queue.async { work() }
+    }
+
+    public func asyncAfter(milliseconds: UInt64, _ work: @escaping () -> Void) {
+        lock.lock()
+        timers.append((milliseconds, work))
+        lock.unlock()
+    }
+
+    /// The delays of the timers armed and not fired yet.
+    public var armed: [UInt64] {
+        lock.lock()
+        defer { lock.unlock() }
+        return timers.map(\.0)
+    }
+
+    /// Fires every timer armed so far, on the queue.
+    public func fireTimers() {
+        lock.lock()
+        let due = timers
+        timers = []
+        lock.unlock()
+        for (_, work) in due { async(work) }
     }
 
     public func sync<T>(_ work: () -> T) -> T {
@@ -58,16 +83,27 @@ public final class FakeTransport: HttpTransport {
         return log
     }
 
-    private func next() -> (URLRequest, Completion)? {
+    /// The requests not answered yet.
+    public var waiting: [URLRequest] {
         lock.lock()
         defer { lock.unlock() }
-        return pending.isEmpty ? nil : pending.removeFirst()
+        return pending.map(\.0)
     }
 
-    /// Answers the oldest pending request; false if there is none.
+    private func next(_ matching: (URLRequest) -> Bool) -> (URLRequest, Completion)? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let i = pending.firstIndex(where: { matching($0.0) }) else { return nil }
+        return pending.remove(at: i)
+    }
+
+    /// Answers the oldest pending request (with `path`, if given); false if
+    /// there is none.
     @discardableResult
-    public func respond(status: Int, body: String, headers: [String: String] = [:]) -> Bool {
-        guard let (request, completion) = next() else { return false }
+    public func respond(
+        path: String? = nil, status: Int, body: String, headers: [String: String] = [:]
+    ) -> Bool {
+        guard let (request, completion) = next({ path == nil || $0.url?.path == path }) else { return false }
         let response = HTTPURLResponse(
             url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
         completion(.success((response, Data(body.utf8))))
@@ -77,25 +113,127 @@ public final class FakeTransport: HttpTransport {
     /// Fails the oldest pending request; false if there is none.
     @discardableResult
     public func fail(_ error: Error) -> Bool {
-        guard let (_, completion) = next() else { return false }
+        guard let (_, completion) = next({ _ in true }) else { return false }
         completion(.failure(error))
         return true
     }
 }
 
-/// A `Core` on a test executor with a fake Http transport, over any bridge.
+/// An `EventStreamTransport` the test feeds by hand.
+public final class FakeEventStreams: EventStreamTransport {
+    public final class Stream: EventStreamHandle {
+        public let request: URLRequest
+        let onLine: (String) -> Void
+        public private(set) var cancelled = false
+
+        init(request: URLRequest, onLine: @escaping (String) -> Void) {
+            self.request = request
+            self.onLine = onLine
+        }
+
+        public func cancel() {
+            cancelled = true
+        }
+
+        /// A line arrives from the server (on a background thread, as from URLSession).
+        public func send(_ line: String) {
+            let onLine = self.onLine
+            DispatchQueue.global().async { onLine(line) }
+        }
+    }
+
+    private let lock = NSLock()
+    private var _opened: [Stream] = []
+
+    public init() {}
+
+    public var opened: [Stream] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _opened
+    }
+
+    public func open(_ request: URLRequest, onLine: @escaping (String) -> Void) -> EventStreamHandle {
+        let stream = Stream(request: request, onLine: onLine)
+        lock.lock()
+        _opened.append(stream)
+        lock.unlock()
+        return stream
+    }
+}
+
+/// A `PlatformUI` that records what it was asked to do.
+public final class RecordingPlatformUI: PlatformUI {
+    private let lock = NSLock()
+    private var _log: [String] = []
+
+    public init() {}
+
+    public var log: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _log
+    }
+
+    private func record(_ entry: String) {
+        lock.lock()
+        _log.append(entry)
+        lock.unlock()
+    }
+
+    public func openURL(_ url: URL) { record("open \(url.absoluteString)") }
+    public func copyText(_ text: String) { record("copy \(text)") }
+    public func haptic() { record("haptic") }
+    public func closeWindow() { record("close") }
+}
+
+/// A fixed instant in a fixed zone.
+public struct FixedClock: Clock {
+    public let date: Date
+    public let offsetSeconds: Int
+
+    public init(date: Date, offsetSeconds: Int = 0) {
+        self.date = date
+        self.offsetSeconds = offsetSeconds
+    }
+
+    /// Noon UTC on Sunday 2026-12-20 (the core's test day): the plan shows
+    /// Monday 14 to Sunday 27 December.
+    public static let testDay = FixedClock(date: Date(timeIntervalSince1970: 1_797_768_000))
+
+    public func now() -> Date { date }
+
+    public func utcOffset(at date: Date) -> Int { offsetSeconds }
+}
+
+/// A `Core` on a test executor, with the real effect handlers over fakes: a
+/// fixed clock, a hand-answered Http transport, in-memory secure storage, a
+/// recording platform UI and hand-fed event streams.
 public final class TestShell {
     public let executor = TestExecutor()
     public let transport = FakeTransport()
+    public let streams = FakeEventStreams()
+    public let ui = RecordingPlatformUI()
+    public let secure: InMemorySecureStore
+    public let widgets = WidgetsHandler()
     public private(set) var core: Core!
 
     public init(
         allowInsecure: Bool = true,
+        clock: Clock = FixedClock.testDay,
+        session: AuthSession? = nil,
         makeBridge: @escaping (_ processEffects: @escaping ([UInt8]) -> Void) -> CoreBridge
     ) {
-        let http = HttpHandler(transport: transport, allowInsecure: allowInsecure)
+        secure = InMemorySecureStore(session.map { Data($0.bincode()) })
+        let handlers = EffectHandlers(
+            time: TimeHandler(clock: clock),
+            http: HttpHandler(transport: transport, allowInsecure: allowInsecure),
+            auth: AuthHandler(store: secure),
+            platform: PlatformHandler(
+                ui: ui, events: ServerEvents(transport: streams, allowInsecure: allowInsecure)),
+            widgets: widgets)
         executor.sync {
-            core = Core(executor: executor, http: http, makeBridge: makeBridge)
+            core = Core(executor: executor, handlers: handlers, makeBridge: makeBridge)
         }
     }
 
@@ -132,12 +270,20 @@ public struct TempDir {
 }
 
 extension ViewModel {
-    /// (title, done) of `list`, in display order.
-    public func tasks(_ list: ListId) -> [(String, Bool)] {
-        lists.first { $0.id == list }?.tasks.map { ($0.title, $0.done) } ?? []
+    /// (title, done) of the plan's day `date`: todo, then done.
+    public func tasks(on date: String) -> [(String, Bool)] {
+        guard let day = plan.days.first(where: { $0.date == date }) else { return [] }
+        return (day.list.rows + day.list.done).filter { $0.kind == .task }.map { ($0.title, $0.done) }
     }
 
-    public func task(titled title: String) -> TaskVm? {
-        lists.flatMap(\.tasks).first { $0.title == title }
+    /// The row titled `title` on the plan's day `date`.
+    public func row(on date: String, titled title: String) -> RowVm? {
+        guard let day = plan.days.first(where: { $0.date == date }) else { return nil }
+        return (day.list.rows + day.list.done).first { $0.title == title }
+    }
+
+    /// (title, done) of the selected source's lists.
+    public var listed: [(String, Bool)] {
+        sources.lists.flatMap { ($0.rows + $0.done).filter { $0.kind == .task }.map { ($0.title, $0.done) } }
     }
 }
