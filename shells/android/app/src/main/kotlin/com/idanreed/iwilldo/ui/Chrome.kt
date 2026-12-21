@@ -1,33 +1,46 @@
 package com.idanreed.iwilldo.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.idanreed.iwilldo.shared.CommandId
-import com.idanreed.iwilldo.shared.DialogEvent
-import com.idanreed.iwilldo.shared.DialogVm
 import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.NavEvent
+import com.idanreed.iwilldo.shared.SelectionVm
+import com.idanreed.iwilldo.shared.SettingsEvent
+import com.idanreed.iwilldo.shared.SyncState
 import com.idanreed.iwilldo.shared.ToastVm
+import com.idanreed.iwilldo.shared.ViewModel
 
 /**
  * The core's toast: its message and, after destructive actions and moves,
@@ -41,19 +54,17 @@ fun ToastBar(toast: ToastVm?, send: (Event) -> Unit, modifier: Modifier = Modifi
         color = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         shape = MaterialTheme.shapes.small,
-        modifier = modifier.fillMaxWidth().padding(8.dp).testTag("toast"),
+        shadowElevation = 2.dp,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).testTag("toast"),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp).height(40.dp),
         ) {
-            Text(toast.message, modifier = Modifier.weight(1f).testTag("toast-message"))
+            Text(toast.message, modifier = Modifier.weight(1f).testTag("toast-message"), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (toast.undo) {
-                TextButton(
-                    onClick = { send(Event.Command(CommandId.UNDO)) },
-                    modifier = Modifier.testTag("toast-undo"),
-                ) {
+                TextButton(onClick = { send(Event.Command(CommandId.UNDO)) }, modifier = Modifier.testTag("toast-undo")) {
                     Text("Undo", color = MaterialTheme.colorScheme.inversePrimary)
                 }
             }
@@ -62,109 +73,149 @@ fun ToastBar(toast: ToastVm?, send: (Event) -> Unit, modifier: Modifier = Modifi
 }
 
 /**
- * The core's open dialog (`ViewModel.dialog`). Lists (the schedule sheet,
- * the project picker, the action menu) and the date picker's shortcuts are
- * bottom sheets; confirmations are alert dialogs. Every answer is a
- * `DialogEvent`; dismissing is `Cancel`. The rule and project editors and the
- * quick-add preview arrive with the full shell (M3).
+ * The app bar: the space and its sync status, Yours/All (shared spaces),
+ * search, and the menu (undo, redo, select, sync, trash, settings, help).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DialogHost(dialog: DialogVm?, send: (Event) -> Unit) {
-    val cancel = { send(Event.Dialog(DialogEvent.Cancel)) }
-    when (dialog) {
-        null -> {}
-        is DialogVm.Choose ->
-            ModalBottomSheet(
-                onDismissRequest = cancel,
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                modifier = Modifier.testTag("dialog:choose"),
-            ) {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(
-                        dialog.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                    )
-                    dialog.choices.forEachIndexed { index, choice ->
-                        ListItem(
-                            headlineContent = { Text(choice.label) },
-                            supportingContent = choice.detail.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .clickable(enabled = choice.enabled) {
-                                        send(Event.Dialog(DialogEvent.Choose(index.toUInt())))
-                                    }
-                                    .alpha(if (choice.enabled) 1f else 0.38f)
-                                    .testTag("choice:${choice.label}"),
-                        )
-                    }
+fun MainTopBar(vm: ViewModel, send: (Event) -> Unit, navigation: (@Composable () -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surface, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(56.dp).padding(horizontal = 4.dp)) {
+            if (navigation != null) navigation() else Box(Modifier.size(12.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(
+                    vm.space?.name ?: "IWillDo",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("space"),
+                )
+                SyncLabel(vm, send)
+            }
+            if (vm.space?.shared == true) {
+                FilterChip(
+                    selected = vm.space?.yoursOnly == true,
+                    onClick = { send(Event.Command(CommandId.TOGGLEYOURS)) },
+                    label = { Text(if (vm.space?.yoursOnly == true) "Yours" else "All") },
+                    modifier = Modifier.padding(horizontal = 4.dp).testTag("yours"),
+                )
+            }
+            IconButton(onClick = { send(Event.Nav(NavEvent.OpenSearch)) }, modifier = Modifier.testTag("search")) {
+                Icon(Icons.Search, contentDescription = "Search")
+            }
+            OverflowMenu(vm, send)
+        }
+    }
+}
+
+/** "Synced just now", "Offline · 3 changes waiting"; a tap syncs now. */
+@Composable
+fun SyncLabel(vm: ViewModel, send: (Event) -> Unit) {
+    val extra = LocalExtraColors.current
+    val color =
+        when (vm.sync.state) {
+            SyncState.ERROR -> extra.overdue
+            else -> extra.muted
+        }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clickable { send(Event.Settings(SettingsEvent.SyncNow)) },
+    ) {
+        if (vm.sync.state == SyncState.OFFLINE) Icon(Icons.CloudOff, null, tint = color, modifier = Modifier.size(12.dp).padding(end = 2.dp))
+        Text(
+            vm.sync.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("sync-status"),
+        )
+    }
+}
+
+@Composable
+private fun OverflowMenu(vm: ViewModel, send: (Event) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag("menu")) { Icon(Icons.More, contentDescription = "More") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            fun item(label: String, tag: String, icon: ImageVector? = null, event: Event): @Composable () -> Unit = {
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = icon?.let { { Icon(it, null) } },
+                    onClick = {
+                        open = false
+                        send(event)
+                    },
+                    modifier = Modifier.testTag("menu:$tag"),
+                )
+            }
+            item("Undo", "undo", Icons.Undo, Event.Command(CommandId.UNDO))()
+            item("Redo", "redo", Icons.Redo, Event.Command(CommandId.REDO))()
+            HorizontalDivider()
+            item("Select tasks", "select", Icons.Select, Event.Nav(NavEvent.SelectMode(true)))()
+            item("Sync now", "sync", Icons.Sync, Event.Settings(SettingsEvent.SyncNow))()
+            item("Trash", "trash", Icons.Delete, Event.Nav(NavEvent.OpenTrash))()
+            item("Settings", "settings", null, Event.Nav(NavEvent.OpenSettings))()
+            item("Help", "help", null, Event.Command(CommandId.HELP))()
+        }
+    }
+}
+
+/** Select mode's bar: the count and a way out (`NavEvent.SelectMode(false)`). */
+@Composable
+fun SelectTopBar(selection: SelectionVm, send: (Event) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().testTag("select-bar")) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(56.dp).padding(horizontal = 4.dp)) {
+            IconButton(onClick = { send(Event.Nav(NavEvent.SelectMode(false))) }, modifier = Modifier.testTag("select-close")) {
+                Icon(Icons.Close, contentDescription = "Done selecting")
+            }
+            Text(
+                selection.label.ifEmpty { "Tap tasks to select them" },
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f).testTag("select-label"),
+            )
+        }
+    }
+}
+
+/** The bulk actions the core offers for the selection (`SelectionVm.actions`). */
+@Composable
+fun SelectActions(selection: SelectionVm, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    if (selection.actions.isEmpty()) return
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            for (action in selection.actions) {
+                TextButton(
+                    onClick = { send(Event.Command(action.command)) },
+                    enabled = action.enabled,
+                    modifier = Modifier.testTag("bulk:${action.label}"),
+                ) {
+                    Text(action.label)
                 }
             }
-        is DialogVm.Date ->
-            ModalBottomSheet(
-                onDismissRequest = cancel,
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                modifier = Modifier.testTag("dialog:date"),
-            ) {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(
-                        dialog.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                    )
-                    for (quick in dialog.quick) {
-                        ListItem(
-                            headlineContent = { Text(quick.label) },
-                            supportingContent = { Text(quick.date) },
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .clickable { send(Event.Dialog(DialogEvent.Date(quick.date))) }
-                                    .testTag("date:${quick.label}"),
-                        )
-                    }
-                    if (dialog.selected != null) {
-                        ListItem(
-                            headlineContent = { Text("No date") },
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .clickable { send(Event.Dialog(DialogEvent.Date(null))) }
-                                    .testTag("date:clear"),
-                        )
-                    }
-                }
-            }
-        is DialogVm.Confirm ->
-            AlertDialog(
-                onDismissRequest = cancel,
-                title = { Text(dialog.title) },
-                text = { Text(dialog.message) },
-                confirmButton = {
-                    TextButton(
-                        onClick = { send(Event.Dialog(DialogEvent.Confirm)) },
-                        modifier = Modifier.testTag("dialog-confirm"),
-                    ) {
-                        Text(
-                            dialog.confirm,
-                            color =
-                                if (dialog.destructive) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = cancel, modifier = Modifier.testTag("dialog-cancel")) { Text("Cancel") }
-                },
-            )
-        is DialogVm.Rule,
-        is DialogVm.Project,
-        is DialogVm.Capture ->
-            AlertDialog(
-                onDismissRequest = cancel,
-                text = { Text("This editor comes with the full app.") },
-                confirmButton = {
-                    TextButton(onClick = cancel, modifier = Modifier.testTag("dialog-cancel")) { Text("Close") }
-                },
-            )
+        }
+    }
+}
+
+/** "2 cut": paste them after the focused row, or let go. */
+@Composable
+fun ClipboardBanner(selection: SelectionVm, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    val label = selection.clipboard ?: return
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 16.dp).height(40.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).testTag("clipboard"))
+        TextButton(onClick = { send(Event.Command(CommandId.PASTE)) }, modifier = Modifier.testTag("paste")) { Text("Paste") }
+        TextButton(onClick = { send(Event.Command(CommandId.ESCAPE)) }) { Text("Cancel") }
+    }
+}
+
+/** A small header above a pane's list (the plan's week, the selected source). */
+@Composable
+fun PaneHeader(content: @Composable () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(48.dp).padding(horizontal = 4.dp)) { content() }
     }
 }

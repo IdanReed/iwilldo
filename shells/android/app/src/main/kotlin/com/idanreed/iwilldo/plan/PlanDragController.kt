@@ -40,6 +40,10 @@ internal class DragSession(
     var settled by mutableStateOf(false)
         internal set
 
+    /** The finger is over another pane ([PaneDrag]): this list shows the row at home. */
+    var foreign by mutableStateOf(false)
+        internal set
+
     /** The core has answered the drop (or there was nothing to send). */
     internal var answered = false
     internal var listsAtDrop: List<PlanList>? = null
@@ -60,9 +64,17 @@ internal class PlanDragController(private val listState: LazyListState) {
 
     var rows: List<PlanRow> = emptyList()
     var lists: List<PlanList> = emptyList()
+
+    /** The selected rows of these lists, in display order (dragged together). */
+    var selection: List<com.idanreed.iwilldo.shared.RowRef> = emptyList()
     var zonePx = 0f
     var emptyPx = 0
     var maxSpeedPx = 0f
+
+    /** Drags between panes (wide layouts), this list's key there, and its bounds in the root. */
+    var panes: PaneDrag? = null
+    var paneKey: String = ""
+    var boundsInRoot: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero
 
     val preview: Preview?
         get() = session?.let { Preview(it.taskId, it.target) }
@@ -93,13 +105,30 @@ internal class PlanDragController(private val listState: LazyListState) {
 
     fun move(at: Offset) {
         val s = session?.takeUnless { it.dropped } ?: return
+        val panes = panes
+        if (panes != null) {
+            val root = at + boundsInRoot.topLeft
+            val other = if (root in boundsInRoot) null else panes.paneAt(root, except = paneKey)
+            if (other != null) {
+                if (!s.foreign) {
+                    s.foreign = true
+                    positionOf(lists, s.taskId)?.let { s.target = it }
+                }
+                rowOf(lists, s.taskId)?.let { panes.foreign = Foreign(it, root, other.target(root)) }
+                return
+            }
+            if (s.foreign) {
+                s.foreign = false
+                panes.foreign = null
+            }
+        }
         s.fingerY = at.y
         retarget()
     }
 
     /** Re-derives the target from the finger and the current layout. */
     fun retarget() {
-        val s = session?.takeUnless { it.dropped } ?: return
+        val s = session?.takeUnless { it.dropped || it.foreign } ?: return
         val center = overlayTop(s) + s.rowHeight / 2f
         val pos = retarget(rows, taskKey(s.taskId), center, s.rowHeight, slots(), emptyPx) ?: return
         if (pos != s.target) {
@@ -113,8 +142,9 @@ internal class PlanDragController(private val listState: LazyListState) {
     /** The finger lifted: the event to send, or null if it was dropped where it started. */
     fun drop(): Event.Pointer? {
         val s = session?.takeUnless { it.dropped } ?: return null
+        if (s.foreign) return dropOnOtherPane(s)
         retarget()
-        val event = dropEvent(lists, s.taskId, s.target)
+        val event = dropEvent(lists, s.taskId, s.target, selection)
         if (event == null) {
             positionOf(lists, s.taskId)?.let { s.target = it }
             s.answered = true
@@ -125,9 +155,29 @@ internal class PlanDragController(private val listState: LazyListState) {
         return event
     }
 
+    /** Released over another pane: one drop there; this list's row stays home. */
+    private fun dropOnOtherPane(s: DragSession): Event.Pointer? {
+        val target = panes?.foreign?.target
+        panes?.foreign = null
+        s.foreign = false
+        val dragged = rowOf(lists, s.taskId)
+        s.answered = true
+        s.settled = true
+        s.dropped = true
+        finish(s)
+        val at = target?.at ?: return null
+        dragged ?: return null
+        val rows = if (dragged.selected && dragged.row in selection) selection else listOf(dragged.row)
+        return Event.Pointer(com.idanreed.iwilldo.shared.PointerEvent.Drop(rows, at))
+    }
+
     /** The gesture was cancelled: nothing is sent, the row settles back. */
     fun cancel() {
         val s = session?.takeUnless { it.dropped } ?: return
+        if (s.foreign) {
+            panes?.foreign = null
+            s.foreign = false
+        }
         val home = positionOf(lists, s.taskId)
         if (home == null) {
             finish(s)
@@ -175,7 +225,7 @@ internal class PlanDragController(private val listState: LazyListState) {
 
     /** Auto-scroll velocity in px/s (0 when the finger is outside the edge zones). */
     fun velocity(): Float {
-        val s = session?.takeUnless { it.dropped } ?: return 0f
+        val s = session?.takeUnless { it.dropped || it.foreign } ?: return 0f
         return autoScrollVelocity(s.fingerY, viewportHeight, zonePx, maxSpeedPx)
     }
 

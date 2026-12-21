@@ -1,0 +1,444 @@
+package com.idanreed.iwilldo
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import com.idanreed.iwilldo.screenshots.TestApp
+import com.idanreed.iwilldo.shared.CommandId
+import com.idanreed.iwilldo.shared.DialogEvent
+import com.idanreed.iwilldo.shared.DialogVm
+import com.idanreed.iwilldo.shared.EditEvent
+import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.MobileTab
+import com.idanreed.iwilldo.shared.Modifiers
+import com.idanreed.iwilldo.shared.NavEvent
+import com.idanreed.iwilldo.shared.OverlayVm
+import com.idanreed.iwilldo.shared.PlanMode
+import com.idanreed.iwilldo.shared.PointerEvent
+import com.idanreed.iwilldo.shared.ProjectForm
+import com.idanreed.iwilldo.shared.RowKind
+import com.idanreed.iwilldo.shared.RuleEnd
+import com.idanreed.iwilldo.shared.RuleFreq
+import com.idanreed.iwilldo.shared.RuleSpec
+import com.idanreed.iwilldo.shared.SettingsEvent
+import com.idanreed.iwilldo.shared.ThemeChoice
+import com.idanreed.iwilldo.shared.ViewModel
+import com.idanreed.iwilldo.ui.AppContent
+import com.idanreed.iwilldo.ui.LocalInlineDialogs
+import com.idanreed.iwilldo.ui.canGoBack
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * The shell's half of every matrix row (PLAN §5, Android column): each
+ * gesture on a rendered fixture sends the one event the core expects
+ * (docs/core.md "Pointer gestures", "Mobile", "Dialogs"). The core's half
+ * (what the event does) is the core's tests; the device half (the real
+ * core, real gestures) is the instrumented suite.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w360dp-h780dp-xhdpi", application = TestApp::class)
+class ShellEventsTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val sent = mutableListOf<Event>()
+
+    private fun show(name: String, edit: (ViewModel) -> ViewModel = { it }): ViewModel {
+        val vm = edit(FixtureJson.load<ViewModel>(name))
+        compose.setContent { CompositionLocalProvider(LocalInlineDialogs provides true) { AppContent(vm, { sent += it }) } }
+        compose.waitForIdle()
+        return vm
+    }
+
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(tag, useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+    }
+
+    /** A tap on a node inside a scrolling column (scrolled into view first). */
+    private fun tapIn(tag: String) {
+        compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun takeSent(): List<Event> = sent.toList().also { sent.clear() }
+
+    private fun command(id: CommandId) = Event.Command(id)
+
+    // ── Plan: rows, drag sheet, weeks, mode, tabs, quick add ──
+
+    @Test
+    fun planRowsReportTapsChecksSchedulesAndSwipes() {
+        val vm = show("mobile__plan")
+        val row = vm.plan.days.flatMap { it.list.rows }.first { it.kind == RowKind.TASK }
+        tap("task:${row.title}")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Activate(row.row))), takeSent())
+        tap("check:${row.title}")
+        assertEquals(listOf(Event.Pointer(PointerEvent.ToggleDone(row.row))), takeSent())
+        tap("schedule:${row.title}")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Swipe(row.row))), takeSent())
+        compose.onNodeWithTag("task:${row.title}").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(listOf(Event.Pointer(PointerEvent.Swipe(row.row))), takeSent())
+        compose.onNodeWithTag("task:${row.title}").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals(listOf(Event.Pointer(PointerEvent.Swipe(row.row))), takeSent())
+    }
+
+    @Test
+    fun theWeekTheModeTheTabsAndQuickAdd() {
+        show("mobile__plan")
+        tap("prev-week")
+        tap("next-week")
+        tap("this-week")
+        tap("plan-mode:today")
+        tap("tab:sources")
+        tap("add")
+        assertEquals(
+            listOf(
+                command(CommandId.PREVWEEK),
+                command(CommandId.NEXTWEEK),
+                command(CommandId.THISWEEK),
+                Event.Nav(NavEvent.SetPlanMode(PlanMode.TODAY)),
+                Event.Nav(NavEvent.SetMobileTab(MobileTab.SOURCES)),
+                command(CommandId.QUICKADD),
+            ),
+            takeSent(),
+        )
+    }
+
+    @Test
+    fun anEmptyDayAddsATaskThere() {
+        val vm = show("mobile__plan")
+        val day = vm.plan.days.first { d -> d.list.rows.any { it.kind == RowKind.PLACEHOLDER } }
+        compose.onNodeWithTag("plan-list").performScrollToKey("empty:${day.date}")
+        compose.waitForIdle()
+        tap("empty:${day.date}")
+        val placeholder = day.list.rows.first { it.kind == RowKind.PLACEHOLDER }.row
+        assertEquals(listOf(Event.Pointer(PointerEvent.Activate(placeholder))), takeSent())
+    }
+
+    // ── Sources ──
+
+    @Test
+    fun sourcesPickASourceFoldAFolderAndOpenTheNodesMenu() {
+        val vm = show("mobile__sources")
+        tap("open-sources")
+        val home = vm.sources.entries.first { it.title == "Home" }
+        tap("entry:Home")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Click(home.row, Modifiers(range = false, toggle = false)))), takeSent())
+        tap("open-sources")
+        val areas = vm.sources.entries.first { it.title == "Areas" }
+        tap("entry:Areas")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Activate(areas.row))), takeSent())
+        // A folder folds in place: the drawer stays open.
+        tap("entry-menu:Home")
+        assertEquals(
+            listOf(Event.Pointer(PointerEvent.Click(home.row, Modifiers(range = false, toggle = false))), command(CommandId.ACTIONMENU)),
+            takeSent(),
+        )
+    }
+
+    @Test
+    fun theOverdueGroupRollsToToday() {
+        show("mobile__sources")
+        tap("header-action:overdue")
+        assertEquals(listOf(command(CommandId.ROLLOVERDUE)), takeSent())
+    }
+
+    // ── Select mode, bulk actions, clipboard ──
+
+    @Test
+    fun selectModeTapsToggleAndTheBarRunsTheCoresActions() {
+        val vm = show("mobile__select_mode")
+        val row = vm.plan.days.flatMap { it.list.rows }.first { it.kind == RowKind.TASK }
+        tap("task:${row.title}")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Click(row.row, Modifiers(range = false, toggle = false)))), takeSent())
+        for (action in vm.selection.actions.filter { it.enabled }) {
+            compose.onNodeWithTag("bulk:${action.label}").performScrollTo().performClick()
+            compose.waitForIdle()
+            assertEquals(action.label, listOf(command(action.command)), takeSent())
+        }
+        tap("select-close")
+        assertEquals(listOf(Event.Nav(NavEvent.SelectMode(false))), takeSent())
+    }
+
+    @Test
+    fun theMenuUndoesRedoesSelectsAndOpensTrashSettingsAndHelp() {
+        show("mobile__plan")
+        for ((tag, event) in
+            listOf(
+                "undo" to command(CommandId.UNDO),
+                "redo" to command(CommandId.REDO),
+                "select" to Event.Nav(NavEvent.SelectMode(true)),
+                "sync" to Event.Settings(SettingsEvent.SyncNow),
+                "trash" to Event.Nav(NavEvent.OpenTrash),
+                "settings" to Event.Nav(NavEvent.OpenSettings),
+                "help" to command(CommandId.HELP),
+            )) {
+            tap("menu")
+            tap("menu:$tag")
+            assertEquals(tag, listOf(event), takeSent())
+        }
+        tap("search")
+        assertEquals(listOf(Event.Nav(NavEvent.OpenSearch)), takeSent())
+    }
+
+    @Test
+    fun theUndoSnackbarUndoes() {
+        show("app__toast")
+        tap("toast-undo")
+        assertEquals(listOf(command(CommandId.UNDO)), takeSent())
+    }
+
+    /** The toast sits clear of the + button: a tap meant to add a task never undoes. */
+    @Test
+    fun theToastNeverCoversTheAddButton() {
+        show("app__toast")
+        val toast = compose.onNodeWithTag("toast", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val add = compose.onNodeWithTag("add", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertFalse("toast $toast overlaps + $add", toast.overlaps(add))
+        tap("add")
+        assertEquals(listOf(command(CommandId.QUICKADD)), takeSent())
+    }
+
+    @Test
+    fun theClipboardPastesOnTheFocusedRow() {
+        show("app__clipboard_cut")
+        tap("paste")
+        assertEquals(listOf(command(CommandId.PASTE)), takeSent())
+    }
+
+    @Test
+    fun yoursAndAllInASharedSpace() {
+        show("app__shared")
+        tap("yours")
+        assertEquals(listOf(command(CommandId.TOGGLEYOURS)), takeSent())
+    }
+
+    // ── The detail: edit, complete, nature, assignee, checklists, templates ──
+
+    @Test
+    fun theDetailEditsThroughTheCoresCommands() {
+        val vm = show("mobile__detail")
+        val detail = vm.detail!!
+        tapIn("detail-done")
+        assertEquals(listOf(Event.Pointer(PointerEvent.ToggleDone(detail.row))), takeSent())
+        tapIn("detail-title")
+        tapIn("detail-description")
+        tapIn("nature:red")
+        tapIn("nature:green")
+        tapIn("detail-day")
+        tapIn("checklist-add")
+        assertEquals(
+            listOf(CommandId.EDITTITLE, CommandId.EDITDESCRIPTION, CommandId.NATURERED, CommandId.NATUREGREEN, CommandId.PICKDATE, CommandId.ADDCHECKLISTITEM)
+                .map(::command),
+            takeSent(),
+        )
+        val item = detail.checklist.rows.first()
+        tapIn("check:${item.title}")
+        assertEquals(listOf(Event.Pointer(PointerEvent.ToggleDone(item.row))), takeSent())
+        tapIn("checklist:${item.title}")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Activate(item.row))), takeSent())
+        for (action in detail.actions.filter { it.enabled }) {
+            compose.onNodeWithTag("action:${action.label}").performScrollTo().performClick()
+            compose.waitForIdle()
+            assertEquals(action.label, listOf(command(action.command)), takeSent())
+        }
+        compose.onNodeWithTag("action:Assign to…").performScrollTo().assertIsNotEnabled()
+        tap("detail-back")
+        assertEquals(listOf(Event.Nav(NavEvent.Back)), takeSent())
+    }
+
+    @Test
+    fun aSharedDetailAssigns() {
+        show("app__detail_shared")
+        tapIn("detail-assignee")
+        assertEquals(listOf(command(CommandId.ASSIGN)), takeSent())
+    }
+
+    @Test
+    fun aTemplatesRuleIsEditable() {
+        show("app__detail_template")
+        tapIn("detail-recurrence")
+        assertEquals(listOf(command(CommandId.CONVERTTOTEMPLATE)), takeSent())
+    }
+
+    // ── The editor ──
+
+    @Test
+    fun theEditorSubmitsChainsAndCancels() {
+        show("app__editing_new_task")
+        compose.onNodeWithTag("editor-field").performTextInput("Buy milk")
+        tap("editor-next")
+        assertEquals(listOf(Event.Edit(EditEvent.SubmitAndNext("Buy milk"))), takeSent())
+        tap("editor-save")
+        assertEquals(listOf(Event.Edit(EditEvent.Submit("Buy milk"))), takeSent())
+        tap("editor-cancel")
+        assertEquals(listOf(Event.Edit(EditEvent.Cancel)), takeSent())
+    }
+
+    @Test
+    fun theTitleEditorStartsFromTheCoresText() {
+        val vm = show("app__editing_title")
+        compose.onNodeWithTag("editor-field").performTextClearance()
+        compose.onNodeWithTag("editor-field").performTextInput("Call the plumber today")
+        tap("editor-save")
+        assertEquals(vm.editing!!.text, "Call the plumber")
+        assertEquals(listOf(Event.Edit(EditEvent.Submit("Call the plumber today"))), takeSent())
+    }
+
+    @Test
+    fun quickAddPreviewsEveryKeystroke() {
+        show("dialog__capture")
+        compose.onNodeWithTag("editor-field").performTextInput("ab")
+        assertEquals(listOf(Event.Dialog(DialogEvent.Filter("ab"))), takeSent())
+        tap("editor-save")
+        assertEquals(listOf(Event.Edit(EditEvent.Submit("ab"))), takeSent())
+    }
+
+    // ── Dialogs ──
+
+    @Test
+    fun theScheduleSheetChoosesByIndexAndSkipsDisabledChoices() {
+        val vm = show("mobile__schedule_sheet")
+        val choices = (vm.dialog as DialogVm.Choose).choices
+        val tomorrow = choices.indexOfFirst { it.label == "Tomorrow" }
+        tapIn("choice:Tomorrow")
+        assertEquals(listOf(Event.Dialog(DialogEvent.Choose(tomorrow.toUInt()))), takeSent())
+        val disabled = choices.first { !it.enabled }
+        tapIn("choice:${disabled.label}")
+        assertEquals(emptyList<Event>(), takeSent())
+    }
+
+    @Test
+    fun theProjectPickerFilters() {
+        show("dialog__projects")
+        compose.onNodeWithTag("dialog-filter").performTextInput("w")
+        assertTrue(takeSent().single().let { it is Event.Dialog && it.value is DialogEvent.Filter })
+    }
+
+    @Test
+    fun theDatePickerAnswersDatesOrNone() {
+        val vm = show("dialog__date")
+        val tomorrow = (vm.dialog as DialogVm.Date).quick.first { it.label == "Tomorrow" }
+        tap("date:Tomorrow")
+        tap("date:clear")
+        assertEquals(listOf(Event.Dialog(DialogEvent.Date(tomorrow.date)), Event.Dialog(DialogEvent.Date(null))), takeSent())
+    }
+
+    @Test
+    fun theRuleEditorSendsTheSpec() {
+        show("dialog__rule")
+        tapIn("rule-freq:weekly")
+        tapIn("rule-day:0")
+        tapIn("rule-day:3")
+        tapIn("rule-end:count")
+        compose.onNodeWithTag("rule-count").performScrollTo().performTextClearance()
+        compose.onNodeWithTag("rule-count").performTextInput("5")
+        tap("dialog-save")
+        assertEquals(
+            listOf(Event.Dialog(DialogEvent.Rule(RuleSpec(RuleFreq.WEEKLY, 1u, listOf(0u, 3u), null, null, RuleEnd.Count(5u))))),
+            takeSent(),
+        )
+    }
+
+    @Test
+    fun theProjectFormSendsTheForm() {
+        show("dialog__project_form")
+        compose.onNodeWithTag("project-title").performTextClearance()
+        compose.onNodeWithTag("project-title").performTextInput("House")
+        tapIn("color:blue")
+        tap("dialog-save")
+        assertEquals(listOf(Event.Dialog(DialogEvent.Project(ProjectForm("House", "🏠", "blue", "")))), takeSent())
+    }
+
+    @Test
+    fun confirmationsConfirmOrCancel() {
+        show("dialog__confirm_delete")
+        tap("dialog-confirm")
+        tap("dialog-cancel")
+        assertEquals(listOf(Event.Dialog(DialogEvent.Confirm), Event.Dialog(DialogEvent.Cancel)), takeSent())
+    }
+
+    // ── Overlays ──
+
+    @Test
+    fun searchSendsEveryKeystrokeAndGoesToAHit() {
+        val vm = show("overlay__search")
+        compose.onNodeWithTag("search-field").performTextInput("r")
+        assertEquals(listOf(Event.Nav(NavEvent.SearchQuery("pr"))), takeSent())
+        val hit = (vm.overlay as OverlayVm.Search).results.first()
+        tap("task:${hit.title}")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Activate(hit.row))), takeSent())
+        tap("overlay-back")
+        assertEquals(listOf(Event.Nav(NavEvent.Back)), takeSent())
+    }
+
+    @Test
+    fun theTrashRestoresAndPurges() {
+        val vm = show("overlay__trash")
+        val row = (vm.overlay as OverlayVm.Trash).rows.first()
+        val focus = Event.Pointer(PointerEvent.Click(row.row, Modifiers(range = false, toggle = false)))
+        tap("restore:${row.title}")
+        assertEquals(listOf(focus, command(CommandId.RESTOREFROMTRASH)), takeSent())
+        tap("purge:${row.title}")
+        assertEquals(listOf(focus, command(CommandId.REMOVEFROMLIST)), takeSent())
+    }
+
+    @Test
+    fun settingsAreSettingsEvents() {
+        show("overlay__settings")
+        tapIn("sign-out")
+        tapIn("sync-now")
+        tapIn("theme:dark")
+        compose.onNodeWithTag("invite-username").performScrollTo().performTextInput("noa")
+        tapIn("invite")
+        compose.onNodeWithTag("token-name").performScrollTo().performTextInput("Claude")
+        tapIn("create-token")
+        assertEquals(
+            listOf(
+                Event.Settings(SettingsEvent.SignOut),
+                Event.Settings(SettingsEvent.SyncNow),
+                Event.Settings(SettingsEvent.SetTheme(ThemeChoice.DARK)),
+                Event.Settings(SettingsEvent.Invite("noa")),
+                Event.Settings(SettingsEvent.CreateToken("Claude")),
+            ),
+            takeSent(),
+        )
+    }
+
+    @Test
+    fun theWelcomeScreenSignsIn() {
+        show("app__welcome")
+        tap("sign-in")
+        tap("welcome-settings")
+        assertEquals(listOf(Event.Settings(SettingsEvent.SignIn), Event.Nav(NavEvent.OpenSettings)), takeSent())
+    }
+
+    /** System back goes to the core only while it has something to unwind. */
+    @Test
+    fun backUnwindsOnlyWhatTheCoreHasOpen() {
+        assertFalse(canGoBack(FixtureJson.load("mobile__plan")))
+        assertFalse(canGoBack(FixtureJson.load("mobile__sources")))
+        for (open in listOf("mobile__detail", "mobile__select_mode", "mobile__schedule_sheet", "overlay__search", "app__editing_title")) {
+            assertTrue(open, canGoBack(FixtureJson.load(open)))
+        }
+    }
+}

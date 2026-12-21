@@ -1,0 +1,463 @@
+package com.idanreed.iwilldo.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.idanreed.iwilldo.shared.ChoiceVm
+import com.idanreed.iwilldo.shared.DialogEvent
+import com.idanreed.iwilldo.shared.DialogVm
+import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.ProjectForm
+import com.idanreed.iwilldo.shared.RuleEnd
+import com.idanreed.iwilldo.shared.RuleFreq
+import com.idanreed.iwilldo.shared.RuleSpec
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+/**
+ * Screenshot tests render dialogs and sheets inline (in the main window,
+ * over a scrim) so one capture holds them; the app uses real windows.
+ */
+val LocalInlineDialogs = compositionLocalOf { false }
+
+/**
+ * The core's open dialog (`ViewModel.dialog`). Lists (the schedule sheet,
+ * the project picker, the action menu, assignees) and the date picker are
+ * bottom sheets; the repeat-rule editor, the project form and confirmations
+ * are dialogs. Every answer is a `DialogEvent`; dismissing is `Cancel`. The
+ * quick-add preview shows in the editor ([EditorHost]).
+ */
+@Composable
+fun DialogHost(dialog: DialogVm?, send: (Event) -> Unit) {
+    val cancel = { send(Event.Dialog(DialogEvent.Cancel)) }
+    when (dialog) {
+        null, is DialogVm.Capture -> {}
+        is DialogVm.Choose -> ChooseSheet(dialog, send, cancel)
+        is DialogVm.Date -> DateSheet(dialog, send, cancel)
+        is DialogVm.Confirm ->
+            DialogFrame("dialog:confirm", cancel) {
+                Text(dialog.title, style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(12.dp))
+                Text(dialog.message, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = cancel, modifier = Modifier.testTag("dialog-cancel")) { Text("Cancel") }
+                    TextButton(onClick = { send(Event.Dialog(DialogEvent.Confirm)) }, modifier = Modifier.testTag("dialog-confirm")) {
+                        Text(dialog.confirm, color = if (dialog.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        is DialogVm.Rule -> RuleDialog(dialog, send, cancel)
+        is DialogVm.Project -> ProjectDialog(dialog, send, cancel)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SheetFrame(tag: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalInlineDialogs.current) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f))) {
+            Surface(
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 640.dp).testTag(tag),
+            ) {
+                Column(Modifier.padding(top = 12.dp, bottom = 16.dp)) {
+                    Box(
+                        Modifier.align(Alignment.CenterHorizontally)
+                            .size(width = 32.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    content()
+                }
+            }
+        }
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            modifier = Modifier.testTag(tag),
+        ) {
+            Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+fun DialogFrame(tag: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val body: @Composable () -> Unit = {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().testTag(tag),
+        ) {
+            Column(Modifier.padding(20.dp)) { content() }
+        }
+    }
+    if (LocalInlineDialogs.current) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).padding(24.dp), contentAlignment = Alignment.Center) { body() }
+    } else {
+        Dialog(onDismissRequest = onDismiss) { body() }
+    }
+}
+
+@Composable
+private fun ChooseSheet(dialog: DialogVm.Choose, send: (Event) -> Unit, cancel: () -> Unit) {
+    SheetFrame("dialog:choose", cancel) {
+        Text(
+            inlineMarkdown(dialog.title),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("dialog-title"),
+        )
+        dialog.filter?.let { filter ->
+            var text by remember { mutableStateOf(TextFieldValue(filter, TextRange(filter.length))) }
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    val changed = it.text != text.text
+                    text = it
+                    if (changed) send(Event.Dialog(DialogEvent.Filter(it.text)))
+                },
+                placeholder = { Text("Filter") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("dialog-filter"),
+            )
+        }
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            val dark = MaterialTheme.colorScheme.surface.run { red + green + blue } < 1.5f
+            dialog.choices.forEachIndexed { index, choice -> ChoiceRow(choice, dark) { send(Event.Dialog(DialogEvent.Choose(index.toUInt()))) } }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, onPick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier.fillMaxWidth()
+                .clickable(enabled = choice.enabled, onClick = onPick)
+                .alpha(if (choice.enabled) 1f else 0.38f)
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 24.dp, vertical = 6.dp)
+                .testTag("choice:${choice.label}"),
+    ) {
+        val color = presetColor(choice.color, dark)
+        Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterStart) {
+            when {
+                choice.icon.isNotEmpty() -> Text(choice.icon)
+                color != null -> Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(choice.label, style = MaterialTheme.typography.bodyLarge)
+            if (choice.detail.isNotEmpty()) {
+                Text(choice.detail, style = MaterialTheme.typography.labelSmall, color = LocalExtraColors.current.muted)
+            }
+        }
+        if (choice.checked) Icon(Icons.Check, contentDescription = "Current", tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    SheetFrame("dialog:date", cancel) {
+        Text(dialog.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+        for (quick in dialog.quick) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clickable { send(Event.Dialog(DialogEvent.Date(quick.date))) }
+                        .heightIn(min = 44.dp)
+                        .padding(horizontal = 24.dp)
+                        .testTag("date:${quick.label}"),
+            ) {
+                Text(quick.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(quick.date, style = MaterialTheme.typography.labelSmall, color = LocalExtraColors.current.muted)
+                if (quick.date == dialog.selected) Icon(Icons.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { picking = true }, modifier = Modifier.testTag("date:pick")) { Text("Pick a date…") }
+            if (dialog.selected != null) {
+                TextButton(onClick = { send(Event.Dialog(DialogEvent.Date(null))) }, modifier = Modifier.testTag("date:clear")) { Text("No date") }
+            }
+        }
+    }
+    if (picking) {
+        val initial = (dialog.selected ?: dialog.today).let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val state = rememberDatePickerState(initialSelectedDateMillis = initial?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli())
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        picking = false
+                        state.selectedDateMillis?.let { ms ->
+                            val date = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                            send(Event.Dialog(DialogEvent.Date(date.toString())))
+                        }
+                    },
+                    modifier = Modifier.testTag("date-picker-ok"),
+                ) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
+        ) {
+            DatePicker(state)
+        }
+    }
+}
+
+/** The weekday chips of the rule editor, Monday first (the core's 0 = Monday). */
+private val WEEKDAYS = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
+
+/**
+ * The repeat-rule editor: frequency, interval, weekdays, day of month,
+ * month and end. The core builds and checks the RRULE: an invalid rule keeps
+ * the dialog open with its error (shown in `text`).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RuleDialog(dialog: DialogVm.Rule, send: (Event) -> Unit, cancel: () -> Unit) {
+    var spec by remember(dialog.rule) { mutableStateOf(dialog.rule) }
+    var interval by remember(dialog.rule) { mutableStateOf(dialog.rule.interval.toString()) }
+    var monthDay by remember(dialog.rule) { mutableStateOf(dialog.rule.monthDay?.toString().orEmpty()) }
+    var month by remember(dialog.rule) { mutableStateOf(dialog.rule.month?.toString().orEmpty()) }
+    var count by remember(dialog.rule) { mutableStateOf((dialog.rule.end as? RuleEnd.Count)?.count?.toString() ?: "10") }
+    var until by remember(dialog.rule) { mutableStateOf((dialog.rule.end as? RuleEnd.Until)?.date ?: "") }
+    DialogFrame("dialog:rule", cancel) {
+        Text(dialog.title, style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            dialog.text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (dialog.error != null) MaterialTheme.colorScheme.error else LocalExtraColors.current.muted,
+            modifier = Modifier.testTag("rule-text"),
+        )
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                RuleFreq.entries.forEachIndexed { i, f ->
+                    SegmentedButton(
+                        selected = spec.freq == f,
+                        onClick = { spec = spec.copy(freq = f) },
+                        shape = SegmentedButtonDefaults.itemShape(i, RuleFreq.entries.size),
+                        icon = {},
+                        modifier = Modifier.testTag("rule-freq:${f.name.lowercase()}"),
+                    ) {
+                        Text(f.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            NumberField("Every", interval, { interval = it }, "rule-interval")
+            if (spec.freq == RuleFreq.WEEKLY) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    WEEKDAYS.forEachIndexed { i, label ->
+                        val day = i.toUInt()
+                        FilterChip(
+                            selected = day in spec.weekdays,
+                            onClick = {
+                                val days = if (day in spec.weekdays) spec.weekdays - day else (spec.weekdays + day).sorted()
+                                spec = spec.copy(weekdays = days)
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("rule-day:$i"),
+                        )
+                    }
+                }
+            }
+            if (spec.freq == RuleFreq.MONTHLY || spec.freq == RuleFreq.YEARLY) NumberField("Day of month", monthDay, { monthDay = it }, "rule-month-day")
+            if (spec.freq == RuleFreq.YEARLY) NumberField("Month (1–12)", month, { month = it }, "rule-month")
+            Text("Ends", style = MaterialTheme.typography.labelLarge)
+            val end = spec.end
+            EndOption("Never", end is RuleEnd.Never, "rule-end:never") { spec = spec.copy(end = RuleEnd.Never) }
+            EndOption("After a number of times", end is RuleEnd.Count, "rule-end:count") { spec = spec.copy(end = RuleEnd.Count(0u)) }
+            if (end is RuleEnd.Count) NumberField("Times", count, { count = it }, "rule-count")
+            EndOption("On a date", end is RuleEnd.Until, "rule-end:until") { spec = spec.copy(end = RuleEnd.Until("")) }
+            if (end is RuleEnd.Until) {
+                OutlinedTextField(until, { until = it }, label = { Text("Until (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("rule-until"))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = cancel, modifier = Modifier.testTag("dialog-cancel")) { Text("Cancel") }
+            Button(
+                onClick = {
+                    val built =
+                        spec.copy(
+                            interval = interval.toUIntOrNull() ?: 0u,
+                            monthDay = if (spec.freq == RuleFreq.MONTHLY || spec.freq == RuleFreq.YEARLY) monthDay.toUIntOrNull() else null,
+                            month = if (spec.freq == RuleFreq.YEARLY) month.toUIntOrNull() else null,
+                            weekdays = if (spec.freq == RuleFreq.WEEKLY) spec.weekdays else emptyList(),
+                            end =
+                                when (spec.end) {
+                                    is RuleEnd.Count -> RuleEnd.Count(count.toUIntOrNull() ?: 0u)
+                                    is RuleEnd.Until -> RuleEnd.Until(until.trim())
+                                    RuleEnd.Never -> RuleEnd.Never
+                                },
+                        )
+                    send(Event.Dialog(DialogEvent.Rule(built)))
+                },
+                modifier = Modifier.testTag("dialog-save"),
+            ) {
+                Text("Save")
+            }
+        }
+    }
+}
+
+@Composable
+private fun EndOption(label: String, selected: Boolean, tag: String, onPick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable(onClick = onPick).testTag(tag)) {
+        RadioButton(selected = selected, onClick = onPick)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun NumberField(label: String, value: String, onChange: (String) -> Unit, tag: String) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { v -> onChange(v.filter { it.isDigit() }.take(4)) },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+    )
+}
+
+/**
+ * The project form: title, icon (an emoji), colour (a preset or none) and
+ * default assignee. A refusal keeps it open with a toast (the core's).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProjectDialog(dialog: DialogVm.Project, send: (Event) -> Unit, cancel: () -> Unit) {
+    var form by remember(dialog.form) { mutableStateOf(dialog.form) }
+    val dark = MaterialTheme.colorScheme.surface.run { red + green + blue } < 1.5f
+    DialogFrame("dialog:project", cancel) {
+        Text("Project", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    form.icon,
+                    { form = form.copy(icon = it.take(8)) },
+                    label = { Text("Icon") },
+                    singleLine = true,
+                    modifier = Modifier.width(88.dp).testTag("project-icon"),
+                )
+                OutlinedTextField(
+                    form.title,
+                    { form = form.copy(title = it) },
+                    label = { Text("Title") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("project-title"),
+                )
+            }
+            Text("Colour", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ColorSwatch(null, form.color.isEmpty(), dark, "color:none") { form = form.copy(color = "") }
+                for (c in dialog.colors) ColorSwatch(c, form.color == c, dark, "color:$c") { form = form.copy(color = c) }
+            }
+            if (dialog.members.isNotEmpty()) {
+                Text("Default assignee", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = form.defaultAssignee.isEmpty(), onClick = { form = form.copy(defaultAssignee = "") }, label = { Text("None") })
+                    for (m in dialog.members) {
+                        // The members carry no user id (contract request in
+                        // docs/android.md): the current default shows checked.
+                        FilterChip(selected = m.checked, onClick = {}, enabled = m.checked, label = { Text(m.label) })
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = cancel, modifier = Modifier.testTag("dialog-cancel")) { Text("Cancel") }
+            Button(onClick = { send(Event.Dialog(DialogEvent.Project(form))) }, modifier = Modifier.testTag("dialog-save")) { Text("Save") }
+        }
+    }
+}
+
+@Composable
+fun ColorSwatch(name: String?, selected: Boolean, dark: Boolean, tag: String, onPick: () -> Unit) {
+    val color = presetColor(name, dark)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier.size(32.dp)
+                .clip(CircleShape)
+                .background(color ?: MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(onClick = onPick)
+                .testTag(tag),
+    ) {
+        if (selected) Icon(Icons.Check, contentDescription = "Selected", tint = if (color == null) MaterialTheme.colorScheme.onSurface else Color.White, modifier = Modifier.size(18.dp))
+        else if (color == null) Text("–", style = MaterialTheme.typography.labelMedium)
+    }
+}

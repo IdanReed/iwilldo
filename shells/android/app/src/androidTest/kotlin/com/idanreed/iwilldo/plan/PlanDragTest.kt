@@ -192,14 +192,15 @@ class PlanDragTest {
     }
 
     /**
-     * A tap opens the core's schedule sheet; its choices (and which are
+     * A tap (on the row's schedule button: a tap on the row's body opens the
+     * detail) opens the core's schedule sheet; its choices (and which are
      * enabled) are the core's, and a choice is one `DialogEvent.Choose`.
      */
     @Test
     fun theSchedulingSheetIsTheCores() {
         plan.seed(a to listOf("I1", "I2", "I3"), b to listOf("T1"))
         val nextMonday = plan.day(7)
-        compose.onNodeWithTag("task:I2").performClick()
+        compose.onNodeWithTag("schedule:I2", useUnmergedTree = true).performClick()
         compose.waitUntil(TIMEOUT_MS) { plan.exists("dialog:choose") }
         // Captured tasks live in the Inbox: the core offers no move there.
         compose.onNodeWithTag("choice:Inbox").performScrollTo().assertIsNotEnabled()
@@ -211,7 +212,7 @@ class PlanDragTest {
         compose.waitUntil(TIMEOUT_MS) { !plan.exists("dialog:choose") }
 
         // Into the stash: the core unschedules a day's task it stashes.
-        compose.onNodeWithTag("task:T1").performClick()
+        compose.onNodeWithTag("schedule:T1", useUnmergedTree = true).performClick()
         compose.waitUntil(TIMEOUT_MS) { plan.exists("choice:Stash") }
         compose.onNodeWithTag("choice:Stash").performScrollTo().performClick()
         plan.awaitCore(a to listOf("I1", "I3"), b to emptyList(), nextMonday to listOf("I2"))
@@ -251,6 +252,7 @@ class PlanDragTest {
         assertEquals(listOf("I1", "I2", "I3", "I4"), plan.titles(a))
         assertEquals("nothing was sent", sent, plan.sent())
         assertFalse("no sheet after a long press", plan.exists("dialog:choose"))
+        assertFalse("no detail after a long press", plan.exists("detail"))
         plan.assertScreenMatchesCore()
     }
 

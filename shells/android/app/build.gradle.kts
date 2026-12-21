@@ -1,7 +1,12 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.roborazzi)
 }
+
+// The core's view model fixtures (PLAN §6, the fixture contract): the
+// screenshot tests render every one of them.
+val viewModelFixtures: File = rootDir.resolve("../../fixtures/viewmodels")
 
 android {
     namespace = "com.idanreed.iwilldo"
@@ -28,6 +33,9 @@ android {
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // AppAuth's redirect receiver: `com.idanreed.iwilldo:/oauth2redirect`
+        // (PLAN §4, the core's MOBILE_REDIRECT_URI).
+        manifestPlaceholders["appAuthRedirectScheme"] = "com.idanreed.iwilldo"
     }
 
     buildTypes {
@@ -53,6 +61,24 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1,LICENSE*,NOTICE*}"
         }
     }
+
+    testOptions {
+        unitTests {
+            // Robolectric renders Compose and Glance with the app's resources.
+            isIncludeAndroidResources = true
+            all { test ->
+                test.systemProperty("iwilldo.fixtures", viewModelFixtures.absolutePath)
+                test.inputs.dir(viewModelFixtures)
+                test.maxHeapSize = "3g"
+            }
+        }
+    }
+}
+
+roborazzi {
+    // Goldens are committed; `nix run .#android-screenshots -- record`
+    // rewrites them, a plain `testDebugUnitTest` (T2) verifies them.
+    outputDir.set(file("src/test/screenshots"))
 }
 
 dependencies {
@@ -60,21 +86,38 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.appauth)
     implementation(libs.okhttp)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.kotlin.reflect)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.androidx.work.testing)
 }

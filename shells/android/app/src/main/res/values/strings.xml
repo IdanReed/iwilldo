@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IWillDo</string>
+    <string name="capture_label">Add a task</string>
+    <string name="share_label">Add to IWillDo</string>
+    <string name="tile_label">Add task</string>
+    <string name="widget_label">IWillDo Today</string>
+    <string name="widget_description">Today\'s tasks; tick them off from the home screen.</string>
 </resources>

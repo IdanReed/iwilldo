@@ -7,20 +7,21 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import com.idanreed.iwilldo.core.UiRequest
+import com.idanreed.iwilldo.core.UiRequests
 import com.idanreed.iwilldo.shared.PlatformOperation
-import com.idanreed.iwilldo.shared.TodayWidgetVm
-import com.idanreed.iwilldo.shared.WidgetsOperation
 
 /**
- * The core's fire-and-forget `Platform` requests (never resolved). [haptic]
- * hands the feedback to the screen (a view performs it, no permission
- * needed); `CloseWindow` is for capture-only surfaces, which Android doesn't
- * have yet (the share target and QS tile come in M3).
+ * The core's fire-and-forget `Platform` requests (never resolved). Haptics
+ * go to the foreground activity; the live-update stream to [ServerEvents]
+ * (the core opens it in the foreground only and stops it on `Background`).
+ * `CloseWindow` is for capture-only processes, which Android doesn't run:
+ * the share target and the capture dialog share the app's core.
  */
 class PlatformEffects(
     private val context: Context,
+    private val ui: UiRequests,
     private val events: ServerEvents,
-    private val haptic: () -> Unit,
 ) {
     fun handle(op: PlatformOperation) {
         when (op) {
@@ -36,31 +37,17 @@ class PlatformEffects(
                 val clipboard = context.getSystemService(ClipboardManager::class.java)
                 clipboard?.setPrimaryClip(ClipData.newPlainText("IWillDo", op.text))
             }
-            is PlatformOperation.Haptic -> haptic()
+            is PlatformOperation.Haptic -> ui.send(UiRequest.Haptic())
             is PlatformOperation.ListenEvents -> events.listen(op.url, op.bearer)
             is PlatformOperation.StopEvents -> events.stop()
             is PlatformOperation.CloseWindow -> {}
         }
     }
 
+    /** Closes the live-update stream (the core is closing). */
+    fun stopEvents() = events.stop()
+
     private companion object {
         const val TAG = "iwilldo"
-    }
-}
-
-/**
- * The core's `Widgets` effect: the Today widget's latest view model. The
- * Glance widget that renders it (with toggling done) is M3's; for now it is
- * kept for whoever asks (and for tests).
- */
-class WidgetEffects {
-    @Volatile
-    var latest: TodayWidgetVm? = null
-        private set
-
-    fun handle(op: WidgetsOperation) {
-        when (op) {
-            is WidgetsOperation.Update -> latest = op.today
-        }
     }
 }

@@ -1,12 +1,15 @@
-# Track: android (M0 S2-mobile, on iwilldo-core since M2 B5; Idid's nix/android.nix, renamed). The
-# Android SDK (nixpkgs androidenv), the `android` devshell, and the scripts
-# behind
-#   nix run .#android-build       Rust .so + Kotlin bindings/types + assembleDebug
-#   nix run .#android-emulator    headless AVD boot (`-- stop` to stop it)
-#   nix run .#android-test-e2e    build, boot if needed, connectedDebugAndroidTest
-# plus verify.t2 (JVM unit tests + assembleDebug) and verify.t3 (e2e). Pins:
-# docs/adr/0001-toolchain-and-pins.md; the shell: docs/android.md; the spike:
-# docs/spikes/s2-mobile.md.
+# Track: android (M0 S2-mobile, M2 B5, the M3 C3 shell; Idid's nix/android.nix,
+# renamed). The Android SDK (nixpkgs androidenv), the `android` devshell, and
+# the scripts behind
+#   nix run .#android-build        Rust .so + Kotlin bindings/types + assembleDebug
+#   nix run .#android-emulator     headless AVD boot (`-- stop` to stop it)
+#   nix run .#android-test-e2e     build, boot if needed, start dev-oidc + the
+#                                  server, connectedDebugAndroidTest, check the server
+#   nix run .#android-screenshots  Roborazzi goldens: verify | record | compare
+#   nix run .#android-ux-shots     T5: the goldens + emulator captures
+# plus verify.t2 (JVM + Roborazzi + assembleDebug), verify.t3 (e2e) and
+# verify.t5 (ux shots). Pins: docs/adr/0001-toolchain-and-pins.md; the shell:
+# docs/android.md.
 {
   pkgs,
   lib,
@@ -16,6 +19,8 @@
 }@ctx:
 let
   boltffi = import ./boltffi.nix ctx;
+  # dev-oidc and iwilldo-server for the sign-in + sync e2e (docs/server.md).
+  server = (import ./server.nix ctx).packages;
 
   pins = {
     # compileSdk. AGP 9.5.3 supports API 37; Compose 1.13 (BOM 2026.11.01)
@@ -169,7 +174,9 @@ let
       }
       tests=$(sum_attr tests)
       failed=$(sum_attr 'failures|errors')
-      echo "::: $1: $((tests - failed))/$tests passed"
+      skipped=$(sum_attr skipped)
+      echo "::: $1: $((tests - failed - skipped))/$tests passed ($skipped skipped)"
+      [ "$failed" -eq 0 ]
     }
   '';
 
@@ -283,10 +290,186 @@ let
     echo "$serial booted in ''${SECONDS}s"
   '';
 
-  # T3: the instrumented suite on the emulator against the real Rust core.
-  # The Http round trip needs no backend: the test answers on a local socket.
+  # One run per emulator at a time: the emulator, the `adb reverse` ports and
+  # the backend ports are per emulator, and a second run would install its
+  # APK mid-run. Another checkout's run makes this one wait. The lock is held
+  # by flock itself (-o), so the adb server or an emulator this run starts
+  # doesn't inherit it.
+  emulatorLock = name: ''
+    lock="$cache/e2e-$port.lock"
+    if [ "''${IWILLDO_E2E_LOCK:-}" != "$lock" ]; then
+      export IWILLDO_E2E_LOCK="$lock"
+      flock -n "$lock" true || echo "::: waiting for another ${name} on $serial"
+      exec flock -o -w "''${IWILLDO_E2E_LOCK_TIMEOUT:-3600}" "$lock" "$0" "$@"
+    fi
+  '';
+
+  # T3: the instrumented suite on the emulator against the real Rust core,
+  # with a local dev-oidc + iwilldo-server for the sign-in and sync e2e
+  # (`adb reverse`: the app uses 127.0.0.1). The backend ports follow the
+  # emulator's (5582 → 15582 and 15583), so tracks on other emulators don't
+  # collide. Extra arguments go to Gradle (a filtered run skips the server
+  # check).
   androidTestE2e =
     mkScript "android-test-e2e"
+      (
+        buildInputs
+        ++ [
+          sdk
+          server.iwilldo-server
+          server.dev-oidc
+          pkgs.curl
+          pkgs.util-linux
+        ]
+      )
+      ''
+        ${emulatorPrelude}
+        ${emulatorLock "android-test-e2e"}
+        logs="$cache/e2e/$(printf '%s' "$repo" | sha256sum | cut -c1-12)"
+        mkdir -p "$logs"
+
+        ${generate}
+        ${gradleRun}
+
+        server_port="''${IWILLDO_E2E_SERVER_PORT:-$((port + 10000))}"
+        oidc_port="''${IWILLDO_E2E_OIDC_PORT:-$((port + 10001))}"
+        issuer="http://127.0.0.1:$oidc_port/application/o/iwilldo/"
+        backend="$(mktemp -d -t iwilldo-e2e.XXXXXX)"
+        started=0
+        pids=()
+        cleanup() {
+          for pid in "''${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+          wait 2>/dev/null || true
+          if emulator_up; then
+            adb -s "$serial" reverse --remove "tcp:$oidc_port" >/dev/null 2>&1 || true
+            adb -s "$serial" reverse --remove "tcp:$server_port" >/dev/null 2>&1 || true
+          fi
+          rm -rf "$backend"
+          if [ "$started" = 1 ]; then ${lib.getExe androidEmulator} stop; fi
+        }
+        trap cleanup EXIT
+
+        # Held by something outside the lock: its dev-oidc would answer the
+        # readiness check below.
+        for p in "$oidc_port" "$server_port"; do
+          if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then
+            echo "android-test-e2e: 127.0.0.1:$p is in use; set IWILLDO_E2E_OIDC_PORT / IWILLDO_E2E_SERVER_PORT" >&2
+            exit 1
+          fi
+        done
+
+        echo "::: dev-oidc ($issuer) and iwilldo-server (127.0.0.1:$server_port), logs in $logs"
+        dev-oidc serve --listen "127.0.0.1:$oidc_port" --key "$backend/oidc-key.json" \
+          2>"$logs/dev-oidc.log" &
+        pids+=("$!")
+        for _ in $(seq 100); do
+          curl -fsS "''${issuer}.well-known/openid-configuration" >/dev/null 2>&1 && break
+          sleep 0.1
+        done
+        IWILLDO_DATA_DIR="$backend/data" IWILLDO_LISTEN="127.0.0.1:$server_port" \
+          IWILLDO_OIDC_ISSUER="$issuer" IWILLDO_OIDC_AUDIENCE=iwilldo IWILLDO_TZ=UTC \
+          iwilldo-server serve 2>"$logs/server.log" &
+        pids+=("$!")
+        for _ in $(seq 100); do
+          iwilldo-server healthcheck "127.0.0.1:$server_port" 2>/dev/null && break
+          sleep 0.1
+        done
+        iwilldo-server healthcheck "127.0.0.1:$server_port"
+
+        if ! emulator_up; then
+          ${lib.getExe androidEmulator} start
+          started=1
+        fi
+        adb -s "$serial" reverse "tcp:$oidc_port" "tcp:$oidc_port" >/dev/null
+        adb -s "$serial" reverse "tcp:$server_port" "tcp:$server_port" >/dev/null
+
+        # ANDROID_SERIAL keeps AGP off any other attached device.
+        export ANDROID_SERIAL="$serial"
+        results="$repo/shells/android/app/build/outputs/androidTest-results/connected/debug"
+        rm -rf "$results" "$logs/failures"
+        adb -s "$serial" shell rm -rf /data/local/tmp/iwilldo-failures
+        echo "::: gradle connectedDebugAndroidTest on $serial"
+        status=0
+        gradle_run connectedDebugAndroidTest \
+          "-Pandroid.testInstrumentationRunnerArguments.devOidcIssuer=$issuer" \
+          "-Pandroid.testInstrumentationRunnerArguments.syncServer=http://127.0.0.1:$server_port" \
+          "-Pandroid.testInstrumentationRunnerArguments.notClass=com.idanreed.iwilldo.UxShotsTest" \
+          "$@" || status=$?
+        echo "::: reports: $repo/shells/android/app/build/reports/androidTests/connected/"
+        # Screens captured where a wait timed out (FailureShots).
+        if adb -s "$serial" shell ls /data/local/tmp/iwilldo-failures/ 2>/dev/null | grep -q png; then
+          mkdir -p "$logs/failures"
+          adb -s "$serial" pull /data/local/tmp/iwilldo-failures/. "$logs/failures/" >/dev/null
+          echo "::: failure screens: $logs/failures/"
+        fi
+        test_counts "android-test-e2e (instrumented, $serial)" "$results"
+        [ "$status" -eq 0 ] || exit "$status"
+
+        if [ "$#" -gt 0 ]; then
+          echo "::: filtered run: skipping the server-side sync check"
+          exit 0
+        fi
+        # SignInSyncTest signed in as alice, created a task and synced it.
+        echo "::: the server has the task the app synced"
+        token="$(dev-oidc mint --key "$backend/oidc-key.json" --issuer "$issuer" --sub alice --email alice@example.com)"
+        curl -fsS "http://127.0.0.1:$server_port/api/v1/sync" \
+          -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+          -d '{"api_version":1,"node":1,"spaces":[]}' >"$backend/pull.json"
+        if ! grep -q '"Synced from Android"' "$backend/pull.json"; then
+          echo "android-test-e2e: the server has no 'Synced from Android' task for alice" >&2
+          head -c 2000 "$backend/pull.json" >&2
+          exit 1
+        fi
+        echo "::: server check passed: 1/1"
+      '';
+
+  # T2: JVM unit tests (Robolectric + the Roborazzi goldens of every view
+  # model fixture, light and dark), then the APK.
+  verifyT2 = mkScript "android-verify-t2" buildInputs ''
+    ${generate}
+    ${gradleRun}
+    results="$repo/shells/android/app/build/test-results/testDebugUnitTest"
+    rm -rf "$results"
+    echo "::: gradle testDebugUnitTest (unit + screenshot tests) assembleDebug"
+    status=0
+    gradle_run testDebugUnitTest assembleDebug || status=$?
+    test_counts "android JVM unit tests" "$results"
+    [ "$status" -eq 0 ] || exit "$status"
+    echo "::: android screenshots: $(find "$repo/shells/android/app/src/test/screenshots" -name '*.png' | wc -l) goldens verified"
+    echo "::: android assembleDebug: $(ls "$repo"/shells/android/app/build/outputs/apk/debug/*.apk)"
+  '';
+
+  # Screenshot goldens (shells/android/app/src/test/screenshots). `record`
+  # rewrites them: view every changed image before committing (CLAUDE.md).
+  androidScreenshots = mkScript "android-screenshots" buildInputs ''
+    ${generate}
+    ${gradleRun}
+    case "''${1:-verify}" in
+      verify) gradle_run testDebugUnitTest --tests 'com.idanreed.iwilldo.screenshots.*' ;;
+      record)
+        # Roborazzi copies build/intermediates/roborazzi back into the golden
+        # dir whenever the test task is up to date, so images of removed
+        # cases would come back: start from an empty cache.
+        rm -rf "$repo/shells/android/app/build/intermediates/roborazzi"
+        gradle_run testDebugUnitTest --tests 'com.idanreed.iwilldo.screenshots.*' \
+          -Proborazzi.test.record=true --rerun-tasks
+        ;;
+      compare)
+        gradle_run testDebugUnitTest --tests 'com.idanreed.iwilldo.screenshots.*' -Proborazzi.test.compare=true
+        echo "::: diffs: $repo/shells/android/app/build/outputs/roborazzi/"
+        ;;
+      *)
+        echo "usage: android-screenshots [verify|record|compare]" >&2
+        exit 2
+        ;;
+    esac
+  '';
+
+  # T5: the Roborazzi set (every fixture, light and dark, verified against
+  # the goldens first) and emulator captures of the real app (UxShotsTest),
+  # under target/ux-shots/android/ for the UX reviewer.
+  androidUxShots =
+    mkScript "android-ux-shots"
       (
         buildInputs
         ++ [
@@ -296,50 +479,37 @@ let
       )
       ''
         ${emulatorPrelude}
-
-        # One run per emulator at a time: a second run would install its APK
-        # mid-run. Another checkout's run makes this one wait. The lock is held
-        # by flock itself (-o), so the adb server or an emulator this run
-        # starts doesn't inherit it.
-        lock="$cache/e2e-$port.lock"
-        if [ "''${IWILLDO_E2E_LOCK:-}" != "$lock" ]; then
-          export IWILLDO_E2E_LOCK="$lock"
-          flock -n "$lock" true || echo "::: waiting for another android-test-e2e on $serial"
-          exec flock -o -w "''${IWILLDO_E2E_LOCK_TIMEOUT:-3600}" "$lock" "$0" "$@"
-        fi
-
+        ${emulatorLock "android-ux-shots"}
         ${generate}
         ${gradleRun}
+        out="$repo/target/ux-shots/android"
+        rm -rf "$out"
+        mkdir -p "$out/roborazzi" "$out/emulator"
+
+        echo "::: roborazzi (verify)"
+        gradle_run testDebugUnitTest --tests 'com.idanreed.iwilldo.screenshots.*'
+        cp "$repo"/shells/android/app/src/test/screenshots/*.png "$out/roborazzi/"
 
         started=0
         cleanup() {
           if [ "$started" = 1 ]; then ${lib.getExe androidEmulator} stop; fi
         }
         trap cleanup EXIT
-
         if ! emulator_up; then
           ${lib.getExe androidEmulator} start
           started=1
         fi
-
-        # ANDROID_SERIAL keeps AGP off any other attached device.
         export ANDROID_SERIAL="$serial"
-        echo "::: gradle connectedDebugAndroidTest on $serial"
-        gradle_run connectedDebugAndroidTest "$@"
-        echo "::: reports: $repo/shells/android/app/build/reports/androidTests/connected/"
-        test_counts "android-test-e2e (instrumented, $serial)" \
-          "$repo/shells/android/app/build/outputs/androidTest-results/connected/debug"
+        adb -s "$serial" shell rm -rf /data/local/tmp/iwilldo-ux
+        echo "::: emulator captures (UxShotsTest on $serial)"
+        gradle_run connectedDebugAndroidTest \
+          "-Pandroid.testInstrumentationRunnerArguments.class=com.idanreed.iwilldo.UxShotsTest" \
+          "-Pandroid.testInstrumentationRunnerArguments.uxShots=1"
+        adb -s "$serial" pull /data/local/tmp/iwilldo-ux/. "$out/emulator/" >/dev/null
+        adb -s "$serial" shell rm -rf /data/local/tmp/iwilldo-ux
+        echo "::: android ux shots: $(find "$out/roborazzi" -name '*.png' | wc -l) roborazzi + $(find "$out/emulator" -name '*.png' | wc -l) emulator images in $out"
+        [ "$(find "$out/emulator" -name '*.png' | wc -l)" -gt 0 ]
       '';
-
-  # T2: JVM unit tests, then the APK.
-  verifyT2 = mkScript "android-verify-t2" buildInputs ''
-    ${generate}
-    ${gradleRun}
-    echo "::: gradle testDebugUnitTest assembleDebug"
-    gradle_run testDebugUnitTest assembleDebug
-    test_counts "android JVM unit tests" "$repo/shells/android/app/build/test-results/testDebugUnitTest"
-    echo "::: android assembleDebug: $(ls "$repo"/shells/android/app/build/outputs/apk/debug/*.apk)"
-  '';
 
   app = description: drv: {
     type = "app";
@@ -377,6 +547,8 @@ in
     android-build = app "Rust .so, Kotlin bindings and types, then gradle assembleDebug" androidBuild;
     android-emulator = app "Boot the headless test emulator (-- stop to stop it)" androidEmulator;
     android-test-e2e = app "Instrumented tests on the emulator against the real Rust core (T3)" androidTestE2e;
+    android-screenshots = app "Roborazzi goldens: verify (default), record or compare" androidScreenshots;
+    android-ux-shots = app "T5: the Roborazzi set and emulator captures under target/ux-shots/android" androidUxShots;
   };
 
   devShells.android = pkgs.mkShell (
@@ -394,5 +566,6 @@ in
   verify = {
     t2 = verifyT2;
     t3 = androidTestE2e;
+    t5 = androidUxShots;
   };
 }

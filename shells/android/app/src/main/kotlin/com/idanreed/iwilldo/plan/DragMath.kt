@@ -3,7 +3,7 @@ package com.idanreed.iwilldo.plan
 import com.idanreed.iwilldo.shared.DropAt
 import com.idanreed.iwilldo.shared.Edge
 import com.idanreed.iwilldo.shared.Event
-import com.idanreed.iwilldo.shared.ListRef
+import com.idanreed.iwilldo.shared.RowRef
 import com.idanreed.iwilldo.shared.PointerEvent
 
 /*
@@ -66,7 +66,8 @@ fun retarget(
     if (from < 0 || slots.isEmpty()) return null
     if (slots.any { rows.getOrNull(it.index)?.key != it.key }) return null
     val byIndex = slots.associateBy { it.index }
-    val alone = rows.getOrNull(from - 1) is PlanRow.Header && rows.getOrNull(from + 1).let { it == null || it is PlanRow.Header }
+    // Alone: no other task of its list around it (extras after it don't count).
+    val alone = rows.getOrNull(from - 1) is PlanRow.Header && rows.getOrNull(from + 1) !is PlanRow.Task
     val shift = if (alone) size - emptySize else size
     val anchors =
         slots
@@ -122,7 +123,7 @@ fun posAfterMove(rows: List<PlanRow>, from: Int, to: Int): Pos? {
                 index = 0
             }
             is PlanRow.Task -> index++
-            is PlanRow.Empty -> {}
+            is PlanRow.Empty, is PlanRow.Extra -> {}
         }
     }
     return day?.let { Pos(it, index) }
@@ -136,7 +137,7 @@ fun posAfterMove(rows: List<PlanRow>, from: Int, to: Int): Pos? {
  * state and decides what the drop means (ADR 0003, "Pointer drops"). Null
  * for a drop where it started: a cancelled drag sends nothing.
  */
-fun dropEvent(lists: List<PlanList>, taskId: String, target: Pos): Event.Pointer? {
+fun dropEvent(lists: List<PlanList>, taskId: String, target: Pos, selection: List<RowRef> = emptyList()): Event.Pointer? {
     val from = positionOf(lists, taskId) ?: return null
     val dragged = rowOf(lists, taskId) ?: return null
     val into = lists.find { it.date == target.day } ?: return null
@@ -145,11 +146,14 @@ fun dropEvent(lists: List<PlanList>, taskId: String, target: Pos): Event.Pointer
     if (from.day == target.day && index == from.index) return null
     val at =
         when {
-            others.isEmpty() -> DropAt.List(ListRef.Day(into.date), Edge.TOP)
+            others.isEmpty() -> DropAt.List(into.list, Edge.TOP)
             index == 0 -> DropAt.Row(others[0].row, Edge.TOP)
             else -> DropAt.Row(others[index - 1].row, Edge.BOTTOM)
         }
-    return Event.Pointer(PointerEvent.Drop(listOf(dragged.row), at))
+    // The dragged row, or the whole selection when it is part of it (the core
+    // sorts them in display order and moves them as one batch).
+    val rows = if (dragged.selected && dragged.row in selection) selection else listOf(dragged.row)
+    return Event.Pointer(PointerEvent.Drop(rows, at))
 }
 
 /**
