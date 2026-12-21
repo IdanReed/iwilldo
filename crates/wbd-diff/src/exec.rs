@@ -288,8 +288,32 @@ fn system_ms() -> i64 {
 }
 
 impl Ours {
-    /// The real server.
+    /// The real server over an empty store.
     pub async fn start() -> Ours {
+        Ours::start_over(|_| {}).await
+    }
+
+    /// The real server over the fork's data: the dump imported as
+    /// `iwilldo-server import-wbd` does (`iwilldo_migrate::migrate`, then
+    /// `ServerStore::import_dataset`).
+    pub async fn start_imported(dump: &std::path::Path) -> Ours {
+        let dump = iwilldo_migrate::WbdDump::open(dump).expect("a readable dump");
+        Ours::start_over(move |store| {
+            let opts = iwilldo_migrate::import::ImportOptions {
+                now_ms: system_ms(),
+                node: iwilldo_server::server_node(&store.server_id().expect("a server id")),
+                tz: iwilldo_server::config::parse_tz("UTC").expect("UTC"),
+            };
+            let migration =
+                iwilldo_migrate::import::migrate(&dump, &opts).expect("the dump imports");
+            store
+                .import_dataset(&migration.data)
+                .expect("the import is stored");
+        })
+        .await
+    }
+
+    async fn start_over(prepare: impl FnOnce(&mut iwilldo_store::ServerStore)) -> Ours {
         use iwilldo_server::config::{self, Config, OidcConfig};
         static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -313,7 +337,8 @@ impl Ours {
             purge_interval: config::DEFAULT_PURGE_INTERVAL,
             sse_keepalive: minute,
         };
-        let store = iwilldo_store::ServerStore::open(&config.db_path()).expect("a store");
+        let mut store = iwilldo_store::ServerStore::open(&config.db_path()).expect("a store");
+        prepare(&mut store);
         // Every request gets a later millisecond than the one before, as
         // separate requests to the fork always do: rows of different calls
         // never share a creation time (search ties break by it).

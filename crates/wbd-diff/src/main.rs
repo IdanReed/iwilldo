@@ -5,6 +5,8 @@
 //!          [--fixtures DIR] [--corpus K] [--budget B] [--max-failures F]
 //! wbd-diff --replay DIR          IWillDo alone against stored cases
 //! (--memory: the in-memory double instead of the real server)
+//! wbd-diff ... --round-trip-record FILE   also keep each case's closing reads
+//! wbd-diff --round-trip DUMP FILE         those reads after importing the fork's dump
 //! wbd-diff --show SEED CASE      print a generated script
 //! ```
 
@@ -14,7 +16,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use iwilldo_wbd_diff::exec::{Ours, Server};
 use iwilldo_wbd_diff::script::{FORMAT, Fixture};
-use iwilldo_wbd_diff::{compare, generate, minimise, replay, run_case};
+use iwilldo_wbd_diff::{compare, generate, minimise, replay, roundtrip, run_case};
 use tokio::sync::Mutex;
 
 struct Args {
@@ -28,6 +30,8 @@ struct Args {
     max_failures: usize,
     replay: Option<PathBuf>,
     memory: bool,
+    record: Option<PathBuf>,
+    round_trip: Option<(PathBuf, PathBuf)>,
     show: Option<(u64, u64)>,
 }
 
@@ -53,6 +57,8 @@ fn parse() -> Args {
         max_failures: 5,
         replay: None,
         memory: false,
+        record: None,
+        round_trip: None,
         show: None,
     };
     let mut it = std::env::args().skip(1);
@@ -83,6 +89,21 @@ fn parse() -> Args {
             }
             "--fork" => args.fork = it.next(),
             "--memory" => args.memory = true,
+            "--round-trip-record" => {
+                args.record = Some(
+                    it.next()
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| usage("--round-trip-record needs a file")),
+                )
+            }
+            "--round-trip" => {
+                let dump = it.next().map(PathBuf::from);
+                let cases = it.next().map(PathBuf::from);
+                match (dump, cases) {
+                    (Some(d), Some(c)) => args.round_trip = Some((d, c)),
+                    _ => usage("--round-trip needs a dump dir and a recorded file"),
+                }
+            }
             "--fork-state" => {
                 let path = it
                     .next()
@@ -113,6 +134,26 @@ async fn main() {
             serde_json::to_string_pretty(&generate::generate(seed, case)).unwrap()
         );
         return;
+    }
+    if let Some((dump, recorded)) = &args.round_trip {
+        let text = std::fs::read_to_string(recorded)
+            .unwrap_or_else(|e| usage(&format!("{}: {e}", recorded.display())));
+        let recorded: Vec<roundtrip::Recorded> =
+            serde_json::from_str(&text).expect("recorded reads");
+        let summary = roundtrip::check(dump, &recorded).await;
+        for failure in &summary.failures {
+            println!("{failure}");
+        }
+        println!(
+            "::: wbd-diff migration round trip: {} cases ({} reads) after import-wbd, {} differ, {} skipped (recorded on another day)",
+            summary.cases,
+            summary.reads,
+            summary.failures.len(),
+            summary.skipped
+        );
+        std::process::exit(i32::from(
+            !summary.failures.is_empty() || summary.cases == 0,
+        ));
     }
     let ours = if args.memory {
         Ours::start_memory().await
@@ -156,9 +197,12 @@ async fn main() {
     let done = Arc::new(AtomicU64::new(0));
     let failures = Arc::new(Mutex::new(Vec::<(u64, usize)>::new()));
     let corpus = Arc::new(Mutex::new(Vec::<Fixture>::new()));
+    let recorded = Arc::new(Mutex::new(Vec::<roundtrip::Recorded>::new()));
+    let record = args.record.is_some();
     let mut workers = Vec::new();
     for _ in 0..args.jobs {
         let (fork, ours, nonce) = (fork.clone(), ours.clone(), nonce.clone());
+        let recorded = recorded.clone();
         let (next, steps, done, failures, corpus) = (
             next.clone(),
             steps.clone(),
@@ -176,6 +220,14 @@ async fn main() {
                 let script = generate::generate(seed, case);
                 let result = run_case(&fork, &ours, &nonce, &script).await;
                 steps.fetch_add(script.steps.len(), Ordering::Relaxed);
+                if record {
+                    recorded.lock().await.push(roundtrip::record(
+                        &script,
+                        &result.fork_world,
+                        &result.fork_run,
+                        result.day,
+                    ));
+                }
                 match result.first_diff() {
                     Some(step) => {
                         println!(
@@ -205,6 +257,12 @@ async fn main() {
         w.await.expect("a worker");
     }
 
+    if let Some(path) = &args.record {
+        let mut recorded = recorded.lock().await;
+        recorded.sort_by_key(|r| r.case);
+        let text = serde_json::to_string(&*recorded).expect("serialises");
+        std::fs::write(path, text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    }
     std::fs::create_dir_all(&args.fixtures).expect("the fixtures directory");
     for fixture in corpus.lock().await.iter() {
         let path = args.fixtures.join(format!(
@@ -257,9 +315,13 @@ async fn main() {
         failures.len(),
         args.seed
     );
-    println!(
-        "::: wbd-diff: migration round trip (fork dump → import-wbd → MCP): PENDING (needs A-migrate's import and B2's import-wbd)"
-    );
+    if let Some(path) = &args.record {
+        println!(
+            "wbd-diff: closing reads kept in {} for the migration round trip (--round-trip <dump> {})",
+            path.display(),
+            path.display()
+        );
+    }
     ours.stop().await;
     std::process::exit(i32::from(!failures.is_empty()));
 }

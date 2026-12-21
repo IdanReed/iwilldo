@@ -13,6 +13,7 @@ pub mod compare;
 pub mod exec;
 pub mod generate;
 pub mod normalise;
+pub mod roundtrip;
 pub mod script;
 
 use std::path::Path;
@@ -42,6 +43,10 @@ fn next_world() -> u64 {
 pub struct CaseResult {
     pub fork: Vec<Outcome>,
     pub ours: Vec<Outcome>,
+    /// The fork's raw run and world (for the migration round trip).
+    pub fork_run: exec::Run,
+    pub fork_world: script::World,
+    pub day: LocalDate,
 }
 
 impl CaseResult {
@@ -65,6 +70,9 @@ pub async fn run_case(fork: &Server, ours: &Ours, nonce: &str, script: &Script) 
         return CaseResult {
             fork: compare::normalised(&fork_run, &fork_world, day, true),
             ours: compare::normalised(&our_run, &our_world, day, false),
+            fork_run,
+            fork_world,
+            day,
         };
     }
 }
@@ -88,6 +96,11 @@ pub async fn minimise(
             let end = (start + chunk).min(best.steps.len());
             let mut candidate = best.clone();
             candidate.steps.drain(start..end);
+            candidate.sweep_from = match candidate.sweep_from {
+                s if end <= s => s - (end - start),
+                s if start < s => start,
+                s => s,
+            };
             attempts += 1;
             if run_case(fork, ours, nonce, &candidate)
                 .await

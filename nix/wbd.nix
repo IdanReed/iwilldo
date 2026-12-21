@@ -125,10 +125,13 @@ let
   # 1. the harness still answers as when fixtures/wbd/m0-first was recorded
   #    (tools/list and the scripted session), so the image hasn't drifted;
   # 2. wbd-diff runs N generated cases against that container and IWillDo
-  #    (in process), writing any minimised failure to fixtures/wbd-diff in
-  #    the current checkout (IWILLDO_WBD_DIFF_FIXTURES overrides);
-  # 3. the reader decodes a fresh dump (the migration round trip, dump →
-  #    import-wbd → our MCP answers, joins here once B2's import-wbd lands).
+  #    (the real server in process, over a fresh store), writing any
+  #    minimised failure to fixtures/wbd-diff in the current checkout
+  #    (IWILLDO_WBD_DIFF_FIXTURES overrides), and keeps each case's closing
+  #    reads;
+  # 3. the reader decodes the container's dump, and the migration round
+  #    trip: the dump imported as `iwilldo-server import-wbd` does answers
+  #    those reads as the fork did.
   t4 = pkgs.writeShellApplication {
     name = "wbd-diff-t4";
     runtimeInputs = [
@@ -157,10 +160,12 @@ let
       run compare "$fixture/tools-list.json" "$work/tools-list.json"
       run mcp "$script" --out "$work/mcp.json"
       run compare "$fixture/mcp.json" "$work/mcp.json"
-      wbd-diff --fork-state "$work/state/state.json" --fixtures "$out" "$@"
+      wbd-diff --fork-state "$work/state/state.json" --fixtures "$out" \
+        --round-trip-record "$work/reads.json" "$@"
       run dump "$work/dump" --leave-stopped
       wbd-inspect "$work/dump" >/dev/null
-      echo "::: wbd-diff-t4: the reader decodes a fresh dump"
+      echo "::: wbd-diff-t4: the reader decodes the dump"
+      wbd-diff --round-trip "$work/dump" "$work/reads.json"
     '';
   };
 

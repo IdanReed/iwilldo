@@ -1188,6 +1188,7 @@ pub fn generate(seed: u64, case: u64) -> Script {
             _ => g.error_call(),
         }
     }
+    let sweep_from = g.steps.len();
     g.sweep();
     Script {
         format: FORMAT.to_owned(),
@@ -1195,6 +1196,7 @@ pub fn generate(seed: u64, case: u64) -> Script {
         case,
         second_space,
         steps: g.steps,
+        sweep_from,
     }
 }
 

@@ -69,6 +69,10 @@ pub struct Script {
     #[serde(default)]
     pub second_space: bool,
     pub steps: Vec<Step>,
+    /// Where the closing reads (the whole space) start: what the
+    /// migration round trip compares.
+    #[serde(default)]
+    pub sweep_from: usize,
 }
 
 /// What one step answered, normalised or not.
@@ -100,7 +104,7 @@ pub struct Fixture {
 }
 
 /// The world a case runs in: ids and emails the placeholders refer to.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct World {
     pub vars: BTreeMap<String, String>,
     /// Bearer tokens by caller.

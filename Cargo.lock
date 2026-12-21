@@ -4407,6 +4407,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "iwilldo-domain",
+ "iwilldo-migrate",
  "iwilldo-server",
  "iwilldo-store",
  "reqwest",
