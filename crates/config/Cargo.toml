@@ -1,0 +1,17 @@
+[package]
+name = "iwilldo-config"
+description = "The desktop config file (~/.config/iwilldo/config.toml): keymap to core commands, shared by the TUI and the GUI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+iwilldo-core = { path = "../core" }
+toml = "1.2"
+serde = "1.0"
+
+[dev-dependencies]
+tempfile = "3.27"
+
+[lints]
+workspace = true

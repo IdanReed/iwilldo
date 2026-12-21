@@ -1,0 +1,27 @@
+[package]
+name = "iwilldo-tui"
+description = "ratatui shell and CLI, binary `iwilldo`: the TUI plus `iwilldo add`"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "iwilldo"
+path = "src/main.rs"
+
+[dependencies]
+iwilldo-core = { path = "../core" }
+iwilldo-runtime = { path = "../runtime" }
+iwilldo-config = { path = "../config" }
+# Exact pins: docs/adr/0001-toolchain-and-pins.md
+ratatui = "=0.30.2"
+crossterm = "=0.29.0"
+clap = { version = "4.5", features = ["derive"] }
+
+[dev-dependencies]
+insta = "1.49"
+tempfile = "3.27"
+libc = "0.2"
+
+[lints]
+workspace = true
