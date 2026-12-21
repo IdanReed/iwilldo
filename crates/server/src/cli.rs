@@ -65,7 +65,8 @@ pub fn reset_dataset(data_dir: &Path) -> CliResult {
     let old = store.dataset_id()?;
     let new = store.reset_dataset()?;
     Ok(format!(
-        "{}: every space emptied; dataset id {old} -> {new}\n",
+        "{}: every space emptied; dataset id {old} -> {new}\n\
+         Inboxes come back at each space's next use (the apps and the server's upkeep write them).\n",
         path.display()
     ))
 }
