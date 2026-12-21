@@ -87,6 +87,12 @@ impl Store {
             }
             // Reset, then a fresh load (the core installs it).
             StoreOperation::Reset => db.reset().and_then(|()| db.load()).map(loaded),
+            // Re-stamp from the server's time, then a fresh load (F2,
+            // review M1 #2).
+            StoreOperation::Restamp { server_now_ms } => db
+                .restamp(*server_now_ms)
+                .and_then(|_| db.load())
+                .map(loaded),
         };
         result.unwrap_or_else(|e| StoreResult::Error(e.to_string()))
     }
