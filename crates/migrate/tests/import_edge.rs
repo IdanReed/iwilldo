@@ -590,6 +590,118 @@ fn sub_daily_instances_take_their_local_date() {
     );
 }
 
+/// Review M1 #8: a rule of several lines whose first line holds `FREQ` last
+/// (or alone) was read as one line, so `FREQ` took the rest of the text as
+/// its value and the rule was classed sub-daily. rrule.js (the fork's
+/// `RRule.parseString`) splits the lines, merges the first two (the second
+/// overriding the first key by key) and takes `FREQ` from the merge.
+#[test]
+fn multi_line_rules_are_read_as_rrule_js_reads_them() {
+    use iwilldo_migrate::import::normalise_rule;
+    let daily_or_coarser = [
+        // The second line overrides FREQ and adds its keys.
+        (
+            "RRULE:BYDAY=MO;FREQ=WEEKLY\nEXRULE:FREQ=MONTHLY;BYMONTHDAY=1",
+            "FREQ=MONTHLY;BYDAY=MO;BYMONTHDAY=1",
+        ),
+        (
+            "RRULE:FREQ=WEEKLY\nEXRULE:FREQ=WEEKLY;BYDAY=TU",
+            "FREQ=WEEKLY;BYDAY=TU",
+        ),
+        (
+            "FREQ=DAILY\nRRULE:FREQ=WEEKLY;INTERVAL=2",
+            "FREQ=WEEKLY;INTERVAL=2",
+        ),
+        // Only the first two lines count (the third is parsed, not used).
+        (
+            "RRULE:FREQ=WEEKLY\nRRULE:FREQ=MONTHLY\nRRULE:FREQ=HOURLY",
+            "FREQ=MONTHLY",
+        ),
+        // A DTSTART line takes one of the two places.
+        (
+            "DTSTART:20260101T000000Z\nRRULE:FREQ=WEEKLY;BYDAY=MO\nEXRULE:FREQ=HOURLY",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO",
+        ),
+    ];
+    for (rule, expected) in daily_or_coarser {
+        let n = normalise_rule(rule);
+        assert!(!n.sub_daily, "{rule:?} → {n:?}");
+        assert_eq!(n.rule, expected, "{rule:?}");
+        let reason = n.reason.unwrap_or_default();
+        assert!(!reason.contains("sub-daily"), "{rule:?}: {reason}");
+        assert!(
+            iwilldo_domain::recurrence::validate_rule(&n.rule).is_ok(),
+            "{n:?}"
+        );
+    }
+    // The merge decides sub-daily, as in the fork.
+    let n = normalise_rule("RRULE:FREQ=WEEKLY;BYDAY=MO\nEXRULE:FREQ=HOURLY");
+    assert!(n.sub_daily, "{n:?}");
+    // A line rrule.js refuses (EXDATE, RDATE, an unknown property) made the
+    // fork throw: not sub-daily (no date shift), every day instead (rec-4b).
+    for rule in [
+        "RRULE:FREQ=WEEKLY;BYDAY=MO\nEXDATE:20260105T000000Z",
+        "RRULE:FREQ=WEEKLY;BYDAY=MO\nRDATE:20260105T000000Z",
+    ] {
+        let n = normalise_rule(rule);
+        assert_eq!(n.rule, "FREQ=DAILY;INTERVAL=1", "{rule:?}");
+        assert!(!n.sub_daily, "{rule:?}");
+        assert!(n.reason.unwrap().contains("rec-4b"), "{rule:?}");
+    }
+
+    // An instance's occurrence date doesn't move a day west of UTC.
+    let weekly = json!({
+        "type": "template", "id": TEMPLATE, "title": "Weekly", "orderToken": "a2",
+        "repeatRule": "RRULE:BYDAY=SU;FREQ=WEEKLY\nEXRULE:FREQ=WEEKLY;BYDAY=SU",
+        "repeatRuleDtStart": DAY0, "createdAt": DAY0, "lastGeneratedAt": DAY0,
+        "projectSectionId": inbox_section(),
+    });
+    // The fork's id and date of the 2026-12-20 occurrence: its abstract UTC
+    // midnight.
+    let instance = instance_id(
+        space_id(),
+        TEMPLATE.parse().unwrap(),
+        LocalDate::from_utc_ms(DAY0).unwrap(),
+    );
+    let dir = dump(
+        vec![],
+        vec![
+            ("space_migrations", markers()),
+            ("task_templates", vec![weekly]),
+            (
+                "tasks",
+                vec![task(
+                    &instance.to_string(),
+                    "Weekly",
+                    json!({ "templateId": TEMPLATE, "templateDate": DAY0 }),
+                )],
+            ),
+        ],
+    );
+    for tz in [
+        chrono_tz::UTC,
+        chrono_tz::America::New_York,
+        chrono_tz::Pacific::Honolulu,
+    ] {
+        let (_, m) = run(&dir, &ImportOptions { tz, ..opts() });
+        let Some(Field::Task(TaskField::Template(Some(link)))) =
+            field(&m, &instance.to_string(), "template")
+        else {
+            panic!("{tz}: no template link")
+        };
+        assert_eq!(link.date.to_string(), "2026-12-20", "{tz}");
+        assert!(
+            m.report
+                .converted
+                .rules
+                .iter()
+                .all(|r| !r.reason.contains("sub-daily")),
+            "{tz}: {:?}",
+            m.report.converted.rules
+        );
+    }
+}
+
 #[test]
 fn dangling_references_are_repaired_and_reported() {
     let missing = "0190f5a4-0000-7000-8000-0000000000ff";

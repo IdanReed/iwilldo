@@ -87,7 +87,8 @@ Every field of every entity is written, `CreatedAt` included; `deleted` only for
 | HOURLY, MINUTELY, SECONDLY, or no `FREQ` (the fork's sub-daily test) | `FREQ=DAILY;INTERVAL=1`. If the template has an instance on its checkpoint's day, the checkpoint moves one day later: that instance has the fork's sub-daily id, so the first daily run would add a second. Without one, the first run generates that day's occurrence, as the fork would have later that day |
 | daily or coarser with `BYHOUR`/`BYMINUTE`/`BYSECOND` | those parts dropped |
 | a `DTSTART` line next to the rule | dropped (the fork uses the template's start too) |
-| anything else `recurrence::validate_rule` rejects (rec-4b: `INTERVAL=0`, `BYEASTER`, several rule lines, loose `BY…` combinations) | `FREQ=DAILY;INTERVAL=1` |
+| several lines | read as rrule.js's `parseString` (the fork's `isDailyOrCoarser` and expansion) reads them: every line is parsed, the options of the first two are merged (the second overriding the first key by key; a `DTSTART` line takes a place but sets no rule option) and the rest are ignored. Two rule lines (`RRULE`, `EXRULE` or bare) become their merge as one line, `FREQ` first, and the merged `FREQ` decides sub-daily. A line rrule.js can't read (`EXDATE`, `RDATE`, …) made the fork throw: `FREQ=DAILY;INTERVAL=1`, not sub-daily (its instances' dates are abstract UTC days) |
+| anything else `recurrence::validate_rule` rejects (rec-4b: `INTERVAL=0`, `BYEASTER`, loose `BY…` combinations) | `FREQ=DAILY;INTERVAL=1` |
 
 Each change is listed in the report with the old and new rule.
 
