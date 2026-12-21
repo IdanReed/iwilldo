@@ -1,0 +1,1420 @@
+{
+  "phase": "ready",
+  "theme": {
+    "choice": "system",
+    "dark": false
+  },
+  "space": {
+    "id": "e9d21909-c10d-574d-b2c6-74360e3a83d7",
+    "name": "Personal",
+    "shared": false,
+    "yours_only": false,
+    "others": []
+  },
+  "sources": {
+    "entries": [
+      {
+        "row": {
+          "list": "tree",
+          "item": {
+            "project": {
+              "id": "e1be28ea-49df-5f93-893d-c0228012b657"
+            }
+          }
+        },
+        "source": "today",
+        "title": "Today",
+        "icon": "",
+        "color": null,
+        "depth": 0,
+        "is_folder": false,
+        "expanded": false,
+        "has_children": false,
+        "count": "2",
+        "overdue": "1",
+        "selected": true,
+        "focused": false
+      },
+      {
+        "row": {
+          "list": "tree",
+          "item": {
+            "project": {
+              "id": "0c2047ec-9360-5f03-85dc-731578fa8d8b"
+            }
+          }
+        },
+        "source": "inbox",
+        "title": "Inbox",
+        "icon": "",
+        "color": null,
+        "depth": 0,
+        "is_folder": false,
+        "expanded": false,
+        "has_children": false,
+        "count": "3",
+        "overdue": "",
+        "selected": false,
+        "focused": false
+      },
+      {
+        "row": {
+          "list": "tree",
+          "item": {
+            "project": {
+              "id": "8bd53d26-ff5d-53ec-ba39-50c390376075"
+            }
+          }
+        },
+        "source": "stash",
+        "title": "Stash",
+        "icon": "",
+        "color": null,
+        "depth": 0,
+        "is_folder": false,
+        "expanded": false,
+        "has_children": false,
+        "count": "2",
+        "overdue": "",
+        "selected": false,
+        "focused": false
+      },
+      {
+        "row": {
+          "list": "tree",
+          "item": {
+            "folder": {
+              "id": "019af232-b201-7000-8000-000000000001"
+            }
+          }
+        },
+        "source": null,
+        "title": "Areas",
+        "icon": "",
+        "color": null,
+        "depth": 0,
+        "is_folder": true,
+        "expanded": true,
+        "has_children": true,
+        "count": "5",
+        "overdue": "1",
+        "selected": false,
+        "focused": false
+      },
+      {
+        "row": {
+          "list": "tree",
+          "item": {
+            "project": {
+              "id": "019af232-b202-7000-8000-000000000002"
+            }
+          }
+        },
+        "source": {
+          "project": {
+            "id": "019af232-b202-7000-8000-000000000002"
+          }
+        },
+        "title": "Home",
+        "icon": "🏠",
+        "color": "green",
+        "depth": 1,
+        "is_folder": false,
+        "expanded": true,
+        "has_children": false,
+        "count": "3",
+        "overdue": "1",
+        "selected": false,
+        "focused": false
+      },
+      {
+        "row": {
+          "list": "tree",
+          "item": {
+            "project": {
+              "id": "019af232-b206-7000-8000-000000000006"
+            }
+          }
+        },
+        "source": {
+          "project": {
+            "id": "019af232-b206-7000-8000-000000000006"
+          }
+        },
+        "title": "Work",
+        "icon": "💼",
+        "color": "blue",
+        "depth": 1,
+        "is_folder": false,
+        "expanded": true,
+        "has_children": false,
+        "count": "2",
+        "overdue": "",
+        "selected": false,
+        "focused": false
+      },
+      {
+        "row": {
+          "list": "tree",
+          "item": {
+            "project": {
+              "id": "019af232-b20a-7000-8000-00000000000a"
+            }
+          }
+        },
+        "source": {
+          "project": {
+            "id": "019af232-b20a-7000-8000-00000000000a"
+          }
+        },
+        "title": "Side project",
+        "icon": "",
+        "color": "purple",
+        "depth": 0,
+        "is_folder": false,
+        "expanded": true,
+        "has_children": true,
+        "count": "",
+        "overdue": "",
+        "selected": false,
+        "focused": false
+      },
+      {
+        "row": {
+          "list": "tree",
+          "item": {
+            "project": {
+              "id": "019af232-b20e-7000-8000-00000000000e"
+            }
+          }
+        },
+        "source": {
+          "project": {
+            "id": "019af232-b20e-7000-8000-00000000000e"
+          }
+        },
+        "title": "Website",
+        "icon": "🌐",
+        "color": null,
+        "depth": 1,
+        "is_folder": false,
+        "expanded": true,
+        "has_children": false,
+        "count": "1",
+        "overdue": "",
+        "selected": false,
+        "focused": false
+      }
+    ],
+    "selected": "today",
+    "lists": [
+      {
+        "list": "overdue",
+        "title": "Overdue",
+        "subtitle": "1 task",
+        "rows": [
+          {
+            "row": {
+              "list": "overdue",
+              "item": {
+                "task": {
+                  "id": "019af232-b215-7000-8000-000000000015"
+                }
+              }
+            },
+            "title": "Fix the sink",
+            "kind": "task",
+            "done": false,
+            "nature": "red",
+            "assignee": null,
+            "home": {
+              "label": "Home › Week",
+              "short": "🏠",
+              "color": "green"
+            },
+            "day": "overdue 2d",
+            "stashed": false,
+            "recurring": false,
+            "has_description": false,
+            "checklist": null,
+            "focused": false,
+            "selected": false,
+            "cut": false,
+            "draggable": true
+          }
+        ],
+        "done": [],
+        "done_folded": false,
+        "accepts_drops": false
+      },
+      {
+        "list": {
+          "day": {
+            "date": "2026-12-16"
+          }
+        },
+        "title": "Today",
+        "subtitle": "Wed 16 Dec",
+        "rows": [
+          {
+            "row": {
+              "list": {
+                "day": {
+                  "date": "2026-12-16"
+                }
+              },
+              "item": {
+                "task": {
+                  "id": "019af232-b213-7000-8000-000000000013"
+                }
+              }
+            },
+            "title": "Call the plumber",
+            "kind": "task",
+            "done": false,
+            "nature": "unknown",
+            "assignee": null,
+            "home": {
+              "label": "Inbox",
+              "short": "I",
+              "color": null
+            },
+            "day": null,
+            "stashed": false,
+            "recurring": false,
+            "has_description": false,
+            "checklist": null,
+            "focused": false,
+            "selected": true,
+            "cut": false,
+            "draggable": true
+          },
+          {
+            "row": {
+              "list": {
+                "day": {
+                  "date": "2026-12-16"
+                }
+              },
+              "item": {
+                "task": {
+                  "id": "019af232-b21e-7000-8000-00000000001e"
+                }
+              }
+            },
+            "title": "Prepare slides",
+            "kind": "task",
+            "done": false,
+            "nature": "green",
+            "assignee": null,
+            "home": {
+              "label": "Work › Week",
+              "short": "💼",
+              "color": "blue"
+            },
+            "day": null,
+            "stashed": false,
+            "recurring": false,
+            "has_description": true,
+            "checklist": null,
+            "focused": false,
+            "selected": true,
+            "cut": false,
+            "draggable": true
+          }
+        ],
+        "done": [
+          {
+            "row": {
+              "list": {
+                "day": {
+                  "date": "2026-12-16"
+                }
+              },
+              "item": {
+                "task": {
+                  "id": "019af232-b220-7000-8000-000000000020"
+                }
+              }
+            },
+            "title": "Expense report",
+            "kind": "task",
+            "done": true,
+            "nature": "unknown",
+            "assignee": null,
+            "home": {
+              "label": "Work › Week",
+              "short": "💼",
+              "color": "blue"
+            },
+            "day": null,
+            "stashed": false,
+            "recurring": false,
+            "has_description": false,
+            "checklist": null,
+            "focused": false,
+            "selected": false,
+            "cut": false,
+            "draggable": true
+          },
+          {
+            "row": {
+              "list": {
+                "day": {
+                  "date": "2026-12-16"
+                }
+              },
+              "item": {
+                "task": {
+                  "id": "019af232-b216-7000-8000-000000000016"
+                }
+              }
+            },
+            "title": "Water the plants",
+            "kind": "task",
+            "done": true,
+            "nature": "unknown",
+            "assignee": null,
+            "home": {
+              "label": "Home › Week",
+              "short": "🏠",
+              "color": "green"
+            },
+            "day": null,
+            "stashed": false,
+            "recurring": false,
+            "has_description": false,
+            "checklist": null,
+            "focused": false,
+            "selected": false,
+            "cut": false,
+            "draggable": true
+          }
+        ],
+        "done_folded": false,
+        "accepts_drops": true
+      }
+    ]
+  },
+  "plan": {
+    "mode": "two_weeks",
+    "title": "14 – 27 Dec 2026",
+    "days": [
+      {
+        "date": "2026-12-14",
+        "label": "Mon 14",
+        "long_label": "Monday, 14 December",
+        "is_today": false,
+        "is_past": true,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-14"
+            }
+          },
+          "title": "Mon 14",
+          "subtitle": "1 left",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-14"
+                  }
+                },
+                "item": {
+                  "task": {
+                    "id": "019af232-b215-7000-8000-000000000015"
+                  }
+                }
+              },
+              "title": "Fix the sink",
+              "kind": "task",
+              "done": false,
+              "nature": "red",
+              "assignee": null,
+              "home": {
+                "label": "Home › Week",
+                "short": "🏠",
+                "color": "green"
+              },
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": true
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      },
+      {
+        "date": "2026-12-15",
+        "label": "Tue 15",
+        "long_label": "Tuesday, 15 December",
+        "is_today": false,
+        "is_past": true,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-15"
+            }
+          },
+          "title": "Tue 15",
+          "subtitle": "",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-15"
+                  }
+                },
+                "item": "placeholder"
+              },
+              "title": "Nothing planned",
+              "kind": "placeholder",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": null,
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": false
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      },
+      {
+        "date": "2026-12-16",
+        "label": "Wed 16",
+        "long_label": "Wednesday, 16 December",
+        "is_today": true,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-16"
+            }
+          },
+          "title": "Today",
+          "subtitle": "2 left",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-16"
+                  }
+                },
+                "item": {
+                  "task": {
+                    "id": "019af232-b213-7000-8000-000000000013"
+                  }
+                }
+              },
+              "title": "Call the plumber",
+              "kind": "task",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": {
+                "label": "Inbox",
+                "short": "I",
+                "color": null
+              },
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": true,
+              "cut": false,
+              "draggable": true
+            },
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-16"
+                  }
+                },
+                "item": {
+                  "task": {
+                    "id": "019af232-b21e-7000-8000-00000000001e"
+                  }
+                }
+              },
+              "title": "Prepare slides",
+              "kind": "task",
+              "done": false,
+              "nature": "green",
+              "assignee": null,
+              "home": {
+                "label": "Work › Week",
+                "short": "💼",
+                "color": "blue"
+              },
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": true,
+              "checklist": null,
+              "focused": true,
+              "selected": true,
+              "cut": false,
+              "draggable": true
+            }
+          ],
+          "done": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-16"
+                  }
+                },
+                "item": {
+                  "task": {
+                    "id": "019af232-b220-7000-8000-000000000020"
+                  }
+                }
+              },
+              "title": "Expense report",
+              "kind": "task",
+              "done": true,
+              "nature": "unknown",
+              "assignee": null,
+              "home": {
+                "label": "Work › Week",
+                "short": "💼",
+                "color": "blue"
+              },
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": true
+            },
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-16"
+                  }
+                },
+                "item": {
+                  "task": {
+                    "id": "019af232-b216-7000-8000-000000000016"
+                  }
+                }
+              },
+              "title": "Water the plants",
+              "kind": "task",
+              "done": true,
+              "nature": "unknown",
+              "assignee": null,
+              "home": {
+                "label": "Home › Week",
+                "short": "🏠",
+                "color": "green"
+              },
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": true
+            }
+          ],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      },
+      {
+        "date": "2026-12-17",
+        "label": "Thu 17",
+        "long_label": "Thursday, 17 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-17"
+            }
+          },
+          "title": "Thu 17",
+          "subtitle": "1 left",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-17"
+                  }
+                },
+                "item": {
+                  "task": {
+                    "id": "019af232-b217-7000-8000-000000000017"
+                  }
+                }
+              },
+              "title": "Vacuum",
+              "kind": "task",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": {
+                "label": "Home › Week",
+                "short": "🏠",
+                "color": "green"
+              },
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": "1/3",
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": true
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": [
+          {
+            "row": {
+              "list": {
+                "day": {
+                  "date": "2026-12-17"
+                }
+              },
+              "item": {
+                "upcoming": {
+                  "template": "019af232-b21c-7000-8000-00000000001c",
+                  "date": "2026-12-17"
+                }
+              }
+            },
+            "title": "Take out the trash",
+            "kind": "upcoming",
+            "done": false,
+            "nature": "unknown",
+            "assignee": null,
+            "home": {
+              "label": "Home › Week",
+              "short": "🏠",
+              "color": "green"
+            },
+            "day": null,
+            "stashed": false,
+            "recurring": true,
+            "has_description": false,
+            "checklist": null,
+            "focused": false,
+            "selected": false,
+            "cut": false,
+            "draggable": false
+          }
+        ]
+      },
+      {
+        "date": "2026-12-18",
+        "label": "Fri 18",
+        "long_label": "Friday, 18 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-18"
+            }
+          },
+          "title": "Fri 18",
+          "subtitle": "1 left",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-18"
+                  }
+                },
+                "item": {
+                  "task": {
+                    "id": "019af232-b21f-7000-8000-00000000001f"
+                  }
+                }
+              },
+              "title": "Review PR #42",
+              "kind": "task",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": {
+                "label": "Work › Week",
+                "short": "💼",
+                "color": "blue"
+              },
+              "day": null,
+              "stashed": true,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": true
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      },
+      {
+        "date": "2026-12-19",
+        "label": "Sat 19",
+        "long_label": "Saturday, 19 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-19"
+            }
+          },
+          "title": "Sat 19",
+          "subtitle": "",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-19"
+                  }
+                },
+                "item": "placeholder"
+              },
+              "title": "Nothing planned",
+              "kind": "placeholder",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": null,
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": false
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      },
+      {
+        "date": "2026-12-20",
+        "label": "Sun 20",
+        "long_label": "Sunday, 20 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-20"
+            }
+          },
+          "title": "Sun 20",
+          "subtitle": "",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-20"
+                  }
+                },
+                "item": "placeholder"
+              },
+              "title": "Nothing planned",
+              "kind": "placeholder",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": null,
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": false
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      },
+      {
+        "date": "2026-12-21",
+        "label": "Mon 21",
+        "long_label": "Monday, 21 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-21"
+            }
+          },
+          "title": "Mon 21",
+          "subtitle": "",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-21"
+                  }
+                },
+                "item": "placeholder"
+              },
+              "title": "Nothing planned",
+              "kind": "placeholder",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": null,
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": false
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": [
+          {
+            "row": {
+              "list": {
+                "day": {
+                  "date": "2026-12-21"
+                }
+              },
+              "item": {
+                "upcoming": {
+                  "template": "019af232-b21c-7000-8000-00000000001c",
+                  "date": "2026-12-21"
+                }
+              }
+            },
+            "title": "Take out the trash",
+            "kind": "upcoming",
+            "done": false,
+            "nature": "unknown",
+            "assignee": null,
+            "home": {
+              "label": "Home › Week",
+              "short": "🏠",
+              "color": "green"
+            },
+            "day": null,
+            "stashed": false,
+            "recurring": true,
+            "has_description": false,
+            "checklist": null,
+            "focused": false,
+            "selected": false,
+            "cut": false,
+            "draggable": false
+          }
+        ]
+      },
+      {
+        "date": "2026-12-22",
+        "label": "Tue 22",
+        "long_label": "Tuesday, 22 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-22"
+            }
+          },
+          "title": "Tue 22",
+          "subtitle": "",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-22"
+                  }
+                },
+                "item": "placeholder"
+              },
+              "title": "Nothing planned",
+              "kind": "placeholder",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": null,
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": false
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      },
+      {
+        "date": "2026-12-23",
+        "label": "Wed 23",
+        "long_label": "Wednesday, 23 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-23"
+            }
+          },
+          "title": "Wed 23",
+          "subtitle": "",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-23"
+                  }
+                },
+                "item": "placeholder"
+              },
+              "title": "Nothing planned",
+              "kind": "placeholder",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": null,
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": false
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      },
+      {
+        "date": "2026-12-24",
+        "label": "Thu 24",
+        "long_label": "Thursday, 24 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-24"
+            }
+          },
+          "title": "Thu 24",
+          "subtitle": "",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-24"
+                  }
+                },
+                "item": "placeholder"
+              },
+              "title": "Nothing planned",
+              "kind": "placeholder",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": null,
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": false
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": [
+          {
+            "row": {
+              "list": {
+                "day": {
+                  "date": "2026-12-24"
+                }
+              },
+              "item": {
+                "upcoming": {
+                  "template": "019af232-b21c-7000-8000-00000000001c",
+                  "date": "2026-12-24"
+                }
+              }
+            },
+            "title": "Take out the trash",
+            "kind": "upcoming",
+            "done": false,
+            "nature": "unknown",
+            "assignee": null,
+            "home": {
+              "label": "Home › Week",
+              "short": "🏠",
+              "color": "green"
+            },
+            "day": null,
+            "stashed": false,
+            "recurring": true,
+            "has_description": false,
+            "checklist": null,
+            "focused": false,
+            "selected": false,
+            "cut": false,
+            "draggable": false
+          }
+        ]
+      },
+      {
+        "date": "2026-12-25",
+        "label": "Fri 25",
+        "long_label": "Friday, 25 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-25"
+            }
+          },
+          "title": "Fri 25",
+          "subtitle": "",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-25"
+                  }
+                },
+                "item": "placeholder"
+              },
+              "title": "Nothing planned",
+              "kind": "placeholder",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": null,
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": false
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      },
+      {
+        "date": "2026-12-26",
+        "label": "Sat 26",
+        "long_label": "Saturday, 26 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-26"
+            }
+          },
+          "title": "Sat 26",
+          "subtitle": "",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-26"
+                  }
+                },
+                "item": "placeholder"
+              },
+              "title": "Nothing planned",
+              "kind": "placeholder",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": null,
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": false
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      },
+      {
+        "date": "2026-12-27",
+        "label": "Sun 27",
+        "long_label": "Sunday, 27 December",
+        "is_today": false,
+        "is_past": false,
+        "list": {
+          "list": {
+            "day": {
+              "date": "2026-12-27"
+            }
+          },
+          "title": "Sun 27",
+          "subtitle": "",
+          "rows": [
+            {
+              "row": {
+                "list": {
+                  "day": {
+                    "date": "2026-12-27"
+                  }
+                },
+                "item": "placeholder"
+              },
+              "title": "Nothing planned",
+              "kind": "placeholder",
+              "done": false,
+              "nature": "unknown",
+              "assignee": null,
+              "home": null,
+              "day": null,
+              "stashed": false,
+              "recurring": false,
+              "has_description": false,
+              "checklist": null,
+              "focused": false,
+              "selected": false,
+              "cut": false,
+              "draggable": false
+            }
+          ],
+          "done": [],
+          "done_folded": false,
+          "accepts_drops": true
+        },
+        "upcoming": []
+      }
+    ]
+  },
+  "detail": null,
+  "editing": null,
+  "dialog": null,
+  "overlay": null,
+  "layout": {
+    "sources_visible": true,
+    "detail_visible": false,
+    "zen": false,
+    "mobile_tab": "plan",
+    "select_mode": true
+  },
+  "selection": {
+    "focus": {
+      "list": {
+        "day": {
+          "date": "2026-12-16"
+        }
+      },
+      "item": {
+        "task": {
+          "id": "019af232-b21e-7000-8000-00000000001e"
+        }
+      }
+    },
+    "label": "2 selected",
+    "count": 2,
+    "actions": [
+      {
+        "command": "toggle_done",
+        "label": "Toggle done",
+        "hint": "Space",
+        "enabled": true
+      },
+      {
+        "command": "pick_date",
+        "label": "Schedule date",
+        "hint": "s",
+        "enabled": true
+      },
+      {
+        "command": "schedule_today",
+        "label": "Schedule today",
+        "hint": "t",
+        "enabled": true
+      },
+      {
+        "command": "unschedule",
+        "label": "Reset schedule",
+        "hint": "r",
+        "enabled": true
+      },
+      {
+        "command": "stash",
+        "label": "Stash",
+        "hint": "S",
+        "enabled": true
+      },
+      {
+        "command": "move_to_project",
+        "label": "Move to project",
+        "hint": "m",
+        "enabled": true
+      },
+      {
+        "command": "assign",
+        "label": "Assign to…",
+        "hint": "@",
+        "enabled": false
+      },
+      {
+        "command": "nature_red",
+        "label": "Must do",
+        "hint": "1",
+        "enabled": true
+      },
+      {
+        "command": "nature_green",
+        "label": "Nice to do",
+        "hint": "2",
+        "enabled": true
+      },
+      {
+        "command": "copy",
+        "label": "Copy",
+        "hint": "Ctrl-c",
+        "enabled": true
+      },
+      {
+        "command": "cut",
+        "label": "Cut",
+        "hint": "Ctrl-x",
+        "enabled": true
+      },
+      {
+        "command": "remove_from_list",
+        "label": "Delete",
+        "hint": "d",
+        "enabled": true
+      },
+      {
+        "command": "trash",
+        "label": "Move to trash",
+        "hint": "Ctrl-Backspace",
+        "enabled": true
+      }
+    ],
+    "clipboard": null
+  },
+  "sync": {
+    "state": "idle",
+    "label": "Synced just now",
+    "pending": 0
+  },
+  "toast": null,
+  "widget": {
+    "title": "Today",
+    "rows": [],
+    "overdue": "",
+    "empty": "Nothing planned"
+  }
+}

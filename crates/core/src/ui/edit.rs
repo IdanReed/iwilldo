@@ -1,0 +1,878 @@
+//! Editing: titles, descriptions, new tasks, sections, folders and
+//! projects, checklist items (with `SubmitAndNext`), and quick capture.
+//! Validation errors land in `EditingVm::error` and keep the editor open.
+
+use crux_core::Command;
+use iwilldo_domain::capture::parse_capture;
+use iwilldo_domain::ops::{
+    self, Ctx, NewProject, NewTask, Position, ProjectPatch, TaskPatch, TemplatePatch, TreePlacement,
+};
+use iwilldo_domain::{ChecklistParent, Creator, DomainResult, Id, IdSource, SpaceData, Write};
+
+use crate::Cmd;
+use crate::effects::PlatformOperation;
+use crate::event::{EditEvent, ItemRef, ListRef, RowRef, Source};
+use crate::view_model::EditKind;
+
+use super::commands::{self, set_focus};
+use super::host::{Host, commit_with};
+use super::rows::{self, Item, ListKey, Row, TaskList, row_ref};
+use super::screen::{self, Screen};
+use super::state::{Dialog, EditTarget, Editing, Focus, NewTaskAt, Pane, keys, prefs, set_flag};
+
+pub(crate) fn handle(h: &mut dyn Host, event: EditEvent) -> Cmd {
+    match event {
+        EditEvent::Submit { text } => submit(h, &text, false),
+        EditEvent::SubmitAndNext { text } => submit(h, &text, true),
+        EditEvent::Cancel => cancel(h),
+    }
+}
+
+pub(crate) fn cancel(h: &mut dyn Host) -> Cmd {
+    let ui = h.ui_mut();
+    if let Some(editing) = ui.editing.take()
+        && editing.target == EditTarget::Capture
+        && matches!(ui.dialog, Some(Dialog::Capture { .. }))
+    {
+        ui.dialog = None;
+    }
+    Cmd::done()
+}
+
+fn focused(h: &dyn Host) -> Option<Focus> {
+    if !h.ui().selection.is_empty() {
+        // The fork: O, I, E, C and Shift+T aren't available with a selection.
+        return None;
+    }
+    h.ui().focus.clone()
+}
+
+fn open(
+    h: &mut dyn Host,
+    kind: EditKind,
+    row: RowRef,
+    text: String,
+    target: EditTarget,
+    pane: Pane,
+) {
+    h.ui_mut().editing = Some(Editing {
+        kind,
+        row,
+        text,
+        error: None,
+        target,
+        pane,
+    });
+}
+
+// ───────────────────────────── opening ─────────────────────────────
+
+/// `o` / `O`: a new row next to the focused one, in the same list.
+pub(crate) fn new_next_to(h: &mut dyn Host, screen: &Screen, below: bool) {
+    let Some(focus) = focused(h) else {
+        return;
+    };
+    let Some(space) = h.space() else {
+        return;
+    };
+    let anchor = |id: Id| {
+        if below {
+            Position::After(id)
+        } else {
+            Position::Before(id)
+        }
+    };
+    let row = rows::parse(&focus.row);
+    let at = match row {
+        Some(Row::Task { id, at }) => {
+            let Some(task) = space.tasks.get(&id) else {
+                return;
+            };
+            if !commands::is_todo(space, id) {
+                return; // never on done rows
+            }
+            let section = Some(task.home.section);
+            match at {
+                TaskList::Section(_) => NewTaskAt {
+                    section,
+                    position: anchor(id),
+                    day: None,
+                    stash: None,
+                    list: rows::list_ref(ListKey::Section(task.home.section)),
+                },
+                TaskList::Day(_) | TaskList::Overdue => {
+                    let Some(day) = task.day.as_ref() else {
+                        return;
+                    };
+                    NewTaskAt {
+                        section,
+                        position: anchor(id),
+                        day: Some((day.date, anchor(id))),
+                        stash: None,
+                        list: focus.row.list.clone(),
+                    }
+                }
+                TaskList::Stash => NewTaskAt {
+                    section,
+                    position: anchor(id),
+                    day: None,
+                    stash: Some(anchor(id)),
+                    list: ListRef::Stash,
+                },
+                TaskList::Search | TaskList::Trash => return,
+            }
+        }
+        Some(Row::Template(id)) => {
+            let section = space.templates[&id].home.section;
+            NewTaskAt {
+                section: Some(section),
+                position: anchor(id),
+                day: None,
+                stash: None,
+                list: rows::list_ref(ListKey::Section(section)),
+            }
+        }
+        Some(Row::Placeholder(list)) => {
+            new_in_list(h, screen, list, focus);
+            return;
+        }
+        Some(Row::Checklist { id, parent }) => {
+            let Some(parent) = rows::checklist_parent(space, parent) else {
+                return;
+            };
+            open(
+                h,
+                EditKind::NewChecklistItem,
+                focus.row.clone(),
+                String::new(),
+                EditTarget::NewChecklistItem {
+                    parent,
+                    position: anchor(id),
+                },
+                focus.pane,
+            );
+            return;
+        }
+        Some(Row::Project(id)) if id == rows::inbox(space) => {
+            new_tree_node(
+                h,
+                &focus,
+                TreePlacement::Under {
+                    parent: None,
+                    last: false,
+                },
+                false,
+            );
+            return;
+        }
+        Some(Row::Project(id) | Row::Folder(id)) => {
+            new_tree_node(
+                h,
+                &focus,
+                TreePlacement::Beside {
+                    sibling: id,
+                    after: below,
+                },
+                false,
+            );
+            return;
+        }
+        Some(Row::TodayEntry) => {
+            let today = h.today();
+            new_in_list(h, screen, ListKey::Day(today), focus);
+            return;
+        }
+        Some(Row::StashEntry) => {
+            new_in_list(h, screen, ListKey::Stash, focus);
+            return;
+        }
+        Some(Row::Upcoming { .. }) | None => return,
+    };
+    open(
+        h,
+        EditKind::NewTask,
+        focus.row.clone(),
+        String::new(),
+        EditTarget::NewTask(at),
+        focus.pane,
+    );
+}
+
+/// A new task in a list (its placeholder): a section; a day (the inbox,
+/// scheduled); the stash (the inbox, stashed); a checklist item.
+fn new_in_list(h: &mut dyn Host, screen: &Screen, list: ListKey, focus: Focus) {
+    let _ = screen;
+    let Some(space) = h.space() else {
+        return;
+    };
+    let at = match list {
+        ListKey::Section(section) => NewTaskAt {
+            section: Some(section),
+            position: Position::Last,
+            day: None,
+            stash: None,
+            list: rows::list_ref(list),
+        },
+        ListKey::Day(date) => NewTaskAt {
+            section: None,
+            position: Position::Last,
+            day: Some((date, Position::Last)),
+            stash: None,
+            list: rows::list_ref(list),
+        },
+        ListKey::Stash => NewTaskAt {
+            section: None,
+            position: Position::Last,
+            day: None,
+            stash: Some(Position::Last),
+            list: rows::list_ref(list),
+        },
+        ListKey::Checklist(parent) => {
+            let Some(parent) = rows::checklist_parent(space, parent) else {
+                return;
+            };
+            open(
+                h,
+                EditKind::NewChecklistItem,
+                focus.row.clone(),
+                String::new(),
+                EditTarget::NewChecklistItem {
+                    parent,
+                    position: Position::Last,
+                },
+                focus.pane,
+            );
+            return;
+        }
+        _ => return,
+    };
+    open(
+        h,
+        EditKind::NewTask,
+        focus.row.clone(),
+        String::new(),
+        EditTarget::NewTask(at),
+        focus.pane,
+    );
+}
+
+/// A new project (or folder) at `placement`.
+pub(crate) fn new_tree_node(
+    h: &mut dyn Host,
+    focus: &Focus,
+    placement: TreePlacement,
+    folder: bool,
+) {
+    let (kind, target) = if folder {
+        (EditKind::NewFolder, EditTarget::NewFolder(placement))
+    } else {
+        (EditKind::NewProject, EditTarget::NewProject(placement))
+    };
+    open(
+        h,
+        kind,
+        focus.row.clone(),
+        String::new(),
+        target,
+        focus.pane,
+    );
+}
+
+pub(crate) fn new_section(
+    h: &mut dyn Host,
+    row: RowRef,
+    project: Id,
+    position: Position,
+    pane: Pane,
+) {
+    open(
+        h,
+        EditKind::NewSection,
+        row,
+        String::new(),
+        EditTarget::NewSection { project, position },
+        pane,
+    );
+}
+
+pub(crate) fn rename_section(h: &mut dyn Host, row: RowRef, section: Id, pane: Pane) {
+    let Some(title) = h
+        .space()
+        .and_then(|s| s.sections.get(&section))
+        .map(|s| s.title.clone())
+    else {
+        return;
+    };
+    open(
+        h,
+        EditKind::TreeTitle,
+        row,
+        title,
+        EditTarget::SectionTitle(section),
+        pane,
+    );
+}
+
+/// `i` / Enter: edit the focused row's title (a placeholder: a new task).
+pub(crate) fn edit_title(h: &mut dyn Host, screen: &Screen) {
+    let Some(focus) = focused(h) else {
+        return;
+    };
+    let Some(space) = h.space() else {
+        return;
+    };
+    let (kind, text, target) = match rows::parse(&focus.row) {
+        Some(Row::Task { id, at }) if at != TaskList::Trash => match space.tasks.get(&id) {
+            Some(t) => (EditKind::Title, t.title.clone(), EditTarget::TaskTitle(id)),
+            None => return,
+        },
+        Some(Row::Template(id)) => (
+            EditKind::Title,
+            space.templates[&id].title.clone(),
+            EditTarget::TemplateTitle(id),
+        ),
+        Some(Row::Checklist { id, .. }) => match space.checklist.get(&id) {
+            Some(c) => (
+                EditKind::ChecklistItem,
+                c.text.clone(),
+                EditTarget::ChecklistText(id),
+            ),
+            None => return,
+        },
+        Some(Row::Project(id)) => (
+            EditKind::TreeTitle,
+            space.projects[&id].title.clone(),
+            EditTarget::ProjectTitle(id),
+        ),
+        Some(Row::Folder(id)) => (
+            EditKind::TreeTitle,
+            space.folders[&id].title.clone(),
+            EditTarget::FolderTitle(id),
+        ),
+        Some(Row::Placeholder(list)) => {
+            new_in_list(h, screen, list, focus);
+            return;
+        }
+        _ => return,
+    };
+    open(h, kind, focus.row.clone(), text, target, focus.pane);
+}
+
+/// Shows the detail pane for `row` (leaving zen).
+pub(crate) fn show_detail(h: &mut dyn Host, row: RowRef) {
+    h.ui_mut().detail = Some(row);
+    let p = prefs(h);
+    if !p.detail_pane {
+        set_flag(h, keys::DETAIL_PANE, true);
+    }
+    if p.zen {
+        set_flag(h, keys::ZEN, false);
+    }
+}
+
+/// `e`: the detail pane, editing the description.
+pub(crate) fn edit_description(h: &mut dyn Host, screen: &Screen) {
+    let _ = screen;
+    let Some(focus) = focused(h) else {
+        return;
+    };
+    let Some(space) = h.space() else {
+        return;
+    };
+    let (text, target) = match rows::parse(&focus.row) {
+        Some(Row::Task { id, at }) if at != TaskList::Trash => match space.tasks.get(&id) {
+            Some(t) => (t.description.clone(), EditTarget::TaskDescription(id)),
+            None => return,
+        },
+        Some(Row::Template(id)) => (
+            space.templates[&id].description.clone(),
+            EditTarget::TemplateDescription(id),
+        ),
+        _ => return,
+    };
+    show_detail(h, focus.row.clone());
+    open(
+        h,
+        EditKind::Description,
+        focus.row,
+        text,
+        target,
+        Pane::Detail,
+    );
+}
+
+/// `c`: a new checklist item at the end of the task's or template's
+/// checklist (in the detail pane).
+pub(crate) fn add_checklist_item(h: &mut dyn Host, screen: &Screen) {
+    let _ = screen;
+    let Some(focus) = focused(h) else {
+        return;
+    };
+    let Some(space) = h.space() else {
+        return;
+    };
+    let (parent, detail) = match rows::parse(&focus.row) {
+        Some(Row::Task { id, at }) if at != TaskList::Trash => {
+            (ChecklistParent::Task(id), Some(focus.row.clone()))
+        }
+        Some(Row::Template(id)) => (ChecklistParent::Template(id), Some(focus.row.clone())),
+        Some(Row::Checklist { parent, .. }) => match rows::checklist_parent(space, parent) {
+            Some(p) => (p, None),
+            None => return,
+        },
+        _ => return,
+    };
+    let items = iwilldo_domain::query::checklist(space, parent);
+    let row = match items.last() {
+        Some(&last) => row_ref(ListKey::Checklist(parent.id()), Item::Checklist(last)),
+        None => row_ref(ListKey::Checklist(parent.id()), Item::Placeholder),
+    };
+    if let Some(detail) = detail {
+        show_detail(h, detail);
+    }
+    open(
+        h,
+        EditKind::NewChecklistItem,
+        row,
+        String::new(),
+        EditTarget::NewChecklistItem {
+            parent,
+            position: Position::Last,
+        },
+        Pane::Detail,
+    );
+}
+
+/// `Ctrl-a`: the quick-add line with its live preview.
+pub(crate) fn open_capture(h: &mut dyn Host) {
+    let row = RowRef {
+        list: ListRef::Tree,
+        item: ItemRef::Placeholder,
+    };
+    let pane = h.ui().focus.as_ref().map_or(Pane::Plan, |f| f.pane);
+    open(
+        h,
+        EditKind::Capture,
+        row,
+        String::new(),
+        EditTarget::Capture,
+        pane,
+    );
+    h.ui_mut().dialog = Some(Dialog::Capture {
+        text: String::new(),
+    });
+}
+
+// ───────────────────────────── submitting ─────────────────────────────
+
+/// Ids for a dry run (never written).
+struct Probe(u64);
+
+impl IdSource for Probe {
+    fn next_id(&mut self) -> Id {
+        self.0 += 1;
+        let mut unique = [0u8; 10];
+        unique[2..].copy_from_slice(&self.0.to_be_bytes());
+        Id::v7(0, unique)
+    }
+}
+
+/// Runs `op` against the current space without writing, so a validation
+/// error can show in the editor instead of a toast.
+pub(crate) fn check<T>(
+    h: &dyn Host,
+    op: impl FnOnce(&SpaceData, &mut Ctx<'_>) -> DomainResult<T>,
+) -> Result<(), String> {
+    let Some(space) = h.space() else {
+        return Err("No space".to_owned());
+    };
+    let mut ids = Probe(0);
+    let mut ctx = Ctx {
+        now_ms: h.now_ms(),
+        today: h.today(),
+        actor: Creator {
+            user: h.me(),
+            agent: None,
+        },
+        ids: &mut ids,
+    };
+    op(space, &mut ctx)
+        .map(|_| ())
+        .map_err(|e| sentence(&e.message))
+}
+
+fn sentence(message: &str) -> String {
+    match message {
+        "title is empty" | "Title is empty" => "Title can't be empty".to_owned(),
+        other => {
+            let mut chars = other.chars();
+            match chars.next() {
+                Some(c) => c.to_uppercase().chain(chars).collect(),
+                None => String::new(),
+            }
+        }
+    }
+}
+
+fn fail(h: &mut dyn Host, message: String) -> Cmd {
+    set_error(h, message);
+    Cmd::done()
+}
+
+fn set_error(h: &mut dyn Host, message: String) {
+    if let Some(editing) = h.ui_mut().editing.as_mut() {
+        editing.error = Some(message);
+    }
+}
+
+/// Validates with a dry run, then commits; the editor stays open with the
+/// error when the operation is refused.
+fn save<T: 'static>(
+    h: &mut dyn Host,
+    label: Option<String>,
+    op: impl Fn(&SpaceData, &mut Ctx<'_>) -> DomainResult<(T, Vec<Write>)> + Clone,
+) -> Option<(Option<T>, Cmd)> {
+    let probe = op.clone();
+    if let Err(message) = check(h, probe) {
+        set_error(h, message);
+        return None;
+    }
+    Some(commit_with(h, label, op))
+}
+
+fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
+    let Some(editing) = h.ui().editing.clone() else {
+        // The quick-add popup always shows its capture line.
+        if h.capture_only() {
+            return capture(h, text);
+        }
+        return Cmd::done();
+    };
+    let trimmed = text.trim().to_owned();
+    let pane = editing.pane;
+    match editing.target {
+        EditTarget::TaskTitle(id) => {
+            let patch = TaskPatch {
+                title: Some(trimmed),
+                ..TaskPatch::default()
+            };
+            {
+                let result = save(h, None, move |s, c| {
+                    Ok(((), ops::update_tasks(s, c, &[(id, patch.clone())])?))
+                });
+                finish(h, result)
+            }
+        }
+        EditTarget::TemplateTitle(id) => {
+            let patch = TemplatePatch {
+                title: Some(trimmed),
+                ..TemplatePatch::default()
+            };
+            {
+                let result = save(h, None, move |s, c| {
+                    Ok(((), ops::update_template(s, c, id, patch.clone())?))
+                });
+                finish(h, result)
+            }
+        }
+        EditTarget::TaskDescription(id) => {
+            let patch = TaskPatch {
+                description: Some(text.trim_end().to_owned()),
+                ..TaskPatch::default()
+            };
+            {
+                let result = save(h, None, move |s, c| {
+                    Ok(((), ops::update_tasks(s, c, &[(id, patch.clone())])?))
+                });
+                finish(h, result)
+            }
+        }
+        EditTarget::TemplateDescription(id) => {
+            let patch = TemplatePatch {
+                description: Some(text.trim_end().to_owned()),
+                ..TemplatePatch::default()
+            };
+            {
+                let result = save(h, None, move |s, c| {
+                    Ok(((), ops::update_template(s, c, id, patch.clone())?))
+                });
+                finish(h, result)
+            }
+        }
+        EditTarget::NewTask(at) => {
+            if trimmed.is_empty() {
+                h.ui_mut().editing = None;
+                return Cmd::done();
+            }
+            let new = NewTask {
+                title: trimmed,
+                section: at.section,
+                position: at.position,
+                day: at.day,
+                stash: at.stash,
+                ..NewTask::default()
+            };
+            let (created, cmd) = match save(h, None, move |s, c| {
+                let created = ops::create_task(s, c, new.clone())?;
+                Ok((created.id, created.writes))
+            }) {
+                Some(done) => done,
+                None => return Cmd::done(),
+            };
+            h.ui_mut().editing = None;
+            if let Some(id) = created {
+                let row = RowRef {
+                    list: at.list.clone(),
+                    item: rows::item_ref(Item::Task(id)),
+                };
+                focus_new(h, row.clone(), pane);
+                if next {
+                    let after = Position::After(id);
+                    let at = NewTaskAt {
+                        position: after,
+                        day: at.day.map(|(d, _)| (d, after)),
+                        stash: at.stash.map(|_| after),
+                        ..at
+                    };
+                    open(
+                        h,
+                        EditKind::NewTask,
+                        row,
+                        String::new(),
+                        EditTarget::NewTask(at),
+                        pane,
+                    );
+                }
+            }
+            cmd
+        }
+        EditTarget::ChecklistText(id) => {
+            if trimmed.is_empty() {
+                h.ui_mut().editing = None;
+                let before = screen::build(h);
+                let cmd = h
+                    .commit(
+                        None,
+                        Box::new(move |s, c| ops::delete_checklist_items(s, c, &[id])),
+                    )
+                    .1;
+                commands::repair(h, &before);
+                return cmd;
+            }
+            let result = save(h, None, move |s, c| {
+                Ok(((), ops::edit_checklist_item(s, c, id, &trimmed)?))
+            });
+            let cmd = match result {
+                Some((_, cmd)) => cmd,
+                None => return Cmd::done(),
+            };
+            h.ui_mut().editing = None;
+            if next
+                && let Some(parent) = h
+                    .space()
+                    .and_then(|s| s.checklist.get(&id))
+                    .map(|c| c.parent)
+            {
+                open(
+                    h,
+                    EditKind::NewChecklistItem,
+                    editing.row,
+                    String::new(),
+                    EditTarget::NewChecklistItem {
+                        parent,
+                        position: Position::After(id),
+                    },
+                    pane,
+                );
+            }
+            cmd
+        }
+        EditTarget::NewChecklistItem { parent, position } => {
+            if trimmed.is_empty() {
+                h.ui_mut().editing = None;
+                return Cmd::done();
+            }
+            let (created, cmd) = match save(h, None, move |s, c| {
+                let created = ops::add_checklist_item(s, c, parent, &trimmed, position)?;
+                Ok((created.id, created.writes))
+            }) {
+                Some(done) => done,
+                None => return Cmd::done(),
+            };
+            h.ui_mut().editing = None;
+            if let Some(id) = created {
+                let row = row_ref(ListKey::Checklist(parent.id()), Item::Checklist(id));
+                focus_new(h, row.clone(), Pane::Detail);
+                if next {
+                    open(
+                        h,
+                        EditKind::NewChecklistItem,
+                        row,
+                        String::new(),
+                        EditTarget::NewChecklistItem {
+                            parent,
+                            position: Position::After(id),
+                        },
+                        pane,
+                    );
+                }
+            }
+            cmd
+        }
+        EditTarget::ProjectTitle(id) => {
+            let patch = ProjectPatch {
+                title: Some(trimmed),
+                ..ProjectPatch::default()
+            };
+            {
+                let result = save(h, None, move |s, c| {
+                    Ok(((), ops::update_project(s, c, id, patch.clone())?))
+                });
+                finish(h, result)
+            }
+        }
+        EditTarget::FolderTitle(id) => {
+            let result = save(h, None, move |s, c| {
+                Ok(((), ops::rename_folder(s, c, id, &trimmed)?))
+            });
+            finish(h, result)
+        }
+        EditTarget::SectionTitle(id) => {
+            let result = save(h, None, move |s, c| {
+                Ok(((), ops::rename_section(s, c, id, &trimmed)?))
+            });
+            finish(h, result)
+        }
+        EditTarget::NewSection { project, position } => {
+            if trimmed.is_empty() {
+                h.ui_mut().editing = None;
+                return Cmd::done();
+            }
+            let result = save(h, Some("Added a section".to_owned()), move |s, c| {
+                let created = ops::create_section(s, c, project, &trimmed, position)?;
+                Ok((created.id, created.writes))
+            });
+            match result {
+                Some((created, cmd)) => {
+                    h.ui_mut().editing = None;
+                    if let Some(id) = created {
+                        let row = row_ref(ListKey::Section(id), Item::Placeholder);
+                        focus_new(h, row, Pane::Sources);
+                    }
+                    cmd
+                }
+                None => Cmd::done(),
+            }
+        }
+        EditTarget::NewProject(placement) | EditTarget::NewFolder(placement) => {
+            if trimmed.is_empty() {
+                h.ui_mut().editing = None;
+                return Cmd::done();
+            }
+            let folder = matches!(editing.target, EditTarget::NewFolder(_));
+            let result = save(h, None, move |s, c| {
+                let created = if folder {
+                    ops::create_folder(s, c, &trimmed, placement)?
+                } else {
+                    ops::create_project(
+                        s,
+                        c,
+                        NewProject {
+                            title: trimmed.clone(),
+                            icon: String::new(),
+                            color: None,
+                            placement,
+                        },
+                    )?
+                };
+                Ok((created.id, created.writes))
+            });
+            match result {
+                Some((created, cmd)) => {
+                    h.ui_mut().editing = None;
+                    if let Some(id) = created {
+                        let item = if folder {
+                            Item::Folder(id)
+                        } else {
+                            Item::Project(id)
+                        };
+                        focus_new(h, row_ref(ListKey::Tree, item), Pane::Sources);
+                        if !folder {
+                            commands::select_source(h, Source::Project { id: id.to_string() });
+                        }
+                    }
+                    cmd
+                }
+                None => Cmd::done(),
+            }
+        }
+        EditTarget::Capture => capture(h, text),
+    }
+}
+
+fn finish(h: &mut dyn Host, result: Option<(Option<()>, Cmd)>) -> Cmd {
+    match result {
+        Some((_, cmd)) => {
+            h.ui_mut().editing = None;
+            cmd
+        }
+        None => Cmd::done(),
+    }
+}
+
+/// Focuses a new row where it shows (else leaves the focus).
+fn focus_new(h: &mut dyn Host, row: RowRef, pane: Pane) {
+    let screen = screen::build(h);
+    if let Some(pos) = screen.find(&row, Some(pane)) {
+        h.ui_mut().selection.clear();
+        set_focus(h, Some(screen.focus_at(pos)));
+    }
+}
+
+// ───────────────────────────── capture ─────────────────────────────
+
+/// Quick capture (PLAN §5 syntax): `Event::Capture` or the capture editor.
+pub(crate) fn capture(h: &mut dyn Host, text: &str) -> Cmd {
+    let editor = h
+        .ui()
+        .editing
+        .as_ref()
+        .is_some_and(|e| e.target == EditTarget::Capture);
+    let Some(space) = h.space() else {
+        return Cmd::done();
+    };
+    let parsed = match parse_capture(text, h.today(), space) {
+        Ok(parsed) => parsed,
+        Err(e) => {
+            let message = sentence(&e.message);
+            if editor {
+                return fail(h, message);
+            }
+            h.toast(message);
+            return Cmd::done();
+        }
+    };
+    let title = parsed.title.clone();
+    let new = parsed.into_new_task();
+    let probe = new.clone();
+    if let Err(message) = check(h, move |s, c| ops::create_task(s, c, probe)) {
+        if editor {
+            return fail(h, message);
+        }
+        h.toast(message);
+        return Cmd::done();
+    }
+    let label = format!("Added “{title}”");
+    let (created, cmd) = commit_with(h, Some(label), move |s, c| {
+        let created = ops::create_task(s, c, new)?;
+        Ok((created.id, created.writes))
+    });
+    if editor {
+        h.ui_mut().editing = None;
+        h.ui_mut().dialog = None;
+    }
+    if created.is_some() && h.capture_only() {
+        return cmd.and(Command::notify_shell(PlatformOperation::CloseWindow).into());
+    }
+    cmd
+}
