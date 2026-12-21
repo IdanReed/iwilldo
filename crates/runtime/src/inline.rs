@@ -12,7 +12,7 @@ use std::path::Path;
 
 use crux_core::{Core, Request};
 use crux_http::protocol::HttpRequest;
-use iwilldo_core::{Effect, Event, IWillDo, ViewModel};
+use iwilldo_spike_core::{Effect, Event, IWillDo, ViewModel};
 
 use crate::{OnRender, RuntimeError, store::Store};
 
@@ -93,7 +93,7 @@ impl InlineRuntime {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use iwilldo_core::ListId;
+    use iwilldo_spike_core::ListId;
 
     use super::*;
 

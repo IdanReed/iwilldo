@@ -185,7 +185,7 @@ mod tests {
     use std::time::Duration;
 
     use crux_core::{Command, Request, ResolveError};
-    use iwilldo_core::{Event, ListId, StoreOperation, StoreResult, TaskRow};
+    use iwilldo_spike_core::{Event, ListId, StoreOperation, StoreResult, TaskRow};
 
     use super::*;
     use crate::store;
@@ -228,10 +228,10 @@ mod tests {
 
     /// The core's request for `op`.
     fn store_request(op: StoreOperation) -> Request<StoreOperation> {
-        let mut command: Command<iwilldo_core::Effect, Event> =
+        let mut command: Command<iwilldo_spike_core::Effect, Event> =
             Command::request_from_shell(op).then_send(|_| Event::ReplicaChanged);
         match command.effects().next().expect("one request") {
-            iwilldo_core::Effect::Store(request) => request,
+            iwilldo_spike_core::Effect::Store(request) => request,
             other => panic!("expected a Store request, got {other:?}"),
         }
     }

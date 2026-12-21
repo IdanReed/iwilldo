@@ -1,6 +1,6 @@
 [package]
 name = "iwilldo-core"
-description = "Crux app core: events, command set, model, view models and effects. Shells render ViewModels and perform effects; all behaviour lives here. (M0: the S2 spike core.)"
+description = "Crux app core: events, the command set, model, view models and effects. Shells render ViewModels and perform effects; all behaviour lives here."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,10 +11,10 @@ license.workspace = true
 facet_typegen = ["crux_core/facet_typegen", "crux_http/facet_typegen"]
 
 [dependencies]
+iwilldo-domain = { path = "../domain" }
+iwilldo-sync = { path = "../sync" }
 # Exact pins: docs/adr/0001-toolchain-and-pins.md
 crux_core = "=0.20.0"
-# Not used directly (reached via `crux_core::macros`); pinned so the lock
-# can't drift from the version crux_core 0.20.0 shipped with.
 crux_macros = "=0.10.1"
 crux_http = { version = "=0.20.0", default-features = false }
 facet = "=0.46.5"
@@ -23,6 +23,7 @@ serde_json = "1.0"
 
 [dev-dependencies]
 crux_core = { version = "=0.20.0", features = ["testing"] }
+insta = { version = "1", features = ["json"] }
 
 [lints]
 workspace = true

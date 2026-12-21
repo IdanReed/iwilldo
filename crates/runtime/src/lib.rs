@@ -1,7 +1,7 @@
 //! `iwilldo-runtime`: the desktop runtime every desktop process runs on (the
 //! TUI, the GUI, `iwilldo add`, tests).
 //!
-//! It runs [`iwilldo_core::IWillDo`] in process (crux's [`Core`], no FFI) and
+//! It runs [`iwilldo_spike_core::IWillDo`] in process (crux's [`Core`], no FFI) and
 //! performs every effect once:
 //!
 //! - `Store` on rusqlite ([`store`]), at the profile's shared replica
@@ -34,7 +34,7 @@ use std::{
 
 use crux_core::{Core, Request};
 use crux_http::protocol::{HttpRequest, HttpResult};
-use iwilldo_core::{Effect, Event, IWillDo, StoreOperation, StoreResult, ViewModel};
+use iwilldo_spike_core::{Effect, Event, IWillDo, StoreOperation, StoreResult, ViewModel};
 
 pub use inline::InlineRuntime;
 pub use lock::SyncLock;

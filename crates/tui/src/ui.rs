@@ -3,7 +3,7 @@
 //! beyond red for problems).
 
 use iwilldo_config::Keymap;
-use iwilldo_core::{CommandId, ListVm};
+use iwilldo_spike_core::{CommandId, ListVm};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -135,7 +135,7 @@ fn help(keymap: &Keymap) -> String {
 
 #[cfg(test)]
 mod tests {
-    use iwilldo_core::{ListId, TaskVm, ViewModel};
+    use iwilldo_spike_core::{ListId, TaskVm, ViewModel};
     use ratatui::{Terminal, backend::TestBackend};
 
     use super::*;

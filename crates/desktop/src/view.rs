@@ -19,7 +19,7 @@ use gpui_component::{
     ActiveTheme,
     input::{Input, InputEvent, InputState},
 };
-use iwilldo_core::{Event, ListId, ListVm, TaskVm, ViewModel};
+use iwilldo_spike_core::{Event, ListId, ListVm, TaskVm, ViewModel};
 
 use crate::keymap::{LISTS_CONTEXT, RunCommand};
 

@@ -15,9 +15,9 @@ use gpui::{
     VisualTestContext, point, px,
 };
 use iwilldo_config::Keymap;
-use iwilldo_core::{Event, ListId, ViewModel};
 use iwilldo_desktop::{CoreLink, TasksView, keymap};
 use iwilldo_runtime::InlineRuntime;
+use iwilldo_spike_core::{Event, ListId, ViewModel};
 
 /// The core behind the view, recording every event the view sends.
 struct Recorder {

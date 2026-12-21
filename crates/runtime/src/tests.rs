@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use iwilldo_core::{Event, ListId, ViewModel};
+use iwilldo_spike_core::{Event, ListId, ViewModel};
 
 use crate::Runtime;
 

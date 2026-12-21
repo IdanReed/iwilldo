@@ -10,7 +10,7 @@ name = "iwilldo"
 path = "src/main.rs"
 
 [dependencies]
-iwilldo-core = { path = "../core" }
+iwilldo-spike-core = { path = "../spike" }
 iwilldo-runtime = { path = "../runtime" }
 iwilldo-config = { path = "../config" }
 # Exact pins: docs/adr/0001-toolchain-and-pins.md

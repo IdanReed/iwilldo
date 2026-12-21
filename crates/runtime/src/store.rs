@@ -11,7 +11,7 @@
 
 use std::{path::Path, time::Duration};
 
-use iwilldo_core::{ListId, StoreOperation, StoreResult, TaskRow};
+use iwilldo_spike_core::{ListId, StoreOperation, StoreResult, TaskRow};
 use rusqlite::{Connection, TransactionBehavior, params};
 
 /// How long a statement waits for another process's lock before failing.

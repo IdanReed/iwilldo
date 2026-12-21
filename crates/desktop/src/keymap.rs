@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate};
 use iwilldo_config::Keymap;
-use iwilldo_core::CommandId;
+use iwilldo_spike_core::CommandId;
 
 /// The key context of the task lists. Bindings apply only there, so typing
 /// in the add input never triggers a command.

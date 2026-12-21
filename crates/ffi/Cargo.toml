@@ -26,12 +26,12 @@ required-features = ["codegen"]
 facet_typegen = [
   "crux_core/facet_typegen",
   "crux_http/facet_typegen",
-  "iwilldo-core/facet_typegen",
+  "iwilldo-spike-core/facet_typegen",
 ]
 codegen = ["facet_typegen", "dep:facet_generate", "dep:serde_json"]
 
 [dependencies]
-iwilldo-core = { path = "../core" }
+iwilldo-spike-core = { path = "../spike" }
 # Exact pins: docs/adr/0001-toolchain-and-pins.md.
 # `boltffi` must equal the CLI version in nix/boltffi.nix (flake check
 # `boltffi-version-pin`).

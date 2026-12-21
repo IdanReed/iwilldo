@@ -11,7 +11,7 @@
 //! read field and variant names from it (Idid docs/ios.md, "Codegen").
 //!
 //! It registers `iwilldo_ffi::Effect` (what crosses the FFI), not
-//! `iwilldo_core::Effect`, so the Rust-handled `Store` gets no foreign type.
+//! `iwilldo_spike_core::Effect`, so the Rust-handled `Store` gets no foreign type.
 //!
 //! facet_generate doesn't escape Swift keywords, so `swift` refuses to write
 //! types whose case or field names would be one (`Event::Import` would become
@@ -45,8 +45,8 @@ fn main() -> ExitCode {
 fn types() -> Result<CodeGenerator, Box<dyn Error>> {
     let mut registry = TypeRegistry::new();
     iwilldo_ffi::Effect::register_types(&mut registry)?
-        .register_type::<iwilldo_core::Event>()?
-        .register_type::<iwilldo_core::ViewModel>()?;
+        .register_type::<iwilldo_spike_core::Event>()?
+        .register_type::<iwilldo_spike_core::ViewModel>()?;
     Ok(registry.build()?)
 }
 

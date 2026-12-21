@@ -4,7 +4,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use iwilldo_config::Keymap;
-use iwilldo_core::{Event, ListId, ViewModel};
+use iwilldo_spike_core::{Event, ListId, ViewModel};
 
 use crate::keys::key_string;
 
@@ -91,7 +91,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use iwilldo_core::CommandId;
+    use iwilldo_spike_core::CommandId;
 
     use super::*;
 

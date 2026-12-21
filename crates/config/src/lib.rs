@@ -9,7 +9,7 @@
 //! ```
 //!
 //! `[keymap]` maps key strings to the core's command set
-//! ([`iwilldo_core::CommandId`], by its serde name), on top of the defaults
+//! ([`iwilldo_spike_core::CommandId`], by its serde name), on top of the defaults
 //! (the fork's shortcuts for the spike's commands). Key strings are
 //! `modifier-…-key`, with modifiers `ctrl`, `alt`, `shift`, `super` and a key
 //! that is one character or a named key (`space`, `enter`, `up`, `f1`, …),
@@ -24,7 +24,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use iwilldo_core::CommandId;
+use iwilldo_spike_core::CommandId;
 use serde::Deserialize;
 
 pub use key::{KeyError, canonical_key};

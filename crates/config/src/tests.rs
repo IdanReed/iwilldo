@@ -1,4 +1,4 @@
-use iwilldo_core::CommandId;
+use iwilldo_spike_core::CommandId;
 
 use crate::{Issue, KeyError, Keymap, canonical_key, command_names, load, parse, parse_command};
 

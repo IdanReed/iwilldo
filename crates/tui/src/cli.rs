@@ -18,8 +18,8 @@ use crossterm::{
     execute,
     terminal::supports_keyboard_enhancement,
 };
-use iwilldo_core::{Event, ListId, ViewModel};
 use iwilldo_runtime::Runtime;
+use iwilldo_spike_core::{Event, ListId, ViewModel};
 
 use crate::{
     app::{Action, App},

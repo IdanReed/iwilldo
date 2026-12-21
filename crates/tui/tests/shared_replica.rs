@@ -21,8 +21,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use iwilldo_core::{Event, ListId, ViewModel};
 use iwilldo_runtime::Runtime;
+use iwilldo_spike_core::{Event, ListId, ViewModel};
 
 const IWILLDO: &str = env!("CARGO_BIN_EXE_iwilldo");
 const DEADLINE: Duration = Duration::from_secs(1);
