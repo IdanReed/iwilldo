@@ -1005,3 +1005,156 @@ async fn malformed_requests_answer_like_the_fork() {
     let no_token = transport::post(&m, &headers(None, ACCEPT, "application/json"), b"").await;
     assert!(no_token.body.contains("FST_ERR_CTP_EMPTY_JSON_BODY"));
 }
+
+/// `n` inbox tasks titled `<prefix>NNN`, created through MCP; their ids.
+async fn many_tasks(m: &Memory, prefix: &str, n: usize, extra: Value) -> Vec<String> {
+    let mut ids = Vec::new();
+    for chunk in (0..n).collect::<Vec<_>>().chunks(100) {
+        let tasks: Vec<Value> = chunk
+            .iter()
+            .map(|i| {
+                let mut t = extra.clone();
+                t["title"] = json!(format!("{prefix}{i:03}"));
+                t
+            })
+            .collect();
+        let text = ok(m, "owner", "create_tasks", json!({ "tasks": tasks })).await;
+        for i in chunk {
+            ids.push(id_of(&text, &format!("{prefix}{i:03}")));
+        }
+    }
+    ids
+}
+
+/// Writes registers straight into the space (shapes MCP can't make).
+fn poke(m: &Memory, writes: Vec<iwilldo_domain::Write>) {
+    let id = m.space_id();
+    m.spaces
+        .lock()
+        .unwrap()
+        .get_mut(&id)
+        .unwrap()
+        .apply(&writes);
+}
+
+fn task_write(id: &str, field: iwilldo_domain::TaskField) -> iwilldo_domain::Write {
+    iwilldo_domain::Write {
+        id: id.parse().unwrap(),
+        field: iwilldo_domain::Field::Task(field),
+    }
+}
+
+/// `mcp/views.test.ts:43`: the stash shows its todo tasks, done entries
+/// before them don't count against the 100, and entries sharing a key all
+/// show.
+#[tokio::test]
+async fn stash_paging_keeps_entries_that_share_a_key() {
+    let m = Memory::new(today());
+    let done = many_tasks(&m, "d", 199, json!({"stash": true})).await;
+    let todo = many_tasks(&m, "t", 2, json!({"stash": true})).await;
+    let mut writes = Vec::new();
+    for (i, id) in done.iter().enumerate() {
+        writes.push(task_write(
+            id,
+            iwilldo_domain::TaskField::State(iwilldo_domain::TaskState::Done),
+        ));
+        writes.push(task_write(
+            id,
+            iwilldo_domain::TaskField::Stash(Some(format!("a{i:03}"))),
+        ));
+    }
+    for id in &todo {
+        writes.push(task_write(
+            id,
+            iwilldo_domain::TaskField::Stash(Some("x".into())),
+        ));
+    }
+    poke(&m, writes);
+    let agenda = ok(
+        &m,
+        "owner",
+        "get_agenda",
+        json!({"from": "2026-12-03", "to": "2026-12-03", "includeOverdue": false}),
+    )
+    .await;
+    let stash: Vec<&str> = agenda
+        .lines()
+        .skip_while(|l| *l != "## Stash")
+        .skip(1)
+        .collect();
+    assert_eq!(stash.len(), 2, "{agenda}");
+    assert!(stash.iter().all(|l| l.starts_with("- [ ] t00")));
+
+    // A 101st todo task: the first 100 and a more-line.
+    many_tasks(&m, "s", 101, json!({"stash": true})).await;
+    let agenda = ok(
+        &m,
+        "owner",
+        "get_agenda",
+        json!({"from": "2026-12-03", "to": "2026-12-03", "includeOverdue": false}),
+    )
+    .await;
+    let stash: Vec<&str> = agenda
+        .lines()
+        .skip_while(|l| *l != "## Stash")
+        .skip(1)
+        .collect();
+    assert_eq!(stash.len(), 101);
+    assert_eq!(
+        stash[100],
+        "- …more stash tasks after the first 100 (use search to find one)"
+    );
+}
+
+/// `sectionsTasks.test.ts:862` and `:913`: overdue tasks come by date then
+/// id, page past 100 with a more-line, and a missing (trashed) task on the
+/// same date doesn't hide the others.
+#[tokio::test]
+async fn overdue_tasks_by_date_then_id_with_a_more_line() {
+    let m = Memory::new(today());
+    let late = many_tasks(&m, "o", 101, json!({"date": "2026-11-30"})).await;
+    let later = many_tasks(&m, "p", 1, json!({"date": "2026-12-01"})).await;
+    let upcoming = many_tasks(&m, "u", 1, json!({"date": "2026-12-05"})).await;
+    let agenda = ok(
+        &m,
+        "owner",
+        "get_agenda",
+        json!({"from": "2026-12-02", "to": "2026-12-02", "includeStash": false}),
+    )
+    .await;
+    let overdue: Vec<&str> = agenda
+        .lines()
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .collect();
+    assert_eq!(overdue.len(), 101);
+    assert_eq!(
+        overdue[100],
+        "- …more overdue tasks (call again with a later `from` or reschedule these to see the rest)"
+    );
+    let mut by_id = late.clone();
+    by_id.sort();
+    let shown: Vec<String> = overdue[..100].iter().map(|l| id_of(l, &l[6..10])).collect();
+    assert_eq!(shown, by_id[..100]);
+    assert!(!agenda.contains(&upcoming[0]));
+
+    // Trash two of a date's tasks: the rest of that date and the next show.
+    ok(
+        &m,
+        "owner",
+        "delete_tasks",
+        json!({"ids": [by_id[0], by_id[1]]}),
+    )
+    .await;
+    let agenda = ok(
+        &m,
+        "owner",
+        "get_agenda",
+        json!({"from": "2026-12-02", "to": "2026-12-02", "includeStash": false}),
+    )
+    .await;
+    assert!(!agenda.contains(&by_id[0]) && !agenda.contains(&by_id[1]));
+    assert!(agenda.contains(&by_id[2]) && agenda.contains(&by_id[100]));
+    assert!(agenda.contains(&later[0]));
+    assert!(!agenda.contains("more overdue"));
+}
