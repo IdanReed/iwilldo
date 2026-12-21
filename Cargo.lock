@@ -4361,18 +4361,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "iwilldo-spike-core"
-version = "0.1.0"
-dependencies = [
- "crux_core",
- "crux_http",
- "crux_macros",
- "facet",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "iwilldo-store"
 version = "0.1.0"
 dependencies = [
