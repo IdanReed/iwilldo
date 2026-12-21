@@ -262,7 +262,11 @@ pub mod memory {
                 .collect())
         }
 
-        async fn read_space(&self, caller: &Caller, space: SpaceId) -> Result<SpaceData, ApiFailure> {
+        async fn read_space(
+            &self,
+            caller: &Caller,
+            space: SpaceId,
+        ) -> Result<SpaceData, ApiFailure> {
             self.member(caller, space)
         }
 

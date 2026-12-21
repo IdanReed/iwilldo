@@ -403,9 +403,11 @@ async fn write_and_read<B: Backend>(
     + 'static,
 ) -> Result<Task, Answer> {
     let outcome = backend
-        .write_space(caller, space, move |data: &SpaceData, ctx: &mut iwilldo_domain::ops::Ctx| {
-            Ok(op(data, ctx))
-        })
+        .write_space(
+            caller,
+            space,
+            move |data: &SpaceData, ctx: &mut iwilldo_domain::ops::Ctx| Ok(op(data, ctx)),
+        )
         .await
         .map_err(|f| from_failure(&f, fallback))?;
     let id = outcome?;
@@ -437,35 +439,42 @@ async fn move_task<B: Backend>(
     placement: &Placement,
 ) -> Answer {
     let (task, section, placement) = (task.to_owned(), section.to_owned(), placement.clone());
-    let result = write_and_read(backend, caller, space, "Failed to move task", move |data, ctx| {
-        let fail = |a: Answer| (Err(a), Vec::new());
-        let Some(t) = live_task(data, &task) else {
-            return fail(not_found("Task"));
-        };
-        if t.state == TaskState::Done {
-            return fail(conflict("Completed tasks cannot be moved"));
-        }
-        let Some(section) = section
-            .parse::<Id>()
-            .ok()
-            .filter(|s| data.sections.contains_key(s))
-        else {
-            return fail(not_found("Project section"));
-        };
-        let at = match crate::mcp::tools::position(Some(&placement)) {
-            Ok(at) => at,
-            Err(_) => return fail(conflict(ANCHOR)),
-        };
-        if let iwilldo_domain::ops::Position::Before(a) | iwilldo_domain::ops::Position::After(a) = at
-            && a == t.id
-        {
-            return fail(conflict(ANCHOR));
-        }
-        match iwilldo_domain::ops::move_to_section(data, ctx, &[t.id], section, at) {
-            Ok(writes) => (Ok(t.id), writes),
-            Err(e) => fail(domain_answer(e)),
-        }
-    })
+    let result = write_and_read(
+        backend,
+        caller,
+        space,
+        "Failed to move task",
+        move |data, ctx| {
+            let fail = |a: Answer| (Err(a), Vec::new());
+            let Some(t) = live_task(data, &task) else {
+                return fail(not_found("Task"));
+            };
+            if t.state == TaskState::Done {
+                return fail(conflict("Completed tasks cannot be moved"));
+            }
+            let Some(section) = section
+                .parse::<Id>()
+                .ok()
+                .filter(|s| data.sections.contains_key(s))
+            else {
+                return fail(not_found("Project section"));
+            };
+            let at = match crate::mcp::tools::position(Some(&placement)) {
+                Ok(at) => at,
+                Err(_) => return fail(conflict(ANCHOR)),
+            };
+            if let iwilldo_domain::ops::Position::Before(a)
+            | iwilldo_domain::ops::Position::After(a) = at
+                && a == t.id
+            {
+                return fail(conflict(ANCHOR));
+            }
+            match iwilldo_domain::ops::move_to_section(data, ctx, &[t.id], section, at) {
+                Ok(writes) => (Ok(t.id), writes),
+                Err(e) => fail(domain_answer(e)),
+            }
+        },
+    )
     .await;
     match result {
         Ok(task) => ok(&TaskBody {
@@ -571,7 +580,9 @@ async fn section_items<B: Backend>(
         list.todo
             .iter()
             .filter_map(|item| match item {
-                SectionItem::Task(id) => data.tasks.get(id).map(|t| PublicItem::Task(public_task(t))),
+                SectionItem::Task(id) => {
+                    data.tasks.get(id).map(|t| PublicItem::Task(public_task(t)))
+                }
                 SectionItem::Template(id) => data
                     .templates
                     .get(id)
@@ -596,7 +607,15 @@ async fn move_endpoint<B: Backend>(
     headers: HeaderMap,
     body: Bytes,
 ) -> Answer {
-    space_route(b.as_ref(), &headers, &space, Route::Move { task }, None, &body).await
+    space_route(
+        b.as_ref(),
+        &headers,
+        &space,
+        Route::Move { task },
+        None,
+        &body,
+    )
+    .await
 }
 
 async fn schedule_endpoint<B: Backend>(
@@ -605,7 +624,15 @@ async fn schedule_endpoint<B: Backend>(
     headers: HeaderMap,
     body: Bytes,
 ) -> Answer {
-    space_route(b.as_ref(), &headers, &space, Route::Schedule { task }, None, &body).await
+    space_route(
+        b.as_ref(),
+        &headers,
+        &space,
+        Route::Schedule { task },
+        None,
+        &body,
+    )
+    .await
 }
 
 async fn day_items_endpoint<B: Backend>(
@@ -632,7 +659,10 @@ async fn section_items_endpoint<B: Backend>(
 pub fn router_with<B: Backend>(backend: std::sync::Arc<B>) -> Router {
     Router::new()
         .route("/spaces", get(spaces_endpoint::<B>))
-        .route("/spaces/{space}/tasks/{task}/move", post(move_endpoint::<B>))
+        .route(
+            "/spaces/{space}/tasks/{task}/move",
+            post(move_endpoint::<B>),
+        )
         .route(
             "/spaces/{space}/tasks/{task}/schedule",
             post(schedule_endpoint::<B>),

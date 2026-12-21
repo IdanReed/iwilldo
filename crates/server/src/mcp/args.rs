@@ -459,7 +459,10 @@ mod tests {
     #[test]
     fn the_forks_captured_validation_texts() {
         assert_eq!(
-            check("update_tasks", json!({"updates": [{"id": "x", "assignee": "not-an-email"}]})),
+            check(
+                "update_tasks",
+                json!({"updates": [{"id": "x", "assignee": "not-an-email"}]})
+            ),
             Err("Invalid email address at updates[0].assignee".into())
         );
         assert_eq!(
@@ -488,8 +491,13 @@ mod tests {
             Ok(json!({"query": "milk", "limit": 20}))
         );
         assert_eq!(
-            check("get_agenda", json!({"from": "2026-12-01", "to": "2026-12-02"})),
-            Ok(json!({"from": "2026-12-01", "to": "2026-12-02", "includeOverdue": true, "includeStash": true, "includeDone": false}))
+            check(
+                "get_agenda",
+                json!({"from": "2026-12-01", "to": "2026-12-02"})
+            ),
+            Ok(
+                json!({"from": "2026-12-01", "to": "2026-12-02", "includeOverdue": true, "includeStash": true, "includeDone": false})
+            )
         );
         assert_eq!(
             check(

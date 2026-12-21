@@ -53,7 +53,13 @@ fn id_of(text: &str, title: &str) -> String {
     text[at + needle.len()..at + needle.len() + 36].to_owned()
 }
 
-async fn route(m: &Memory, token: Option<&str>, r: Route, query: Option<&str>, body: Value) -> Answer {
+async fn route(
+    m: &Memory,
+    token: Option<&str>,
+    r: Route,
+    query: Option<&str>,
+    body: Value,
+) -> Answer {
     let space = m.space_id().to_string();
     let bytes = if body.is_null() {
         Vec::new()
@@ -109,17 +115,31 @@ async fn fixture(m: &Memory) -> Fixture {
     .await;
     let (a, b, c) = (id_of(&tasks, "A"), id_of(&tasks, "B"), id_of(&tasks, "C"));
     let (done_old, done_new) = (id_of(&tasks, "Done old"), id_of(&tasks, "Done new"));
-    mcp(m, "update_tasks", json!({"updates": [{"id": done_old, "state": "done"}]})).await;
+    mcp(
+        m,
+        "update_tasks",
+        json!({"updates": [{"id": done_old, "state": "done"}]}),
+    )
+    .await;
     m.tick(1000);
-    mcp(m, "update_tasks", json!({"updates": [{"id": done_new, "state": "done"}]})).await;
+    mcp(
+        m,
+        "update_tasks",
+        json!({"updates": [{"id": done_new, "state": "done"}]}),
+    )
+    .await;
     // B becomes a template in its place.
     let caller = m.caller("owner");
     let b_id: iwilldo_domain::Id = b.parse().unwrap();
     let template = m
-        .write_space(&caller, m.space_id(), move |data: &SpaceData, ctx: &mut Ctx| {
-            let created = ops::convert_to_template(data, ctx, b_id, "FREQ=WEEKLY;INTERVAL=1")?;
-            Ok((created.id, created.writes))
-        })
+        .write_space(
+            &caller,
+            m.space_id(),
+            move |data: &SpaceData, ctx: &mut Ctx| {
+                let created = ops::convert_to_template(data, ctx, b_id, "FREQ=WEEKLY;INTERVAL=1")?;
+                Ok((created.id, created.writes))
+            },
+        )
         .await
         .unwrap()
         .to_string();
@@ -143,7 +163,10 @@ async fn lists_todo_tasks_and_templates_as_items_or_done_tasks_only() {
         section: f.section_1.clone(),
     };
     let todo = route(&m, Some("owner"), section, None, Value::Null).await;
-    assert_eq!(ids(&todo, "items"), [f.a.clone(), f.template.clone(), f.c.clone()]);
+    assert_eq!(
+        ids(&todo, "items"),
+        [f.a.clone(), f.template.clone(), f.c.clone()]
+    );
     let doc: Value = serde_json::from_str(&todo.body).unwrap();
     let types: Vec<&str> = doc["items"]
         .as_array()
@@ -155,15 +178,31 @@ async fn lists_todo_tasks_and_templates_as_items_or_done_tasks_only() {
     let template = &doc["items"][1];
     assert_eq!(template["repeatRule"], "FREQ=WEEKLY;INTERVAL=1");
     assert!(template.get("time").is_none() && template.get("durationMinutes").is_none());
-    let task = &doc["items"][0];
-    let keys: Vec<&str> = task.as_object().unwrap().keys().map(String::as_str).collect();
-    assert_eq!(
-        keys,
-        [
-            "type", "id", "title", "state", "projectSectionId", "nature", "createdBy",
-            "createdByAgent", "createdAt", "lastToggledAt", "scheduledDate", "assignee"
-        ]
-    );
+    // The fork's key order (zod's response schema), on the wire.
+    let first = &todo.body[..todo.body.find('}').unwrap()];
+    let positions: Vec<usize> = [
+        "type",
+        "id",
+        "title",
+        "state",
+        "projectSectionId",
+        "nature",
+        "createdBy",
+        "createdByAgent",
+        "createdAt",
+        "lastToggledAt",
+        "scheduledDate",
+        "assignee",
+    ]
+    .iter()
+    .map(|key| {
+        first
+            .find(&format!("\"{key}\":"))
+            .unwrap_or_else(|| panic!("{key}"))
+    })
+    .collect();
+    assert!(positions.windows(2).all(|w| w[0] < w[1]), "{first}");
+    assert!(!first.contains("scheduledTime") && !first.contains("durationMinutes"));
 
     let done = route(
         &m,
@@ -189,7 +228,10 @@ async fn lists_todo_tasks_and_templates_as_items_or_done_tasks_only() {
     .await;
     assert_eq!(
         (missing.status, missing.body.as_str()),
-        (404, r#"{"code":"NOT_FOUND","message":"Project section not found"}"#)
+        (
+            404,
+            r#"{"code":"NOT_FOUND","message":"Project section not found"}"#
+        )
     );
 }
 
@@ -217,7 +259,10 @@ async fn moves_tasks_using_id_based_placement_and_rejects_outside_anchors() {
         Value::Null,
     )
     .await;
-    assert_eq!(ids(&section, "items"), [f.a.clone(), f.c.clone(), f.template.clone()]);
+    assert_eq!(
+        ids(&section, "items"),
+        [f.a.clone(), f.c.clone(), f.template.clone()]
+    );
 
     let first = route(
         &m,
@@ -266,17 +311,25 @@ async fn moves_tasks_using_id_based_placement_and_rejects_outside_anchors() {
     .await;
     assert_eq!(
         (done.status, done.body.as_str()),
-        (409, r#"{"code":"CONFLICT","message":"Completed tasks cannot be moved"}"#)
+        (
+            409,
+            r#"{"code":"CONFLICT","message":"Completed tasks cannot be moved"}"#
+        )
     );
     let no_task = route(
         &m,
         Some("owner"),
-        Route::Move { task: "nope".into() },
+        Route::Move {
+            task: "nope".into(),
+        },
         None,
         json!({"projectSectionId": f.section_2, "placement": {"kind": "last"}}),
     )
     .await;
-    assert_eq!(no_task.body, r#"{"code":"NOT_FOUND","message":"Task not found"}"#);
+    assert_eq!(
+        no_task.body,
+        r#"{"code":"NOT_FOUND","message":"Task not found"}"#
+    );
     let no_section = route(
         &m,
         Some("owner"),
@@ -319,20 +372,36 @@ async fn schedules_positions_and_reschedules_a_task() {
         let date = date.to_owned();
         let m = &m;
         async move {
-            route(m, Some("owner"), Route::DayItems { date }, query, Value::Null).await
+            route(
+                m,
+                Some("owner"),
+                Route::DayItems { date },
+                query,
+                Value::Null,
+            )
+            .await
         }
     };
-    assert_eq!(ids(&day("2026-07-22", None).await, "items"), [f.a.clone(), f.c.clone()]);
+    assert_eq!(
+        ids(&day("2026-07-22", None).await, "items"),
+        [f.a.clone(), f.c.clone()]
+    );
     schedule(&f.done_new, json!({"date": "2026-07-22"})).await;
     assert_eq!(
         ids(&day("2026-07-22", Some("state=done")).await, "items"),
-        [f.done_new.clone()]
+        vec![f.done_new.clone()]
     );
     assert_eq!(day("2026-07-24", None).await.body, r#"{"items":[]}"#);
 
     schedule(&f.a, json!({"date": "2026-07-23"})).await;
-    assert_eq!(ids(&day("2026-07-22", None).await, "items"), [f.c.clone()]);
-    assert_eq!(ids(&day("2026-07-23", None).await, "items"), [f.a.clone()]);
+    assert_eq!(
+        ids(&day("2026-07-22", None).await, "items"),
+        vec![f.c.clone()]
+    );
+    assert_eq!(
+        ids(&day("2026-07-23", None).await, "items"),
+        vec![f.a.clone()]
+    );
 
     let anchor_elsewhere = schedule(
         &f.c,
@@ -341,7 +410,10 @@ async fn schedules_positions_and_reschedules_a_task() {
     .await;
     assert_eq!(anchor_elsewhere.status, 409);
     let missing = schedule("nope", json!({"date": "2026-07-23"})).await;
-    assert_eq!(missing.body, r#"{"code":"NOT_FOUND","message":"Task not found"}"#);
+    assert_eq!(
+        missing.body,
+        r#"{"code":"NOT_FOUND","message":"Task not found"}"#
+    );
 }
 
 /// `e2e/tasks.test.ts:307`: the project's default assignee is applied when
@@ -354,19 +426,23 @@ async fn scheduling_applies_the_default_assignee_and_answers_with_it() {
     let caller = m.caller("owner");
     let partner = m.caller("partner").user();
     let section: iwilldo_domain::Id = f.section_1.parse().unwrap();
-    m.write_space(&caller, m.space_id(), move |data: &SpaceData, ctx: &mut Ctx| {
-        let project = data.sections[&section].project;
-        let writes = ops::update_project(
-            data,
-            ctx,
-            project,
-            ops::ProjectPatch {
-                default_assignee: Some(Some(partner)),
-                ..Default::default()
-            },
-        )?;
-        Ok(((), writes))
-    })
+    m.write_space(
+        &caller,
+        m.space_id(),
+        move |data: &SpaceData, ctx: &mut Ctx| {
+            let project = data.sections[&section].project;
+            let writes = ops::update_project(
+                data,
+                ctx,
+                project,
+                ops::ProjectPatch {
+                    default_assignee: Some(Some(partner)),
+                    ..Default::default()
+                },
+            )?;
+            Ok(((), writes))
+        },
+    )
     .await
     .unwrap();
     let scheduled = route(
@@ -400,15 +476,35 @@ async fn lists_spaces_and_guards_every_route() {
     let refused = list_spaces(&m, &auth(None)).await;
     assert_eq!(
         (refused.status, refused.body.as_str()),
-        (401, r#"{"code":"UNAUTHORIZED","message":"A valid bearer token is required"}"#)
+        (
+            401,
+            r#"{"code":"UNAUTHORIZED","message":"A valid bearer token is required"}"#
+        )
     );
     // Validation answers before the missing token (the fork's pipeline).
-    let invalid = route(&m, None, Route::Schedule { task: "x".into() }, None, json!({"date": "x"})).await;
+    let invalid = route(
+        &m,
+        None,
+        Route::Schedule { task: "x".into() },
+        None,
+        json!({"date": "x"}),
+    )
+    .await;
     assert_eq!(
         (invalid.status, invalid.body.as_str()),
-        (400, r#"{"code":"BAD_REQUEST","message":"body/date Invalid ISO date"}"#)
+        (
+            400,
+            r#"{"code":"BAD_REQUEST","message":"body/date Invalid ISO date"}"#
+        )
     );
-    let valid = route(&m, None, Route::Schedule { task: "x".into() }, None, json!({"date": "2026-07-01"})).await;
+    let valid = route(
+        &m,
+        None,
+        Route::Schedule { task: "x".into() },
+        None,
+        json!({"date": "2026-07-01"}),
+    )
+    .await;
     assert_eq!(valid.status, 401);
     // A valid token's space is checked before validation.
     let elsewhere = space_route(
@@ -438,7 +534,10 @@ async fn lists_spaces_and_guards_every_route() {
     .await;
     assert_eq!(
         (forbidden.status, forbidden.body.as_str()),
-        (403, r#"{"code":"FORBIDDEN","message":"You do not have access to this space"}"#)
+        (
+            403,
+            r#"{"code":"FORBIDDEN","message":"You do not have access to this space"}"#
+        )
     );
     let bad_json = space_route(
         &m,

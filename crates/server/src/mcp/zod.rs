@@ -288,7 +288,9 @@ fn run(schema: &Schema, input: Option<&Value>, issues: &mut Vec<Issue>) -> Optio
             }
         },
         Schema::Enum(values) => match input {
-            Some(Value::String(s)) if values.contains(&s.as_str()) => Some(Value::String(s.clone())),
+            Some(Value::String(s)) if values.contains(&s.as_str()) => {
+                Some(Value::String(s.clone()))
+            }
             _ => {
                 let message = if values.len() == 1 {
                     format!("Invalid input: expected \"{}\"", values[0])
@@ -447,8 +449,10 @@ fn run(schema: &Schema, input: Option<&Value>, issues: &mut Vec<Issue>) -> Optio
             match chosen {
                 Some((_, schema)) => run(schema, input, issues),
                 None => {
-                    let expected: Vec<String> =
-                        options.iter().map(|(name, _)| format!("'{name}'")).collect();
+                    let expected: Vec<String> = options
+                        .iter()
+                        .map(|(name, _)| format!("'{name}'"))
+                        .collect();
                     let mut issue = Issue::new(
                         format!(
                             "Invalid discriminator value. Expected {}",
@@ -585,7 +589,10 @@ mod tests {
             message(&n, json!({"limit": 1.5})),
             "Invalid input: expected int, received number at limit"
         );
-        assert_eq!(parse(&n, Some(&json!({}))).unwrap(), Some(json!({"limit": 20})));
+        assert_eq!(
+            parse(&n, Some(&json!({}))).unwrap(),
+            Some(json!({"limit": 20}))
+        );
     }
 
     #[test]
@@ -620,14 +627,27 @@ mod tests {
         for ok in ["2024-02-29", "2000-02-29", "0000-02-29", "2026-12-31"] {
             assert!(is_iso_date(ok), "{ok}");
         }
-        for bad in ["1900-02-29", "2026-02-29", "2026-13-01", "2026-1-01", "２０２６-01-01"] {
+        for bad in [
+            "1900-02-29",
+            "2026-02-29",
+            "2026-13-01",
+            "2026-1-01",
+            "２０２６-01-01",
+        ] {
             assert!(!is_iso_date(bad), "{bad}");
         }
         for ok in ["a@b.cd", "first.last+tag@sub.example.test", "x_y@a-b.co"] {
             assert!(is_email(ok), "{ok}");
         }
         for bad in [
-            ".a@b.cd", "a..b@c.de", "a.@b.cd", "a@b", "a@b.c", "a@-b.cd", "a@b..cd", "a@@b.cd",
+            ".a@b.cd",
+            "a..b@c.de",
+            "a.@b.cd",
+            "a@b",
+            "a@b.c",
+            "a@-b.cd",
+            "a@b..cd",
+            "a@@b.cd",
             "not-an-email",
         ] {
             assert!(!is_email(bad), "{bad}");

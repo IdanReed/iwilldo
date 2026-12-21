@@ -211,17 +211,18 @@ fn classify(value: &Value) -> Option<Message> {
         return Some(Message::Other);
     }
     // Error response: {jsonrpc, id?, error: {code: int, message, data?}}.
-    let error_ok = map.get("error").and_then(Value::as_object).is_some_and(|e| {
-        e.get("code")
-            .and_then(Value::as_f64)
-            .is_some_and(|c| c.fract() == 0.0)
-            && e.get("message").is_some_and(Value::is_string)
-            && e.keys().all(|k| ["code", "message", "data"].contains(&k.as_str()))
-    });
-    if error_ok
-        && map.get("id").is_none_or(is_request_id)
-        && only(&["jsonrpc", "id", "error"])
-    {
+    let error_ok = map
+        .get("error")
+        .and_then(Value::as_object)
+        .is_some_and(|e| {
+            e.get("code")
+                .and_then(Value::as_f64)
+                .is_some_and(|c| c.fract() == 0.0)
+                && e.get("message").is_some_and(Value::is_string)
+                && e.keys()
+                    .all(|k| ["code", "message", "data"].contains(&k.as_str()))
+        });
+    if error_ok && map.get("id").is_none_or(is_request_id) && only(&["jsonrpc", "id", "error"]) {
         return Some(Message::Other);
     }
     None
@@ -364,7 +365,10 @@ fn text(text: &str) -> [TextContent<'_>; 1] {
 }
 
 fn tool_ok(body: &str) -> String {
-    serde_json::to_string(&ToolOk { content: text(body) }).expect("serialises")
+    serde_json::to_string(&ToolOk {
+        content: text(body),
+    })
+    .expect("serialises")
 }
 
 fn tool_failed(body: &str) -> String {
@@ -404,7 +408,12 @@ fn initialize_result(requested: &str) -> String {
 }
 
 /// One `tools/call`, as the SDK's `McpServer` answers it.
-async fn call_tool<B: Backend>(backend: &B, caller: &Caller, name: &str, arguments: Value) -> String {
+async fn call_tool<B: Backend>(
+    backend: &B,
+    caller: &Caller,
+    name: &str,
+    arguments: Value,
+) -> String {
     let Some(schema) = args::schema(name) else {
         return sdk_failed(&format!("MCP error -32602: Tool {name} not found"));
     };

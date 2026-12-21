@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use iwilldo_domain::ops::{self, Ctx, Position, TaskPatch, TreePlacement};
 use iwilldo_domain::{
-    Assignee, ChecklistParent, Field, Id, LocalDate, Nature, SpaceData, SpaceId, TaskState,
-    Write, query,
+    Assignee, ChecklistParent, Field, Id, LocalDate, Nature, SpaceData, SpaceId, TaskState, Write,
+    query,
 };
 use serde_json::Value;
 
@@ -176,12 +176,7 @@ pub fn position(placement: Option<&Placement>) -> Result<Position, String> {
 }
 
 fn live(space: &SpaceData, raw: &str) -> Option<Id> {
-    parse_id(raw).filter(|id| {
-        space
-            .tasks
-            .get(id)
-            .is_some_and(|t| t.trashed_at.is_none())
-    })
+    parse_id(raw).filter(|id| space.tasks.get(id).is_some_and(|t| t.trashed_at.is_none()))
 }
 
 /// A folder or a non-inbox project (`requireTreeParent`).
@@ -214,7 +209,10 @@ fn create_one_task(
         }
     };
     let day = match &draft.date {
-        Some(raw) => Some((local_date(raw).map_err(|e| entry_error(entry, e))?, Position::Last)),
+        Some(raw) => Some((
+            local_date(raw).map_err(|e| entry_error(entry, e))?,
+            Position::Last,
+        )),
         None => None,
     };
     let created = ops::create_task(
@@ -357,7 +355,7 @@ async fn write_batch<B: Backend, T: Send + 'static>(
     space: SpaceId,
     op: impl FnOnce(&SpaceData, &mut Ctx) -> Result<(T, Vec<Write>), String> + Send + 'static,
 ) -> Result<T, String> {
-    let result = backend
+    backend
         .write_space(caller, space, move |data: &SpaceData, ctx: &mut Ctx| {
             Ok(match op(data, ctx) {
                 Ok((out, writes)) => (Ok(out), writes),
@@ -365,8 +363,7 @@ async fn write_batch<B: Backend, T: Send + 'static>(
             })
         })
         .await
-        .map_err(|f| failure_text(&f))?;
-    result
+        .map_err(|f| failure_text(&f))?
 }
 
 /// The fork's `readBack`: the committed write, rendered from a fresh read;
@@ -451,7 +448,13 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
                 let mut work = Work::new(data);
                 let mut ids = Vec::new();
                 for (i, draft) in a.tasks.iter().enumerate() {
-                    ids.push(create_one_task(&mut work, ctx, &Entry::Index(i), draft, None)?);
+                    ids.push(create_one_task(
+                        &mut work,
+                        ctx,
+                        &Entry::Index(i),
+                        draft,
+                        None,
+                    )?);
                 }
                 Ok((ids, work.finish()))
             })
@@ -553,7 +556,10 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
                         Some(true) => {
                             let task = &work.space.tasks[&id];
                             if task.state == TaskState::Done {
-                                return Err(entry_error(&entry, "completed tasks cannot be stashed"));
+                                return Err(entry_error(
+                                    &entry,
+                                    "completed tasks cannot be stashed",
+                                ));
                             }
                             if task.stash.is_none() {
                                 let w = ops::stash(&work.space, ctx, &[id], Position::Last)
@@ -631,10 +637,12 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
             })
             .await?;
             let project = id.to_string();
-            Ok(read_back(backend, caller, space, "Created project", &[id], |v| {
-                v.project(&project, None).map_err(|e| e.0.to_owned())
-            })
-            .await)
+            Ok(
+                read_back(backend, caller, space, "Created project", &[id], |v| {
+                    v.project(&project, None).map_err(|e| e.0.to_owned())
+                })
+                .await,
+            )
         }
         "create_folder" => {
             let a: args::CreateFolder = typed(&args);
@@ -642,7 +650,10 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
                 let mut work = Work::new(data);
                 let parent = match &a.parent_id {
                     Some(raw) => Some(tree_parent(&work.space, raw).ok_or_else(|| {
-                        entry_error(&Entry::Index(0), format!("folder or project {raw} not found"))
+                        entry_error(
+                            &Entry::Index(0),
+                            format!("folder or project {raw} not found"),
+                        )
                     })?),
                     None => None,
                 };
@@ -665,7 +676,12 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
                 Ok((id, work.finish()))
             })
             .await?;
-            Ok(read_back(backend, caller, space, "Created folder", &[id], |v| Ok(v.projects())).await)
+            Ok(
+                read_back(backend, caller, space, "Created folder", &[id], |v| {
+                    Ok(v.projects())
+                })
+                .await,
+            )
         }
         "update_projects" => {
             let a: args::UpdateProjects = typed(&args);
@@ -676,7 +692,9 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
                     let entry = Entry::Index(i);
                     let id = parse_id(&u.id)
                         .filter(|id| work.space.projects.contains_key(id))
-                        .ok_or_else(|| entry_error(&entry, format!("project {} not found", u.id)))?;
+                        .ok_or_else(|| {
+                            entry_error(&entry, format!("project {} not found", u.id))
+                        })?;
                     if u.title.is_none() && u.icon.is_none() && u.parent_id.is_absent() {
                         return Err(entry_error(&entry, "nothing to change"));
                     }
@@ -762,7 +780,9 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
                 Ok(((), writes))
             })
             .await?;
-            Ok(format!("Deleted {n} projects; their tasks are in the trash."))
+            Ok(format!(
+                "Deleted {n} projects; their tasks are in the trash."
+            ))
         }
         "delete_folders" => {
             let a: args::Ids = typed(&args);

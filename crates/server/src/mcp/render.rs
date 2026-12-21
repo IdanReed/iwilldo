@@ -129,7 +129,11 @@ impl<'a> View<'a> {
 
     /// One task line (`docs/fork/mcp.md` §6.3, without time and duration).
     pub fn task_line(&self, task: &Task, with_location: bool) -> String {
-        let mark = if task.state == TaskState::Done { "x" } else { " " };
+        let mark = if task.state == TaskState::Done {
+            "x"
+        } else {
+            " "
+        };
         let mut parts = vec![format!(
             "- [{mark}] {} ({})",
             one_line(&task.title),

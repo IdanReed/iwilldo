@@ -53,7 +53,13 @@ async fn rpc(m: &Memory, token: &str, method: &str, params: Value) -> Value {
 
 /// A tool call as the fork's tests read it: `(isError, text)`.
 async fn call(m: &Memory, token: &str, tool: &str, args: Value) -> (bool, String) {
-    let response = rpc(m, token, "tools/call", json!({"name": tool, "arguments": args})).await;
+    let response = rpc(
+        m,
+        token,
+        "tools/call",
+        json!({"name": tool, "arguments": args}),
+    )
+    .await;
     let result = &response["result"];
     (
         result["isError"] == json!(true),
@@ -143,7 +149,9 @@ async fn answers_plain_json_rpc_and_takes_a_token() {
             "delete_folders",
         ]
     );
-    assert!(listed.body.starts_with(r#"{"result":{"tools":[{"name":"list_projects","title":"List projects","description":"#));
+    assert!(listed.body.starts_with(
+        r#"{"result":{"tools":[{"name":"list_projects","title":"List projects","description":"#
+    ));
     assert!(listed.body.ends_with(r#"]},"jsonrpc":"2.0","id":1}"#));
     for tool in body["result"]["tools"].as_array().unwrap() {
         assert_eq!(tool["execution"], json!({"taskSupport": "forbidden"}));
@@ -175,7 +183,10 @@ async fn transport_rules_match_the_sdk() {
     )
     .await;
     assert_eq!(text.status, 415);
-    assert!(text.body.contains("Unsupported Media Type: Content-Type must be application/json"));
+    assert!(
+        text.body
+            .contains("Unsupported Media Type: Content-Type must be application/json")
+    );
 
     let notification = post(
         &m,
@@ -218,9 +229,18 @@ async fn transport_rules_match_the_sdk() {
         .collect();
     let rejected = post(&m, Some("owner"), &Value::Array(too_many)).await;
     assert_eq!(rejected.status, 400);
-    assert!(rejected.body.contains("Invalid Request: Batch must not exceed 100 messages"));
+    assert!(
+        rejected
+            .body
+            .contains("Invalid Request: Batch must not exceed 100 messages")
+    );
 
-    let malformed = post(&m, Some("owner"), &json!({"jsonrpc": "1.0", "id": 1, "method": "ping"})).await;
+    let malformed = post(
+        &m,
+        Some("owner"),
+        &json!({"jsonrpc": "1.0", "id": 1, "method": "ping"}),
+    )
+    .await;
     assert_eq!(malformed.status, 400);
     assert_eq!(
         malformed.body,
@@ -231,10 +251,17 @@ async fn transport_rules_match_the_sdk() {
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}});
     let two_inits = post(&m, Some("owner"), &json!([init, init])).await;
     assert_eq!(two_inits.status, 400);
-    assert!(two_inits.body.contains("Only one initialization request is allowed"));
+    assert!(
+        two_inits
+            .body
+            .contains("Only one initialization request is allowed")
+    );
 
     let mut h = headers(Some("owner"), ACCEPT, "application/json");
-    h.insert("mcp-protocol-version", HeaderValue::from_static("1999-01-01"));
+    h.insert(
+        "mcp-protocol-version",
+        HeaderValue::from_static("1999-01-01"),
+    );
     let old = transport::post(&m, &h, list.as_bytes()).await;
     assert_eq!(old.status, 400);
     assert!(old.body.contains(
@@ -258,13 +285,14 @@ async fn transport_rules_match_the_sdk() {
 #[tokio::test]
 async fn initialize_names_iwilldo_and_negotiates_the_version() {
     let m = Memory::new(today());
-    let init = |version: &str| {
-        json!({"protocolVersion": version, "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})
-    };
+    let init = |version: &str| json!({"protocolVersion": version, "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}});
     let answer = rpc(&m, "owner", "initialize", init("2025-06-18")).await;
     let result = &answer["result"];
     assert_eq!(result["protocolVersion"], "2025-06-18");
-    assert_eq!(result["capabilities"], json!({"tools": {"listChanged": true}}));
+    assert_eq!(
+        result["capabilities"],
+        json!({"tools": {"listChanged": true}})
+    );
     assert_eq!(result["serverInfo"]["name"], "iwilldo");
     let instructions = result["instructions"].as_str().unwrap();
     assert!(instructions.starts_with("IWillDo is a task manager.\n"));
@@ -276,7 +304,13 @@ async fn initialize_names_iwilldo_and_negotiates_the_version() {
 #[tokio::test]
 async fn sdk_level_failures_are_error_results() {
     let m = Memory::new(today());
-    let unknown = rpc(&m, "owner", "tools/call", json!({"name": "add_comments", "arguments": {}})).await;
+    let unknown = rpc(
+        &m,
+        "owner",
+        "tools/call",
+        json!({"name": "add_comments", "arguments": {}}),
+    )
+    .await;
     assert_eq!(
         unknown["result"],
         json!({"content": [{"type": "text", "text": "MCP error -32602: Tool add_comments not found"}], "isError": true})
@@ -360,7 +394,7 @@ async fn plans_a_day_through_bulk_tools_and_reads_it_back() {
         .iter()
         .map(|id| id.to_string())
         .collect();
-    assert_eq!(stashed, [thought.clone()]);
+    assert_eq!(stashed, vec![thought.clone()]);
 
     let updated = ok(
         &m,
@@ -484,12 +518,23 @@ async fn asks_for_space_id_when_the_account_has_several_spaces() {
     assert!(text.contains(&format!("Home ({home})")));
     assert!(text.contains(&format!("Second ({second})")));
     assert!(
-        !call(&m, "owner", "list_projects", json!({"spaceId": home.to_string()}))
-            .await
-            .0
+        !call(
+            &m,
+            "owner",
+            "list_projects",
+            json!({"spaceId": home.to_string()})
+        )
+        .await
+        .0
     );
     assert_eq!(
-        call(&m, "partner", "list_projects", json!({"spaceId": second.to_string()})).await,
+        call(
+            &m,
+            "partner",
+            "list_projects",
+            json!({"spaceId": second.to_string()})
+        )
+        .await,
         (true, "Space not found".to_owned())
     );
 }
@@ -513,9 +558,14 @@ async fn members_see_who_made_what() {
     assert!(view.ends_with(" · by partner@example.test · via Codex"));
     // Partners write too.
     assert!(
-        !call(&m, "partner", "create_tasks", json!({"tasks": [{"title": "Allowed"}]}))
-            .await
-            .0
+        !call(
+            &m,
+            "partner",
+            "create_tasks",
+            json!({"tasks": [{"title": "Allowed"}]})
+        )
+        .await
+        .0
     );
 }
 
@@ -652,17 +702,25 @@ async fn organizes_projects_into_folders_and_deletes_into_the_trash() {
 
     seed_template(&m, &section).await;
     let inbox = iwilldo_domain::ids::inbox_project_id(m.space_id()).to_string();
-    let (is_error, text) = call(&m, "owner", "delete_projects", json!({"ids": [hiring, project]})).await;
+    let (is_error, text) = call(
+        &m,
+        "owner",
+        "delete_projects",
+        json!({"ids": [hiring, project]}),
+    )
+    .await;
     assert!(is_error);
     assert_eq!(
         text,
         "Nothing was applied. Entry #2: project \"Renamed\" has recurring templates; delete or move them in the app first"
     );
     let (_, text) = call(&m, "owner", "delete_projects", json!({"ids": [inbox]})).await;
-    assert_eq!(text, "Nothing was applied. Entry #1: the inbox cannot be deleted");
+    assert_eq!(
+        text,
+        "Nothing was applied. Entry #1: the inbox cannot be deleted"
+    );
 
-    let post_job = id_of(&folder, "Post job");
-    let _ = post_job; // `create_folder` lists projects, not tasks: read it back.
+    // `create_folder` lists projects, not tasks: read the task back.
     let view = ok(&m, "owner", "get_project", json!({"projectId": hiring})).await;
     let post_job = id_of(&view, "Post job");
     assert_eq!(
@@ -739,12 +797,30 @@ async fn placement_positions_tasks_in_days_and_sections() {
         "Nothing was applied. Entry #1: Placement anchor must be an entity in the destination collection"
     );
     assert_eq!(
-        call(&m, "owner", "schedule_tasks", json!({"changes": [{"id": a, "placement": {"kind": "first"}}]})).await,
-        (true, "Nothing was applied. Entry #1: pass date or stash".to_owned())
+        call(
+            &m,
+            "owner",
+            "schedule_tasks",
+            json!({"changes": [{"id": a, "placement": {"kind": "first"}}]})
+        )
+        .await,
+        (
+            true,
+            "Nothing was applied. Entry #1: pass date or stash".to_owned()
+        )
     );
     assert_eq!(
-        call(&m, "owner", "schedule_tasks", json!({"changes": [{"id": a, "stash": true, "placement": {"kind": "first"}}]})).await,
-        (true, "Nothing was applied. Entry #1: placement needs a date".to_owned())
+        call(
+            &m,
+            "owner",
+            "schedule_tasks",
+            json!({"changes": [{"id": a, "stash": true, "placement": {"kind": "first"}}]})
+        )
+        .await,
+        (
+            true,
+            "Nothing was applied. Entry #1: placement needs a date".to_owned()
+        )
     );
 }
 
@@ -752,9 +828,21 @@ async fn placement_positions_tasks_in_days_and_sections() {
 async fn done_tasks_can_be_scheduled_but_not_moved_or_stashed() {
     let m = Memory::new(today());
     let (_, section) = section_fixture(&m).await;
-    let created = ok(&m, "owner", "create_tasks", json!({"tasks": [{"title": "Done one"}]})).await;
+    let created = ok(
+        &m,
+        "owner",
+        "create_tasks",
+        json!({"tasks": [{"title": "Done one"}]}),
+    )
+    .await;
     let id = id_of(&created, "Done one");
-    ok(&m, "owner", "update_tasks", json!({"updates": [{"id": id, "state": "done"}]})).await;
+    ok(
+        &m,
+        "owner",
+        "update_tasks",
+        json!({"updates": [{"id": id, "state": "done"}]}),
+    )
+    .await;
     let scheduled = ok(
         &m,
         "owner",
@@ -764,11 +852,25 @@ async fn done_tasks_can_be_scheduled_but_not_moved_or_stashed() {
     .await;
     assert!(scheduled.contains("- [x] Done one"));
     assert_eq!(
-        call(&m, "owner", "schedule_tasks", json!({"changes": [{"id": id, "stash": true}]})).await.1,
+        call(
+            &m,
+            "owner",
+            "schedule_tasks",
+            json!({"changes": [{"id": id, "stash": true}]})
+        )
+        .await
+        .1,
         "Nothing was applied. Entry #1: completed tasks cannot be stashed"
     );
     assert_eq!(
-        call(&m, "owner", "move_tasks", json!({"moves": [{"id": id, "sectionId": section}]})).await.1,
+        call(
+            &m,
+            "owner",
+            "move_tasks",
+            json!({"moves": [{"id": id, "sectionId": section}]})
+        )
+        .await
+        .1,
         "Nothing was applied. Entry #1: completed tasks cannot be moved"
     );
 }
@@ -799,14 +901,35 @@ async fn agenda_overdue_and_limits() {
     )));
     assert!(agenda.ends_with("## 2026-12-02 Wed · free\n## Stash\n- none"));
     assert_eq!(
-        call(&m, "owner", "get_agenda", json!({"from": "2026-12-03", "to": "2026-12-02"})).await,
+        call(
+            &m,
+            "owner",
+            "get_agenda",
+            json!({"from": "2026-12-03", "to": "2026-12-02"})
+        )
+        .await,
         (true, "from..to must span 1 to 62 days".to_owned())
     );
     assert_eq!(
-        call(&m, "owner", "get_agenda", json!({"from": "2026-12-01", "to": "2027-02-01"})).await,
+        call(
+            &m,
+            "owner",
+            "get_agenda",
+            json!({"from": "2026-12-01", "to": "2027-02-01"})
+        )
+        .await,
         (true, "from..to must span 1 to 62 days".to_owned())
     );
-    assert!(!call(&m, "owner", "get_agenda", json!({"from": "2026-12-01", "to": "2027-01-31"})).await.0);
+    assert!(
+        !call(
+            &m,
+            "owner",
+            "get_agenda",
+            json!({"from": "2026-12-01", "to": "2027-01-31"})
+        )
+        .await
+        .0
+    );
 }
 
 async fn rpc_raw(m: &Memory, message: Value) -> String {
@@ -817,7 +940,11 @@ async fn rpc_raw(m: &Memory, message: Value) -> String {
 #[tokio::test]
 async fn malformed_requests_answer_like_the_fork() {
     let m = Memory::new(today());
-    let no_params = rpc_raw(&m, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call"})).await;
+    let no_params = rpc_raw(
+        &m,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call"}),
+    )
+    .await;
     assert_eq!(
         no_params,
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"params\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\"}}"

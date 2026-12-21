@@ -120,7 +120,10 @@ fn is_task_time(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 5
         && b[2] == b':'
-        && matches!((b[0], b[1]), (b'0' | b'1', b'0'..=b'9') | (b'2', b'0'..=b'3'))
+        && matches!(
+            (b[0], b[1]),
+            (b'0' | b'1', b'0'..=b'9') | (b'2', b'0'..=b'3')
+        )
         && matches!((b[3], b[4]), (b'0'..=b'5', b'0'..=b'9'))
 }
 
@@ -128,7 +131,11 @@ fn is_task_time(s: &str) -> bool {
 /// Fastify's query parser makes it).
 fn query_object(query: Option<&str>) -> Value {
     let mut map = Map::new();
-    for pair in query.unwrap_or_default().split('&').filter(|p| !p.is_empty()) {
+    for pair in query
+        .unwrap_or_default()
+        .split('&')
+        .filter(|p| !p.is_empty())
+    {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
         let (k, v) = (decode(k), decode(v));
         match map.get_mut(&k) {
@@ -195,7 +202,10 @@ pub fn request(route: &Route, body: &Value, query: Option<&str>) -> Result<Reque
             let parsed = check("body", &schema, body)?;
             Ok(Request::Move {
                 task: task.clone(),
-                section: parsed["projectSectionId"].as_str().unwrap_or_default().to_owned(),
+                section: parsed["projectSectionId"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
                 placement: typed(&parsed["placement"]),
             })
         }
@@ -222,9 +232,7 @@ pub fn request(route: &Route, body: &Value, query: Option<&str>) -> Result<Reque
             Ok(Request::Schedule {
                 task: task.clone(),
                 date: local_date("body", raw)?,
-                placement: parsed
-                    .get("placement")
-                    .map(|p| typed::<Placement>(p)),
+                placement: parsed.get("placement").map(typed::<Placement>),
             })
         }
         Route::DayItems { date: raw } => {
@@ -238,7 +246,11 @@ pub fn request(route: &Route, body: &Value, query: Option<&str>) -> Result<Reque
         }
         Route::SectionItems { section } => {
             let params = Schema::Object(vec![("sectionId", id_param())]);
-            check("params", &params, &serde_json::json!({ "sectionId": section }))?;
+            check(
+                "params",
+                &params,
+                &serde_json::json!({ "sectionId": section }),
+            )?;
             Ok(Request::SectionItems {
                 section: section.clone(),
                 done: state_query("taskState", query)?,
@@ -278,12 +290,23 @@ mod tests {
             "body/date Invalid ISO date"
         );
         assert_eq!(
-            request(&schedule, &json!({"date": "2026-02-03", "time": "9:00"}), None)
-                .err()
-                .unwrap(),
+            request(
+                &schedule,
+                &json!({"date": "2026-02-03", "time": "9:00"}),
+                None
+            )
+            .err()
+            .unwrap(),
             "body/time Expected a 24-hour time in HH:mm format"
         );
-        assert!(request(&schedule, &json!({"date": "2026-02-03", "time": null}), None).is_ok());
+        assert!(
+            request(
+                &schedule,
+                &json!({"date": "2026-02-03", "time": null}),
+                None
+            )
+            .is_ok()
+        );
         let day = Route::DayItems {
             date: "2026-13-01".into(),
         };

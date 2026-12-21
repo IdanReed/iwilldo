@@ -15,7 +15,8 @@ pub fn js_is_space(c: char) -> bool {
             | '\u{0020}'
             | '\u{00A0}'
             | '\u{1680}'
-            | '\u{2000}'..='\u{200A}'
+            | '\u{2000}'
+            ..='\u{200A}'
                 | '\u{2028}'
                 | '\u{2029}'
                 | '\u{202F}'
@@ -66,8 +67,11 @@ pub fn weekday_short(date: LocalDate) -> &'static str {
 pub fn iso_datetime(ms: i64) -> String {
     let days = ms.div_euclid(DAY_MS);
     let in_day = ms.rem_euclid(DAY_MS);
-    let date = LocalDate::from_days_since_epoch(days as i32)
-        .unwrap_or(if days < 0 { LocalDate::MIN } else { LocalDate::MAX });
+    let date = LocalDate::from_days_since_epoch(days as i32).unwrap_or(if days < 0 {
+        LocalDate::MIN
+    } else {
+        LocalDate::MAX
+    });
     let (h, m, s, milli) = (
         in_day / 3_600_000,
         in_day / 60_000 % 60,
