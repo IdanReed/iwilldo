@@ -21,6 +21,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- S3 spike (docs/spikes/s3-android-drag.md): the plan screen, in its
+             own task so both spike screens can be opened from the launcher. -->
+        <activity
+            android:name=".plan.PlanActivity"
+            android:exported="true"
+            android:label="IWillDo Plan"
+            android:taskAffinity="com.idanreed.iwilldo.plan"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>

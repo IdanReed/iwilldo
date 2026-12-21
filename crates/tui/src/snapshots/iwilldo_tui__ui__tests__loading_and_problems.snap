@@ -1,0 +1,10 @@
+---
+source: crates/tui/src/ui.rs
+expression: "render(&app, 60, 6).backend()"
+---
+"┌──────────────────────────────────────────────────────────┐"
+"│loading…                                                  │"
+"│                                                          │"
+"└──────────────────────────────────────────────────────────┘"
+"keymap: bad key "hyper-q"                                   "
+"a add · q quit · j down · k up · h/l other list · space done"

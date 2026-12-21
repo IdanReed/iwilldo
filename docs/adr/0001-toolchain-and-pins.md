@@ -1,6 +1,6 @@
 # ADR 0001: Toolchain, flake layout and version pins
 
-Status: accepted (2026-12-20, spike S1). Spikes S2–S4 confirm or amend the rows marked *(S2)*/*(S4)*.
+Status: accepted (2026-12-20, spike S1); confirmed by S2-mobile and S2-desktop (one amendment: gpui_platform's features).
 
 ## Flake layout
 
@@ -23,14 +23,14 @@ Every crate below is pinned with `=` in the crate that uses it; `Cargo.lock` hol
 | `crux_macros` | `=0.10.1` | Shipped with crux_core 0.20.0. |
 | `crux_http` | `=0.20.0` | Paired with crux_core 0.20.0. |
 | `facet` | `=0.46.5` | crux_core 0.20.0 pins it; any other facet duplicates `facet_core`. |
-| `facet_generate` | `=0.19.1` | crux_core 0.20 asks `^0.19`; codegen only. *(S2)* |
-| `boltffi` + CLI | `=0.29.3` | The pairing crux's 0.20.0 tag tests. The CLI in `nix/boltffi.nix` must equal the crate (flake check `boltffi-version-pin`). 0.33.x exists but is unpaired with crux 0.20. *(S2)* |
+| `facet_generate` | `=0.19.1` | crux_core 0.20 asks `^0.19`; codegen only. Confirmed by S2. |
+| `boltffi` + CLI | `=0.29.3` | The pairing crux's 0.20.0 tag tests. The CLI in `nix/boltffi.nix` must equal the crate (flake check `boltffi-version-pin`). 0.33.x exists but is unpaired with crux 0.20. Confirmed by S2-mobile. |
 | `rusqlite` | `=0.43.0` (`bundled`) | Idid's version; one SQLite for device, desktop and server. |
-| `ratatui` | `=0.30.2` | PLAN §1 (0.30 line); latest 0.30 patch. *(S2)* |
-| `crossterm` | `=0.29.0` | The backend ratatui 0.30 uses. *(S2)* |
-| `gpui` | `=0.3.0` | PLAN §1. Published 2026-12-09. *(S2)* |
-| `gpui_platform` | `=0.3.0` | Moves with gpui (pins `gpui =0.3.0`). *(S2)* |
-| `gpui-component` | `=1.0.0` | Pins `gpui =0.3.0` itself (optional dep); supplies text input, list, tree, Markdown. *(S2)* |
+| `ratatui` | `=0.30.2` | PLAN §1 (0.30 line); latest 0.30 patch. Confirmed by S2. |
+| `crossterm` | `=0.29.0` | The backend ratatui 0.30 uses. Confirmed by S2. |
+| `gpui` | `=0.3.0` | PLAN §1. Published 2026-12-09. Confirmed by S2. |
+| `gpui_platform` | `=0.3.0`, `features = ["wayland", "x11"]` | Moves with gpui (pins `gpui =0.3.0`). It compiles no Linux backend without these features (S2-desktop). |
+| `gpui-component` | `=1.0.0` | Pins `gpui =0.3.0` itself (optional dep); supplies text input, list, tree, Markdown. Confirmed by S2. |
 | `rmcp` | `=3.16.0` | Latest (2026-12-17). Fallback: hand-rolled JSON-RPC if its stateless Streamable HTTP can't match the fork's responses (B3). |
 | `rrule` | `=0.14.0` | Latest; RRULE expansion (M1 A-domain). |
 | `axum` | `0.8` (lock: 0.8.9) | Idid's server stack. |
