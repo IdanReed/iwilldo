@@ -8,12 +8,19 @@ license.workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1.29", default-features = false, features = ["std", "serde", "v5", "v7"] }
-# A-domain adds what the bodies need: `rrule = "=0.14.0"` (ADR 0001) for
-# RRULE expansion, unicode-normalization / unicode-script for the search
-# tokenizer.
+# RRULE expansion (ADR 0001 pin).
+rrule = "=0.14.0"
+# rrule's date type; the domain only uses its calendar traits.
+chrono = { version = "0.4", default-features = false }
+# Search: the fork's tokenizer (Unicode classes, NFKC/NFD/NFC) and its
+# Markdown-to-plain-text step (a micromark port, so it parses like the fork).
+regex = "1"
+unicode-normalization = "0.1"
+markdown = "1"
 
 [dev-dependencies]
 serde_json = "1"
+proptest = "1.12"
 
 [lints]
 workspace = true
