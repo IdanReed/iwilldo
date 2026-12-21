@@ -4238,7 +4238,11 @@ dependencies = [
  "gpui_platform",
  "iwilldo-config",
  "iwilldo-core",
+ "iwilldo-domain",
  "iwilldo-runtime",
+ "iwilldo-store",
+ "iwilldo-sync",
+ "serde_json",
  "tempfile",
 ]
 
