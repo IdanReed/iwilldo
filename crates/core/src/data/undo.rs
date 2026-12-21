@@ -163,10 +163,13 @@ impl History {
         !self.undo.is_empty()
     }
 
+    // Only the fake shell's tests read the stack sizes.
+    #[cfg(any(test, feature = "testing"))]
     pub fn undo_len(&self) -> usize {
         self.undo.len()
     }
 
+    #[cfg(any(test, feature = "testing"))]
     pub fn redo_len(&self) -> usize {
         self.redo.len()
     }
