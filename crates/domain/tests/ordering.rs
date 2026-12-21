@@ -178,6 +178,8 @@ fn the_stash_orders_todo_by_key_and_done_by_toggle_time_then_id() {
 #[test]
 fn a_section_lists_tasks_and_templates_by_key_then_id_and_done_by_time() {
     let space = space()
+        .with_project(project("p", "V"))
+        .with_section(section("s", "p", "V"))
         .with_task(task("b", "s", "k"))
         .with_template(template("a", "s", "k"))
         .with_task(task("c", "s", "V"))
@@ -756,6 +758,7 @@ fn moves_between_fork_keys_write_one_key_and_ties_rekey_the_tied_run() {
     let mut env = Env::default();
     // Imported fork keys: `a0`, `a0Xk9`, `a1`.
     let fork = space()
+        .with_project(project("p", "V"))
         .with_section(section("s", "p", "a"))
         .with_task(task("x", "s", "a0"))
         .with_task(task("y", "s", "a0Xk9"))
@@ -780,6 +783,7 @@ fn moves_between_fork_keys_write_one_key_and_ties_rekey_the_tied_run() {
     // the tie, here `p` (the run reaching furthest towards the start), and
     // the moved row. `q` keeps its key, and so does `r` further down.
     let tied = space()
+        .with_project(project("p", "V"))
         .with_section(section("s", "p", "a"))
         .with_task(task("p", "s", "V"))
         .with_task(task("q", "s", "V"))

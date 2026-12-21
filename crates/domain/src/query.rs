@@ -1,7 +1,9 @@
 //! Read models (ADR 0002 §Queries): what each list shows, in order. Shared
 //! by the core's view models, the server's MCP/REST outputs and T4, so the
 //! apps and Claude Code see the same lists. Trashed tasks appear only in
-//! [`trash_list`].
+//! [`trash_list`]. A task or template shows where
+//! [`SpaceData::home_section`] puts it: the inbox also lists rows whose home
+//! section or project was deleted concurrently (review M1 #1).
 
 use std::cmp::Reverse;
 
@@ -44,18 +46,22 @@ fn live(task: &Task) -> bool {
 
 /// Todo tasks and templates of a section by `(key, id)` (deviation
 /// `order-1`: no task-before-template rule on equal keys), done tasks by
-/// `toggled_at` desc then id desc.
+/// `toggled_at` desc then id desc. Rows are where
+/// [`SpaceData::home_section`] shows them: the inbox section also lists
+/// rows whose home section or project is gone, and a section whose project
+/// is gone lists nothing.
 pub fn section_items(space: &SpaceData, section: Id) -> ListView<SectionItem> {
+    let in_section = |home: &crate::model::Home| space.home_section(home) == section;
     let mut todo: Vec<(&str, Id, SectionItem)> = space
         .tasks
         .values()
-        .filter(|t| live(t) && t.home.section == section && t.state == TaskState::Todo)
+        .filter(|t| live(t) && t.state == TaskState::Todo && in_section(&t.home))
         .map(|t| (t.home.key.as_str(), t.id, SectionItem::Task(t.id)))
         .chain(
             space
                 .templates
                 .values()
-                .filter(|t| t.home.section == section)
+                .filter(|t| in_section(&t.home))
                 .map(|t| (t.home.key.as_str(), t.id, SectionItem::Template(t.id))),
         )
         .collect();
@@ -63,7 +69,7 @@ pub fn section_items(space: &SpaceData, section: Id) -> ListView<SectionItem> {
     let mut done: Vec<&Task> = space
         .tasks
         .values()
-        .filter(|t| live(t) && t.home.section == section && t.state == TaskState::Done)
+        .filter(|t| live(t) && t.state == TaskState::Done && in_section(&t.home))
         .collect();
     done.sort_by_key(|t| Reverse((t.toggled_at, t.id)));
     ListView {
@@ -364,7 +370,11 @@ pub fn project_counts(space: &SpaceData, project: Id, today: LocalDate) -> Proje
     for task in space.tasks.values() {
         if !live(task)
             || task.state != TaskState::Todo
-            || space.sections.get(&task.home.section).map(|s| s.project) != Some(project)
+            || space
+                .sections
+                .get(&space.home_section(&task.home))
+                .map(|s| s.project)
+                != Some(project)
         {
             continue;
         }

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 269779ea9f1b37fd633997ca60ae29705f7ff654ca7b46bcabcf54b8cbd6627a # shrinks to a_ops = [DeleteSection(Index(6148914691236517206))], b_ops = [DeleteSection(Index(9223372036854775808)), MoveTask(Index(4611686018427387904), Index(6148914691236517209))]

@@ -30,17 +30,18 @@ fn sorted(mut list: Keyed<'_>) -> Keyed<'_> {
     list
 }
 
-/// Every task (todo, done, trashed) and template homed in `section`.
+/// Every task (todo, done, trashed) and template shown in `section`
+/// ([`SpaceData::home_section`]: the inbox includes rows whose home is gone).
 pub(crate) fn section_keys(space: &SpaceData, section: Id) -> Keyed<'_> {
     let tasks = space
         .tasks
         .values()
-        .filter(|t| t.home.section == section)
+        .filter(|t| space.home_section(&t.home) == section)
         .map(|t| (t.id, t.home.key.as_str()));
     let templates = space
         .templates
         .values()
-        .filter(|t| t.home.section == section)
+        .filter(|t| space.home_section(&t.home) == section)
         .map(|t| (t.id, t.home.key.as_str()));
     sorted(tasks.chain(templates).collect())
 }
@@ -48,11 +49,13 @@ pub(crate) fn section_keys(space: &SpaceData, section: Id) -> Keyed<'_> {
 /// Whether `id` shows in `section`'s todo part (an anchor there).
 pub(crate) fn shows_in_section(space: &SpaceData, section: Id, id: Id) -> bool {
     space.tasks.get(&id).is_some_and(|t| {
-        t.home.section == section && t.trashed_at.is_none() && t.state == TaskState::Todo
+        t.trashed_at.is_none()
+            && t.state == TaskState::Todo
+            && space.home_section(&t.home) == section
     }) || space
         .templates
         .get(&id)
-        .is_some_and(|t| t.home.section == section)
+        .is_some_and(|t| space.home_section(&t.home) == section)
 }
 
 /// Every task (todo, done, trashed) planned for `date`.

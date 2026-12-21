@@ -23,6 +23,11 @@
 //!   spaces (as the importer, mig-5) and are trimmed; a title, checklist
 //!   item or icon over 1 KiB, or a description or rule over 16 KiB, is
 //!   `Invalid("Title is too long (max 1024 bytes)")` and the like.
+//! - A task or template is where `SpaceData::home_section` shows it: in its
+//!   home section while that section and its project exist, else in the
+//!   inbox section (a delete racing a create, move or restore on another
+//!   device, review M1 #1). Its `home` register keeps its value until an
+//!   operation moves it; sections whose project is gone are `NotFound`.
 //! - Getting a day while having none stamps the project default assignee
 //!   onto an `Unset` assignee (`assign_project_default`), on every path.
 //! - Returned writes are compacted: one write per register (the last), and
@@ -211,8 +216,10 @@ fn template(space: &SpaceData, id: Id) -> DomainResult<&Template> {
         .ok_or_else(|| DomainError::not_found(format!("template {id} not found")))
 }
 
+/// A live section ([`SpaceData::section_is_live`]): one whose project is
+/// gone shows nowhere, so it is `NotFound` too.
 fn require_section(space: &SpaceData, id: Id) -> DomainResult<()> {
-    if space.sections.contains_key(&id) {
+    if space.section_is_live(id) {
         Ok(())
     } else {
         Err(DomainError::not_found(format!("section {id} not found")))
@@ -293,7 +300,9 @@ fn default_assignee_stamp(space: &SpaceData, task: Id) -> Option<Write> {
     if t.day.is_some() || t.assignee != Assignee::Unset {
         return None;
     }
-    let user = space.project_of_section(t.home.section)?.default_assignee?;
+    let user = space
+        .project_of_section(space.home_section(&t.home))?
+        .default_assignee?;
     Some(task_w(task, TaskField::Assignee(Assignee::User(user))))
 }
 
@@ -754,7 +763,7 @@ pub fn restore(space: &SpaceData, ctx: &mut Ctx, ids: &[Id]) -> DomainResult<Vec
             continue;
         }
         let mut writes = vec![task_w(id, TaskField::TrashedAt(None))];
-        if !batch.work.sections.contains_key(&task.home.section) {
+        if !batch.work.section_is_live(task.home.section) {
             let section = inbox_section(&mut batch, ctx)?;
             writes.push(task_w(
                 id,
@@ -848,10 +857,12 @@ pub fn duplicate(space: &SpaceData, ctx: &mut Ctx, ids: &[Id]) -> DomainResult<V
     for original in ids {
         let copy = ctx.ids.next_id();
         let (section, mut writes) = if let Some(task) = batch.work.tasks.get(&original) {
+            let home = batch.work.shown_home(&task.home);
+            let section = home.section;
             let mut fields = vec![
                 TaskField::CreatedAt(ctx.now_ms),
                 TaskField::Title(task.title.clone()),
-                TaskField::Home(task.home.clone()),
+                TaskField::Home(home),
             ];
             fields.extend(creator_w(ctx.actor));
             if !task.description.is_empty() {
@@ -864,15 +875,17 @@ pub fn duplicate(space: &SpaceData, ctx: &mut Ctx, ids: &[Id]) -> DomainResult<V
                 fields.push(TaskField::Assignee(task.assignee));
             }
             let writes: Vec<Write> = fields.into_iter().map(|f| task_w(copy, f)).collect();
-            (task.home.section, writes)
+            (section, writes)
         } else {
             let t = &batch.work.templates[&original];
+            let home = batch.work.shown_home(&t.home);
+            let section = home.section;
             let mut fields = vec![
                 TemplateField::CreatedAt(ctx.now_ms),
                 TemplateField::Title(t.title.clone()),
                 TemplateField::Rule(t.rule.clone()),
                 TemplateField::Start(t.start),
-                TemplateField::Home(t.home.clone()),
+                TemplateField::Home(home),
                 TemplateField::Checkpoint(ctx.today),
             ];
             if ctx.actor != Creator::default() {
@@ -888,7 +901,7 @@ pub fn duplicate(space: &SpaceData, ctx: &mut Ctx, ids: &[Id]) -> DomainResult<V
                 fields.push(TemplateField::Assignee(t.assignee));
             }
             let writes: Vec<Write> = fields.into_iter().map(|f| template_w(copy, f)).collect();
-            (t.home.section, writes)
+            (section, writes)
         };
         // Right after the original: the index after it in the full list.
         let list = section_keys(&batch.work, section);
@@ -982,7 +995,7 @@ pub fn convert_to_template(
         TemplateField::Title(t.title.clone()),
         TemplateField::Rule(rule.to_owned()),
         TemplateField::Start(ctx.today),
-        TemplateField::Home(t.home.clone()),
+        TemplateField::Home(space.shown_home(&t.home)),
     ];
     if t.created_by != Creator::default() {
         fields.push(TemplateField::CreatedBy(t.created_by));
@@ -1023,7 +1036,7 @@ pub fn convert_to_task(space: &SpaceData, ctx: &mut Ctx, template_id: Id) -> Dom
     let mut fields = vec![
         TaskField::CreatedAt(t.created_at),
         TaskField::Title(t.title.clone()),
-        TaskField::Home(t.home.clone()),
+        TaskField::Home(space.shown_home(&t.home)),
         TaskField::ToggledAt(ctx.now_ms),
     ];
     if t.created_by != Creator::default() {
@@ -1389,16 +1402,19 @@ pub fn update_project(
     Ok(compact(space, writes))
 }
 
-/// The tasks of `section`, live or trashed.
+/// The tasks shown in `section`, live or trashed.
 fn section_tasks(space: &SpaceData, section: Id) -> impl Iterator<Item = &Task> {
     space
         .tasks
         .values()
-        .filter(move |t| t.home.section == section)
+        .filter(move |t| space.home_section(&t.home) == section)
 }
 
 fn has_templates(space: &SpaceData, section: Id) -> bool {
-    space.templates.values().any(|t| t.home.section == section)
+    space
+        .templates
+        .values()
+        .any(|t| space.home_section(&t.home) == section)
 }
 
 /// MCP semantics on every surface (deviation `del-1`): refused for the inbox

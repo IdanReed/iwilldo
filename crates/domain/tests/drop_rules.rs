@@ -26,8 +26,13 @@ const TARGET_DAY: &str = "2026-10-02";
 /// done task (each planned for the side's day and stashed), a template, a
 /// project, a section (both sides' sections in project `project`), and a
 /// checklist item on the todo task.
+///
+/// Adapted: project `project` exists. The fork's models name it without a
+/// row; here a section whose project is gone is an orphan whose rows show in
+/// the inbox (review M1 #1, deviation orphan-1), which isn't what these
+/// tests are about.
 fn fixture() -> SpaceData {
-    let mut space = space();
+    let mut space = space().with_project(project("project", "p"));
     for (side, day, stash) in [
         ("source", SOURCE_DAY, ["c", "d"]),
         ("target", TARGET_DAY, ["e", "f"]),

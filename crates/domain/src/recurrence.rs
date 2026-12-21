@@ -15,7 +15,10 @@
 //! older than any real edit:
 //! - title, nature and checklist (ids `ids::instance_checklist_id`, todo)
 //!   from the template; description empty (as the fork);
-//! - assignee = the template's if set, else the project's default, else unset;
+//! - assignee = the template's if set, else the project's default, else unset
+//!   (the project the template shows in: an orphaned template, whose section
+//!   or project was deleted concurrently, shows and generates in the inbox,
+//!   review M1 #1);
 //! - home = the template's section, key = [`instance_home_key`] (right after
 //!   the template; later occurrences closer to it, as in the fork);
 //! - day = the date, key = [`instance_day_key`] (top of the day);
@@ -275,13 +278,14 @@ fn generate_into(
     }
 }
 
-/// The template's own assignee, else its project's default, else unset
+/// The template's own assignee, else the default of the project it shows in
+/// (`SpaceData::home_section`), else unset
 /// (the fork copies the template's, then `assignProjectDefaultOwner` fills
 /// an absent one when the entry is created).
 fn instance_assignee(space: &SpaceData, template: &Template) -> Assignee {
     match template.assignee {
         Assignee::Unset => space
-            .project_of_section(template.home.section)
+            .project_of_section(space.home_section(&template.home))
             .and_then(|p| p.default_assignee)
             .map_or(Assignee::Unset, Assignee::User),
         set => set,
@@ -296,6 +300,10 @@ fn instance_writes(space: &SpaceData, template: &Template, date: LocalDate, id: 
     };
     let mut writes = vec![
         task(TaskField::CreatedAt(ms)),
+        // The template's own home section, even when it is gone: the
+        // instance then shows in the inbox with its template
+        // (`SpaceData::home_section`), and a section that is only missing
+        // for now (not synced yet) gets its instances back once it arrives.
         task(TaskField::Home(Home {
             section: template.home.section,
             key: instance_home_key(&template.home.key, template.id, date),

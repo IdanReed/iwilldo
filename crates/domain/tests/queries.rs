@@ -164,6 +164,7 @@ fn with_template() -> SpaceData {
     trashed.template = link("2026-02-28");
     trashed.trashed_at = Some(1);
     space()
+        .with_project(project("p", "V"))
         .with_section(section("s", "p", "a"))
         .with_template(tpl)
         .with_task(instance)
