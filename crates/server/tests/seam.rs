@@ -120,12 +120,16 @@ async fn agents_are_recorded_as_creators() {
         }
     );
     assert_eq!(data.agents.len(), 1);
+    // The caller's spaces with their names and members (F2: `SpaceInfo`).
+    let spaces = iwilldo_server::spaces_of(env.state(), &caller)
+        .await
+        .unwrap();
     assert_eq!(
-        iwilldo_server::spaces_of(env.state(), &caller)
-            .await
-            .unwrap(),
+        spaces.iter().map(|s| s.id).collect::<Vec<_>>(),
         vec![home.id]
     );
+    assert_eq!(spaces[0].name, "Home");
+    assert_eq!(spaces[0].members, data.members);
 }
 
 #[tokio::test]

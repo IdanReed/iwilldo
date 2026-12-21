@@ -72,25 +72,21 @@ pub async fn open_space<B: Backend>(
         .spaces_of(caller)
         .await
         .map_err(|f| failure_text(&f))?;
-    spaces.sort_by_key(|s| s.to_string());
+    spaces.sort_by_key(|s| s.id.to_string());
     match space_id {
         Some(raw) => raw
             .parse::<Id>()
             .ok()
-            .filter(|id| spaces.contains(id))
+            .filter(|id| spaces.iter().any(|s| s.id == *id))
             .ok_or_else(|| "Space not found".to_owned()),
         None => match spaces.as_slice() {
             [] => Err("This account has no spaces".to_owned()),
-            [only] => Ok(*only),
+            [only] => Ok(only.id),
             several => {
-                let mut named = Vec::new();
-                for id in several {
-                    let name = match backend.read_space(caller, *id).await {
-                        Ok(data) => data.name,
-                        Err(f) => return Err(failure_text(&f)),
-                    };
-                    named.push(format!("{name} ({id})"));
-                }
+                let named: Vec<String> = several
+                    .iter()
+                    .map(|s| format!("{} ({})", s.name, s.id))
+                    .collect();
                 Err(format!(
                     "Pass spaceId. This account has several spaces: {}",
                     named.join(", ")

@@ -460,19 +460,18 @@ pub(crate) async fn authenticate_user(
     Ok((user.id, identity))
 }
 
-/// The caller's spaces (for MCP/REST tools that span spaces).
-pub async fn spaces_of(state: &AppState, caller: &Caller) -> Result<Vec<SpaceId>, ApiFailure> {
+/// The caller's spaces with their names and members (for MCP/REST tools
+/// that span spaces), without reading their data.
+pub async fn spaces_of(
+    state: &AppState,
+    caller: &Caller,
+) -> Result<Vec<iwilldo_domain::SpaceInfo>, ApiFailure> {
     let user = caller.user();
     state
         .blocking(move |inner| {
-            let ids: Vec<SpaceId> = inner
-                .store()
-                .spaces_of(user)?
-                .into_iter()
-                .map(|s| s.id)
-                .collect();
-            inner.remember(ids.iter().copied());
-            Ok(ids)
+            let spaces = inner.store().spaces_of(user)?;
+            inner.remember(spaces.iter().map(|s| s.id));
+            Ok(spaces)
         })
         .await
 }

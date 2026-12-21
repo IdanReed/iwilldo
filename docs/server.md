@@ -111,7 +111,7 @@ Server-Sent Events, one `data: {"space": "<uuid>", "seq": N}` per change to a sp
 
 `crates/server/src/lib.rs`. B3's handlers authenticate with `authenticate(state, headers, Accept::UserOrAgent)` and touch spaces only through:
 
-- `spaces_of(state, caller)`: the caller's space ids.
+- `spaces_of(state, caller)`: the caller's spaces (`SpaceInfo`: id, name, members), without reading their data.
 - `read_space(state, caller, space)` → `SpaceData`, with `name`, `members`, and the `profiles` and `agents` of the space's members and of everyone its rows name (assignees, default assignees, creators).
 - `write_space(state, caller, space, op)`: runs a domain operation on the current data and applies its writes. The `Ctx` has `now_ms`, `today` in `IWILLDO_TZ`, the caller as actor (`Creator { user, agent }`), and uuidv7 ids from the server clock and OS randomness. All the writes get **one HLC tick** on the server's node, newer than every register the space holds, so a server edit always wins over what it read. They must pass `Change::validate` (else 400 `invalid_change`, nothing applied); an operation's `DomainError` becomes 404/400/409 with its message; an operation that returns no writes writes nothing. Generated instances must not be returned as writes (they need `Hlc::generated` stamps): generation is the upkeep's.
 - `now(state)` → `(Unix ms, today in IWILLDO_TZ)`.
