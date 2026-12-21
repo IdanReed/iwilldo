@@ -717,6 +717,14 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
             _ => Cmd::done(),
         };
     }
+    // The quick-add popup always shows its capture line and preview.
+    if h.ui().dialog.is_none()
+        && h.capture_only()
+        && let DialogEvent::Filter { text } = &event
+    {
+        h.ui_mut().dialog = Some(Dialog::Capture { text: text.clone() });
+        return Cmd::done();
+    }
     let Some(dialog) = h.ui().dialog.clone() else {
         return Cmd::done();
     };

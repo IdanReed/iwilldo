@@ -1,12 +1,10 @@
-//! Tests of the ui half through a fake [`Host`] over a bare `SpaceData`
-//! (`data` is B1a's; its fake shell replaces this one for end-to-end tests
-//! once it lands), plus the view-model fixtures exported to
-//! `fixtures/viewmodels/`.
+//! Unit tests of the ui half through a fake [`Host`] over a bare
+//! `SpaceData`. The end-to-end tests and the view-model fixtures run the
+//! real core through B1a's fake shell: `crates/core/tests/ui_*.rs`.
 
 mod commands_test;
 mod dialogs_test;
 mod edit_test;
-mod fixtures_test;
 mod focus_test;
 mod pointer_test;
 
@@ -602,12 +600,6 @@ impl Host for Fake {
 }
 
 impl Fake {
-    pub fn empty() -> Fake {
-        let mut fake = World::new().host();
-        fake.space = None;
-        fake
-    }
-
     /// Handles an event; returns the platform operations it requested.
     pub fn send(&mut self, event: Event) -> Vec<PlatformOperation> {
         let mut cmd = super::handle(self, event);

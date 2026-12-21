@@ -35,14 +35,14 @@
   },
   "sync": {
     "state": "idle",
-    "label": "Synced just now",
+    "label": "Starting…",
     "pending": 0
   },
   "toast": null,
   "widget": {
-    "title": "Today",
+    "title": "Today · Thu 1 Jan",
     "rows": [],
     "overdue": "",
-    "empty": "Nothing planned"
+    "empty": "Nothing planned for today"
   }
 }

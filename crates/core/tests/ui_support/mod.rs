@@ -103,7 +103,13 @@ impl Seed {
         iwilldo_domain::ids::inbox_section_id(self.space.id)
     }
 
-    pub fn project(&mut self, title: &str, icon: &str, color: Option<&str>, parent: Option<Id>) -> Id {
+    pub fn project(
+        &mut self,
+        title: &str,
+        icon: &str,
+        color: Option<&str>,
+        parent: Option<Id>,
+    ) -> Id {
         let new = NewProject {
             title: title.to_owned(),
             icon: icon.to_owned(),

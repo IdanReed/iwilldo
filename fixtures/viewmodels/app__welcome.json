@@ -34,15 +34,15 @@
     "clipboard": null
   },
   "sync": {
-    "state": "idle",
-    "label": "Synced just now",
+    "state": "signed_out",
+    "label": "Sign in to sync",
     "pending": 0
   },
   "toast": null,
   "widget": {
-    "title": "Today",
+    "title": "Today · Wed 16 Dec",
     "rows": [],
     "overdue": "",
-    "empty": "Nothing planned"
+    "empty": "Sign in to see today's tasks"
   }
 }
