@@ -409,6 +409,103 @@ fn placeholder_usernames_are_unique() {
     assert!(m.report.warnings.is_empty(), "{:?}", m.report.warnings);
 }
 
+/// Review M1 #9: archive paths took a comment's `parentId` and a mindmap's
+/// id from the dump as written (free strings in the fork's schema), so a
+/// crafted id wrote outside the archive directory. A dump id becomes a path
+/// component only when it is a UUID; anything else is sanitised and listed
+/// in the report, and `write_to` refuses any path that could leave its
+/// directory.
+#[test]
+fn archive_paths_never_leave_the_archive() {
+    let escape = "../../../../escaped";
+    let dir = dump(
+        vec![],
+        vec![
+            ("space_migrations", markers()),
+            (
+                "comments",
+                vec![
+                    json!({ "type": "comment", "id": "0190f5a4-0000-7000-8000-0000000000d1",
+                             "parentType": "task", "parentId": escape, "content": "hi",
+                             "createdAt": DAY0 }),
+                ],
+            ),
+            (
+                "mindmaps",
+                vec![
+                    json!({ "type": "mindmap", "id": "../../../../map", "title": "Map",
+                             "orderToken": "a0", "createdAt": DAY0 }),
+                ],
+            ),
+        ],
+    );
+    let (_, m) = run(&dir, &opts());
+    for path in m.archive.files.keys() {
+        assert!(
+            std::path::Path::new(path)
+                .components()
+                .all(|c| matches!(c, std::path::Component::Normal(_))),
+            "{path}"
+        );
+        assert!(!path.contains(".."), "{path}");
+    }
+    let comments: Vec<&String> = m
+        .archive
+        .files
+        .keys()
+        .filter(|p| p.contains("/comments/"))
+        .collect();
+    let mindmaps: Vec<&String> = m
+        .archive
+        .files
+        .keys()
+        .filter(|p| p.contains("/mindmaps/"))
+        .collect();
+    assert_eq!(
+        (comments.len(), mindmaps.len()),
+        (1, 1),
+        "{:?}",
+        m.archive.files.keys()
+    );
+    for raw in [escape, "../../../../map"] {
+        assert!(
+            m.report
+                .warnings
+                .iter()
+                .any(|w| w.contains(raw) && w.contains("not a UUID")),
+            "{raw}: {:?}",
+            m.report.warnings
+        );
+    }
+    let target = dir.0.join("archive");
+    m.archive.write_to(&target).unwrap();
+    assert!(!dir.0.join("escaped.md").exists());
+    assert!(!dir.0.join("map.opml").exists());
+    assert!(target.join(comments[0]).exists());
+
+    // `write_to` itself refuses a path that leaves its directory, before
+    // writing anything.
+    let mut crafted = iwilldo_migrate::archive::Archive::default();
+    crafted.files.insert(
+        "a/ok.md".into(),
+        iwilldo_migrate::archive::ArchiveFile::Text("fine".into()),
+    );
+    crafted.files.insert(
+        "b/../../../escaped-too.md".into(),
+        iwilldo_migrate::archive::ArchiveFile::Text("no".into()),
+    );
+    let target = dir.0.join("archive-2");
+    assert!(crafted.write_to(&target).is_err());
+    assert!(!dir.0.join("escaped-too.md").exists());
+    assert!(!target.join("a/ok.md").exists());
+    let mut rooted = iwilldo_migrate::archive::Archive::default();
+    rooted.files.insert(
+        "/tmp/rooted.md".into(),
+        iwilldo_migrate::archive::ArchiveFile::Text("no".into()),
+    );
+    assert!(rooted.write_to(&dir.0.join("archive-3")).is_err());
+}
+
 #[test]
 fn instances_deleted_for_good_inside_the_window_get_tombstones() {
     let today = LocalDate::from_utc_ms(DAY0).unwrap();

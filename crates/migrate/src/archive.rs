@@ -63,8 +63,15 @@ impl Archive {
     /// Adds `report.json`, the README and the full texts of truncated fields.
     pub fn with_report(mut self, report: &Report) -> Archive {
         for t in &report.converted.truncated {
+            // Kept entities' ids: the importer refuses a dump where one isn't
+            // a UUID, so these are always used as is.
             self.text(
-                format!("truncated/{}/{}.{}.md", t.space, t.id, t.field),
+                format!(
+                    "truncated/{}/{}.{}.md",
+                    id_component(&t.space).unwrap_or_else(|safe| safe),
+                    id_component(&t.id).unwrap_or_else(|safe| safe),
+                    safe_file_name(&t.field)
+                ),
                 t.text.clone(),
             );
         }
@@ -74,7 +81,15 @@ impl Archive {
     }
 
     /// Writes every file under `dir`, which must not exist or be empty.
+    /// Every path must stay inside `dir` (relative, plain components only:
+    /// no `..`, root or prefix); otherwise nothing is written.
     pub fn write_to(&self, dir: &Path) -> io::Result<()> {
+        if let Some(bad) = self.files.keys().find(|p| !is_contained(p)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("archive path {bad:?} would leave the archive"),
+            ));
+        }
         if dir.exists() && std::fs::read_dir(dir)?.next().is_some() {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
@@ -163,7 +178,8 @@ pub fn build(
     let mut archive = Archive::default();
     for (id, name) in spaces {
         if let Some(space) = dump.space(id) {
-            let ctx = SpaceCtx::new(dump, space, name, opts, &people);
+            let mut ctx = SpaceCtx::new(dump, space, name, opts, &people);
+            ctx.dir = format!("spaces/{}", id_part(&space.space_id, "space", report));
             ctx.write(&mut archive, report);
         }
     }
@@ -230,6 +246,8 @@ struct SpaceCtx<'a> {
     trashed_tasks: Vec<(Task, i64, Option<String>)>,
     trashed_notes: Vec<(Note, i64)>,
     removed_nodes: Vec<MindmapNode>,
+    /// `spaces/<space>`, the space id made a safe component ([`id_part`]).
+    dir: String,
 }
 
 impl<'a> SpaceCtx<'a> {
@@ -267,11 +285,15 @@ impl<'a> SpaceCtx<'a> {
             trashed_tasks,
             trashed_notes,
             removed_nodes,
+            dir: format!(
+                "spaces/{}",
+                id_component(&space.space_id).unwrap_or_else(|s| s)
+            ),
         }
     }
 
     fn dir(&self) -> String {
-        format!("spaces/{}", self.space.space_id)
+        self.dir.clone()
     }
 
     fn project_title(&self, id: &str) -> Option<&str> {
@@ -530,7 +552,12 @@ impl<'a> SpaceCtx<'a> {
                     o.push('\n');
                 }
             }
-            archive.text(format!("{}/notes/{project}.md", self.dir()), o);
+            let file = if self.project_title(&project).is_some() {
+                id_part(&project, "project", report)
+            } else {
+                project.clone()
+            };
+            archive.text(format!("{}/notes/{file}.md", self.dir()), o);
         }
     }
 
@@ -568,7 +595,8 @@ impl<'a> SpaceCtx<'a> {
                     o.push_str(&self.comment(reply, "### ↳"));
                 }
             }
-            archive.text(format!("{}/comments/{id}.md", self.dir()), o);
+            let file = id_part(id, &format!("comment parent ({kind_name})"), report);
+            archive.text(format!("{}/comments/{file}.md", self.dir()), o);
         }
     }
 
@@ -717,8 +745,9 @@ impl<'a> SpaceCtx<'a> {
             };
             let path = if present {
                 let path = format!(
-                    "{}/attachments/files/{id}/{}",
+                    "{}/attachments/files/{}/{}",
                     self.dir(),
+                    id_part(id, "attachment", report),
                     safe_file_name(&a.name)
                 );
                 archive
@@ -890,7 +919,8 @@ impl<'a> SpaceCtx<'a> {
                 o.push_str("    </outline>\n");
             }
             o.push_str("  </body>\n</opml>\n");
-            archive.text(format!("{}/mindmaps/{}.opml", self.dir(), map.id), o);
+            let file = id_part(&map.id, "mindmap", report);
+            archive.text(format!("{}/mindmaps/{file}.opml", self.dir()), o);
         }
     }
 
@@ -1097,6 +1127,52 @@ pub fn attachment_refs(text: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether an archive path stays inside the archive: relative, made of
+/// plain components only (no `..`, `.`, root or prefix).
+fn is_contained(path: &str) -> bool {
+    !path.is_empty()
+        && Path::new(path)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
+/// A dump id as one path component (review M1 #9). The fork's schema keeps
+/// ids as free strings, so only a UUID spelled with hex digits and hyphens
+/// (as the fork writes them) is used as is: `Ok(id)`. Anything else is
+/// `Err(name)`: `_id-<12 hex of its SHA-256>-<the id's first 64 characters,
+/// each one not in [A-Za-z0-9_-] replaced by '_'>`, a name no UUID and no
+/// other id can take.
+pub fn id_component(raw: &str) -> Result<String, String> {
+    if raw.parse::<iwilldo_domain::Id>().is_ok()
+        && raw.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+    {
+        return Ok(raw.to_owned());
+    }
+    let hash = hex(&Sha256::digest(raw.as_bytes()));
+    let readable: String = raw
+        .chars()
+        .take(64)
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    Err(format!("_id-{}-{readable}", &hash[..12]))
+}
+
+/// [`id_component`], with a report warning when the id had to be renamed.
+fn id_part(raw: &str, what: &str, report: &mut Report) -> String {
+    id_component(raw).unwrap_or_else(|safe| {
+        report.warnings.push(format!(
+            "archive: {what} id {raw:?} is not a UUID; its file is named {safe:?}"
+        ));
+        safe
+    })
 }
 
 /// A file name safe on every file system: no separators or control

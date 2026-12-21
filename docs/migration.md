@@ -129,6 +129,8 @@ Everything IWillDo cuts (PLAN §0), written once by `--archive <dir>` (absent or
 
 Built-in background photos (`preset:` links) are not files and are only counted. **Attachment references in kept Markdown stay as written** (`![x](wbd-attachment:<id>)`): the index maps each id to its file (fork open question 7). Times are written in `tz`.
 
+**Paths from dump ids.** The fork keeps ids as free strings, and the archive reads a live multi-user database, so an id becomes a path component only when it is a UUID written with hex digits and hyphens (as the fork writes them). Any other id (a comment's `parentId`, a mindmap, an attachment, a space or a project) is named `_id-<12 hex of its SHA-256>-<the id, every character outside [A-Za-z0-9_-] replaced by _>` and listed in the report's warnings. `Archive::write_to` also refuses, before writing anything, any path that isn't made of plain components (no `..`, root or prefix).
+
 ## 5. Report
 
 `report.json` (and the Markdown `wbd-import` prints):
