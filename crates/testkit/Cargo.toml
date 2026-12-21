@@ -1,0 +1,20 @@
+[package]
+name = "iwilldo-testkit"
+description = "Headless multi-device tests: devices (each the desktop runtime and the real core on its own replica, signed in through dev-oidc) against the real server in process, with offline switches, server restores and dataset resets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+iwilldo-core = { path = "../core" }
+iwilldo-dev-oidc = { path = "../dev-oidc" }
+iwilldo-domain = { path = "../domain" }
+iwilldo-runtime = { path = "../runtime" }
+iwilldo-server = { path = "../server" }
+iwilldo-store = { path = "../store" }
+iwilldo-sync = { path = "../sync" }
+tempfile = "3.27"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time", "io-util"] }
+
+[lints]
+workspace = true
