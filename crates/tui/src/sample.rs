@@ -86,6 +86,7 @@ fn entry(source: Source, id: &str, title: &str, count: &str) -> SourceEntryVm {
         overdue: String::new(),
         selected: false,
         focused: false,
+        draggable: true,
     }
 }
 

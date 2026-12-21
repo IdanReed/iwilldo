@@ -116,6 +116,7 @@ fn editing(kind: EditKind, text: &str) -> EditingVm {
         multiline: false,
         placeholder: "New task…".into(),
         error: None,
+        above: false,
     }
 }
 
@@ -246,6 +247,7 @@ fn dialogs_answer_with_their_own_events() {
         title: "Schedule".into(),
         selected: None,
         today: "2026-12-16".into(),
+        error: None,
         quick: vec![
             DateChoiceVm {
                 label: "Today".into(),
@@ -284,6 +286,9 @@ fn dialogs_answer_with_their_own_events() {
         color: None,
         enabled: true,
         checked: false,
+        id: String::new(),
+        command: None,
+        hint: String::new(),
     };
     vm.dialog = Some(DialogVm::Choose {
         title: "Actions".into(),
