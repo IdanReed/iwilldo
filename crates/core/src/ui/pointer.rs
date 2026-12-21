@@ -47,8 +47,12 @@ pub(crate) fn handle(h: &mut dyn Host, event: PointerEvent) -> Cmd {
     }
 }
 
+/// The pane a clicked row is in. A row shown twice (the Today source's day
+/// list is also the plan's today column) stays in the focused pane, else
+/// goes to the plan.
 fn pane_of(screen: &Screen, h: &dyn Host, row: &RowRef) -> Pane {
-    let preferred = h.ui().focus.as_ref().map(|f| f.pane);
+    let preferred = h.ui().focus.as_ref().map_or(Pane::Plan, |f| f.pane);
+    let preferred = Some(preferred);
     screen
         .find(row, preferred)
         .map_or(Pane::Plan, |p| screen.pane(p))
