@@ -150,8 +150,18 @@ pub fn run(launch: Launch) -> Result<(), String> {
                             if steady {
                                 view.update(cx, |v, _| v.steady());
                             }
-                            if let Some(shots) = shots {
-                                drive_shots((window, view), tx, shots, ready_file, cx);
+                            match shots {
+                                Some(shots) => {
+                                    drive_shots((window, view), tx, shots, ready_file, cx);
+                                }
+                                None => {
+                                    if let Some(path) = ready_file {
+                                        view.update(cx, |v, cx| {
+                                            v.report_ready_to(path);
+                                            cx.notify();
+                                        });
+                                    }
+                                }
                             }
                         }
                         Err(e) => {
@@ -176,7 +186,10 @@ pub fn run(launch: Launch) -> Result<(), String> {
                                 }
                                 None => {
                                     if let Some(path) = ready_file {
-                                        view.update(cx, |v, _| v.report_ready_to(path));
+                                        view.update(cx, |v, cx| {
+                                            v.report_ready_to(path);
+                                            cx.notify();
+                                        });
                                     }
                                 }
                             }

@@ -506,10 +506,20 @@ let
 
       # 5. The quick-add popup (a layer-shell overlay that takes the
       #    keyboard): type a capture, Enter; it captures and closes itself.
-      "$desktop_bin" --quick-add --replica "$replica" > "$work/quick.log" 2>&1 &
+      #    Type only once the popup reports its field on screen (keys sent
+      #    before the surface has the keyboard are lost).
+      "$desktop_bin" --quick-add --replica "$replica" \
+        --ready-file "$work/quick.ready" > "$work/quick.log" 2>&1 &
       quick_pid=$!
-      sleep 1.5
+      for _ in $(seq 300); do
+        [ -s "$work/quick.ready" ] && break
+        kill -0 "$quick_pid" 2>/dev/null || break
+        sleep 0.1
+      done
       kill -0 "$quick_pid" 2>/dev/null || { cat "$work/quick.log" >&2; fail "quick-add: the popup exited"; }
+      [ -s "$work/quick.ready" ] || { cat "$work/quick.log" >&2; fail "quick-add: the popup never showed its field"; }
+      grep -q "^input line " "$work/quick.ready" || fail "quick-add: no field in the popup's layout"
+      sleep 0.3
       vnc type "Popup milk @today" pause 0.3 key enter
       for _ in $(seq 50); do
         if ! kill -0 "$quick_pid" 2>/dev/null; then break; fi
@@ -521,7 +531,11 @@ let
         fail "quick-add: the popup didn't close after Enter"
       fi
       wait "$quick_pid" || fail "quick-add: the popup exited with an error"
-      [ "$(field 'Popup milk' 2)" = "$today" ] || fail "quick-add: 'Popup milk' isn't on today"
+      if [ "$(field 'Popup milk' 2)" != "$today" ]; then
+        iwilldo --replica "$replica" dev tasks >&2
+        cat "$work/quick.log" >&2
+        fail "quick-add: 'Popup milk' isn't on today ($today)"
+      fi
       # The open window sees the other process's write.
       await_layout "row plan Popup milk"
       alive

@@ -4,7 +4,7 @@
 //! `EditEvent::Submit` (a capture-only core captures and answers
 //! `Platform::CloseWindow`), Escape closes the window.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver};
 use gpui::{
@@ -39,6 +39,8 @@ pub struct QuickAddView {
     sent: String,
     applied_dark: Option<bool>,
     steady: bool,
+    /// Where to report, once, that the popup is on screen (the e2e tools).
+    ready_file: Option<PathBuf>,
     layout: Rc<RefCell<Layout>>,
     _subscriptions: Vec<Subscription>,
     _views: Task<()>,
@@ -115,6 +117,7 @@ impl QuickAddView {
             sent: String::new(),
             applied_dark: None,
             steady: false,
+            ready_file: None,
             layout: Rc::default(),
             _subscriptions: vec![on_input, on_appearance],
             _views: views,
@@ -124,6 +127,33 @@ impl QuickAddView {
     /// Screenshot runs: the caret doesn't blink.
     pub fn steady(&mut self) {
         self.steady = true;
+    }
+
+    /// Once the capture field is on screen, write the painted layout
+    /// (`Layout::describe`) to `path`, once: the e2e tools type only then.
+    pub fn report_ready_to(&mut self, path: PathBuf) {
+        self.ready_file = Some(path);
+    }
+
+    fn report_ready(&mut self, window: &mut Window) {
+        if self.vm.editing.is_none() {
+            return;
+        }
+        let Some(path) = self.ready_file.take() else {
+            return;
+        };
+        let layout = Rc::clone(&self.layout);
+        // Next-frame callbacks run before that frame is presented: two hops
+        // mean this frame is on screen.
+        window.on_next_frame(move |window, _| {
+            window.on_next_frame(move |_, _| {
+                let text = layout.borrow().describe();
+                let tmp = path.with_extension("tmp");
+                if std::fs::write(&tmp, text).is_ok() {
+                    let _ = std::fs::rename(&tmp, &path);
+                }
+            });
+        });
     }
 
     pub fn view_model(&self) -> &ViewModel {
@@ -175,7 +205,8 @@ impl Focusable for QuickAddView {
 }
 
 impl Render for QuickAddView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.report_ready(window);
         *self.layout.borrow_mut() = Layout::default();
         let theme = cx.theme().clone();
         let preview = match &self.vm.dialog {
