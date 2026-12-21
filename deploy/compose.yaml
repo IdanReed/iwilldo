@@ -1,0 +1,143 @@
+# BBS TARGET: stacks/iwilldo/compose.yaml (whole file). docs/deploy.md is the
+# runbook; this repo's docs/server.md documents every variable below.
+#
+# IWillDo: the sync server, the management API the apps' Settings use, and
+# Claude Code's MCP (/api/mcp) and REST subset. It runs NEXT TO Ido
+# (stacks/ido, 10311) under its own name, host, port and Authentik
+# application, and touches nothing of Ido's until the migration (M5 step 3).
+# 10312 is the port after Ido's (PLAN §1). [CONFIRM] it is still free in
+# docs/services.md on the day.
+#
+# One container, one SQLite file (/data/iwilldo.db, WAL). Every client is a
+# bearer client, so there is NO forward auth anywhere on this vhost:
+#   - the apps (Android, iPhone, the TUI and the desktop GUI) send Authentik
+#     access tokens from a PUBLIC PKCE client (iwilldo-oidc.yaml). The server
+#     verifies the JWT against the provider's JWKS: exact `iss`, `aud` and
+#     `azp` = iwilldo, an access token (not an ID token). A user row is
+#     created from `sub` at the first request.
+#   - Claude Code sends an agent token (opaque, stored as SHA-256) to
+#     /api/mcp and the REST subset only.
+# The Authentik application is bound to `iwilldo-users`: nobody outside that
+# group can get a token.
+#
+# Invariants:
+#   - Boot never depends on Authentik. The JWKS is fetched lazily on the first
+#     authenticated request and cached (IWILLDO_JWKS_TTL_SECS); during an
+#     outage cached keys keep verifying, and with none the API answers 503
+#     auth_unavailable and the apps retry without signing out. /api/health and
+#     the stack suite are unaffected.
+#   - The publish is loopback only. Port 8080 is never published beyond
+#     127.0.0.1: Caddy (tailnet only) is the one way in, and the server's own
+#     limits assume it (docs/reviews/m4-security.md, "Deployment checks").
+#   - Identity is `sub` (Authentik's hashed_user_id). A rebuilt Authentik
+#     issues new subs; see docs/deploy.md "First-login safety".
+#   - Backup: the whole state is /mnt/fast/iwilldo/iwilldo.db, so
+#     backup-prepare.sh needs exactly one line (deploy/sqlite_backup). After
+#     the migration, /mnt/fast/iwilldo/legacy-archive/ holds the one-time
+#     archive of what IWillDo cut (notes, comments, attachments, mindmaps,
+#     times); it must be in the file backup set too. [CONFIRM] /mnt/fast is
+#     in the restic set.
+#   - No secrets: the issuer, the client id and the JWKS URL are public, and a
+#     public client has no secret. So there is no env_file,
+#     secrets.sops.json or env.nix (a missing env file would abort the stack).
+#   - A clean stop matters: the server marks the database as served while it
+#     runs, and a start after an unclean stop (SIGKILL, OOM) rotates the
+#     server id, which makes every device re-send its whole state. Hence the
+#     grace period below.
+
+services:
+  iwilldo:
+    # Nix-built (dockerTools), published to GHCR by the app repo's release
+    # workflow on a v<version> tag (.github/workflows/release.yml). The image
+    # tag is BARE (no `v`): nix/server.nix's version. Digest after publishing
+    # (BBS's tests/update-images.sh pins it, as for Idid):
+    #   sha256:<PLACEHOLDER — fill from the workflow summary> [CONFIRM]
+    image: ghcr.io/idanreed/iwilldo-server:0.1.0
+    container_name: iwilldo
+    # The image's own USER, restated. The image has no shell and no chown, so
+    # it cannot fix a bind source with the wrong owner: /mnt/fast/iwilldo must
+    # be 1000:1000 (nixos/stack-dirs.nix, deploy/generate-stack-dirs.py), or
+    # the first write fails and the container exits.
+    user: "1000:1000"
+    # Hardening (docs/reviews/m4-security.md "Compose"). The image has no
+    # shell and writes nothing outside /data (checked with a read-only root:
+    # SQLite runs with temp_store = MEMORY), so the root can be read-only
+    # without a tmpfs. It needs no capability: it binds 8080 as uid 1000.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # A ceiling far above the working set (two users, a few thousand tasks).
+    # It turns a runaway request into a container restart instead of a host
+    # OOM. Until F3 lands, an unauthenticated 1 MiB MCP body (Caddy's limit)
+    # costs ~17 MiB to parse; 16 MiB sync bodies are parsed after auth.
+    # [CONFIRM] the fleet's convention for memory limits.
+    mem_limit: 512m
+    environment:
+      # Exact `iss` match, trailing slash included. The application slug is
+      # `iwilldo` (iwilldo-oidc.yaml); the app builds carry the same issuer
+      # (crates/core/src/data/prefs.rs DEFAULT_ISSUER).
+      - IWILLDO_OIDC_ISSUER=https://auth.idanreed.com/application/o/iwilldo/
+      # Accepted client ids, comma-separated. `aud` must contain one and
+      # `azp` must be one. Every client (both phones, the TUI, the GUI) uses
+      # the one public client `iwilldo` (prefs.rs CLIENT_ID).
+      - IWILLDO_OIDC_AUDIENCE=iwilldo
+      # Explicit rather than discovered: one fewer round trip at the first
+      # request, and the one URL the egress allow-list exists for.
+      - IWILLDO_OIDC_JWKS_URL=https://auth.idanreed.com/application/o/iwilldo/jwks/
+      # Image defaults, pinned: backup-prepare.sh hardcodes the host-side twin
+      # of the data dir, and the healthcheck probes IWILLDO_LISTEN.
+      - IWILLDO_DATA_DIR=/data
+      - IWILLDO_LISTEN=0.0.0.0:8080
+      # The users' zone: "today" for server-side writes (MCP, REST, recurring
+      # generation) and import-wbd's dates. Not TZ: the container's zone is
+      # not the users'. The tz database is compiled in.
+      - IWILLDO_TZ=America/Chicago
+      # Rate limits and the event-stream cap come with the F3 fix round
+      # (docs/briefs/m4-f3-security-fixes.md decision 4: per caller and per
+      # IP, default 300 requests/minute as the fork; at most 8 event streams
+      # per user). Uncomment with the names and formats docs/server.md gives
+      # once F3 is merged; until then the server has no limiter and these
+      # would be ignored. Behind Caddy the per-IP limit must trust
+      # X-Forwarded-For from Caddy only: Caddy reaches this container through
+      # the published loopback port, so the proxy address the server sees is
+      # this stack network's gateway. [CONFIRM] all three at F3's merge.
+      # - IWILLDO_RATE_LIMIT=300
+      # - IWILLDO_TRUSTED_PROXIES=<the iwilldo network's gateway>
+      # - IWILLDO_MAX_EVENT_STREAMS=8
+      # Left at their defaults (docs/server.md): IWILLDO_MAX_BODY_BYTES 16 MiB
+      # (Caddy enforces 1 MiB everywhere but /api/v1/sync),
+      # IWILLDO_JWT_LEEWAY_SECS 60, IWILLDO_JWKS_REFRESH_COOLDOWN_SECS 30,
+      # IWILLDO_JWKS_TTL_SECS 3600, IWILLDO_PURGE_INTERVAL_SECS 900,
+      # IWILLDO_SSE_KEEPALIVE_SECS 15, RUST_LOG info, IWILLDO_LOG_FORMAT text.
+      # [CONFIRM] IWILLDO_LOG_FORMAT=json if the fleet ships logs to Loki.
+    volumes:
+      - /mnt/fast/iwilldo:/data
+    ports:
+      - '127.0.0.1:10312:8080'
+    # The JWKS lives under /application/o/, which the VPS also serves
+    # publicly, and the services VM resolves auth.idanreed.com to the public
+    # IP. The pin keeps the fetch on the tailnet (Idid's and ldap's pin). The
+    # image's glibc reads /etc/hosts before DNS, so this line wins over the
+    # public record. [CONFIRM] the VPS's tailnet IP is still 100.64.0.1 (it is
+    # also in egress.nix).
+    extra_hosts:
+      - 'auth.idanreed.com:100.64.0.1'
+    healthcheck:
+      # The binary's own probe (no shell or curl in the image): GET
+      # /api/health on IWILLDO_LISTEN (a wildcard probes loopback), 0 iff 200,
+      # which the server answers only while the database answers a query.
+      # Blind to Caddy and to Authentik; the gatus probes cover those.
+      test: ['CMD', 'iwilldo-server', 'healthcheck']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # SIGTERM is a clean stop (the server ends its event streams and clears
+    # the serving mark). Docker's default 10 s is enough today; 30 s leaves
+    # room for a large sync in flight, because a SIGKILL would rotate the
+    # server id at the next start.
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    restart: unless-stopped
