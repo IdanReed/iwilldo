@@ -123,7 +123,7 @@ Both run on a blocking thread with the store locked, so a read-modify-write is a
 
 ## Jobs
 
-- **Trash purge**, every `IWILLDO_PURGE_INTERVAL_SECS` (15 min): `ops::purge_expired` (trashed more than 30 days ago, strictly) in every space the server has seen since it started, written with the server's node; devices receive the tombstones like any change. "Seen" means named in a sync response, read or written through the seam, created, or listed by an event stream: every device syncs at start, so a space in use is seen within minutes. (`ServerStore` has no "every space" query yet; see the B2 report.) The upkeep above purges a space before MCP/REST reads too.
+- **Trash purge**, every `IWILLDO_PURGE_INTERVAL_SECS` (15 min): `ops::purge_expired` (trashed more than 30 days ago, strictly) in every space the server has seen since it started, written with the server's node; devices receive the tombstones like any change. "Seen" means named in a sync response, read or written through the seam, created, or listed by an event stream: every device syncs at start, so a space in use is seen within minutes. This mirrors the fork, whose server purges every space database loaded in the process every 15 minutes (`docs/fork/trash-search-undo.md` §1.4); `ServerStore` has no "every space" query yet. The upkeep above purges a space before MCP/REST reads too.
 - **Recurring generation** needs no job: devices generate on their own, and the upkeep generates before MCP/REST access.
 - **Server identity**: `begin_serving` at start (a database not stopped cleanly, or a restored copy of a running one, gets a new server id; the log says so), `end_serving` on a clean stop (SIGTERM, SIGINT).
 
