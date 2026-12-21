@@ -153,9 +153,10 @@ pub fn insert_task(space: &mut SpaceData, task: Task) -> Id {
     id
 }
 
-/// Materialises a generation run's writes the way `SpaceData::apply` does
-/// for a creation that writes every field (test-only: `apply` belongs to
-/// the A-domain-core track). Checkpoints update their templates.
+/// Materialises a generation run's writes field by field, independently of
+/// `SpaceData::apply` (`recurrence_generation.rs` checks the two agree), and
+/// asserts generation only creates tasks and checklist items. Checkpoints
+/// update their templates.
 pub fn apply_run(space: &mut SpaceData, run: &GenerationRun) {
     for generated in &run.instances {
         let mut task = task("", Id::NIL);

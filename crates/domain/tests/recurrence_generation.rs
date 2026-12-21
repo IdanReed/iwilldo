@@ -407,3 +407,38 @@ fn rules_that_never_occur_stay_cheap() {
         );
     }
 }
+
+/// The writes materialise through `SpaceData::apply` (registers, as they
+/// sync) into exactly the rows the generation tests check field by field.
+#[test]
+fn applied_writes_materialise_the_generated_rows() {
+    let (mut space, section) = space_with_section(Some(user("owner")));
+    let mut t = template("t", section, "FREQ=WEEKLY;BYDAY=MO,TH", d("2026-03-02"));
+    t.nature = Nature::Green;
+    t.created_by = Creator {
+        user: Some(user("creator")),
+        agent: None,
+    };
+    let t = insert_template(&mut space, t);
+    for (name, key) in [("one", "a1"), ("two", "a2")] {
+        let item = checklist_item(name, ChecklistParent::Template(t), key);
+        space.checklist.insert(item.id, item);
+    }
+    let run = generate_due(&space, d("2026-03-12"));
+    assert_eq!(run.instances.len(), 4);
+
+    let mut by_fields = space.clone();
+    apply_run(&mut by_fields, &run);
+    let writes: Vec<Write> = run
+        .instances
+        .iter()
+        .flat_map(|g| g.writes.clone())
+        .chain(run.checkpoints.clone())
+        .collect();
+    space.apply(&writes);
+    assert_eq!(space.tasks, by_fields.tasks);
+    assert_eq!(space.checklist, by_fields.checklist);
+    assert_eq!(space.templates, by_fields.templates);
+    assert!(space.incomplete.is_empty());
+    assert!(generate_due(&space, d("2026-03-12")).instances.is_empty());
+}

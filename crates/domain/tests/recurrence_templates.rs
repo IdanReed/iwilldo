@@ -10,13 +10,14 @@
 mod recurrence_support;
 
 use iwilldo_domain::fields::{Field, TaskField, TemplateField, Write};
-use iwilldo_domain::ids::instance_id;
+use iwilldo_domain::ids::{IdSource, instance_id};
+use iwilldo_domain::ops::{Ctx, convert_to_template};
 use iwilldo_domain::recurrence::{
     DEFAULT_RULE, GENERATION_WINDOW_DAYS, Generated, generate_due, generate_template, upcoming,
     validate_rule,
 };
 use iwilldo_domain::{
-    Assignee, Creator, DAY_MS, ErrorKind, Id, LocalDate, SpaceData, TemplateLink,
+    Assignee, Creator, DAY_MS, ErrorKind, Id, LocalDate, Nature, SpaceData, TemplateLink,
 };
 use recurrence_support::*;
 
@@ -312,32 +313,66 @@ fn rejects_the_minutely_rule_in_every_time_zone() {
     }
 }
 
+/// Ids handed out in order (the conversions' new ids).
+struct Ids(Vec<Id>);
+
+impl IdSource for Ids {
+    fn next_id(&mut self) -> Id {
+        self.0.remove(0)
+    }
+}
+
 // taskTemplates.test.ts:569 "immediately generates today's task when
-// converting a task to a template": the generation half. The template is
-// what `ops::convert_to_template` writes (the task's title, section, key and
-// creator; `start = checkpoint = today`); the conversion itself is an ops
-// test. Another member converts it; the creator stays the task's.
+// converting a task to a template". IWillDo's caller runs generation after
+// the conversion (`ops::convert_to_template` doc), as the fork's action did.
 #[test]
-fn immediately_generates_todays_task_for_a_template_converted_from_a_task() {
+fn immediately_generates_todays_task_when_converting_a_task_to_a_template() {
     let (mut space, section) = space_with_section(None);
     let creator = Creator {
         user: Some(user("creator")),
         agent: None,
     };
-    let today = local_date("2026-03-04T17:05:00Z", 0);
-    let mut t = template("Converted daily task", section, DEFAULT_RULE, today);
-    t.created_by = creator;
-    t.created_at = ms("2026-03-04T17:05:00Z");
-    let converted_task = id("task-to-template");
-    let t = insert_template(&mut space, t);
+    let now = "2026-03-04T17:05:00Z";
+    let mut source = task("task-to-template", section);
+    source.title = "Converted daily task".into();
+    source.description = "Task body".into();
+    source.nature = Nature::Green;
+    source.created_at = ms(now);
+    source.toggled_at = ms(now);
+    source.created_by = creator;
+    let source = insert_task(&mut space, source);
+
+    // Another member converts it; the creator stays the task's.
+    let today = local_date(now, 0);
+    let mut ids = Ids(vec![id("template")]);
+    let mut ctx = Ctx {
+        now_ms: ms(now),
+        today,
+        actor: Creator {
+            user: Some(user("converter")),
+            agent: None,
+        },
+        ids: &mut ids,
+    };
+    let created = convert_to_template(&space, &mut ctx, source, DEFAULT_RULE).unwrap();
+    space.apply(&created.writes);
+    let t = created.id;
+    assert_eq!(space.templates[&t].title, "Converted daily task");
+    assert_eq!(space.templates[&t].created_by, creator);
+    assert!(!space.tasks.contains_key(&source));
 
     let run = generate_template(&space, t, today);
-    assert_eq!(run.instances.len(), 1);
-    let g = &run.instances[0];
-    assert_ne!(g.id, converted_task);
-    assert_ne!(g.id, t);
-    apply_run(&mut space, &run);
-    let task = &space.tasks[&g.id];
+    let writes: Vec<Write> = run
+        .instances
+        .iter()
+        .flat_map(|g| g.writes.clone())
+        .chain(run.checkpoints.clone())
+        .collect();
+    space.apply(&writes);
+    assert_eq!(space.tasks.len(), 1);
+    let task = space.tasks.values().next().unwrap();
+    assert_ne!(task.id, source);
+    assert_ne!(task.id, t);
     assert_eq!(task.created_by, creator);
     assert_eq!(
         task.template,
