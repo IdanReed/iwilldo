@@ -15,7 +15,7 @@ The five space routes the `ido-api` helper calls, with the fork's paths, bodies,
 An agent token or the user's OIDC bearer (`authenticate(.., Accept::UserOrAgent)`). The fork's order is kept for the space routes:
 
 1. The body parser (Fastify): `application/json` must parse (400 `FST_ERR_CTP_EMPTY_JSON_BODY` / `FST_ERR_CTP_INVALID_JSON_BODY`), `text/plain` is a string, no body is `null`, other types are 415 `FST_ERR_CTP_INVALID_MEDIA_TYPE`.
-2. With a valid token, the space: `404 Space not found` for an unknown one, `403 You do not have access to this space` for another's.
+2. With a valid token, the space: `404 Space not found` for a path segment that isn't a space id, else the seam's answer for a space that isn't the caller's, `403 You do not have access to this space` (the fork answers 404 for a well-formed id it doesn't know, 403 for another user's space; the server doesn't tell the two apart, proposed `rest-5`).
 3. Validation, params then body then query; the first failing part answers 400 `{"code":"BAD_REQUEST","message":"<part>/<path> <zod message>, …"}`, e.g. `body/date Invalid ISO date`, `params/date Invalid ISO date`, `querystring/state Invalid option: expected one of "todo"|"done"`, `body/ Unrecognized key: "extra"`.
 4. Without a valid token: 401 `{"code":"UNAUTHORIZED","message":"A valid bearer token is required"}` (so a bad body without a token is a 400, as in the fork).
 

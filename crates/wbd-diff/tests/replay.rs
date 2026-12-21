@@ -29,5 +29,8 @@ async fn stored_cases_replay_against_iwilldo() {
         cases.len(),
         failures.join("\n")
     );
-    println!("{} stored cases ({steps} steps) replayed identically", cases.len());
+    println!(
+        "{} stored cases ({steps} steps) replayed identically",
+        cases.len()
+    );
 }
