@@ -1,0 +1,850 @@
+{
+  "agents": [
+    {
+      "created_at": 1797830779603,
+      "id": "01a29710-a2d3-78d5-a0da-f077dbded387",
+      "name": "Claude",
+      "revoked": false,
+      "token_sha256": [
+        "5d94232524ee297f92fdbc79b739cd2502a09ac447e0eacabfd796cd7356445b"
+      ],
+      "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+    },
+    {
+      "created_at": 1797830779656,
+      "id": "01a29710-a308-7574-8cd7-f79efc16a363",
+      "name": "Codex",
+      "revoked": false,
+      "token_sha256": [
+        "b38a67fa6b81d9257be5993b224cf2401b2a4859704913425e1ba5c5af35202e"
+      ],
+      "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+    },
+    {
+      "created_at": 1797830779765,
+      "id": "01a29710-a375-7c4e-83a3-622e23e76047",
+      "name": "Retired bot",
+      "revoked": true,
+      "token_sha256": [],
+      "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+    },
+    {
+      "created_at": 1797830780089,
+      "id": "01a29710-a4b9-728b-aee1-e8f1bead63dc",
+      "name": "Claude Desktop",
+      "revoked": false,
+      "token_sha256": [
+        "fb1275bbe824d505b5dd6885e94e1f61ff13befaea3ffe883de1aa5f424fabcf"
+      ],
+      "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+    },
+    {
+      "created_at": 1797830780091,
+      "id": "01a29710-a4bb-70da-8b00-3457508f3a1a",
+      "name": "Helper bot",
+      "revoked": false,
+      "token_sha256": [
+        "e033ba2ec0eaff8606312427a8862c5445470d0fe160d4a6a5f4a7830645b52d"
+      ],
+      "user": "01a29710-a33e-76ba-833b-b0cbfc9e4f48"
+    },
+    {
+      "created_at": 1797830780092,
+      "id": "01a29710-a4bc-7ea2-ae9f-44959704406b",
+      "name": "Old script",
+      "revoked": true,
+      "token_sha256": [],
+      "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+    }
+  ],
+  "spaces": [
+    {
+      "changes": 265,
+      "entities": {
+        "01a29710-a4de-71fa-a073-927874ef4ca6": {
+          "fields": {
+            "color": null,
+            "created_at": 1797830780126,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "default_assignee": "01a29710-a306-7a24-ba0d-404e5e8c683f",
+            "icon": "🛒",
+            "inbox": false,
+            "key": "Zz9tJ",
+            "parent": null,
+            "title": "Groceries"
+          },
+          "kind": "project"
+        },
+        "01a29710-a4e4-71ad-a58b-2b00dca1dc30": {
+          "fields": {
+            "created_at": 1797830780132,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "key": "a01uE",
+            "project": "01a29710-a4de-71fa-a073-927874ef4ca6",
+            "title": "Weekly"
+          },
+          "kind": "section"
+        },
+        "01a29710-a4e6-7f6b-9397-fd6ddd411a1d": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "created_at": 1797830780134,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "a19td"
+            },
+            "description": "",
+            "home": {
+              "key": "a0Aif",
+              "section": "01a29710-a4e4-71ad-a58b-2b00dca1dc30"
+            },
+            "nature": "red",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Eggs",
+            "toggled_at": 1797830780134,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a4ed-73a5-9b03-c24d1843cdb7": {
+          "fields": {
+            "assignee": "anyone",
+            "created_at": 1797830780141,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "a29CW"
+            },
+            "description": "",
+            "home": {
+              "key": "a16wM",
+              "section": "01a29710-a4e4-71ad-a58b-2b00dca1dc30"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Bread",
+            "toggled_at": 1797830780141,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a4f0-7cf3-ad8f-72ab1c9ed311": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "created_at": 1797830780144,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "day": {
+              "date": "2026-12-22",
+              "key": "a1BBo"
+            },
+            "description": "",
+            "home": {
+              "key": "a21Z2",
+              "section": "01a29710-a4e4-71ad-a58b-2b00dca1dc30"
+            },
+            "nature": "green",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Coffee beans",
+            "toggled_at": 1797830780144,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a4f2-78bf-9a6b-80a21473e1fc": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830780146,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "done": false,
+            "key": "a04Hg",
+            "parent": {
+              "task": "01a29710-a4f0-7cf3-ad8f-72ab1c9ed311"
+            },
+            "text": "Decaf"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-a4f3-79c2-962d-3f24b43462fd": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830780147,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "done": false,
+            "key": "a1Aku",
+            "parent": {
+              "task": "01a29710-a4f0-7cf3-ad8f-72ab1c9ed311"
+            },
+            "text": "Espresso"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-a4f4-7af6-a9a3-8ba672335062": {
+          "fields": {
+            "created_at": 1797830780148,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "key": "a18Pr",
+            "project": "01a29710-a4de-71fa-a073-927874ef4ca6",
+            "title": "Pantry"
+          },
+          "kind": "section"
+        },
+        "01a29710-a4f5-7820-b603-a9e5066e6b50": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "created_at": 1797830780149,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "day": {
+              "date": "2026-12-27",
+              "key": "a09m3"
+            },
+            "description": "",
+            "home": {
+              "key": "a0BBU",
+              "section": "01a29710-a4f4-7af6-a9a3-8ba672335062"
+            },
+            "nature": "unknown",
+            "stash": "a0CIf",
+            "state": "todo",
+            "template": null,
+            "title": "Rice",
+            "toggled_at": 1797830780149,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a502-7237-99df-98932e877554": {
+          "fields": {
+            "color": "orange",
+            "created_at": 1797830780162,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "default_assignee": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+            "icon": "🏡",
+            "inbox": false,
+            "key": "ZyARR",
+            "parent": null,
+            "title": "House"
+          },
+          "kind": "project"
+        },
+        "01a29710-a507-7243-aa05-694a0df6073c": {
+          "fields": {
+            "created_at": 1797830780167,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "key": "a0A5x",
+            "project": "01a29710-a502-7237-99df-98932e877554",
+            "title": "Repairs"
+          },
+          "kind": "section"
+        },
+        "01a29710-a508-7cb0-a8f0-b07aaf65e0ca": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a33e-76ba-833b-b0cbfc9e4f48"
+            },
+            "created_at": 1797830780168,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "day": {
+              "date": "2026-12-24",
+              "key": "a07XT"
+            },
+            "description": "Posts 3 and 4 lean. See the plan: ![floor plan](wbd-attachment:eec7cf31-88b5-4bc9-9da6-01868d94a213)",
+            "home": {
+              "key": "a07iC",
+              "section": "01a29710-a507-7243-aa05-694a0df6073c"
+            },
+            "nature": "red",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Fix the fence",
+            "toggled_at": 1797830780168,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a50c-7747-81b7-351a7e442a40": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a372-75ff-9c10-0bdca6b7b339"
+            },
+            "created_at": 1797830780172,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "day": {
+              "date": "2026-12-22",
+              "key": "a04Hd"
+            },
+            "description": "",
+            "home": {
+              "key": "a23sc",
+              "section": "01a29710-a507-7243-aa05-694a0df6073c"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Hang shelves",
+            "toggled_at": 1797830780172,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a51b-75e3-82d3-60e3ebafa1fa": {
+          "fields": {
+            "color": "pink",
+            "created_at": 1797830780187,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "default_assignee": null,
+            "icon": "",
+            "inbox": false,
+            "key": "Zx6sg",
+            "parent": null,
+            "title": "Errands"
+          },
+          "kind": "project"
+        },
+        "01a29710-a51c-754c-9d8c-207e1483e3b8": {
+          "fields": {
+            "created_at": 1797830780188,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "key": "a08Zj",
+            "project": "01a29710-a51b-75e3-82d3-60e3ebafa1fa",
+            "title": "Week"
+          },
+          "kind": "section"
+        },
+        "01a29710-a51d-7a03-8d2b-170915bfd270": {
+          "fields": {
+            "created_at": 1797830780189,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "key": "a140H",
+            "project": "01a29710-a51b-75e3-82d3-60e3ebafa1fa",
+            "title": "Month"
+          },
+          "kind": "section"
+        },
+        "01a29710-a51d-7a03-8d2b-170ad50672f5": {
+          "fields": {
+            "created_at": 1797830780189,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "key": "a2BIl",
+            "project": "01a29710-a51b-75e3-82d3-60e3ebafa1fa",
+            "title": "Ideas"
+          },
+          "kind": "section"
+        },
+        "01a29710-a52d-7888-a78b-98f04088f129": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830780205,
+            "created_by": {
+              "agent": "01a29710-a308-7574-8cd7-f79efc16a363",
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "a058v"
+            },
+            "description": "",
+            "home": {
+              "key": "a03K2",
+              "section": "01a29710-a51c-754c-9d8c-207e1483e3b8"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "done",
+            "template": null,
+            "title": "Return library books",
+            "toggled_at": 1797830780274,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a532-7cee-86de-11269c3592fa": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "created_at": 1797830780210,
+            "created_by": {
+              "agent": "01a29710-a308-7574-8cd7-f79efc16a363",
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "day": {
+              "date": "2026-12-23",
+              "key": "a06mQ"
+            },
+            "description": "",
+            "home": {
+              "key": "a12ls",
+              "section": "01a29710-a51c-754c-9d8c-207e1483e3b8"
+            },
+            "nature": "red",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Pick up parcel",
+            "toggled_at": 1797830780210,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a537-7f0c-9305-bd31846a7f12": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "created_at": 1797830780215,
+            "created_by": {
+              "agent": "01a29710-a308-7574-8cd7-f79efc16a363",
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "day": {
+              "date": "2026-12-22",
+              "key": "a23fq"
+            },
+            "description": "",
+            "home": {
+              "key": "a3BcM",
+              "section": "01a29710-a4e4-71ad-a58b-2b00dca1dc30"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Milk",
+            "toggled_at": 1797830780215,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a540-7186-a481-f6d1bf144043": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "created_at": 1797830780224,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-a33e-76ba-833b-b0cbfc9e4f48"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "Zz1LL"
+            },
+            "description": "",
+            "home": {
+              "key": "a40Ln",
+              "section": "01a29710-a4e4-71ad-a58b-2b00dca1dc30"
+            },
+            "nature": "green",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Apples",
+            "toggled_at": 1797830780224,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a544-7639-8e0a-cc47a49437b7": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "created_at": 1797830780228,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-a33e-76ba-833b-b0cbfc9e4f48"
+            },
+            "day": {
+              "date": "2026-12-24",
+              "key": "a1C5V"
+            },
+            "description": "WD-40 is in the garage",
+            "home": {
+              "key": "a39Ai",
+              "section": "01a29710-a507-7243-aa05-694a0df6073c"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Oil the hinges",
+            "toggled_at": 1797830780228,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a548-77a2-be7f-7d7aed41c8fc": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830780232,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-a33e-76ba-833b-b0cbfc9e4f48"
+            },
+            "done": false,
+            "key": "a06cL",
+            "parent": {
+              "task": "01a29710-a544-7639-8e0a-cc47a49437b7"
+            },
+            "text": "Front door"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-a577-71dd-a9fb-dc901faf6271": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a33e-76ba-833b-b0cbfc9e4f48"
+            },
+            "checkpoint": "2026-12-21",
+            "created_at": 1797830780279,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "description": "Press the test button",
+            "home": {
+              "key": "a49E3",
+              "section": "01a29710-a507-7243-aa05-694a0df6073c"
+            },
+            "nature": "red",
+            "rule": "FREQ=MONTHLY;INTERVAL=3",
+            "start": "2026-12-21",
+            "title": "Check smoke alarms"
+          },
+          "kind": "template"
+        },
+        "01a29710-a5a0-79a5-b2f8-936504380a93": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830780320,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "done": false,
+            "key": "a04co",
+            "parent": {
+              "template": "01a29710-a577-71dd-a9fb-dc901faf6271"
+            },
+            "text": "Upstairs"
+          },
+          "kind": "checklist"
+        },
+        "3e4abf2b-b512-5b1a-aa66-4d26f68c099c": {
+          "fields": {
+            "color": null,
+            "created_at": 1797830779860,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "default_assignee": null,
+            "icon": "",
+            "inbox": true,
+            "key": "a076x",
+            "parent": null,
+            "title": "Inbox"
+          },
+          "kind": "project"
+        },
+        "87c018b9-5250-5f68-8c8c-ca5af550d50a": {
+          "fields": {
+            "created_at": 1797830779862,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "key": "a0C2c",
+            "project": "3e4abf2b-b512-5b1a-aa66-4d26f68c099c",
+            "title": "Inbox"
+          },
+          "kind": "section"
+        },
+        "ed2c3066-995e-5e31-815e-d44b10523a4d": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "created_at": 1797811200000,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "Zy3rn"
+            },
+            "description": "",
+            "home": {
+              "key": "a5Bio",
+              "section": "01a29710-a507-7243-aa05-694a0df6073c"
+            },
+            "nature": "red",
+            "stash": null,
+            "state": "todo",
+            "template": {
+              "date": "2026-12-21",
+              "template": "01a29710-a577-71dd-a9fb-dc901faf6271"
+            },
+            "title": "Check smoke alarms",
+            "toggled_at": 1797811200000,
+            "trashed_at": null
+          },
+          "kind": "task"
+        }
+      },
+      "id": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+      "members": [
+        {
+          "role": "owner",
+          "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+        },
+        {
+          "role": "member",
+          "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+        },
+        {
+          "role": "member",
+          "user": "01a29710-a33e-76ba-833b-b0cbfc9e4f48"
+        }
+      ],
+      "name": "Home"
+    },
+    {
+      "changes": 54,
+      "entities": {
+        "01a29710-a622-713f-a412-8eb21d45c0a0": {
+          "fields": {
+            "color": null,
+            "created_at": 1797830780450,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "default_assignee": null,
+            "icon": "",
+            "inbox": false,
+            "key": "Zz240",
+            "parent": null,
+            "title": "Album"
+          },
+          "kind": "project"
+        },
+        "01a29710-a625-7b01-a034-1e572c37a8f2": {
+          "fields": {
+            "created_at": 1797830780453,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "key": "a05AZ",
+            "project": "01a29710-a622-713f-a412-8eb21d45c0a0",
+            "title": "Tracks"
+          },
+          "kind": "section"
+        },
+        "01a29710-a626-7470-add7-d311cac3594b": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830780454,
+            "created_by": {
+              "agent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+              "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "a05Uj"
+            },
+            "description": "",
+            "home": {
+              "key": "a00iO",
+              "section": "01a29710-a625-7b01-a034-1e572c37a8f2"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Mix track 1",
+            "toggled_at": 1797830780454,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-a631-7a5b-968c-4b55eb881ba0": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830780465,
+            "created_by": {
+              "agent": "01a29710-a308-7574-8cd7-f79efc16a363",
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "day": {
+              "date": "2026-12-22",
+              "key": "a0AaW"
+            },
+            "description": "",
+            "home": {
+              "key": "a16Ce",
+              "section": "01a29710-a625-7b01-a034-1e572c37a8f2"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Master track 1",
+            "toggled_at": 1797830780465,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "099b5284-ee34-5d2b-82c4-4de9c3877633": {
+          "fields": {
+            "created_at": 1797830780027,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "key": "a03fo",
+            "project": "c6fc78f3-415e-5c96-b68d-1f8a1e726513",
+            "title": "Inbox"
+          },
+          "kind": "section"
+        },
+        "c6fc78f3-415e-5c96-b68d-1f8a1e726513": {
+          "fields": {
+            "color": null,
+            "created_at": 1797830780026,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+            },
+            "default_assignee": null,
+            "icon": "",
+            "inbox": true,
+            "key": "a08n3",
+            "parent": null,
+            "title": "Inbox"
+          },
+          "kind": "project"
+        }
+      },
+      "id": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+      "members": [
+        {
+          "role": "owner",
+          "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+        },
+        {
+          "role": "member",
+          "user": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+        }
+      ],
+      "name": "Shared studio"
+    }
+  ],
+  "stamp": {
+    "counter": 0,
+    "node": 29665301221565028,
+    "wall_ms": 1797930000000
+  },
+  "users": [
+    {
+      "color": "pink",
+      "email": "owner@example.test",
+      "id": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+      "name": "Olive O.",
+      "sub": null,
+      "username": "owner"
+    },
+    {
+      "color": "orange",
+      "email": "partner@example.test",
+      "id": "01a29710-a306-7a24-ba0d-404e5e8c683f",
+      "name": "Pat",
+      "sub": null,
+      "username": "partner"
+    },
+    {
+      "color": "yellow",
+      "email": "helper@example.test",
+      "id": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+      "name": "Hal",
+      "sub": null,
+      "username": "helper"
+    },
+    {
+      "color": "purple",
+      "email": "guest@example.test",
+      "id": "01a29710-a372-75ff-9c10-0bdca6b7b339",
+      "name": "Gus",
+      "sub": null,
+      "username": "guest"
+    }
+  ]
+}

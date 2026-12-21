@@ -1,0 +1,149 @@
+{
+  "import": {
+    "time": "2026-12-21 09:00 UTC",
+    "now_ms": 1797843600000,
+    "time_zone": "UTC",
+    "node": "0069646f2d776264"
+  },
+  "imported": {
+    "users": 4,
+    "users_with_subject": 0,
+    "spaces": 2,
+    "members": 5,
+    "agents": 3,
+    "agents_revoked": 1,
+    "agent_tokens": 2,
+    "changes": 396,
+    "folders": 1,
+    "projects": 6,
+    "sections": 9,
+    "tasks": 17,
+    "tasks_done": 2,
+    "tasks_trashed": 2,
+    "tasks_scheduled": 12,
+    "tasks_stashed": 2,
+    "instances": 2,
+    "checklist_items": 6,
+    "checklist_items_trashed": 0,
+    "templates": 3,
+    "instance_tombstones": 0,
+    "orphan_entries": 0,
+    "orphan_checklist_items": 0
+  },
+  "spaces": [
+    {
+      "id": "01a29493-93fc-7965-a5f5-751fb7a03022",
+      "name": "Home",
+      "owner": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+      "members": 4,
+      "changes": 355,
+      "folders": 1,
+      "projects": 4,
+      "sections": 7,
+      "tasks": 16,
+      "tasks_done": 2,
+      "tasks_trashed": 2,
+      "tasks_scheduled": 11,
+      "tasks_stashed": 2,
+      "instances": 2,
+      "checklist_items": 6,
+      "checklist_items_trashed": 0,
+      "templates": 3,
+      "instance_tombstones": 0,
+      "orphan_entries": 0,
+      "orphan_checklist_items": 0
+    },
+    {
+      "id": "01a29493-94ce-733a-b3bd-a07a395e7e47",
+      "name": "Studio",
+      "owner": "01a29493-9364-7767-9976-17fdbf3cad88",
+      "members": 1,
+      "changes": 41,
+      "folders": 0,
+      "projects": 2,
+      "sections": 2,
+      "tasks": 1,
+      "tasks_done": 0,
+      "tasks_trashed": 0,
+      "tasks_scheduled": 1,
+      "tasks_stashed": 0,
+      "instances": 0,
+      "checklist_items": 0,
+      "checklist_items_trashed": 0,
+      "templates": 0,
+      "instance_tombstones": 0,
+      "orphan_entries": 0,
+      "orphan_checklist_items": 0
+    }
+  ],
+  "archived": {
+    "notes": 1,
+    "trashed_notes": 0,
+    "comments": 3,
+    "attachments": 1,
+    "attachment_links": 1,
+    "attachment_bytes": 28,
+    "attachment_problems": [],
+    "mindmaps": 1,
+    "mindmap_nodes": 2,
+    "times": 3
+  },
+  "converted": {
+    "roles": {
+      "admin → member": 1,
+      "editor → member": 1,
+      "viewer → member": 1
+    },
+    "rules": [],
+    "rehomed": [
+      {
+        "space": "01a29493-93fc-7965-a5f5-751fb7a03022",
+        "id": "01a29493-95cb-7dff-8c5c-527b173a3dec",
+        "title": "Post job ad",
+        "from_section": "01a29493-9574-7c84-a920-0766ee2490bd",
+        "trashed": true
+      }
+    ],
+    "truncated": [],
+    "legacy_migrations": []
+  },
+  "skipped": {
+    "deleted_spaces": [],
+    "plain_tokens": [
+      {
+        "user": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+        "email": "owner@example.test",
+        "tokens": 1
+      },
+      {
+        "user": "01a29493-9364-7767-9976-17fdbf3cad88",
+        "email": "partner@example.test",
+        "tokens": 1
+      },
+      {
+        "user": "01a29493-93a0-78e9-a5af-8ad28cd0ca6f",
+        "email": "helper@example.test",
+        "tokens": 1
+      },
+      {
+        "user": "01a29493-93d8-7de2-a3ea-57f842693d10",
+        "email": "guest@example.test",
+        "tokens": 1
+      }
+    ],
+    "revoked_agent_tokens": 0,
+    "invites": [
+      {
+        "space": "01a29493-93fc-7965-a5f5-751fb7a03022",
+        "email": "pending@example.test",
+        "role": "editor",
+        "accepted": false,
+        "expired": false
+      }
+    ],
+    "stale_trash": [],
+    "tables": {},
+    "preset_backgrounds": 2
+  },
+  "warnings": []
+}

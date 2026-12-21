@@ -1,0 +1,149 @@
+{
+  "import": {
+    "time": "2026-12-22 09:00 UTC",
+    "now_ms": 1797930000000,
+    "time_zone": "UTC",
+    "node": "0069646f2d776264"
+  },
+  "imported": {
+    "users": 4,
+    "users_with_subject": 0,
+    "spaces": 2,
+    "members": 5,
+    "agents": 6,
+    "agents_revoked": 2,
+    "agent_tokens": 4,
+    "changes": 319,
+    "folders": 0,
+    "projects": 6,
+    "sections": 9,
+    "tasks": 14,
+    "tasks_done": 1,
+    "tasks_trashed": 0,
+    "tasks_scheduled": 14,
+    "tasks_stashed": 1,
+    "instances": 1,
+    "checklist_items": 4,
+    "checklist_items_trashed": 0,
+    "templates": 1,
+    "instance_tombstones": 0,
+    "orphan_entries": 0,
+    "orphan_checklist_items": 0
+  },
+  "spaces": [
+    {
+      "id": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+      "name": "Home",
+      "owner": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+      "members": 3,
+      "changes": 265,
+      "folders": 0,
+      "projects": 4,
+      "sections": 7,
+      "tasks": 12,
+      "tasks_done": 1,
+      "tasks_trashed": 0,
+      "tasks_scheduled": 12,
+      "tasks_stashed": 1,
+      "instances": 1,
+      "checklist_items": 4,
+      "checklist_items_trashed": 0,
+      "templates": 1,
+      "instance_tombstones": 0,
+      "orphan_entries": 0,
+      "orphan_checklist_items": 0
+    },
+    {
+      "id": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+      "name": "Shared studio",
+      "owner": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+      "members": 2,
+      "changes": 54,
+      "folders": 0,
+      "projects": 2,
+      "sections": 2,
+      "tasks": 2,
+      "tasks_done": 0,
+      "tasks_trashed": 0,
+      "tasks_scheduled": 2,
+      "tasks_stashed": 0,
+      "instances": 0,
+      "checklist_items": 0,
+      "checklist_items_trashed": 0,
+      "templates": 0,
+      "instance_tombstones": 0,
+      "orphan_entries": 0,
+      "orphan_checklist_items": 0
+    }
+  ],
+  "archived": {
+    "notes": 1,
+    "trashed_notes": 0,
+    "comments": 5,
+    "attachments": 6,
+    "attachment_links": 10,
+    "attachment_bytes": 321,
+    "attachment_problems": [],
+    "mindmaps": 1,
+    "mindmap_nodes": 7,
+    "times": 6
+  },
+  "converted": {
+    "roles": {
+      "admin → member": 2,
+      "editor → member": 1
+    },
+    "rules": [],
+    "rehomed": [],
+    "truncated": [],
+    "legacy_migrations": []
+  },
+  "skipped": {
+    "deleted_spaces": [],
+    "plain_tokens": [
+      {
+        "user": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+        "email": "owner@example.test",
+        "tokens": 2
+      },
+      {
+        "user": "01a29710-a306-7a24-ba0d-404e5e8c683f",
+        "email": "partner@example.test",
+        "tokens": 1
+      },
+      {
+        "user": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+        "email": "helper@example.test",
+        "tokens": 2
+      },
+      {
+        "user": "01a29710-a372-75ff-9c10-0bdca6b7b339",
+        "email": "guest@example.test",
+        "tokens": 1
+      }
+    ],
+    "revoked_agent_tokens": 0,
+    "invites": [
+      {
+        "space": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "email": "pending@example.test",
+        "role": "editor",
+        "accepted": false,
+        "expired": false
+      },
+      {
+        "space": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "email": "later@example.test",
+        "role": "viewer",
+        "accepted": false,
+        "expired": false
+      }
+    ],
+    "stale_trash": [],
+    "tables": {
+      "main.space_public_links": 1
+    },
+    "preset_backgrounds": 2
+  },
+  "warnings": []
+}

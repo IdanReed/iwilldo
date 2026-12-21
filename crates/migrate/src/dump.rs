@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::Error;
 use crate::hyperdb::{HyperDbFile, RawRow, TableInfo};
 use crate::model::{
-    Agent, AgentProfile, ChecklistItem, DailyEntry, DailyList, DbRegistration, Entity,
-    MemberProfile, Project, ProjectFolder, ProjectSection, SpaceInvite, SpaceMember, StashEntry,
-    Task, TaskTemplate, Token, TrashedTask, User, UserSpace,
+    Agent, AgentProfile, Attachment, ChecklistItem, Comment, DailyEntry, DailyList, DbRegistration,
+    Entity, ItemAttachment, MemberProfile, Mindmap, MindmapNode, Note, Project, ProjectFolder,
+    ProjectSection, SpaceInvite, SpaceMember, StashEntry, Task, TaskTemplate, Token, TrashedTask,
+    User, UserSpace,
 };
+use crate::{Error, legacy};
 
 /// `main-main.sqlite`.
 #[derive(Debug)]
@@ -63,7 +64,35 @@ pub struct SpaceDb {
     /// item_attachments, mindmaps, mindmap_nodes, external calendars) and the
     /// derived or sync bookkeeping (changes, search_*, stats, sync state).
     pub raw: BTreeMap<String, Vec<RawRow>>,
+    /// The cut features the legacy archive keeps, decoded strictly (their
+    /// rows are in `raw` too).
+    pub cut: CutTables,
+    /// The fork's storage migrations the reader replayed because the space
+    /// file predates them (empty for a file the 0.17 server has opened).
+    pub legacy: legacy::Applied,
+    /// Rows per kept table as stored, before any legacy rewrite.
+    stored: BTreeMap<String, u64>,
 }
+
+/// The cut features of one space (PLAN.md §0), for the legacy archive.
+#[derive(Debug, Default)]
+pub struct CutTables {
+    pub notes: Vec<Note>,
+    pub comments: Vec<Comment>,
+    pub attachments: Vec<Attachment>,
+    pub item_attachments: Vec<ItemAttachment>,
+    pub mindmaps: Vec<Mindmap>,
+    pub mindmap_nodes: Vec<MindmapNode>,
+}
+
+pub const SPACE_CUT: &[&str] = &[
+    Note::TABLE,
+    Comment::TABLE,
+    Attachment::TABLE,
+    ItemAttachment::TABLE,
+    Mindmap::TABLE,
+    MindmapNode::TABLE,
+];
 
 /// A decoded dump.
 #[derive(Debug)]
@@ -209,24 +238,19 @@ impl WbdDump {
             out.insert(file_name(&u.file), counts);
         }
         for s in &self.spaces {
-            let mut counts = typed_counts(&[
-                (Project::TABLE, s.projects.len()),
-                (ProjectFolder::TABLE, s.folders.len()),
-                (ProjectSection::TABLE, s.sections.len()),
-                (Task::TABLE, s.tasks.len()),
-                (TaskTemplate::TABLE, s.templates.len()),
-                (ChecklistItem::TABLE, s.checklist_items.len()),
-                (DailyList::TABLE, s.daily_lists.len()),
-                (DailyEntry::TABLE, s.daily_entries.len()),
-                (StashEntry::TABLE, s.stash_entries.len()),
-                (TrashedTask::TABLE, s.trashed.len()),
-                (MemberProfile::TABLE, s.member_profiles.len()),
-                (AgentProfile::TABLE, s.agent_profiles.len()),
-            ]);
+            // Kept tables count as stored: a replayed legacy migration
+            // (`legacy`) can move rows into them from the raw legacy tables.
+            let mut counts = s.stored.clone();
             add_raw(&mut counts, &s.raw);
             out.insert(file_name(&s.file), counts);
         }
         out
+    }
+
+    /// The space files the fork still keeps for deleted spaces are read like
+    /// any other; this looks a space up by id.
+    pub fn space(&self, id: &str) -> Option<&SpaceDb> {
+        self.spaces.iter().find(|s| s.space_id == id)
     }
 }
 
@@ -250,7 +274,12 @@ impl<'a> Tables<'a> {
         if !self.infos.iter().any(|t| t.name == T::TABLE && t.has_rows) {
             return Ok(Vec::new());
         }
-        decode(self.file, &self.file.rows(T::TABLE)?)
+        decode(self.file.path(), &self.file.rows(T::TABLE)?)
+    }
+
+    /// Every row table's rows.
+    fn all(&self) -> Result<BTreeMap<String, Vec<RawRow>>, Error> {
+        self.raw(&[])
     }
 
     fn raw(&self, typed: &[&str]) -> Result<BTreeMap<String, Vec<RawRow>>, Error> {
@@ -264,15 +293,16 @@ impl<'a> Tables<'a> {
     }
 }
 
-/// Decodes rows into `T`, checking each row's `type` discriminator.
-pub fn decode<T: Entity>(file: &HyperDbFile, rows: &[RawRow]) -> Result<Vec<T>, Error> {
+/// Decodes rows into `T`, checking each row's `type` discriminator. `path`
+/// names the file in errors.
+pub fn decode<T: Entity>(path: &Path, rows: &[RawRow]) -> Result<Vec<T>, Error> {
     rows.iter()
         .map(|row| {
             if let Some(expected) = T::TYPE {
                 let found = row.data.get("type").and_then(Value::as_str);
                 if found != Some(expected) {
                     return Err(Error::WrongType {
-                        path: file.path().to_path_buf(),
+                        path: path.to_path_buf(),
                         table: T::TABLE.to_owned(),
                         id: row.id.clone(),
                         expected,
@@ -281,7 +311,7 @@ pub fn decode<T: Entity>(file: &HyperDbFile, rows: &[RawRow]) -> Result<Vec<T>, 
                 }
             }
             T::deserialize(&row.data).map_err(|source| Error::Decode {
-                path: file.path().to_path_buf(),
+                path: path.to_path_buf(),
                 table: T::TABLE.to_owned(),
                 id: row.id.clone(),
                 source,
@@ -318,22 +348,57 @@ fn read_user(file: &HyperDbFile, user_id: &str) -> Result<UserDb, Error> {
 
 fn read_space(file: &HyperDbFile, space_id: &str) -> Result<SpaceDb, Error> {
     let t = Tables::new(file)?;
+    let mut rows = t.all()?;
+    let stored = SPACE_TYPED
+        .iter()
+        .map(|table| {
+            let n = rows.get(*table).map_or(0, Vec::len) as u64;
+            ((*table).to_owned(), n)
+        })
+        .collect();
+    let legacy = legacy::migrate_space(space_id, &mut rows);
+    let path = file.path();
+    let mut take = |table: &str| rows.remove(table).unwrap_or_default();
+    let projects = decode(path, &take(Project::TABLE))?;
+    let folders = decode(path, &take(ProjectFolder::TABLE))?;
+    let sections = decode(path, &take(ProjectSection::TABLE))?;
+    let tasks = decode(path, &take(Task::TABLE))?;
+    let templates = decode(path, &take(TaskTemplate::TABLE))?;
+    let checklist_items = decode(path, &take(ChecklistItem::TABLE))?;
+    let daily_lists = decode(path, &take(DailyList::TABLE))?;
+    let daily_entries = decode(path, &take(DailyEntry::TABLE))?;
+    let stash_entries = decode(path, &take(StashEntry::TABLE))?;
+    let trashed = decode(path, &take(TrashedTask::TABLE))?;
+    let member_profiles = decode(path, &take(MemberProfile::TABLE))?;
+    let agent_profiles = decode(path, &take(AgentProfile::TABLE))?;
+    let cut_rows = |table: &str| rows.get(table).map(Vec::as_slice).unwrap_or_default();
+    let cut = CutTables {
+        notes: decode(path, cut_rows(Note::TABLE))?,
+        comments: decode(path, cut_rows(Comment::TABLE))?,
+        attachments: decode(path, cut_rows(Attachment::TABLE))?,
+        item_attachments: decode(path, cut_rows(ItemAttachment::TABLE))?,
+        mindmaps: decode(path, cut_rows(Mindmap::TABLE))?,
+        mindmap_nodes: decode(path, cut_rows(MindmapNode::TABLE))?,
+    };
     let space = SpaceDb {
         space_id: space_id.to_owned(),
-        file: file.path().to_path_buf(),
-        projects: t.typed()?,
-        folders: t.typed()?,
-        sections: t.typed()?,
-        tasks: t.typed()?,
-        templates: t.typed()?,
-        checklist_items: t.typed()?,
-        daily_lists: t.typed()?,
-        daily_entries: t.typed()?,
-        stash_entries: t.typed()?,
-        trashed: t.typed()?,
-        member_profiles: t.typed()?,
-        agent_profiles: t.typed()?,
-        raw: t.raw(SPACE_TYPED)?,
+        file: path.to_path_buf(),
+        projects,
+        folders,
+        sections,
+        tasks,
+        templates,
+        checklist_items,
+        daily_lists,
+        daily_entries,
+        stash_entries,
+        trashed,
+        member_profiles,
+        agent_profiles,
+        raw: rows,
+        cut,
+        legacy,
+        stored,
         tables: t.infos,
     };
     // A snapshot that doesn't decode would be lost on restore: fail now.

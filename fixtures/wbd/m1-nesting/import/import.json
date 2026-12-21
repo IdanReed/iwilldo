@@ -1,0 +1,1066 @@
+{
+  "agents": [
+    {
+      "created_at": 1797830771175,
+      "id": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+      "name": "Claude",
+      "revoked": false,
+      "token_sha256": [
+        "64b9a618d5960838c9b89afaa39ee5a0df56311382f6963fed683f64eff37138"
+      ],
+      "user": "01a29710-81df-7213-858f-7cb307488070"
+    },
+    {
+      "created_at": 1797830771229,
+      "id": "01a29710-821d-7ac1-a025-fdc003f0c62a",
+      "name": "Codex",
+      "revoked": false,
+      "token_sha256": [
+        "d052ee21cfd5e8997208d3b7dc806615b1a1cca7fe693cbbf8e861902c395198"
+      ],
+      "user": "01a29710-821b-7312-a564-c4039e4344c7"
+    },
+    {
+      "created_at": 1797830771337,
+      "id": "01a29710-8289-7a6f-b8e6-387a20dca7e3",
+      "name": "Retired bot",
+      "revoked": true,
+      "token_sha256": [],
+      "user": "01a29710-81df-7213-858f-7cb307488070"
+    }
+  ],
+  "spaces": [
+    {
+      "changes": 448,
+      "entities": {
+        "01a29710-83dd-7e3a-bbc0-1e10f656c7d9": {
+          "fields": {
+            "created_at": 1797830771678,
+            "key": "Zz8fd",
+            "parent": null,
+            "title": "Life"
+          },
+          "kind": "folder"
+        },
+        "01a29710-83e1-72d0-8698-437720e3f8ff": {
+          "fields": {
+            "created_at": 1797830771682,
+            "key": "Zy8kA",
+            "parent": "01a29710-83dd-7e3a-bbc0-1e10f656c7d9",
+            "title": "Areas"
+          },
+          "kind": "folder"
+        },
+        "01a29710-83e5-7aba-82b9-5ffc5cc299f9": {
+          "fields": {
+            "created_at": 1797830771685,
+            "key": "Zx4Tu",
+            "parent": "01a29710-83e1-72d0-8698-437720e3f8ff",
+            "title": "Health"
+          },
+          "kind": "folder"
+        },
+        "01a29710-83ea-7383-b7ae-c1c2992511fe": {
+          "fields": {
+            "color": "green",
+            "created_at": 1797830771690,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "default_assignee": "01a29710-81df-7213-858f-7cb307488070",
+            "icon": "💪",
+            "inbox": false,
+            "key": "Zw2kS",
+            "parent": "01a29710-83e5-7aba-82b9-5ffc5cc299f9",
+            "title": "Fitness"
+          },
+          "kind": "project"
+        },
+        "01a29710-83f0-75df-92e8-cf37f4899e24": {
+          "fields": {
+            "created_at": 1797830771696,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "key": "a09HP",
+            "project": "01a29710-83ea-7383-b7ae-c1c2992511fe",
+            "title": "Plan"
+          },
+          "kind": "section"
+        },
+        "01a29710-83f2-7c32-a7db-4879ee587ac1": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830771698,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "a08xD"
+            },
+            "description": "",
+            "home": {
+              "key": "a00OH",
+              "section": "01a29710-83f0-75df-92e8-cf37f4899e24"
+            },
+            "nature": "red",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Book a physio",
+            "toggled_at": 1797830771698,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-8404-71b0-981d-378adee634bf": {
+          "fields": {
+            "created_at": 1797830771716,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "key": "a19YK",
+            "project": "01a29710-83ea-7383-b7ae-c1c2992511fe",
+            "title": "Later"
+          },
+          "kind": "section"
+        },
+        "01a29710-840e-751e-8f26-ad2746e3fdb5": {
+          "fields": {
+            "color": "#1a2b3c",
+            "created_at": 1797830771726,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "default_assignee": null,
+            "icon": "🏃",
+            "inbox": false,
+            "key": "ZvC2K",
+            "parent": "01a29710-83ea-7383-b7ae-c1c2992511fe",
+            "title": "Running"
+          },
+          "kind": "project"
+        },
+        "01a29710-8412-7b4b-b99a-4a5c3dd988f6": {
+          "fields": {
+            "created_at": 1797830771730,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "key": "a0ByT",
+            "project": "01a29710-840e-751e-8f26-ad2746e3fdb5",
+            "title": "Races"
+          },
+          "kind": "section"
+        },
+        "01a29710-8413-7e8a-be03-9cbd9335c245": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830771731,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": {
+              "date": "2026-12-24",
+              "key": "a0B3f"
+            },
+            "description": "",
+            "home": {
+              "key": "a09D9",
+              "section": "01a29710-8412-7b4b-b99a-4a5c3dd988f6"
+            },
+            "nature": "unknown",
+            "stash": "a08Nx",
+            "state": "todo",
+            "template": null,
+            "title": "Sign up for 10k",
+            "toggled_at": 1797830771731,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-8418-75ef-a7c3-cd4f7c474f84": {
+          "fields": {
+            "checked_at": 1797830771874,
+            "created_at": 1797830771736,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "done": true,
+            "key": "a25lk",
+            "parent": {
+              "task": "01a29710-8413-7e8a-be03-9cbd9335c245"
+            },
+            "text": "Pick a race"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-8418-75ef-a7c3-cd502d4be1a4": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830771736,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "done": false,
+            "key": "a1CF4",
+            "parent": {
+              "task": "01a29710-8413-7e8a-be03-9cbd9335c245"
+            },
+            "text": "Pay the fee"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-8421-7e90-82a7-0fa6338f3e10": {
+          "fields": {
+            "created_at": 1797830771745,
+            "key": "Zu1xA",
+            "parent": "01a29710-840e-751e-8f26-ad2746e3fdb5",
+            "title": "Gear"
+          },
+          "kind": "folder"
+        },
+        "01a29710-842a-70cd-a5f0-54b15266bb91": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830771754,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": {
+              "date": "2026-12-22",
+              "key": "a01xN"
+            },
+            "description": "",
+            "home": {
+              "key": "a0C2g",
+              "section": "d172899c-7f0a-59eb-9a02-98d3f02e37e6"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Try trail shoes",
+            "toggled_at": 1797830771754,
+            "trashed_at": 1797830772008
+          },
+          "kind": "task"
+        },
+        "01a29710-842e-7ed4-8a6c-a8f8387e3cdf": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830771758,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "done": false,
+            "key": "a027s",
+            "parent": {
+              "task": "01a29710-842a-70cd-a5f0-54b15266bb91"
+            },
+            "text": "Size 44"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-842e-7ed4-8a6c-a8f99d3ec76a": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830771758,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": null,
+            "description": "",
+            "home": {
+              "key": "a11nx",
+              "section": "d172899c-7f0a-59eb-9a02-98d3f02e37e6"
+            },
+            "nature": "unknown",
+            "stash": "a162Q",
+            "state": "todo",
+            "template": null,
+            "title": "Return old pair",
+            "toggled_at": 1797830771758,
+            "trashed_at": 1797830772008
+          },
+          "kind": "task"
+        },
+        "01a29710-8436-7cf3-ae94-1d791a42b608": {
+          "fields": {
+            "color": null,
+            "created_at": 1797830771766,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "default_assignee": null,
+            "icon": "",
+            "inbox": false,
+            "key": "ZsBcj",
+            "parent": "01a29710-8421-7e90-82a7-0fa6338f3e10",
+            "title": "Spikes"
+          },
+          "kind": "project"
+        },
+        "01a29710-843a-7e55-ac9d-de591bc53d2e": {
+          "fields": {
+            "created_at": 1797830771770,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "key": "a002Y",
+            "project": "01a29710-8436-7cf3-ae94-1d791a42b608",
+            "title": "Track"
+          },
+          "kind": "section"
+        },
+        "01a29710-843b-7714-8da3-933747b42478": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830771771,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": null,
+            "description": "",
+            "home": {
+              "key": "a04PX",
+              "section": "01a29710-843a-7e55-ac9d-de591bc53d2e"
+            },
+            "nature": "green",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Check spike length",
+            "toggled_at": 1797830771771,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-8447-77dc-9957-367342a4e8f3": {
+          "fields": {
+            "color": null,
+            "created_at": 1797830771783,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "default_assignee": null,
+            "icon": "🔁",
+            "inbox": false,
+            "key": "Zq0po",
+            "parent": "01a29710-83dd-7e3a-bbc0-1e10f656c7d9",
+            "title": "Routines"
+          },
+          "kind": "project"
+        },
+        "01a29710-844b-7ae1-b18e-0a2224ab6c8d": {
+          "fields": {
+            "created_at": 1797830771787,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "key": "a08U5",
+            "project": "01a29710-8447-77dc-9957-367342a4e8f3",
+            "title": "Daily"
+          },
+          "kind": "section"
+        },
+        "01a29710-844c-7a92-a098-928830c1d90c": {
+          "fields": {
+            "created_at": 1797830771788,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "key": "a16vr",
+            "project": "01a29710-8447-77dc-9957-367342a4e8f3",
+            "title": "Seasonal"
+          },
+          "kind": "section"
+        },
+        "01a29710-8453-7296-b08a-a010a0a4ec80": {
+          "fields": {
+            "color": null,
+            "created_at": 1797830771795,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "default_assignee": null,
+            "icon": "",
+            "inbox": false,
+            "key": "Zp3vZ",
+            "parent": "01a29710-83dd-7e3a-bbc0-1e10f656c7d9",
+            "title": "Attic"
+          },
+          "kind": "project"
+        },
+        "01a29710-8456-7326-bcc0-6683db9568de": {
+          "fields": {
+            "created_at": 1797830771798,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "key": "a01h1",
+            "project": "01a29710-8453-7296-b08a-a010a0a4ec80",
+            "title": "Boxes"
+          },
+          "kind": "section"
+        },
+        "01a29710-8457-70ee-bba4-84c8263db363": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830771799,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": {
+              "date": "2026-12-23",
+              "key": "a085X"
+            },
+            "description": "",
+            "home": {
+              "key": "a05F8",
+              "section": "01a29710-8456-7326-bcc0-6683db9568de"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Label boxes",
+            "toggled_at": 1797830771799,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-8469-7555-b734-98ca44cd5cce": {
+          "fields": {
+            "assignee": {
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "created_at": 1797830771817,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": {
+              "date": "2026-12-22",
+              "key": "a19gm"
+            },
+            "description": "Has a day, a time, a duration, a stash entry and a checklist",
+            "home": {
+              "key": "a0BCp",
+              "section": "01a29710-8404-71b0-981d-378adee634bf"
+            },
+            "nature": "unknown",
+            "stash": "a21hJ",
+            "state": "todo",
+            "template": null,
+            "title": "Trash me with everything",
+            "toggled_at": 1797830771817,
+            "trashed_at": 1797830771954
+          },
+          "kind": "task"
+        },
+        "01a29710-846f-79ef-bec2-48656c55badf": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830771823,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "done": false,
+            "key": "a01ae",
+            "parent": {
+              "task": "01a29710-8469-7555-b734-98ca44cd5cce"
+            },
+            "text": "One"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-846f-79ef-bec2-4866c03bdc61": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830771823,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "done": false,
+            "key": "a13WT",
+            "parent": {
+              "task": "01a29710-8469-7555-b734-98ca44cd5cce"
+            },
+            "text": "Two"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-8470-77f2-8922-62cf871afe3b": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830771824,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": null,
+            "description": "",
+            "home": {
+              "key": "a13cM",
+              "section": "01a29710-8404-71b0-981d-378adee634bf"
+            },
+            "nature": "green",
+            "stash": null,
+            "state": "done",
+            "template": null,
+            "title": "Done long ago",
+            "toggled_at": 1797830771842,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-8472-7327-88c1-d50a65e87854": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830771826,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": {
+              "date": "2026-12-17",
+              "key": "a04Fk"
+            },
+            "description": "",
+            "home": {
+              "key": "a081l",
+              "section": "d172899c-7f0a-59eb-9a02-98d3f02e37e6"
+            },
+            "nature": "unknown",
+            "stash": "a19uF",
+            "state": "todo",
+            "template": null,
+            "title": "Inbox overdue",
+            "toggled_at": 1797830771826,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-8475-7bca-9f8e-a263b49e1af8": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797830771829,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": null,
+            "description": "# Heading\n\nA paragraph with **bold**, _italic_ and a [link](https://example.test).\n\n- one\n- two\n\n```\ncode\n```",
+            "home": {
+              "key": "a1CGn",
+              "section": "d172899c-7f0a-59eb-9a02-98d3f02e37e6"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Long description",
+            "toggled_at": 1797830771829,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29710-84a6-7d6a-ac67-a5ada55ffec2": {
+          "fields": {
+            "assignee": "unset",
+            "checkpoint": "2026-12-21",
+            "created_at": 1797830771878,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "description": "",
+            "home": {
+              "key": "a06CD",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "green",
+            "rule": "RRULE:FREQ=DAILY;INTERVAL=1",
+            "start": "2026-12-18",
+            "title": "Stretch"
+          },
+          "kind": "template"
+        },
+        "01a29710-84b3-79f3-bed2-09bba5c83df2": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830771891,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "done": false,
+            "key": "a03mg",
+            "parent": {
+              "template": "01a29710-84a6-7d6a-ac67-a5ada55ffec2"
+            },
+            "text": "Hamstrings"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-84b6-7f5c-946e-6eee01fa9453": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830771894,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "done": false,
+            "key": "Zz4h4",
+            "parent": {
+              "template": "01a29710-84a6-7d6a-ac67-a5ada55ffec2"
+            },
+            "text": "Calves"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-84b8-7ac7-b9d9-d7587fa896a7": {
+          "fields": {
+            "assignee": "unset",
+            "checkpoint": "2026-12-21",
+            "created_at": 1797830771896,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "description": "",
+            "home": {
+              "key": "a2BFD",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "unknown",
+            "rule": "FREQ=DAILY;INTERVAL=1",
+            "start": "2026-12-21",
+            "title": "Meditate"
+          },
+          "kind": "template"
+        },
+        "01a29710-84bf-75b9-a04c-fd385592f510": {
+          "fields": {
+            "assignee": "unset",
+            "checkpoint": "2026-12-21",
+            "created_at": 1797830771903,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "description": "A line a day",
+            "home": {
+              "key": "a45NY",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "red",
+            "rule": "FREQ=DAILY;INTERVAL=1",
+            "start": "2026-12-21",
+            "title": "Journal"
+          },
+          "kind": "template"
+        },
+        "01a29710-84c7-70e4-9a49-579b30d72102": {
+          "fields": {
+            "assignee": "unset",
+            "checkpoint": "2026-12-21",
+            "created_at": 1797830771911,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "description": "",
+            "home": {
+              "key": "a66yq",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "unknown",
+            "rule": "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20281231T000000Z",
+            "start": "2026-12-21",
+            "title": "Strength days"
+          },
+          "kind": "template"
+        },
+        "01a29710-84cd-7dfa-bd01-7e6f1f9d086e": {
+          "fields": {
+            "assignee": "unset",
+            "checkpoint": "2026-12-21",
+            "created_at": 1797830771917,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "description": "",
+            "home": {
+              "key": "a83wK",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "unknown",
+            "rule": "FREQ=DAILY;INTERVAL=1",
+            "start": "2026-12-21",
+            "title": "Vitamins"
+          },
+          "kind": "template"
+        },
+        "01a29710-84d0-7ca2-a1c2-5f158ac9d7d0": {
+          "fields": {
+            "assignee": "unset",
+            "checkpoint": "2026-12-22",
+            "created_at": 1797830771919,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "description": "",
+            "home": {
+              "key": "a9Bk2",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "unknown",
+            "rule": "FREQ=DAILY;INTERVAL=1",
+            "start": "2026-12-21",
+            "title": "Hydrate"
+          },
+          "kind": "template"
+        },
+        "01a29710-84d2-7569-85d1-f095bc38c9bd": {
+          "fields": {
+            "assignee": "unset",
+            "checkpoint": "2026-12-22",
+            "created_at": 1797830771922,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "description": "",
+            "home": {
+              "key": "aAAAj",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "unknown",
+            "rule": "FREQ=DAILY;INTERVAL=1",
+            "start": "2026-12-21",
+            "title": "Freeform"
+          },
+          "kind": "template"
+        },
+        "01a29710-84d5-7df4-96f5-2ead3b9e0264": {
+          "fields": {
+            "assignee": "unset",
+            "checkpoint": "2026-12-21",
+            "created_at": 1797830771924,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "description": "",
+            "home": {
+              "key": "a07Hw",
+              "section": "01a29710-844c-7a92-a098-928830c1d90c"
+            },
+            "nature": "unknown",
+            "rule": "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24",
+            "start": "2026-11-11",
+            "title": "Pay rent"
+          },
+          "kind": "template"
+        },
+        "01a29710-84d9-7829-b0d4-308d33c19eff": {
+          "fields": {
+            "assignee": "anyone",
+            "checkpoint": "2026-12-21",
+            "created_at": 1797830771929,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "description": "For **Gran**",
+            "home": {
+              "key": "a1BCX",
+              "section": "01a29710-844c-7a92-a098-928830c1d90c"
+            },
+            "nature": "unknown",
+            "rule": "FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5",
+            "start": "2026-12-21",
+            "title": "Birthday card"
+          },
+          "kind": "template"
+        },
+        "01a29710-84df-79af-b26f-16d693a1f7ac": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797830771935,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "done": false,
+            "key": "a00Ba",
+            "parent": {
+              "template": "01a29710-84d9-7829-b0d4-308d33c19eff"
+            },
+            "text": "Buy a stamp"
+          },
+          "kind": "checklist"
+        },
+        "01a29710-84e1-7a02-a268-9e23b40c5e53": {
+          "fields": {
+            "assignee": "anyone",
+            "checkpoint": "2026-12-21",
+            "created_at": 1797830771737,
+            "created_by": {
+              "agent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "description": "",
+            "home": {
+              "key": "a15uO",
+              "section": "01a29710-8412-7b4b-b99a-4a5c3dd988f6"
+            },
+            "nature": "unknown",
+            "rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=SA",
+            "start": "2026-12-21",
+            "title": "Buy gels"
+          },
+          "kind": "template"
+        },
+        "2b643629-ee5a-55e5-9bde-47ec36059b77": {
+          "fields": {
+            "color": null,
+            "created_at": 1797830771439,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "default_assignee": null,
+            "icon": "",
+            "inbox": true,
+            "key": "a0B9z",
+            "parent": null,
+            "title": "Inbox"
+          },
+          "kind": "project"
+        },
+        "569cfb18-c424-5360-8eb1-18c11bc12254": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797811200000,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "Zv65K"
+            },
+            "description": "",
+            "home": {
+              "key": "a3Het",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": {
+              "date": "2026-12-21",
+              "template": "01a29710-84b8-7ac7-b9d9-d7587fa896a7"
+            },
+            "title": "Meditate",
+            "toggled_at": 1797811200000,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "85b32f20-e4d0-5901-b744-cde4cf5fd36f": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797811200000,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "Zu71b"
+            },
+            "description": "",
+            "home": {
+              "key": "a4nNZ",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "red",
+            "stash": null,
+            "state": "todo",
+            "template": {
+              "date": "2026-12-21",
+              "template": "01a29710-84bf-75b9-a04c-fd385592f510"
+            },
+            "title": "Journal",
+            "toggled_at": 1797811200000,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "b92fd8b5-c5f9-5073-9843-7eba262f1cf7": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797811200000,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "Zw9pi"
+            },
+            "description": "",
+            "home": {
+              "key": "a77Ov",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": {
+              "date": "2026-12-21",
+              "template": "01a29710-84c7-70e4-9a49-579b30d72102"
+            },
+            "title": "Strength days",
+            "toggled_at": 1797811200000,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "d172899c-7f0a-59eb-9a02-98d3f02e37e6": {
+          "fields": {
+            "created_at": 1797830771441,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "key": "a06Mx",
+            "project": "2b643629-ee5a-55e5-9bde-47ec36059b77",
+            "title": "Inbox"
+          },
+          "kind": "section"
+        },
+        "fc3b74d0-1d4c-51d6-8aff-c2b98be897b8": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797811200000,
+            "created_by": {
+              "agent": null,
+              "user": "01a29710-81df-7213-858f-7cb307488070"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "Zz9Jb"
+            },
+            "description": "",
+            "home": {
+              "key": "a123y",
+              "section": "01a29710-844b-7ae1-b18e-0a2224ab6c8d"
+            },
+            "nature": "green",
+            "stash": null,
+            "state": "done",
+            "template": {
+              "date": "2026-12-21",
+              "template": "01a29710-84a6-7d6a-ac67-a5ada55ffec2"
+            },
+            "title": "Stretch",
+            "toggled_at": 1797830771950,
+            "trashed_at": null
+          },
+          "kind": "task"
+        }
+      },
+      "id": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+      "members": [
+        {
+          "role": "owner",
+          "user": "01a29710-81df-7213-858f-7cb307488070"
+        },
+        {
+          "role": "member",
+          "user": "01a29710-821b-7312-a564-c4039e4344c7"
+        },
+        {
+          "role": "member",
+          "user": "01a29710-8253-7543-bc65-f96bd04538f7"
+        },
+        {
+          "role": "member",
+          "user": "01a29710-8287-76dd-a90b-3585cc540254"
+        }
+      ],
+      "name": "Home"
+    }
+  ],
+  "stamp": {
+    "counter": 0,
+    "node": 29665301221565028,
+    "wall_ms": 1797930000000
+  },
+  "users": [
+    {
+      "color": "teal",
+      "email": "owner@example.test",
+      "id": "01a29710-81df-7213-858f-7cb307488070",
+      "name": "Olive",
+      "sub": null,
+      "username": "owner"
+    },
+    {
+      "color": "orange",
+      "email": "partner@example.test",
+      "id": "01a29710-821b-7312-a564-c4039e4344c7",
+      "name": "Pat",
+      "sub": null,
+      "username": "partner"
+    },
+    {
+      "color": null,
+      "email": "helper@example.test",
+      "id": "01a29710-8253-7543-bc65-f96bd04538f7",
+      "name": "Hal",
+      "sub": null,
+      "username": "helper"
+    },
+    {
+      "color": "purple",
+      "email": "guest@example.test",
+      "id": "01a29710-8287-76dd-a90b-3585cc540254",
+      "name": "Gus",
+      "sub": null,
+      "username": "guest"
+    }
+  ]
+}

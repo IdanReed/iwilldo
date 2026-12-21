@@ -8,21 +8,40 @@
 //! `(id TEXT PRIMARY KEY, data TEXT NOT NULL, <index sort-key BLOBs>)` and the
 //! row is the JSON in `data`; see `docs/spikes/s4-old-ido.md`.
 //!
-//! M0 ships the reader only:
+//! The reader:
 //! - [`hyperdb`] opens one file and lists its tables and raw rows;
-//! - [`model`] has typed structs for the entities IWillDo keeps;
-//! - [`dump`] opens a whole dump directory, decodes the kept tables strictly
+//! - [`model`] has typed structs for the entities IWillDo keeps and for the
+//!   cut features the legacy archive keeps;
+//! - [`dump`] opens a whole dump directory, decodes those tables strictly
 //!   (an unknown field is an error, so nothing is silently dropped) and keeps
-//!   every other table as raw JSON for the legacy archive.
+//!   every other table as raw JSON;
+//! - [`legacy`] replays the fork's open-time storage migrations on a space
+//!   file that predates them.
 //!
-//! The mapping to IWillDo entities and the archive writer are M1 (A-migrate).
+//! The import (`docs/migration.md`):
+//! - [`import`] maps a dump to [`iwilldo_store::ImportData`]: users, spaces
+//!   and members, agents with hashed tokens, and every register as a
+//!   `Change` with one import stamp;
+//! - [`archive`] writes the cut data (notes, comments, attachments,
+//!   mindmaps, times and durations) to the legacy archive;
+//! - [`report`] counts what was imported, archived and skipped, with the
+//!   warnings;
+//! - [`golden`] renders `ImportData` as normalised JSON (goldens, dry runs).
 
+pub mod archive;
 pub mod dump;
+pub mod golden;
 pub mod hyperdb;
+pub mod import;
+pub mod legacy;
 pub mod model;
+pub mod report;
 
+pub use archive::Archive;
 pub use dump::{MainDb, SpaceDb, UserDb, WbdDump};
 pub use hyperdb::{HyperDbFile, RawRow, TableInfo};
+pub use import::{ImportOptions, Migration, migrate};
+pub use report::Report;
 
 use std::fmt;
 use std::path::PathBuf;

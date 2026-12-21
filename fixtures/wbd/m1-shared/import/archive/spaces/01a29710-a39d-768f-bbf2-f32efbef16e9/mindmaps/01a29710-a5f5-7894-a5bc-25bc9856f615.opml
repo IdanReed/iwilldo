@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Trip map</title>
+    <dateCreated>2026-12-21 05:26 UTC</dateCreated>
+    <ownerName>Olive O. &lt;owner@example.test&gt;</ownerName>
+  </head>
+  <body>
+    <outline text="Trip map" _id="01a29710-a5f5-7894-a5bc-25bc9856f615" _kind="centre">
+      <outline text="Places" _id="01a29710-a5fa-767d-b163-bf998ae7636b" _kind="topic" _side="right">
+        <outline text="Lisbon" _id="01a29710-a5fe-7d3b-b1c8-9fff1c3eed9d" _kind="topic" _note="Tram **28**" _side="right" _collapsed="true"/>
+        <outline text="Porto" _id="01a29710-a602-7ce8-9c01-772af1ea9dc3" _kind="topic" _side="right"/>
+        <outline text="Pick up parcel" _id="01a29710-a605-7109-9f7c-e8ef5e2787ba" _kind="task" _taskId="01a29710-a532-7cee-86de-11269c3592fa" _side="right"/>
+      </outline>
+      <outline text="Paint the shed" _id="01a29710-a607-7601-bffb-5a6e2f0e9072" _kind="note" _noteId="01a29710-a5a2-7218-b3db-00477647f022" _side="left"/>
+    </outline>
+    <outline text="Loose thought" _id="01a29710-a609-7631-880e-caf2256c05dd" _kind="topic" _floating="true" _x="300" _y="-120"/>
+  </body>
+</opml>

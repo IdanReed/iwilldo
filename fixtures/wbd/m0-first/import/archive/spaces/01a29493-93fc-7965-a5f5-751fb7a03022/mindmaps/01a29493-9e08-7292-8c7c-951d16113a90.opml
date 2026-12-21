@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Ideas map</title>
+    <dateCreated>2026-12-20 17:50 UTC</dateCreated>
+    <ownerName>Olive &lt;owner@example.test&gt;</ownerName>
+  </head>
+  <body>
+    <outline text="Ideas map" _id="01a29493-9e08-7292-8c7c-951d16113a90" _kind="centre">
+      <outline text="Grow tomatoes" _id="01a29493-9e16-7c99-895a-4d4619c07862" _kind="topic" _side="right"/>
+    </outline>
+  </body>
+</opml>

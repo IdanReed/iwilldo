@@ -1,0 +1,10 @@
+kind,id,title,project,section,date,time,duration_minutes,rule
+task,01a29710-83f2-7c32-a7db-4879ee587ac1,Book a physio,Fitness,Plan,2026-12-21,,45,
+task,01a29710-8457-70ee-bba4-84c8263db363,Label boxes,Attic,Boxes,2026-12-23,11:45,,
+task,01a29710-8472-7327-88c1-d50a65e87854,Inbox overdue,Inbox,Inbox,2026-12-17,21:00,,
+task,fc3b74d0-1d4c-51d6-8aff-c2b98be897b8,Stretch,Routines,Daily,2026-12-21,07:00,15,
+template,01a29710-84a6-7d6a-ac67-a5ada55ffec2,Stretch,Routines,Daily,,07:00,15,RRULE:FREQ=DAILY;INTERVAL=1
+template,01a29710-84d5-7df4-96f5-2ead3b9e0264,Pay rent,Routines,Seasonal,,,5,FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24
+template,01a29710-84d9-7829-b0d4-308d33c19eff,Birthday card,Routines,Seasonal,,10:00,,FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5
+template,01a29710-84e1-7a02-a268-9e23b40c5e53,Buy gels,Running,Races,,,10,FREQ=WEEKLY;INTERVAL=2;BYDAY=SA
+trashed task,01a29710-8469-7555-b734-98ca44cd5cce,Trash me with everything,Fitness,Later,2026-12-22,08:15,20,

@@ -1,0 +1,966 @@
+{
+  "agents": [
+    {
+      "created_at": 1797789029163,
+      "id": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+      "name": "Claude",
+      "revoked": false,
+      "token_sha256": [
+        "39429260fc24e7c8a8ceb1d6f93c64fa4651a715bba9e03a5e5d3235b557a94c"
+      ],
+      "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+    },
+    {
+      "created_at": 1797789029223,
+      "id": "01a29493-9367-7600-9f4e-8c6a704d535e",
+      "name": "Codex",
+      "revoked": false,
+      "token_sha256": [
+        "ee5132496aa827205be7a5c1d6e25a0d19e667a2adf9d248f1b1f71e06cf8c8f"
+      ],
+      "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+    },
+    {
+      "created_at": 1797789029339,
+      "id": "01a29493-93db-74f1-b917-749b2f331764",
+      "name": "Retired bot",
+      "revoked": true,
+      "token_sha256": [],
+      "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+    }
+  ],
+  "spaces": [
+    {
+      "changes": 355,
+      "entities": {
+        "01a29493-9550-7a9e-a628-ce040debf711": {
+          "fields": {
+            "created_at": 1797789029713,
+            "key": "ZzBpS",
+            "parent": null,
+            "title": "Work stuff"
+          },
+          "kind": "folder"
+        },
+        "01a29493-9553-7034-ae8a-dca3d721b0e6": {
+          "fields": {
+            "color": null,
+            "created_at": 1797789029715,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "default_assignee": null,
+            "icon": "🚀",
+            "inbox": false,
+            "key": "a18MT",
+            "parent": "01a29493-9550-7a9e-a628-ce040debf711",
+            "title": "Website v2"
+          },
+          "kind": "project"
+        },
+        "01a29493-955a-7e18-b4cb-22b923e3bec0": {
+          "fields": {
+            "created_at": 1797789029722,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "key": "a099s",
+            "project": "01a29493-9553-7034-ae8a-dca3d721b0e6",
+            "title": "Backlog"
+          },
+          "kind": "section"
+        },
+        "01a29493-955e-7499-8431-b53dfd11b4f9": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789029726,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": null,
+            "description": "",
+            "home": {
+              "key": "a04VU",
+              "section": "01a29493-955a-7e18-b4cb-22b923e3bec0"
+            },
+            "nature": "red",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Write copy",
+            "toggled_at": 1797789029726,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-9567-7371-98cc-bedfe16f0bd0": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797789029735,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "done": false,
+            "key": "a08MU",
+            "parent": {
+              "task": "01a29493-955e-7499-8431-b53dfd11b4f9"
+            },
+            "text": "Draft"
+          },
+          "kind": "checklist"
+        },
+        "01a29493-9568-70a8-bb0f-7ee32d5d0327": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797789029736,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "done": false,
+            "key": "a1CKr",
+            "parent": {
+              "task": "01a29493-955e-7499-8431-b53dfd11b4f9"
+            },
+            "text": "Review"
+          },
+          "kind": "checklist"
+        },
+        "01a29493-956a-785c-85f4-a950c8421c97": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789029738,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": {
+              "date": "2026-12-22",
+              "key": "a0C91"
+            },
+            "description": "",
+            "home": {
+              "key": "a14Gq",
+              "section": "01a29493-955a-7e18-b4cb-22b923e3bec0"
+            },
+            "nature": "green",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Pick fonts",
+            "toggled_at": 1797789029738,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-9572-7dde-a053-20f4b498a86e": {
+          "fields": {
+            "created_at": 1797789029746,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "key": "a18l1",
+            "project": "01a29493-9553-7034-ae8a-dca3d721b0e6",
+            "title": "Launch"
+          },
+          "kind": "section"
+        },
+        "01a29493-9584-7f7b-b797-c1a3f09b5124": {
+          "fields": {
+            "color": "blue",
+            "created_at": 1797789029764,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "default_assignee": "01a29493-9364-7767-9976-17fdbf3cad88",
+            "icon": "🏠",
+            "inbox": false,
+            "key": "Zx4ea",
+            "parent": null,
+            "title": "Home chores"
+          },
+          "kind": "project"
+        },
+        "01a29493-9585-7bd2-912b-2dcc6536ccce": {
+          "fields": {
+            "created_at": 1797789029765,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "key": "a04LV",
+            "project": "01a29493-9584-7f7b-b797-c1a3f09b5124",
+            "title": "Week"
+          },
+          "kind": "section"
+        },
+        "01a29493-9586-7fab-aa9f-87be6523e745": {
+          "fields": {
+            "created_at": 1797789029766,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "key": "a11CT",
+            "project": "01a29493-9584-7f7b-b797-c1a3f09b5124",
+            "title": "Month"
+          },
+          "kind": "section"
+        },
+        "01a29493-9586-7fab-aa9f-87bff6ab582e": {
+          "fields": {
+            "created_at": 1797789029766,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "key": "a2BEo",
+            "project": "01a29493-9584-7f7b-b797-c1a3f09b5124",
+            "title": "Ideas"
+          },
+          "kind": "section"
+        },
+        "01a29493-9590-718d-9afb-2949a2950f6d": {
+          "fields": {
+            "color": null,
+            "created_at": 1797789029776,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "default_assignee": null,
+            "icon": "🌱",
+            "inbox": false,
+            "key": "Zw8r2",
+            "parent": null,
+            "title": "Garden"
+          },
+          "kind": "project"
+        },
+        "01a29493-9595-77b2-95b9-1e1c94097e3e": {
+          "fields": {
+            "created_at": 1797789029781,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "key": "a058P",
+            "project": "01a29493-9590-718d-9afb-2949a2950f6d",
+            "title": "Beds"
+          },
+          "kind": "section"
+        },
+        "01a29493-9595-77b2-95b9-1e1d3c2552e5": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789029781,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": null,
+            "description": "",
+            "home": {
+              "key": "a0BBB",
+              "section": "01a29493-9595-77b2-95b9-1e1c94097e3e"
+            },
+            "nature": "green",
+            "stash": null,
+            "state": "done",
+            "template": null,
+            "title": "Mulch beds",
+            "toggled_at": 1797789029882,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-95a8-75cb-9fa2-ab172598faf5": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789029800,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": {
+              "date": "2026-12-20",
+              "key": "a05mq"
+            },
+            "description": "",
+            "home": {
+              "key": "a07fy",
+              "section": "50d692ef-441a-56be-93f8-e82b3b0c07c6"
+            },
+            "nature": "green",
+            "stash": null,
+            "state": "done",
+            "template": null,
+            "title": "Buy milk",
+            "toggled_at": 1797789029876,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-95ac-780b-a8a6-1b36afc298cc": {
+          "fields": {
+            "checked_at": 1797789029927,
+            "created_at": 1797789029804,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "done": true,
+            "key": "a2ALs",
+            "parent": {
+              "task": "01a29493-95a8-75cb-9fa2-ab172598faf5"
+            },
+            "text": "2% milk"
+          },
+          "kind": "checklist"
+        },
+        "01a29493-95ad-73e2-a42d-9e93ebe9b0c1": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797789029805,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "done": false,
+            "key": "a16ze",
+            "parent": {
+              "task": "01a29493-95a8-75cb-9fa2-ab172598faf5"
+            },
+            "text": "Oat milk"
+          },
+          "kind": "checklist"
+        },
+        "01a29493-95b3-7c40-aef2-b65f66321e49": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789029811,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": null,
+            "description": "Chapter 3 next",
+            "home": {
+              "key": "a25JU",
+              "section": "50d692ef-441a-56be-93f8-e82b3b0c07c6"
+            },
+            "nature": "green",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Read book",
+            "toggled_at": 1797789029811,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-95b6-7940-8b73-da3a948463f1": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789029814,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": {
+              "date": "2026-12-18",
+              "key": "a07f9"
+            },
+            "description": "",
+            "home": {
+              "key": "a3BFg",
+              "section": "50d692ef-441a-56be-93f8-e82b3b0c07c6"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Plan the trip",
+            "toggled_at": 1797789029814,
+            "trashed_at": 1797789032045
+          },
+          "kind": "task"
+        },
+        "01a29493-95bc-76e4-9de1-3c219ffa0431": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789029820,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": null,
+            "description": "",
+            "home": {
+              "key": "a259R",
+              "section": "01a29493-955a-7e18-b4cb-22b923e3bec0"
+            },
+            "nature": "unknown",
+            "stash": "a22Xb",
+            "state": "todo",
+            "template": null,
+            "title": "Someday idea",
+            "toggled_at": 1797789029820,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-95be-7a9c-9078-6cf324224cf3": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789029822,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": {
+              "date": "2026-12-24",
+              "key": "a0BNA"
+            },
+            "description": "",
+            "home": {
+              "key": "a53bk",
+              "section": "50d692ef-441a-56be-93f8-e82b3b0c07c6"
+            },
+            "nature": "unknown",
+            "stash": "a10wv",
+            "state": "todo",
+            "template": null,
+            "title": "Stashed and scheduled",
+            "toggled_at": 1797789029822,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-95c3-7943-a3d6-899d73662a15": {
+          "fields": {
+            "assignee": {
+              "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+            },
+            "created_at": 1797789029827,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": {
+              "date": "2026-12-20",
+              "key": "a10n5"
+            },
+            "description": "",
+            "home": {
+              "key": "a07M0",
+              "section": "01a29493-9585-7bd2-912b-2dcc6536ccce"
+            },
+            "nature": "red",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Fix sink",
+            "toggled_at": 1797789029827,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-95c5-7410-a75f-6a0433bfa1f1": {
+          "fields": {
+            "assignee": "anyone",
+            "created_at": 1797789029829,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": {
+              "date": "2026-12-21",
+              "key": "a16Kq"
+            },
+            "description": "",
+            "home": {
+              "key": "a07VH",
+              "section": "01a29493-9595-77b2-95b9-1e1c94097e3e"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Water plants",
+            "toggled_at": 1797789029829,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-95c7-735b-bd01-732433811746": {
+          "fields": {
+            "assignee": {
+              "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+            },
+            "created_at": 1797789029831,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": {
+              "date": "2026-12-25",
+              "key": "a001S"
+            },
+            "description": "",
+            "home": {
+              "key": "a00GC",
+              "section": "01a29493-9586-7fab-aa9f-87be6523e745"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Clean gutters",
+            "toggled_at": 1797789029831,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-95cb-7dff-8c5c-527b173a3dec": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789029835,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": null,
+            "description": "",
+            "home": {
+              "key": "a002y",
+              "section": "50d692ef-441a-56be-93f8-e82b3b0c07c6"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Post job ad",
+            "toggled_at": 1797789029835,
+            "trashed_at": 1797789032056
+          },
+          "kind": "task"
+        },
+        "01a29493-962a-7153-824e-f2c19471d8cb": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797789029930,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "done": false,
+            "key": "a07ud",
+            "parent": {
+              "task": "01a29493-95a8-75cb-9fa2-ab172598faf5"
+            },
+            "text": "Lactose free"
+          },
+          "kind": "checklist"
+        },
+        "01a29493-962e-7137-a775-ad6da9853c2d": {
+          "fields": {
+            "assignee": "unset",
+            "checkpoint": "2026-12-20",
+            "created_at": 1797789029934,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "description": "",
+            "home": {
+              "key": "a14WB",
+              "section": "01a29493-9585-7bd2-912b-2dcc6536ccce"
+            },
+            "nature": "red",
+            "rule": "FREQ=DAILY;INTERVAL=1",
+            "start": "2026-12-20",
+            "title": "Take out trash"
+          },
+          "kind": "template"
+        },
+        "01a29493-963c-7ac3-9a56-8aba974e229a": {
+          "fields": {
+            "assignee": {
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "checkpoint": "2026-12-20",
+            "created_at": 1797789029948,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "description": "Look back at the week",
+            "home": {
+              "key": "a16CW",
+              "section": "01a29493-9586-7fab-aa9f-87be6523e745"
+            },
+            "nature": "unknown",
+            "rule": "FREQ=WEEKLY;INTERVAL=1",
+            "start": "2026-12-20",
+            "title": "Weekly review"
+          },
+          "kind": "template"
+        },
+        "01a29493-965f-7299-9d39-556562eb7a62": {
+          "fields": {
+            "checked_at": null,
+            "created_at": 1797789029983,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "done": false,
+            "key": "a0AAg",
+            "parent": {
+              "template": "01a29493-963c-7ac3-9a56-8aba974e229a"
+            },
+            "text": "Inbox zero"
+          },
+          "kind": "checklist"
+        },
+        "01a29493-9663-7745-a392-7488c8df805a": {
+          "fields": {
+            "assignee": "unset",
+            "checkpoint": "2026-12-20",
+            "created_at": 1797789029806,
+            "created_by": {
+              "agent": "01a29493-932b-7c2c-bb6c-68668bf9eb90",
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "description": "",
+            "home": {
+              "key": "a13BT",
+              "section": "50d692ef-441a-56be-93f8-e82b3b0c07c6"
+            },
+            "nature": "red",
+            "rule": "FREQ=MONTHLY;INTERVAL=1",
+            "start": "2026-12-21",
+            "title": "Call plumber"
+          },
+          "kind": "template"
+        },
+        "01a29493-9e31-76b8-ae3b-d7319cdc2ef9": {
+          "fields": {
+            "assignee": {
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "created_at": 1797789031985,
+            "created_by": {
+              "agent": "01a29493-9367-7600-9f4e-8c6a704d535e",
+              "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+            },
+            "day": {
+              "date": "2026-12-20",
+              "key": "a28nB"
+            },
+            "description": "",
+            "home": {
+              "key": "Zz34r",
+              "section": "01a29493-9585-7bd2-912b-2dcc6536ccce"
+            },
+            "nature": "green",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Partner errand",
+            "toggled_at": 1797789031985,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "01a29493-9e4a-75f1-b95d-3bde1f0cf1a0": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789032010,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-93a0-78e9-a5af-8ad28cd0ca6f"
+            },
+            "day": {
+              "date": "2026-12-20",
+              "key": "ZxCEs"
+            },
+            "description": "",
+            "home": {
+              "key": "a731i",
+              "section": "50d692ef-441a-56be-93f8-e82b3b0c07c6"
+            },
+            "nature": "red",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Helper task",
+            "toggled_at": 1797789032010,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "50d692ef-441a-56be-93f8-e82b3b0c07c6": {
+          "fields": {
+            "created_at": 1797789029429,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "key": "a0An2",
+            "project": "bb604ec2-3173-50ad-b988-8342569d3c3a",
+            "title": "Inbox"
+          },
+          "kind": "section"
+        },
+        "9597e341-da02-5da9-9181-11cd6acd61fa": {
+          "fields": {
+            "assignee": {
+              "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+            },
+            "created_at": 1797724800000,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": {
+              "date": "2026-12-20",
+              "key": "Zy9Vc"
+            },
+            "description": "",
+            "home": {
+              "key": "a2BuX",
+              "section": "01a29493-9586-7fab-aa9f-87be6523e745"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": {
+              "date": "2026-12-20",
+              "template": "01a29493-963c-7ac3-9a56-8aba974e229a"
+            },
+            "title": "Weekly review",
+            "toggled_at": 1797724800000,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "a21cbbf6-6414-53bd-82c2-1dafcdc84fec": {
+          "fields": {
+            "assignee": {
+              "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+            },
+            "created_at": 1797724800000,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "day": {
+              "date": "2026-12-20",
+              "key": "Zz1tP"
+            },
+            "description": "",
+            "home": {
+              "key": "a2C3e",
+              "section": "01a29493-9585-7bd2-912b-2dcc6536ccce"
+            },
+            "nature": "red",
+            "stash": null,
+            "state": "todo",
+            "template": {
+              "date": "2026-12-20",
+              "template": "01a29493-962e-7137-a775-ad6da9853c2d"
+            },
+            "title": "Take out trash",
+            "toggled_at": 1797724800000,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "bb604ec2-3173-50ad-b988-8342569d3c3a": {
+          "fields": {
+            "color": null,
+            "created_at": 1797789029426,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+            },
+            "default_assignee": null,
+            "icon": "",
+            "inbox": true,
+            "key": "a01G9",
+            "parent": null,
+            "title": "Inbox"
+          },
+          "kind": "project"
+        }
+      },
+      "id": "01a29493-93fc-7965-a5f5-751fb7a03022",
+      "members": [
+        {
+          "role": "owner",
+          "user": "01a29493-9322-7869-a4d2-a168ee6b5bce"
+        },
+        {
+          "role": "member",
+          "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+        },
+        {
+          "role": "member",
+          "user": "01a29493-93a0-78e9-a5af-8ad28cd0ca6f"
+        },
+        {
+          "role": "member",
+          "user": "01a29493-93d8-7de2-a3ea-57f842693d10"
+        }
+      ],
+      "name": "Home"
+    },
+    {
+      "changes": 41,
+      "entities": {
+        "01a29493-9ecd-7d96-96a1-990264ea9fa0": {
+          "fields": {
+            "color": null,
+            "created_at": 1797789032141,
+            "created_by": {
+              "agent": "01a29493-9367-7600-9f4e-8c6a704d535e",
+              "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+            },
+            "default_assignee": null,
+            "icon": "",
+            "inbox": false,
+            "key": "Zz90x",
+            "parent": null,
+            "title": "Studio work"
+          },
+          "kind": "project"
+        },
+        "01a29493-9ed2-78c4-91ba-f02af7716e31": {
+          "fields": {
+            "created_at": 1797789032146,
+            "created_by": {
+              "agent": "01a29493-9367-7600-9f4e-8c6a704d535e",
+              "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+            },
+            "key": "a03iX",
+            "project": "01a29493-9ecd-7d96-96a1-990264ea9fa0",
+            "title": "Now"
+          },
+          "kind": "section"
+        },
+        "01a29493-9ed3-7618-801d-3816beae62f1": {
+          "fields": {
+            "assignee": "unset",
+            "created_at": 1797789032147,
+            "created_by": {
+              "agent": "01a29493-9367-7600-9f4e-8c6a704d535e",
+              "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+            },
+            "day": {
+              "date": "2026-12-20",
+              "key": "a03F8"
+            },
+            "description": "",
+            "home": {
+              "key": "a065U",
+              "section": "01a29493-9ed2-78c4-91ba-f02af7716e31"
+            },
+            "nature": "unknown",
+            "stash": null,
+            "state": "todo",
+            "template": null,
+            "title": "Sketch logo",
+            "toggled_at": 1797789032147,
+            "trashed_at": null
+          },
+          "kind": "task"
+        },
+        "468fc432-9417-581f-bfa7-94ac0e7d6d8a": {
+          "fields": {
+            "created_at": 1797789029620,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+            },
+            "key": "a0BKQ",
+            "project": "e2fd1a0b-2728-5ed4-b27b-417c420676ce",
+            "title": "Inbox"
+          },
+          "kind": "section"
+        },
+        "e2fd1a0b-2728-5ed4-b27b-417c420676ce": {
+          "fields": {
+            "color": null,
+            "created_at": 1797789029620,
+            "created_by": {
+              "agent": null,
+              "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+            },
+            "default_assignee": null,
+            "icon": "",
+            "inbox": true,
+            "key": "a02N0",
+            "parent": null,
+            "title": "Inbox"
+          },
+          "kind": "project"
+        }
+      },
+      "id": "01a29493-94ce-733a-b3bd-a07a395e7e47",
+      "members": [
+        {
+          "role": "owner",
+          "user": "01a29493-9364-7767-9976-17fdbf3cad88"
+        }
+      ],
+      "name": "Studio"
+    }
+  ],
+  "stamp": {
+    "counter": 0,
+    "node": 29665301221565028,
+    "wall_ms": 1797843600000
+  },
+  "users": [
+    {
+      "color": "teal",
+      "email": "owner@example.test",
+      "id": "01a29493-9322-7869-a4d2-a168ee6b5bce",
+      "name": "Olive",
+      "sub": null,
+      "username": "owner"
+    },
+    {
+      "color": "orange",
+      "email": "partner@example.test",
+      "id": "01a29493-9364-7767-9976-17fdbf3cad88",
+      "name": "Pat",
+      "sub": null,
+      "username": "partner"
+    },
+    {
+      "color": null,
+      "email": "helper@example.test",
+      "id": "01a29493-93a0-78e9-a5af-8ad28cd0ca6f",
+      "name": "Hal",
+      "sub": null,
+      "username": "helper"
+    },
+    {
+      "color": "purple",
+      "email": "guest@example.test",
+      "id": "01a29493-93d8-7de2-a3ea-57f842693d10",
+      "name": "Gus",
+      "sub": null,
+      "username": "guest"
+    }
+  ]
+}
