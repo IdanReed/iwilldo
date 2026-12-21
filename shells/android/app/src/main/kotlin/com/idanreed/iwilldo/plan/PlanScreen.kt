@@ -147,8 +147,9 @@ internal fun PlanList(
                     )
                 },
         ) {
-            // Placement animations only: a fade would keep a leaving row in the
-            // layout info under an index the rows no longer have.
+            // Placement animations only (rows slide to make room). The preview
+            // adds and removes "No tasks" rows as lists empty and fill; fading
+            // those would leave ghosts under the dragged row.
             for (row in rows) {
                 when (row) {
                     is PlanRow.Header ->
