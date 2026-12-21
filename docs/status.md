@@ -24,7 +24,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M2 contract (core events/commands/VMs/effects, management API, ADR 0003) | orchestrator | main | done | merged after m0; T1 on the branch 109/109. Spike core now `iwilldo-spike-core` (crates/spike), used by ffi/runtime/tui/desktop until B4/B5 move them. M2 briefs in docs/briefs/m2-*.md; tracks start as M1 lands (B1a/B1b/B2/B3 need domain+store bodies) |
 | M2 B3 MCP + REST + wbd-diff | agent | worktree | running (agent a10c9e273d82a2c48) | started early: protocol layer, renderers, runner against the fork; seam/domain wiring tested after M1 + B2 land |
 | M2 B1a core data half | agent | merged | done | b756828 + 74452ab (testing re-export); T1 633/633; 164 core tests (91 data); fake shell iwilldo_core::testing; seam additions for B1b; deviations undo-2, undo-3, sync-3. Gaps: no core-side request timeout (shells/runtime must time out); data VM parts are insta-only (not exported) |
-| M2 B1b core UI half | agent | worktree | part 2 running (agent adb11bd9e1f30b752) | part 1 merged bfaeaf4; part 2: wire B1a's seam, regenerate fixtures through the real core, e2e tests via testing, fold docs/core-ui.md into docs/core.md |
+| M2 B1b core UI half | agent | merged | done | bfaeaf4 + d2d6c1d; T1 645/645 (175 core); 56 VM fixtures through the real core (54 changed: ids, real data parts, clicks select projects, 1 wrong old fixture fixed; all reviewed), 12 e2e ui flows; docs/core.md folded. Orchestrator: widget title blank before the first clock reading (app__loading, diff viewed). Open: no keyboard command to unfold a section's done tasks (M3) |
 | M2 B2 server + dev-oidc + image | agent | done, merge with B3 | waiting | branch rebased on cae2a44: 9 commits; T0 91/91 (67 server, 24 dev-oidc); T1 724/724 with every check green except `server-smoke` (needs B3's real routers); throwaway main+B2+B3: T1 677/677 all checks incl. server-smoke and server-image (20 MB). Merge together with B3, then switch tests/common surface() to iwilldo_server::router. Follow-up (orchestrator added ServerStore::space_ids/user_by_username): purge all spaces, reset-dataset restores every inbox, agent CLI by username |
 | M2 B4 runtime + config + testkit + desktop shells | agent | worktree | running (agent ab7b7a8c184e7ac5b) | brief docs/briefs/m2-b4-runtime.md; starts with config/effect handlers, rebases as A-sync/B1a/B2 land |
 | M2 B5 mobile bridge (ffi + Android/iOS on the new core) | agent | worktree | running (agent a42258e7043b39f8e) | brief docs/briefs/m2-b5-mobile-bridge.md; deletes crates/spike only if B4's move is on main |
@@ -63,6 +63,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Log
 
+- 2026-12-21: B1b part 2 merged (d2d6c1d) + widget title fix; T1 645/645. **Core complete.**
 - 2026-12-21: B2 reported (done; merges with B3). Orchestrator added ServerStore::space_ids + user_by_username (store 56/56).
 - 2026-12-21 ~06:30: second usage limit stopped all 5 (reviewer, B1b, B2, B3, B4); resumed each by message after the reset; worktrees intact, B2's stray merge gone.
 - 2026-12-21: B1a merged (b756828), T1 633/633; B1b resumed for part 2; B4 told.
