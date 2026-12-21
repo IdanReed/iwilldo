@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use iwilldo_domain::ops::{self, Ctx, Position, TaskPatch, TreePlacement};
 use iwilldo_domain::{
-    Assignee, ChecklistParent, Field, Id, IdSource, LocalDate, Nature, SpaceData, SpaceId,
-    TaskState, Write, query,
+    Assignee, ChecklistParent, Id, IdSource, LocalDate, Nature, SpaceData, SpaceId, TaskState,
+    Write, query,
 };
 use serde_json::Value;
 
@@ -263,37 +263,25 @@ fn create_one_project(
         ),
         (None, None) => None,
     };
-    let created = ops::create_project(
-        &work.space,
-        ctx,
-        ops::NewProject {
-            title: draft.title.clone(),
-            icon: draft.icon.clone().unwrap_or_default(),
-            color: None,
-            placement: TreePlacement::Under { parent, last },
-        },
-    )
+    let new = ops::NewProject {
+        title: draft.title.clone(),
+        icon: draft.icon.clone().unwrap_or_default(),
+        color: None,
+        placement: TreePlacement::Under { parent, last },
+    };
+    let sections = draft.sections.as_deref().unwrap_or_default();
+    // Given sections replace the defaults.
+    let created = if sections.is_empty() {
+        ops::create_project(&work.space, ctx, new)
+    } else {
+        ops::create_bare_project(&work.space, ctx, new)
+    }
     .map_err(|e| entry_error(&entry, e))?;
     let project = created.id;
-    let sections = draft.sections.as_deref().unwrap_or_default();
+    work.push(created.writes);
     if sections.is_empty() {
-        work.push(created.writes);
         return Ok(project);
     }
-    // Given sections replace the defaults: leave the default sections out
-    // of the creation altogether instead of creating and deleting them.
-    let defaults: Vec<Id> = {
-        let mut scratch = work.space.clone();
-        scratch.apply(&created.writes);
-        query::project_sections(&scratch, project)
-    };
-    work.push(
-        created
-            .writes
-            .into_iter()
-            .filter(|w| !(matches!(w.field, Field::Section(_)) && defaults.contains(&w.id)))
-            .collect(),
-    );
     let prefix = match &entry {
         Entry::Index(_) => String::new(),
         Entry::Path(p) => format!("{p}, "),
