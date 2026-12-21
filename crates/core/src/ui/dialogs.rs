@@ -109,7 +109,7 @@ pub(crate) fn choices(h: &dyn Host, dialog: &Dialog) -> Vec<Choice> {
         Dialog::Projects { rows, filter, .. } => project_choices(space, rows, filter),
         Dialog::TreeParent { node, filter, .. } => tree_parent_choices(space, *node, filter),
         Dialog::Actions { rows, .. } => menu(h, space, rows),
-        Dialog::Assignee { rows, .. } => assignee_choices(space, rows),
+        Dialog::Assignee { rows, .. } => assignee_choices(h, space, rows),
         Dialog::Sheet { row, .. } => sheet_choices(space, h.today(), row),
         _ => Vec::new(),
     }
@@ -217,24 +217,9 @@ fn tree_parent_choices(space: &SpaceData, node: Id, filter: &str) -> Vec<Choice>
     out
 }
 
-pub(crate) fn member_name(space: &SpaceData, user: Id) -> String {
-    space
-        .profiles
-        .iter()
-        .find(|p| p.user == user)
-        .map(|p| {
-            if p.name.is_empty() {
-                query::default_member_name(&p.email)
-            } else {
-                p.name.clone()
-            }
-        })
-        .unwrap_or_else(|| "Former member".to_owned())
-}
-
 /// Anyone, then each member; the rows' common assignee is checked (unset
 /// and Anyone both show as Anyone, as the fork).
-fn assignee_choices(space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
+fn assignee_choices(h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
     let current: Vec<Assignee> = rows
         .iter()
         .filter_map(|r| rows::parse(r)?.item_id())
@@ -260,10 +245,11 @@ fn assignee_choices(space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
     }];
     for member in &space.members {
         let profile = space.profiles.iter().find(|p| p.user == member.user);
+        let chip = h.member_chip(member.user);
         out.push(Choice {
-            label: member_name(space, member.user),
+            label: chip.label,
             detail: profile.map(|p| p.email.clone()).unwrap_or_default(),
-            color: profile.and_then(|p| p.color.clone()),
+            color: chip.color,
             checked: common == Some(Assignee::User(member.user)),
             ..Choice::new("", Action::Assign(Assignee::User(member.user)))
         });
@@ -698,8 +684,8 @@ pub(crate) fn command(h: &mut dyn Host, command: CommandId) -> Cmd {
             let index = highlighted(&dialog);
             handle(h, DialogEvent::Choose { index })
         }
-        CommandId::Undo => h.undo(),
-        CommandId::Redo => h.redo(),
+        CommandId::Undo => commands::undo(h, false),
+        CommandId::Redo => commands::undo(h, true),
         other if matches!(dialog, Dialog::Actions { .. }) => {
             h.ui_mut().dialog = None;
             commands::run(h, other)
@@ -722,6 +708,15 @@ fn cancel(h: &mut dyn Host) -> Cmd {
 }
 
 pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
+    // data's settings confirmation shows over ui's dialogs and gets the
+    // answer first.
+    if h.data_confirm().is_some() {
+        return match event {
+            DialogEvent::Confirm => h.answer_confirm(true),
+            DialogEvent::Cancel => h.answer_confirm(false),
+            _ => Cmd::done(),
+        };
+    }
     let Some(dialog) = h.ui().dialog.clone() else {
         return Cmd::done();
     };

@@ -60,6 +60,21 @@ pub fn confirm(model: &mut Model, request: ConfirmRequest) {
 }
 
 pub(crate) fn handle(h: &mut dyn host::Host, event: Event) -> Cmd {
+    // Before the replica is loaded: keep a capture (`iwilldo add` sends it
+    // right after `Start`; a popup may submit before the load) for later.
+    if !h.is_ready() {
+        let capture = match &event {
+            Event::Capture { .. } => true,
+            Event::Edit(crate::event::EditEvent::Submit { .. }) => {
+                h.ui().editing.is_none() && h.capture_only()
+            }
+            _ => false,
+        };
+        if capture {
+            h.defer(event);
+            return Cmd::done();
+        }
+    }
     match event {
         Event::Command { command } => commands::run(h, command),
         Event::Pointer(event) => pointer::handle(h, event),

@@ -263,7 +263,6 @@ pub(crate) mod keys {
     pub const COLLAPSED: &str = "ui.collapsed";
     /// Sections whose done tasks are folded.
     pub const FOLDED: &str = "ui.folded";
-    pub const YOURS: &str = "ui.yours";
     pub const MOBILE_TAB: &str = "ui.mobile_tab";
 }
 
@@ -277,7 +276,6 @@ pub(crate) struct Prefs {
     pub zen: bool,
     pub collapsed: BTreeSet<Id>,
     pub folded: BTreeSet<Id>,
-    pub yours: bool,
     pub mobile_tab: MobileTab,
 }
 
@@ -301,7 +299,6 @@ pub(crate) fn prefs(h: &dyn Host) -> Prefs {
         zen: flag(keys::ZEN, false),
         collapsed: ids(h.pref(keys::COLLAPSED)),
         folded: ids(h.pref(keys::FOLDED)),
-        yours: flag(keys::YOURS, false),
         mobile_tab: match h.pref(keys::MOBILE_TAB).as_deref() {
             Some("sources") => MobileTab::Sources,
             _ => MobileTab::Plan,

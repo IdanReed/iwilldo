@@ -125,6 +125,8 @@ pub(crate) struct Screen {
     pub today: LocalDate,
     pub prefs: Prefs,
     pub me: Option<UserId>,
+    /// The Yours/All filter (data's).
+    pub yours: bool,
     /// The selected source (an unknown project falls back to Today).
     pub source: Source,
     pub entries: Vec<Entry>,
@@ -168,6 +170,7 @@ pub(crate) fn build(h: &dyn Host) -> Screen {
     let mut screen = Screen {
         today,
         me,
+        yours: h.yours_only(),
         source: prefs.source.clone(),
         entries: Vec::new(),
         source_lists: Vec::new(),
@@ -188,7 +191,7 @@ pub(crate) fn build(h: &dyn Host) -> Screen {
     }
     let filter = Filter {
         me,
-        yours: screen.prefs.yours,
+        yours: screen.yours,
     };
     screen.source = resolve_source(space, &screen.prefs.source);
     screen.entries = entries(space, &screen.prefs);
@@ -856,7 +859,7 @@ impl Screen {
     pub fn filter(&self) -> Filter {
         Filter {
             me: self.me,
-            yours: self.prefs.yours,
+            yours: self.yours,
         }
     }
 }

@@ -18,7 +18,7 @@ use crate::view_model::{
 };
 
 use super::Ui;
-use super::dialogs::{self, COLORS, choices, member_name, rule_words};
+use super::dialogs::{self, COLORS, choices, rule_words};
 use super::format;
 use super::host::Host;
 use super::rows::{self, Item, ListKey, Row, TaskList, row_ref};
@@ -26,6 +26,7 @@ use super::screen::{self, Counts, Entry, ListModel, Screen};
 use super::state::{ClipMode, Dialog, EditTarget, Overlay, Pane, RuleTarget};
 
 struct Ctx<'a> {
+    h: &'a dyn Host,
     space: &'a SpaceData,
     today: LocalDate,
     now: i64,
@@ -38,10 +39,7 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
     let ui = h.ui();
     let prefs = &screen.prefs;
     let zen = prefs.zen;
-    let mut space_vm = h.space_vm();
-    if let Some(space) = space_vm.as_mut() {
-        space.yours_only = prefs.yours;
-    }
+    let space_vm = h.space_vm();
     let layout = LayoutVm {
         sources_visible: prefs.sources_pane && !zen && !screen.capture_only,
         detail_visible: prefs.detail_pane && !zen && !screen.capture_only,
@@ -104,6 +102,7 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
         return vm;
     };
     let c = Ctx {
+        h,
         space,
         today: screen.today,
         now: h.now_ms(),
@@ -125,7 +124,9 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
     if vm.layout.detail_visible {
         vm.detail = detail_vm(h, &c);
     }
-    vm.dialog = ui.dialog.as_ref().map(|d| dialog_vm(h, &c, d));
+    vm.dialog = h
+        .data_confirm()
+        .or_else(|| ui.dialog.as_ref().map(|d| dialog_vm(h, &c, d)));
     vm.overlay = overlay_vm(h, Some(&c));
     vm.selection = selection_vm(h, &c);
     vm
@@ -141,20 +142,11 @@ fn nature_vm(n: iwilldo_domain::Nature) -> NatureVm {
     }
 }
 
-fn assignee_chip(space: &SpaceData, assignee: Assignee) -> Option<ChipVm> {
-    let Assignee::User(user) = assignee else {
-        return None;
-    };
-    let name = member_name(space, user);
-    Some(ChipVm {
-        short: format::initials(&name),
-        color: space
-            .profiles
-            .iter()
-            .find(|p| p.user == user)
-            .and_then(|p| p.color.clone()),
-        label: name,
-    })
+fn assignee_chip(c: &Ctx, assignee: Assignee) -> Option<ChipVm> {
+    match assignee {
+        Assignee::User(user) => Some(c.h.member_chip(user)),
+        Assignee::Unset | Assignee::Anyone => None,
+    }
 }
 
 /// "Home › Week" (the inbox: "Inbox").
@@ -242,7 +234,7 @@ fn row_vm(c: &Ctx, list: ListKey, item: Item, pane: Pane) -> RowVm {
             vm.kind = RowKind::Task;
             vm.done = t.state == TaskState::Done;
             vm.nature = nature_vm(t.nature);
-            vm.assignee = assignee_chip(space, t.assignee);
+            vm.assignee = assignee_chip(c, t.assignee);
             if list != ListKey::Section(t.home.section) {
                 vm.home = Some(home_chip(space, t.home.section));
             }
@@ -265,7 +257,7 @@ fn row_vm(c: &Ctx, list: ListKey, item: Item, pane: Pane) -> RowVm {
             vm.title = t.title.clone();
             vm.kind = RowKind::Template;
             vm.nature = nature_vm(t.nature);
-            vm.assignee = assignee_chip(space, t.assignee);
+            vm.assignee = assignee_chip(c, t.assignee);
             if list != ListKey::Section(t.home.section) {
                 vm.home = Some(home_chip(space, t.home.section));
             }
@@ -281,7 +273,7 @@ fn row_vm(c: &Ctx, list: ListKey, item: Item, pane: Pane) -> RowVm {
             vm.title = t.title.clone();
             vm.kind = RowKind::Upcoming;
             vm.nature = nature_vm(t.nature);
-            vm.assignee = assignee_chip(space, screen::upcoming_assignee(space, template));
+            vm.assignee = assignee_chip(c, screen::upcoming_assignee(space, template));
             vm.home = Some(home_chip(space, t.home.section));
             vm.recurring = true;
             vm.checklist = checklist_label(space, template);
@@ -496,11 +488,11 @@ fn action(command: CommandId, label: &str, enabled: bool) -> ActionVm {
 }
 
 fn created(c: &Ctx, at: i64, by: Creator) -> String {
-    let date = format::short_date(format::local_date(at, c.now, c.today), c.today);
+    let date = format::short_date(c.h.local_date(at), c.today);
     let who = by
         .user
         .filter(|u| c.space.profiles.iter().any(|p| p.user == *u))
-        .map(|u| member_name(c.space, u));
+        .map(|u| c.h.member_chip(u).label);
     let agent = by.agent.and_then(|a| {
         c.space
             .agents
@@ -548,7 +540,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 description: t.description.clone(),
                 done,
                 nature: nature_vm(t.nature),
-                assignee: assignee_chip(space, t.assignee),
+                assignee: assignee_chip(c, t.assignee),
                 home: home_label(space, t.home.section),
                 day: t
                     .day
@@ -593,7 +585,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 description: t.description.clone(),
                 done: false,
                 nature: nature_vm(t.nature),
-                assignee: assignee_chip(space, t.assignee),
+                assignee: assignee_chip(c, t.assignee),
                 home: home_label(space, t.home.section),
                 day: None,
                 stashed: false,
@@ -619,7 +611,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 description: String::new(),
                 done: false,
                 nature: nature_vm(t.nature),
-                assignee: assignee_chip(space, screen::upcoming_assignee(space, template)),
+                assignee: assignee_chip(c, screen::upcoming_assignee(space, template)),
                 home: home_label(space, t.home.section),
                 day: Some(format::row_day(date, c.today, false)),
                 stashed: false,
@@ -793,7 +785,7 @@ fn dialog_vm(h: &dyn Host, c: &Ctx, dialog: &Dialog) -> DialogVm {
                 .map(|m| {
                     let profile = space.profiles.iter().find(|p| p.user == m.user);
                     ChoiceVm {
-                        label: member_name(space, m.user),
+                        label: h.member_chip(m.user).label,
                         detail: profile.map(|p| p.email.clone()).unwrap_or_default(),
                         icon: String::new(),
                         color: profile.and_then(|p| p.color.clone()),
@@ -881,8 +873,7 @@ fn overlay_vm(h: &dyn Host, c: Option<&Ctx>) -> Option<OverlayVm> {
                             title: t.title.clone(),
                             done: t.state == TaskState::Done,
                             subtitle: format::trashed(
-                                t.trashed_at.unwrap_or(c.now),
-                                c.now,
+                                c.h.local_date(t.trashed_at.unwrap_or(c.now)),
                                 c.today,
                             ),
                             focused: is_focused(c, r, Pane::Overlay),

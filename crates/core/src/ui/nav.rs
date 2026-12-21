@@ -43,7 +43,10 @@ pub(crate) fn handle(h: &mut dyn Host, event: NavEvent) -> Cmd {
         NavEvent::OpenSearch => open_search(h),
         NavEvent::SearchQuery { query } => search(h, query),
         NavEvent::OpenTrash => open_overlay(h, Overlay::Trash),
-        NavEvent::OpenSettings => open_overlay(h, Overlay::Settings),
+        NavEvent::OpenSettings => {
+            open_overlay(h, Overlay::Settings);
+            return h.refresh_settings();
+        }
         NavEvent::OpenDetail { row } => {
             let screen = screen::build(h);
             let pane = screen
@@ -95,6 +98,9 @@ fn search(h: &mut dyn Host, query: String) {
 /// System back: the editor → the dialog → select mode → the overlay → the
 /// detail pane.
 fn back(h: &mut dyn Host) -> Cmd {
+    if h.data_confirm().is_some() {
+        return h.answer_confirm(false);
+    }
     if h.ui().editing.is_some() {
         return edit::cancel(h);
     }
