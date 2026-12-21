@@ -18,8 +18,11 @@ mod replica;
 mod validate;
 
 pub use hlc::{Hlc, HlcClock};
-pub use replica::{Applied, Register, SpaceReplica, wins};
-pub use validate::{InvalidChange, MAX_CLOCK_DRIFT_MS, MAX_TEXT_LEN, MAX_TITLE_LEN};
+pub use replica::{Applied, Register, SpaceReplica, canonical_value, deleted_key, wins};
+pub use validate::{
+    COLOR_PRESETS, InvalidChange, MAX_CLOCK_DRIFT_MS, MAX_TEXT_LEN, MAX_TITLE_LEN, is_valid_color,
+    max_timestamp_ms, min_timestamp_ms,
+};
 
 use iwilldo_domain::{AgentProfile, Field, FieldKey, Id, MemberProfile, SpaceId, SpaceInfo, Write};
 use serde::{Deserialize, Serialize};
