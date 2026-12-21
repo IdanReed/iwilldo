@@ -31,13 +31,7 @@ import okhttp3.Response
  * config forbids cleartext as well.
  */
 class HttpEffects(
-    private val client: OkHttpClient =
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .build(),
+    private val client: OkHttpClient = defaultClient(),
     /** Send `http://` requests: debug builds only (local test and dev servers). */
     private val allowCleartext: Boolean = BuildConfig.DEBUG,
 ) {
@@ -77,6 +71,22 @@ class HttpEffects(
 
     companion object {
         private val BODY_METHODS = setOf("POST", "PUT", "PATCH")
+
+        private val shared by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .build()
+        }
+
+        /**
+         * The process's client (one connection pool). The 30 s timeouts are
+         * the core's request timeout: a hung request would block its sync
+         * round (docs/core.md, Effects).
+         */
+        fun defaultClient(): OkHttpClient = shared
 
         /** Throws `IllegalArgumentException` for a malformed URL, or `http://` unless [allowCleartext]. */
         fun build(op: HttpRequest, allowCleartext: Boolean): Request {

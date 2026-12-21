@@ -1,12 +1,22 @@
 package com.idanreed.iwilldo
 
+import com.idanreed.iwilldo.shared.AppEvent
+import com.idanreed.iwilldo.shared.AuthResult
 import com.idanreed.iwilldo.shared.CommandId
+import com.idanreed.iwilldo.shared.DropAt
+import com.idanreed.iwilldo.shared.Edge
 import com.idanreed.iwilldo.shared.Effect
 import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.HttpResponse
 import com.idanreed.iwilldo.shared.HttpResult
-import com.idanreed.iwilldo.shared.ListId
+import com.idanreed.iwilldo.shared.ItemRef
+import com.idanreed.iwilldo.shared.ListRef
+import com.idanreed.iwilldo.shared.PlatformOperation
+import com.idanreed.iwilldo.shared.PointerEvent
 import com.idanreed.iwilldo.shared.Requests
+import com.idanreed.iwilldo.shared.RowRef
+import com.idanreed.iwilldo.shared.TimeOperation
+import com.idanreed.iwilldo.shared.TimeResult
 import com.novi.serde.Bytes
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -25,24 +35,49 @@ class WireFormatTest {
 
     @Test
     fun eventsEncodeAsVariantIndicesAndFields() {
-        // Event::Start = 0, node u64
-        assertArrayEquals(bytes(0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0), Event.Start(1uL).bincodeSerialize())
-        // Event::Add = 1, ListId::Today = 1, title "a" (u64 length + UTF-8)
+        // Event::App = 0, AppEvent::Foreground = 1
+        assertArrayEquals(bytes(0, 0, 0, 0, 1, 0, 0, 0), Event.App(AppEvent.Foreground).bincodeSerialize())
+        // Event::Command = 1, CommandId::ToggleDone = 19
+        assertArrayEquals(bytes(1, 0, 0, 0, 19, 0, 0, 0), Event.Command(CommandId.TOGGLEDONE).bincodeSerialize())
+        // Event::Capture = 7, text "a" (u64 length + UTF-8)
+        assertArrayEquals(bytes(7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 97), Event.Capture("a").bincodeSerialize())
+    }
+
+    @Test
+    fun aDropNamesItsRowsAndTarget() {
+        // Event::Pointer = 2, PointerEvent::Drop = 3, one row (Day "d", Task
+        // "t"), DropAt::Row = 0 (Day "d", Task "u"), Edge::Bottom = 1.
+        val drop =
+            Event.Pointer(
+                PointerEvent.Drop(
+                    listOf(RowRef(ListRef.Day("d"), ItemRef.Task("t"))),
+                    DropAt.Row(RowRef(ListRef.Day("d"), ItemRef.Task("u")), Edge.BOTTOM),
+                )
+            )
         assertArrayEquals(
-            bytes(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 97),
-            Event.Add(ListId.TODAY, "a").bincodeSerialize(),
-        )
-        // Event::Command = 3, CommandId::ToggleDone = 3
-        assertArrayEquals(bytes(3, 0, 0, 0, 3, 0, 0, 0), Event.Command(CommandId.TOGGLEDONE).bincodeSerialize())
-        // Event::Drag = 5, Inbox = 0, from_index u32 1, Today = 1, to_index u32 2
-        assertArrayEquals(
-            bytes(5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0),
-            Event.Drag(ListId.INBOX, 1u, ListId.TODAY, 2u).bincodeSerialize(),
+            bytes(
+                2, 0, 0, 0, 3, 0, 0, 0,
+                1, 0, 0, 0, 0, 0, 0, 0,
+                1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 100,
+                0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 116,
+                0, 0, 0, 0,
+                1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 100,
+                0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 117,
+                1, 0, 0, 0,
+            ),
+            drop.bincodeSerialize(),
         )
     }
 
     @Test
-    fun httpResultEncodes() {
+    fun outputsEncode() {
+        // TimeResult::Now = 0, epoch_ms i64 1, utc_offset_ms i64 -1
+        assertArrayEquals(
+            bytes(0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255),
+            TimeResult.Now(1, -1).bincodeSerialize(),
+        )
+        // AuthResult::None = 1
+        assertArrayEquals(bytes(1, 0, 0, 0), AuthResult.None.bincodeSerialize())
         // HttpResult::Ok = 0, status u16 200, no headers (u64 0), body "ok"
         assertArrayEquals(
             bytes(0, 0, 0, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 111, 107),
@@ -69,5 +104,22 @@ class WireFormatTest {
         assertEquals("u", http.url)
         assertTrue(http.headers.isEmpty())
         assertEquals(0, http.body.content.size)
+    }
+
+    @Test
+    fun timeAndPlatformRequestsDecode() {
+        // Two requests: Time::After { millis: 2000 } with id 4 (Effect::Time
+        // = 2, After = 1, u64 millis), then Platform::Haptic with id 5
+        // (Effect::Platform = 4, Haptic = 2).
+        val wire =
+            bytes(
+                2, 0, 0, 0, 0, 0, 0, 0,
+                4, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 208, 7, 0, 0, 0, 0, 0, 0,
+                5, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0,
+            )
+        val requests = Requests.bincodeDeserialize(wire).value
+        assertEquals(listOf(4u, 5u), requests.map { it.id })
+        assertEquals(Effect.Time(TimeOperation.After(2000uL)), requests[0].effect)
+        assertEquals(Effect.Platform(PlatformOperation.Haptic), requests[1].effect)
     }
 }

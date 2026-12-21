@@ -26,11 +26,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,9 +47,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.idanreed.iwilldo.shared.Event
-import com.idanreed.iwilldo.shared.ListVm
-import com.idanreed.iwilldo.shared.TaskVm
+import com.idanreed.iwilldo.shared.PointerEvent
+import com.idanreed.iwilldo.shared.RowVm
 import com.idanreed.iwilldo.shared.ViewModel
+import com.idanreed.iwilldo.ui.DialogHost
+import com.idanreed.iwilldo.ui.ToastBar
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -63,38 +62,34 @@ private val AutoScrollZone = 72.dp
 private val AutoScrollMaxSpeed = 1_400.dp
 
 /**
- * The M0 spike's plan screen (S3): the core's lists as one `LazyColumn` with
- * a sticky header per list. Long-press a task and drag it: the row lifts and
- * follows the finger, the others make room, the list auto-scrolls near its
- * edges, and crossing a header moves the target into that list. The drop is
- * one `Event.Drag` to the core. A tap opens the schedule sheet.
+ * The plan's drag screen (S3's, on the M2 core): the core's two-week plan as
+ * one `LazyColumn` with a sticky header per day (PLAN §5 Mobile). Long-press
+ * a task and drag it: the row lifts and follows the finger, the others make
+ * room, the list auto-scrolls near its edges, and crossing a day's header
+ * moves the target into that day. The drop is one `PointerEvent.Drop` to the
+ * core. A tap opens the core's schedule sheet (`PointerEvent.Swipe`; the
+ * swipe gesture itself comes with M3), the checkbox toggles done.
  */
 @Composable
 fun PlanScreen(view: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
-    var sheetFor by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(modifier.fillMaxSize().safeDrawingPadding()) {
-        Text(
-            "Plan",
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        )
-        view.error?.let { error ->
+    Box(modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize()) {
             Text(
-                error,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp).testTag("error"),
+                view.plan.title,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("plan-title"),
             )
+            PlanList(planLists(view.plan.days), send, modifier = Modifier.weight(1f))
         }
-        PlanList(view.lists, send, onOpenSheet = { sheetFor = it }, modifier = Modifier.weight(1f))
+        ToastBar(view.toast, send, Modifier.align(Alignment.BottomCenter))
     }
-    sheetFor?.let { id -> ScheduleSheet(view.lists, id, send, onDismiss = { sheetFor = null }) }
+    DialogHost(view.dialog, send)
 }
 
 @Composable
 internal fun PlanList(
-    lists: List<ListVm>,
+    lists: List<PlanList>,
     send: (Event) -> Unit,
-    onOpenSheet: (String) -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
 ) {
@@ -158,12 +153,12 @@ internal fun PlanList(
                         }
                     is PlanRow.Task ->
                         item(key = row.key, contentType = "task") {
-                            val task = row.task
+                            val task = row.row
                             TaskRow(
                                 task = task,
-                                slot = session != null && session.taskId == task.id && !session.settled,
-                                onToggle = { send(Event.Toggle(task.id)) },
-                                onClick = { onOpenSheet(task.id) },
+                                slot = session != null && session.taskId == row.id && !session.settled,
+                                onToggle = { send(Event.Pointer(PointerEvent.ToggleDone(task.row))) },
+                                onClick = { send(Event.Pointer(PointerEvent.Swipe(task.row))) },
                                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                             )
                         }
@@ -177,16 +172,14 @@ internal fun PlanList(
                                     Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 12.dp)
-                                        .testTag("empty:${row.title}"),
+                                        .testTag("empty:${row.day}"),
                             )
                         }
                 }
             }
         }
         if (session != null && !session.settled) {
-            lists.firstNotNullOfOrNull { l -> l.tasks.find { it.id == session.taskId } }?.let { task ->
-                DragOverlay(task, top = { controller.overlayTop(session) })
-            }
+            rowOf(lists, session.taskId)?.let { task -> DragOverlay(task, top = { controller.overlayTop(session) }) }
         }
     }
 }
@@ -200,9 +193,14 @@ private fun PlanHeader(row: PlanRow.Header, modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag("header:${row.title}"),
+                .testTag("header:${row.day}"),
     ) {
-        Text(row.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Text(
+            row.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (row.isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             row.count.toString(),
             style = MaterialTheme.typography.labelMedium,
@@ -213,7 +211,7 @@ private fun PlanHeader(row: PlanRow.Header, modifier: Modifier = Modifier) {
 
 /** A task in the list. While it's being dragged its place shows an empty slot. */
 @Composable
-private fun TaskRow(task: TaskVm, slot: Boolean, onToggle: () -> Unit, onClick: () -> Unit, modifier: Modifier) {
+private fun TaskRow(task: RowVm, slot: Boolean, onToggle: () -> Unit, onClick: () -> Unit, modifier: Modifier) {
     val background =
         when {
             slot -> MaterialTheme.colorScheme.surfaceVariant
@@ -226,7 +224,7 @@ private fun TaskRow(task: TaskVm, slot: Boolean, onToggle: () -> Unit, onClick: 
 }
 
 @Composable
-private fun TaskRowContent(task: TaskVm, onToggle: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun TaskRowContent(task: RowVm, onToggle: (() -> Unit)?, modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 12.dp),
@@ -260,7 +258,7 @@ private fun Grip() {
 
 /** The dragged row, lifted above the list under the finger. */
 @Composable
-private fun DragOverlay(task: TaskVm, top: () -> Float) {
+private fun DragOverlay(task: RowVm, top: () -> Float) {
     val lift = remember { Animatable(0f) }
     LaunchedEffect(Unit) { lift.animateTo(1f, tween(LIFT_MILLIS)) }
     Box(

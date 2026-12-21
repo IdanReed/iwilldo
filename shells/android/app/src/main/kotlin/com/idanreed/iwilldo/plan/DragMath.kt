@@ -1,8 +1,10 @@
 package com.idanreed.iwilldo.plan
 
+import com.idanreed.iwilldo.shared.DropAt
+import com.idanreed.iwilldo.shared.Edge
 import com.idanreed.iwilldo.shared.Event
-import com.idanreed.iwilldo.shared.ListId
-import com.idanreed.iwilldo.shared.ListVm
+import com.idanreed.iwilldo.shared.ListRef
+import com.idanreed.iwilldo.shared.PointerEvent
 
 /*
  * The plan's drag math, kept free of Compose so the JVM tests cover it. All
@@ -42,9 +44,9 @@ fun slotAt(y: Float, slots: List<Slot>, rows: List<PlanRow>): Slot? =
  * means the centre is past R's top (without the slot) plus half of R and
  * half of the dragged row.
  *
- * Headers count like any row, so crossing the `Today` header moves the
- * target into Today: a cross-list move is a reorder in one list. A header
- * pinned at the top (sticky, away from its place) isn't counted.
+ * Headers count like any row, so crossing a day's header moves the target
+ * into that day: a cross-day move is a reorder in one list. A header pinned
+ * at the top (sticky, away from its place) isn't counted.
  */
 fun retarget(rows: List<PlanRow>, draggedKey: String, center: Float, size: Int, slots: List<Slot>): Pos? {
     val from = rows.indexOfFirst { it.key == draggedKey }
@@ -75,58 +77,55 @@ private fun pinned(s: Slot, rows: List<PlanRow>, byIndex: Map<Int, Slot>): Boole
     return kotlin.math.abs(next.offset - (s.offset + s.size)) > 1
 }
 
-/** Nothing can go above the first list's header. */
+/** Nothing can go above the first day's header. */
 private const val FIRST_DROP_INDEX = 1
 
 /**
- * The target that moving row [from] to flat index [to] means: the list of the
- * nearest header above it, and how many of that list's tasks sit above it.
+ * The target that moving row [from] to flat index [to] means: the day of the
+ * nearest header above it, and how many of that day's tasks sit above it.
  */
 fun posAfterMove(rows: List<PlanRow>, from: Int, to: Int): Pos? {
     val moved = rows.toMutableList()
     val row = moved.removeAt(from)
     moved.add(to.coerceIn(0, moved.size), row)
     val at = moved.indexOf(row)
-    var list: ListId? = null
+    var day: String? = null
     var index = 0
     for (i in 0 until at) {
         when (val r = moved[i]) {
             is PlanRow.Header -> {
-                list = r.list
+                day = r.day
                 index = 0
             }
             is PlanRow.Task -> index++
             is PlanRow.Empty -> {}
         }
     }
-    return list?.let { Pos(it, index) }
+    return day?.let { Pos(it, index) }
 }
 
 /**
  * The one event a drop sends: task [taskId], dropped at [target] (its place
- * in the target list once moved), as an `Event.Drag` in the core's terms
- * (indices into the lists as displayed before the drag). Null for a drop
- * where it started: a cancelled drag sends nothing.
+ * in the target day once moved), as `PointerEvent.Drop` with the dragged row
+ * and where it landed, by id: before the task it now precedes, after the one
+ * it follows, or into an empty day. The core checks the ids against its own
+ * state and decides what the drop means (ADR 0003, "Pointer drops"). Null
+ * for a drop where it started: a cancelled drag sends nothing.
  */
-fun dropEvent(lists: List<ListVm>, taskId: String, target: Pos): Event.Drag? {
+fun dropEvent(lists: List<PlanList>, taskId: String, target: Pos): Event.Pointer? {
     val from = positionOf(lists, taskId) ?: return null
-    val size = lists.find { it.id == target.list }?.tasks?.size ?: return null
-    if (from.list == target.list) {
-        val pos = target.index.coerceIn(0, size - 1)
-        if (pos == from.index) return null
-        // In its own list the dragged row sits above any target below it.
-        val toIndex = if (pos > from.index) pos + 1 else pos
-        return Event.Drag(from.list, from.index.toUInt(), target.list, toIndex.toUInt())
-    }
-    return Event.Drag(from.list, from.index.toUInt(), target.list, target.index.coerceIn(0, size).toUInt())
-}
-
-/** The schedule sheet's move: task [taskId] to the end of [list], or null if it is already there. */
-fun moveToEndEvent(lists: List<ListVm>, taskId: String, list: ListId): Event.Drag? {
-    val from = positionOf(lists, taskId) ?: return null
-    val size = lists.find { it.id == list }?.tasks?.size ?: return null
-    if (from.list == list && from.index == size - 1) return null
-    return Event.Drag(from.list, from.index.toUInt(), list, size.toUInt())
+    val dragged = rowOf(lists, taskId) ?: return null
+    val into = lists.find { it.date == target.day } ?: return null
+    val others = into.tasks.filter { taskId(it) != taskId }
+    val index = target.index.coerceIn(0, others.size)
+    if (from.day == target.day && index == from.index) return null
+    val at =
+        when {
+            others.isEmpty() -> DropAt.List(ListRef.Day(into.date), Edge.TOP)
+            index == 0 -> DropAt.Row(others[0].row, Edge.TOP)
+            else -> DropAt.Row(others[index - 1].row, Edge.BOTTOM)
+        }
+    return Event.Pointer(PointerEvent.Drop(listOf(dragged.row), at))
 }
 
 /**
