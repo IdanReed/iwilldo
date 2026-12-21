@@ -107,13 +107,22 @@ class PlanDragTest {
      * rows, far past touch slop. The list's own scrolling must not take the
      * gesture over (the drag consumes in the Initial pass, before it; in the
      * Main pass, as Foundation's `detectDragGesturesAfterLongPress` does, the
-     * scrollable sees this event first and starts a scroll).
+     * scrollable sees this event first and scrolls).
+     *
+     * The list starts scrolled into the plan, so the jump (downwards) is one
+     * it could scroll by: at the top it couldn't, and the test would prove
+     * nothing. Day 12's first task sits below day 11's header and empty row,
+     * clear of the auto-scroll zones.
      */
     @Test
     fun aFastFirstMoveStillDrags() {
-        // Long enough to scroll, so "the list did not scroll" means something.
+        val a = plan.day(12)
         val tasks = (1..20).map { "I$it" }
-        plan.seed(a to tasks, b to listOf("T1"))
+        plan.seed(a to tasks)
+        compose.onNodeWithTag("plan-list").performScrollToKey(headerKey(plan.day(11)))
+        compose.waitForIdle()
+        val scrolled = plan.scroll().first
+        assertTrue("the list can scroll back up", scrolled > 0f)
         val aim = plan.row("I3").center.y
         val jump = aim - plan.row("I1").center.y
         assertTrue("a jump past touch slop", jump > 2 * android.view.ViewConfiguration.get(plan.context()).scaledTouchSlop)
@@ -121,9 +130,9 @@ class PlanDragTest {
         plan.moveTo(aim, step = jump)
         plan.hold(100)
         assertTrue("still dragging", plan.exists("drag-overlay"))
-        assertEquals("the list did not scroll", 0f, plan.scroll().first)
+        assertEquals("the list did not scroll", scrolled, plan.scroll().first)
         plan.release()
-        plan.awaitCore(a to listOf("I2", "I3", "I1") + tasks.drop(3), b to listOf("T1"))
+        plan.awaitCore(a to listOf("I2", "I3", "I1") + tasks.drop(3))
         plan.assertScreenMatchesCore()
     }
 
