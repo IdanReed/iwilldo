@@ -1,0 +1,11 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "confirm": {
+    "title": "Remove Noa from “Home”?",
+    "message": "They lose access to this space and its tasks.",
+    "confirm": "Remove",
+    "destructive": true
+  }
+}

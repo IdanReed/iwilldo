@@ -1,0 +1,7 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "choice": "system",
+  "dark": false
+}

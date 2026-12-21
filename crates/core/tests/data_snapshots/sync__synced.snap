@@ -1,0 +1,8 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "state": "idle",
+  "label": "Synced just now",
+  "pending": 0
+}

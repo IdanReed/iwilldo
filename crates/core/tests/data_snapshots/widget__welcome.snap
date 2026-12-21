@@ -1,0 +1,9 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "title": "Today · Sun 20 Dec",
+  "rows": [],
+  "overdue": "",
+  "empty": "Sign in to see today's tasks"
+}

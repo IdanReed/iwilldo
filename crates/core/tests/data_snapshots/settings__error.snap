@@ -1,0 +1,4 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+"The name can't be empty"

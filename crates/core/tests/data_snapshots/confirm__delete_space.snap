@@ -1,0 +1,11 @@
+---
+source: crates/core/tests/data_vm.rs
+---
+{
+  "confirm": {
+    "title": "Delete “Home”?",
+    "message": "Every member loses this space with all its projects and tasks. This can't be undone.",
+    "confirm": "Delete space",
+    "destructive": true
+  }
+}
