@@ -82,7 +82,8 @@ pub(crate) fn call(model: &mut Model, call: ApiCall) -> Cmd {
         }
         return Command::done();
     }
-    if !model.data.life.ready {
+    // Capture-only processes never touch the network (see `sync::trigger`).
+    if !model.data.life.ready || model.data.life.capture_only() {
         return Command::done();
     }
     model.data.settings.pending += 1;

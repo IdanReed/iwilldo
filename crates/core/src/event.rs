@@ -419,6 +419,10 @@ pub enum AppEvent {
     ReplicaChanged,
     /// Background sync (WorkManager, BGAppRefresh, a desktop timer).
     BackgroundSync,
+    /// The event stream (`Platform::ListenEvents`) was refused (401/403):
+    /// its token went stale (the server ends a stream when its token
+    /// expires). The core refreshes the token and listens again.
+    EventsRefused,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

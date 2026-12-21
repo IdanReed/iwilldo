@@ -116,6 +116,12 @@ pub enum Pending {
     Tick,
     /// A sync round starts with a fresh clock (token expiry).
     Sync(RoundTag),
+    /// The access token's refresh timer fired, or the event stream was
+    /// refused: decide with a fresh clock.
+    Refresh {
+        /// The event stream was refused (else the timer fired).
+        refused: bool,
+    },
 }
 
 // ───────────────────────────── start and load ─────────────────────────────
@@ -258,6 +264,7 @@ pub(crate) fn on_now(time: TimeResult, pending: Pending, model: &mut Model) -> C
         Pending::Midnight => new_day(model),
         Pending::Tick => Command::done(),
         Pending::Sync(tag) => sync::start_round(tag, model),
+        Pending::Refresh { refused } => account::on_refresh_due(refused, model),
     };
     if catch_up {
         command.and(new_day(model))
@@ -303,6 +310,7 @@ pub(crate) fn on_timer(kind: TimerKind, generation: u64, model: &mut Model) -> C
             model.data.toasts.expire();
             Command::done()
         }
+        TimerKind::TokenRefresh => cmd::now(Pending::Refresh { refused: false }),
     }
 }
 
@@ -317,13 +325,17 @@ pub(crate) fn foreground(model: &mut Model) -> Cmd {
     cmd::now(Pending::Foreground)
 }
 
-/// On the screen again: generation, a sync, live updates, the timers.
+/// On the screen again: generation, a sync, live updates (and the token's
+/// refresh ahead of expiry), the timers. A session another process of this
+/// profile signed in again since this one's expired is picked up.
 fn foreground_now(model: &mut Model) -> Cmd {
     let spaces = model.data.replica.space_ids();
     Command::all([
         replica::maintain(model, &spaces),
+        account::reload_if_expired(model),
         sync::trigger(model),
         account::listen(model),
+        account::arm_refresh(model),
         tick_timer(model),
         midnight_timer(model),
     ])
@@ -332,6 +344,10 @@ fn foreground_now(model: &mut Model) -> Cmd {
 pub(crate) fn background(model: &mut Model) -> Cmd {
     model.data.life.foreground = false;
     model.data.timers.cancel(TimerKind::Tick);
+    if model.data.life.mobile() {
+        // Mobile listens only in the foreground: no refresh to keep it.
+        model.data.timers.cancel(TimerKind::TokenRefresh);
+    }
     if model.data.life.mobile() && model.data.account.session.is_some() {
         // Mobile shells listen only in the foreground (PLAN §1 Live updates).
         cmd::platform(PlatformOperation::StopEvents)

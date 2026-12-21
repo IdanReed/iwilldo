@@ -134,11 +134,16 @@ impl SyncState {
 /// Start a round now if possible, or right after the running one.
 pub(crate) fn trigger(model: &mut Model) -> Cmd {
     let data = &mut model.data;
+    // A capture-only process (`iwilldo add`, the quick-add popup) writes
+    // the replica and exits; the running app or the next start syncs. It
+    // never syncs, so it never refreshes the shared session either (it
+    // could rotate the refresh token and exit before storing the new one).
     if !data.life.ready
         || !data.account.loaded
         || data.account.session.is_none()
         || data.account.signing_out
         || !data.replica.persisted
+        || data.life.capture_only()
     {
         return Command::done();
     }
@@ -166,7 +171,7 @@ pub(crate) fn trigger(model: &mut Model) -> Cmd {
 
 /// After a local edit: sync once edits pause (signed in only).
 pub(crate) fn debounce(model: &mut Model) -> Cmd {
-    if model.data.account.session.is_none() {
+    if model.data.account.session.is_none() || model.data.life.capture_only() {
         return Command::done();
     }
     cmd::timer(model, TimerKind::SyncDebounce, DEBOUNCE_MS)

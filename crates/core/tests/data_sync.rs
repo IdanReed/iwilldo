@@ -888,3 +888,232 @@ fn a_round_sends_the_cursors_the_replica_file_holds() {
             .contains(&StoreOperation::SyncRequest { limit: 500 })
     );
 }
+
+// ───────── the token kept fresh for the event stream (review M2 #2) ─────────
+
+const EVENTS_URL: &str = "https://iwilldo.svc.idanreed.com/api/v1/events";
+
+fn listened_with(shell: &Shell, bearer: &str) -> bool {
+    shell
+        .platform_log
+        .contains(&PlatformOperation::ListenEvents {
+            url: EVENTS_URL.to_owned(),
+            bearer: bearer.to_owned(),
+        })
+}
+
+/// The token endpoint answers the next refresh with `access-<n>` /
+/// `refresh-<n>`, and the server accepts that token.
+fn next_tokens(server: &mut FakeServer, n: u32) {
+    server.tokens.insert(format!("access-{n}"), me_id());
+    server.refresh = Some(json_response(
+        200,
+        &serde_json::json!({
+            "access_token": format!("access-{n}"),
+            "refresh_token": format!("refresh-{n}"),
+            "expires_in": 300,
+        }),
+    ));
+}
+
+/// A desktop signed in with a 5-minute token, synced, listening.
+fn five_minute_session() -> (Shell, FakeServer) {
+    let mut server = FakeServer::new(noon(test_today()));
+    server.add_space(personal(), "Personal", &[me_id()]);
+    let mut shell = Shell::new().with_local_space("Personal");
+    shell.stored_session = Some(session(shell.now_ms + 300_000));
+    let mut shell = shell.start();
+    shell.serve(&mut server);
+    assert!(listened_with(&shell, "access-1"));
+    (shell, server)
+}
+
+/// While the app is open the token is refreshed a minute before it
+/// expires, with nothing else happening, and the event stream re-opened
+/// with the fresh token: an edit made 10 minutes after the sign-in still
+/// arrives live.
+#[test]
+fn the_token_is_refreshed_ahead_of_expiry_and_the_stream_follows() {
+    let (mut shell, mut server) = five_minute_session();
+    assert!(
+        shell.timer_millis().contains(&240_000),
+        "{:?}",
+        shell.timer_millis()
+    );
+    for n in 2..=4 {
+        next_tokens(&mut server, n);
+        shell.now_ms += 240_000;
+        shell.fire_timers_of(240_000);
+        shell.serve(&mut server);
+        assert!(listened_with(&shell, &format!("access-{n}")), "refresh {n}");
+        assert_eq!(
+            shell.stored_session.as_ref().unwrap().refresh_token,
+            format!("refresh-{n}")
+        );
+        assert!(shell.timer_millis().contains(&240_000), "re-armed");
+    }
+    // 12 minutes on, a hint: the round needs no refresh.
+    let posts = token_posts(&shell);
+    shell.send(Event::App(AppEvent::ServerHint {
+        space: personal().to_string(),
+        seq: 1_000,
+    }));
+    shell.serve(&mut server);
+    assert_eq!(token_posts(&shell), posts);
+    assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
+}
+
+/// The runtime reports a stream the server refused (its token expired, so
+/// the server ended it and refused the reconnection): the core refreshes
+/// and listens again.
+#[test]
+fn a_refused_stream_with_an_expired_token_is_refreshed_and_reopened() {
+    let (mut shell, mut server) = five_minute_session();
+    next_tokens(&mut server, 2);
+    // The timer never fired (a laptop asleep): the token expired.
+    shell.now_ms += 10 * 60_000;
+    shell.send(Event::App(AppEvent::EventsRefused));
+    shell.serve(&mut server);
+    assert_eq!(token_posts(&shell), 1);
+    assert!(listened_with(&shell, "access-2"));
+}
+
+/// A stream refused while its token is good is the server's doing (its
+/// configuration): no refresh, so it can't loop; the timer still refreshes
+/// ahead of expiry, which re-opens it.
+#[test]
+fn a_stream_refused_with_a_good_token_waits_for_the_timer() {
+    let (mut shell, mut server) = five_minute_session();
+    shell.now_ms += 10_000;
+    shell.send(Event::App(AppEvent::EventsRefused));
+    shell.serve(&mut server);
+    assert_eq!(token_posts(&shell), 0);
+    assert!(!shell.timer_millis().is_empty());
+}
+
+/// A phone refreshes for the stream only in the foreground.
+#[test]
+fn a_phone_in_the_background_doesnt_refresh_for_the_stream() {
+    let mut server = FakeServer::new(noon(test_today()));
+    server.add_space(personal(), "Personal", &[me_id()]);
+    let mut shell = Shell::new()
+        .with_kind(iwilldo_core::event::PlatformKind::Android)
+        .with_local_space("Personal");
+    shell.stored_session = Some(session(shell.now_ms + 300_000));
+    let mut shell = shell.launch();
+    shell.serve(&mut server);
+    shell.send(Event::App(AppEvent::Background));
+    next_tokens(&mut server, 2);
+    shell.now_ms += 10 * 60_000;
+    // The refresh timer (if a phone kept it running) and a stale stream's
+    // refusal.
+    shell.fire_timers_of(240_000);
+    shell.send(Event::App(AppEvent::EventsRefused));
+    shell.serve(&mut server);
+    assert_eq!(token_posts(&shell), 0);
+    // Back on the screen: refreshed, then listening with the new token.
+    shell.send(Event::App(AppEvent::Foreground));
+    shell.serve(&mut server);
+    assert!(listened_with(&shell, "access-2"));
+}
+
+// ───────── one session shared by a profile's processes (review M2 #1) ─────────
+
+/// The identity provider refuses this process's refresh token because
+/// another process of the profile rotated it: the stored session (the other
+/// process's) is adopted instead of signing out.
+#[test]
+fn a_refused_refresh_adopts_the_session_another_process_stored() {
+    let mut server = FakeServer::new(noon(test_today()));
+    server.add_space(personal(), "Personal", &[me_id()]);
+    let mut shell = Shell::new().with_local_space("Personal");
+    shell.stored_session = Some(session(shell.now_ms + 30_000));
+    let mut shell = shell.start();
+    // Meanwhile the other process refreshed: refresh-9 is the live one.
+    let mut theirs = session(shell.now_ms + 300_000);
+    theirs.access_token = "access-9".to_owned();
+    theirs.refresh_token = "refresh-9".to_owned();
+    shell.stored_session = Some(theirs.clone());
+    server.tokens.insert("access-9".to_owned(), me_id());
+    server.refresh = Some(json_response(
+        400,
+        &serde_json::json!({"error": "invalid_grant"}),
+    ));
+    shell.serve(&mut server);
+    assert_eq!(token_posts(&shell), 1, "the adopted token was fresh");
+    assert_eq!(shell.stored_session, Some(theirs), "theirs, untouched");
+    assert!(!shell.auth_log.contains(&AuthOperation::SignOut));
+    assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
+    assert!(listened_with(&shell, "access-9"));
+}
+
+/// The adopted session's access token is stale too: refresh again, with
+/// the adopted refresh token.
+#[test]
+fn an_adopted_session_is_refreshed_with_its_own_refresh_token() {
+    let mut server = FakeServer::new(noon(test_today()));
+    server.add_space(personal(), "Personal", &[me_id()]);
+    let mut shell = Shell::new().with_local_space("Personal");
+    shell.stored_session = Some(session(shell.now_ms + 30_000));
+    let mut shell = shell.start();
+    let mut theirs = session(shell.now_ms + 20_000);
+    theirs.refresh_token = "refresh-9".to_owned();
+    shell.stored_session = Some(theirs);
+    server.script = vec![json_response(
+        400,
+        &serde_json::json!({"error": "invalid_grant"}),
+    )];
+    next_tokens(&mut server, 10);
+    shell.serve(&mut server);
+    let bodies: Vec<String> = shell
+        .http_log
+        .iter()
+        .filter(|r| r.url == TOKEN_ENDPOINT)
+        .map(|r| String::from_utf8_lossy(&r.body).into_owned())
+        .collect();
+    assert_eq!(bodies.len(), 2);
+    assert!(
+        bodies[0].contains("refresh_token=refresh-1"),
+        "{}",
+        bodies[0]
+    );
+    assert!(
+        bodies[1].contains("refresh_token=refresh-9"),
+        "{}",
+        bodies[1]
+    );
+    assert_eq!(
+        shell.stored_session.as_ref().unwrap().refresh_token,
+        "refresh-10"
+    );
+    assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
+}
+
+/// Another process already forgot the dead session: this one ends its own
+/// without touching the store (it could hold a newer sign-in by then).
+#[test]
+fn a_refused_refresh_never_forgets_a_session_it_doesnt_hold() {
+    let mut server = FakeServer::new(noon(test_today()));
+    server.add_space(personal(), "Personal", &[me_id()]);
+    let mut shell = Shell::new().with_local_space("Personal");
+    shell.stored_session = Some(session(shell.now_ms + 30_000));
+    let mut shell = shell.start();
+    shell.stored_session = None;
+    server.refresh = Some(json_response(
+        400,
+        &serde_json::json!({"error": "invalid_grant"}),
+    ));
+    shell.serve(&mut server);
+    assert_eq!(data::sync_vm(&shell.model).state, SyncState::SignedOut);
+    assert!(!shell.auth_log.contains(&AuthOperation::SignOut));
+
+    // Someone signs in again in another process; this one picks the new
+    // session up when it comes to the foreground.
+    let mut again = session(shell.now_ms + 3_600_000);
+    again.refresh_token = "refresh-new".to_owned();
+    shell.stored_session = Some(again);
+    shell.send(Event::App(AppEvent::Foreground));
+    shell.serve(&mut server);
+    assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
+    assert!(shell.store.outbox.is_empty());
+}

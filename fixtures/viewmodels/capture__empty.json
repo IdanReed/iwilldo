@@ -57,7 +57,7 @@
   },
   "sync": {
     "state": "idle",
-    "label": "Synced just now",
+    "label": "Not synced yet",
     "pending": 0
   },
   "toast": null,

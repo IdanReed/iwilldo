@@ -63,6 +63,8 @@ pub enum TimerKind {
     SyncPeriodic,
     /// A toast's display time.
     Toast,
+    /// The access token's refresh ahead of its expiry (while listening).
+    TokenRefresh,
 }
 
 /// Generation counters: a timer's expiry carries the generation it was

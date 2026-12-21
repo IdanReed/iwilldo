@@ -9,9 +9,19 @@
 //!   per request, then the request is retried once). One refresh runs at a
 //!   time — Authentik rotates refresh tokens, so two concurrent refreshes
 //!   would kill the session — and every request that needs it waits for it.
-//! - A refresh the identity provider refuses (400/401) ends the session:
-//!   the signed-out state keeps the replica and its outbox for the next
-//!   sign-in.
+//! - While a process listens to the event stream it also refreshes ahead of
+//!   expiry on a timer, and re-listens with the fresh token; a stream the
+//!   server refused (`AppEvent::EventsRefused`, its token expired) gets a
+//!   refresh too (review M2 #2).
+//! - A refresh the identity provider refuses (400/401) may only mean that
+//!   another process of this desktop profile rotated the shared refresh
+//!   token: the stored session is read again, and adopted if it holds
+//!   another refresh token of the same user. Otherwise the session ends:
+//!   the stored one is forgotten only if it still holds the refused token,
+//!   and the signed-out state keeps the replica and its outbox for the next
+//!   sign-in (review M2 #1; the runtime serialises refreshes across
+//!   processes).
+//! - Capture-only processes never refresh, sync or listen.
 //! - Every reply carries the account epoch it was asked under; replies for
 //!   an older account (signed out, expired, signed in again) are dropped.
 
@@ -28,6 +38,11 @@ use crate::{Cmd, Model};
 
 /// Refresh when the access token expires within this margin.
 pub const TOKEN_MARGIN_MS: i64 = 60_000;
+/// The refresh timer never fires sooner than this after it is armed (a
+/// token living less than the margin is refreshed at half its life).
+pub const MIN_REFRESH_DELAY_MS: i64 = 1_000;
+/// Stored sessions adopted in a row after refusals, before giving up.
+const MAX_ADOPTIONS: u32 = 2;
 
 #[derive(Debug, Default)]
 pub(crate) struct Account {
@@ -45,6 +60,8 @@ pub(crate) struct Account {
     refresh: Option<u64>,
     refreshes: u64,
     waiters: Vec<Waiter>,
+    /// Stored sessions adopted since the last successful refresh.
+    adoptions: u32,
     /// `preferred_username`, from `GET /api/v1/me`.
     pub username: Option<String>,
 }
@@ -104,13 +121,29 @@ pub(crate) fn on_auth_loaded(result: AuthResult, model: &mut Model) -> Cmd {
     account.loaded = true;
     model.data.widget.touch();
     match result {
-        AuthResult::Session { session } if account.session.is_none() => {
+        AuthResult::Session { session } if account.session.is_none() && !account.signing_out => {
             account.session = Some(session);
             account.epoch += 1;
+            if account.expired {
+                // Another process of this profile signed in again.
+                account.expired = false;
+                model.data.sync.problem = None;
+                model.data.sync.failures = 0;
+            }
             signed_in(model)
         }
         _ => Command::done(),
     }
+}
+
+/// After an expiry, the stored session may be a new one another process
+/// of this profile signed in with: read it (on foreground).
+pub(crate) fn reload_if_expired(model: &mut Model) -> Cmd {
+    let account = &model.data.account;
+    if !account.expired || account.session.is_some() || account.signing_in {
+        return Command::done();
+    }
+    cmd::auth(AuthOperation::Load, DataInternal::AuthLoaded)
 }
 
 pub(crate) fn sign_in(model: &mut Model) -> Cmd {
@@ -165,14 +198,20 @@ pub(crate) fn on_signed_in(epoch: u64, result: AuthResult, model: &mut Model) ->
     }
 }
 
-/// A session arrived (stored or new): who am I, sync, listen.
+/// A session arrived (stored or new): who am I, sync, listen (and keep
+/// the token fresh for the stream). A capture-only process does none of
+/// it: it writes the replica and exits.
 fn signed_in(model: &mut Model) -> Cmd {
     model.data.widget.touch();
+    if model.data.life.capture_only() {
+        return Command::done();
+    }
     Command::all([
         api::call(model, api::ApiCall::Me),
         sync::trigger(model),
         sync::periodic(model),
         listen(model),
+        arm_refresh(model),
     ])
 }
 
@@ -194,6 +233,7 @@ pub(crate) fn sign_out(model: &mut Model) -> Cmd {
         TimerKind::SyncDebounce,
         TimerKind::SyncRetry,
         TimerKind::SyncPeriodic,
+        TimerKind::TokenRefresh,
     ] {
         model.data.timers.cancel(kind);
     }
@@ -237,8 +277,10 @@ pub(crate) fn on_reset(epoch: u64, result: crate::effects::StoreResult, model: &
 }
 
 /// The identity provider refused the refresh token: signed out, the
-/// replica and its outbox kept for the next sign-in.
-pub(crate) fn expire(model: &mut Model) -> Cmd {
+/// replica and its outbox kept for the next sign-in. `forget`: the stored
+/// session still holds the refused token, so the shell forgets it (another
+/// process's newer session is never cleared).
+pub(crate) fn expire(model: &mut Model, forget: bool) -> Cmd {
     let account = &mut model.data.account;
     let listening = account.session.is_some();
     account.session = None;
@@ -246,6 +288,8 @@ pub(crate) fn expire(model: &mut Model) -> Cmd {
     account.expired = true;
     account.refresh = None;
     account.waiters.clear();
+    account.adoptions = 0;
+    model.data.timers.cancel(TimerKind::TokenRefresh);
     model.data.sync.round = None;
     model.data.sync.again = false;
     model.data.sync.problem = Some(Problem::SessionExpired);
@@ -255,22 +299,104 @@ pub(crate) fn expire(model: &mut Model) -> Cmd {
     } else {
         Command::done()
     };
-    stop.and(cmd::auth(AuthOperation::SignOut, DataInternal::AuthDone))
+    if forget {
+        stop.and(cmd::auth(AuthOperation::SignOut, DataInternal::AuthDone))
+    } else {
+        stop
+    }
 }
 
-/// (Re)opens the server-sent events stream with the current token (after
-/// sign-in, every refresh, and on foreground). Not for capture-only
-/// processes.
-pub(crate) fn listen(model: &mut Model) -> Cmd {
+/// Whether this process keeps its session alive for the event stream: a
+/// session, not capture-only, and on mobile only in the foreground.
+fn keeps_alive(model: &Model) -> bool {
+    let life = &model.data.life;
+    model.data.account.session.is_some()
+        && !life.capture_only()
+        && !(life.mobile() && !life.foreground)
+}
+
+/// The access token expires within the margin.
+fn stale(model: &Model) -> bool {
+    model
+        .data
+        .account
+        .session
+        .as_ref()
+        .is_some_and(|s| s.expires_at <= model.data.clock.now_ms() + TOKEN_MARGIN_MS)
+}
+
+/// Arms the refresh ahead of the token's expiry (`TOKEN_MARGIN_MS` before
+/// it; half its remaining life when that is shorter), while the process
+/// keeps its session alive.
+pub(crate) fn arm_refresh(model: &mut Model) -> Cmd {
+    if !keeps_alive(model) {
+        model.data.timers.cancel(TimerKind::TokenRefresh);
+        return Command::done();
+    }
     let Some(session) = &model.data.account.session else {
         return Command::done();
     };
-    // Mobile shells listen only in the foreground; a desktop window that
-    // lost focus keeps its stream (and needs the refreshed token).
-    let life = &model.data.life;
-    if life.capture_only() || (life.mobile() && !life.foreground) {
+    let left = session.expires_at - model.data.clock.now_ms();
+    let due = (left - TOKEN_MARGIN_MS)
+        .max(left / 2)
+        .max(MIN_REFRESH_DELAY_MS);
+    cmd::timer(
+        model,
+        TimerKind::TokenRefresh,
+        u64::try_from(due).unwrap_or(u64::MAX),
+    )
+}
+
+/// The refresh timer fired, or the stream was refused (with a fresh clock).
+/// A refused stream whose token hasn't expired was refused for another
+/// reason (the server's configuration): no refresh then, so a server
+/// refusing good tokens can't make it loop; the timer still runs.
+pub(crate) fn on_refresh_due(refused: bool, model: &mut Model) -> Cmd {
+    if !keeps_alive(model) {
         return Command::done();
     }
+    let expired = model
+        .data
+        .account
+        .session
+        .as_ref()
+        .is_some_and(|s| s.expires_at <= model.data.clock.now_ms());
+    if refused && !expired {
+        return arm_refresh(model);
+    }
+    refresh_now(model)
+}
+
+/// `AppEvent::EventsRefused`: decide with a fresh clock.
+pub(crate) fn events_refused(model: &mut Model) -> Cmd {
+    if !keeps_alive(model) {
+        return Command::done();
+    }
+    cmd::now(super::lifecycle::Pending::Refresh { refused: true })
+}
+
+/// A refresh nobody waits for (ahead of expiry, for the stream); joins the
+/// one in flight.
+fn refresh_now(model: &mut Model) -> Cmd {
+    if model.data.account.refresh.is_some() {
+        return Command::done();
+    }
+    start_refresh(model)
+}
+
+/// (Re)opens the server-sent events stream with the current token (after
+/// sign-in, every refresh, and on foreground); a token about to expire is
+/// refreshed first (the refresh listens). Not for capture-only processes.
+pub(crate) fn listen(model: &mut Model) -> Cmd {
+    if !keeps_alive(model) {
+        return Command::done();
+    }
+    if stale(model) {
+        return refresh_now(model);
+    }
+    let Some(session) = &model.data.account.session else {
+        return Command::done();
+    };
     let url = format!("{}/api/v1/events", model.data.prefs.server_url());
     let allowed =
         crux_http::Url::parse(&url).is_ok_and(|u| cmd::scheme_allowed(&u, model.data.life.debug()));
@@ -321,7 +447,9 @@ fn start_refresh(model: &mut Model) -> Cmd {
     };
     let endpoint = match crux_http::Url::parse(&session.token_endpoint) {
         Ok(url) => url,
-        Err(_) => return expire(model),
+        // A stored session that can't be refreshed: signing in again fixes
+        // it.
+        Err(_) => return expire(model, true),
     };
     if !cmd::scheme_allowed(&endpoint, model.data.life.debug()) {
         // Never a refresh token in the clear; signing in again fixes it.
@@ -386,22 +514,85 @@ pub(crate) fn on_refreshed(
                 },
                 DataInternal::AuthDone,
             );
-            let waiters = std::mem::take(&mut model.data.account.waiters);
-            let mut commands = vec![store, listen(model)];
-            for waiter in waiters {
-                commands.push(run(model, waiter));
-            }
-            Command::all(commands)
+            model.data.account.adoptions = 0;
+            Command::all([store, refreshed(model)])
         }
-        // invalid_grant & co: the refresh token is dead.
+        // invalid_grant & co: this refresh token is dead. Another process
+        // of this profile may have rotated it: read the stored session
+        // before giving up (still "refreshing" meanwhile, so nothing else
+        // starts one).
         HttpOutcome::Status {
             code: 400 | 401, ..
-        } => expire(model),
+        } => {
+            let Some(session) = &model.data.account.session else {
+                return Command::done();
+            };
+            let refused = session.refresh_token.clone();
+            model.data.account.refresh = Some(tag.id);
+            cmd::auth(AuthOperation::Load, move |r| {
+                DataInternal::RefusalLoaded(tag, refused, r)
+            })
+        }
         HttpOutcome::Status { code, .. } => {
             fail_waiters(model, Problem::Failed(format!("HTTP {code}")))
         }
         HttpOutcome::Transport(_) => fail_waiters(model, Problem::Offline),
         HttpOutcome::Invalid(m) => fail_waiters(model, Problem::Failed(m)),
+    }
+}
+
+/// A fresh token is in memory: listen with it, arm the next refresh, run
+/// whatever waited for it.
+fn refreshed(model: &mut Model) -> Cmd {
+    let waiters = std::mem::take(&mut model.data.account.waiters);
+    let mut commands = vec![listen(model), arm_refresh(model)];
+    for waiter in waiters {
+        commands.push(run(model, waiter));
+    }
+    Command::all(commands)
+}
+
+/// The stored session, read after the identity provider refused
+/// `refused`. Another refresh token of the same user is adopted (another
+/// process rotated it, or signed in again) and used; otherwise the session
+/// ends, forgetting the stored one only if it holds the refused token.
+pub(crate) fn on_refusal_loaded(
+    tag: RefreshTag,
+    refused: &str,
+    result: AuthResult,
+    model: &mut Model,
+) -> Cmd {
+    let account = &mut model.data.account;
+    if tag.epoch != account.epoch || account.refresh != Some(tag.id) {
+        return Command::done();
+    }
+    account.refresh = None;
+    let Some(current) = &account.session else {
+        return Command::done();
+    };
+    let stored = match result {
+        AuthResult::Session { session } => Some(session),
+        _ => None,
+    };
+    let same_user = |s: &AuthSession| s.subject == current.subject && s.issuer == current.issuer;
+    match stored {
+        Some(stored)
+            if same_user(&stored)
+                && stored.refresh_token != refused
+                && !stored.refresh_token.is_empty()
+                && account.adoptions < MAX_ADOPTIONS =>
+        {
+            account.adoptions += 1;
+            account.session = Some(stored);
+            if stale(model) {
+                start_refresh(model)
+            } else {
+                refreshed(model)
+            }
+        }
+        Some(stored) if stored.refresh_token == refused => expire(model, true),
+        // Gone (another process already forgot it) or someone else's.
+        _ => expire(model, false),
     }
 }
 

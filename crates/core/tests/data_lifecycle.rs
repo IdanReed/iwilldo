@@ -270,25 +270,42 @@ fn a_device_asleep_over_midnight_catches_up_on_the_next_reading() {
     assert_eq!(data::today(&shell.model), test_today().add_days(2));
 }
 
+/// A capture-only process (`iwilldo add`, the quick-add popup) writes the
+/// shared replica and exits: it never syncs, listens, polls or refreshes
+/// the shared session, even with a stale token (review M2 #1: it could
+/// rotate the refresh token and exit before storing the new one). The
+/// running app, or the next start, syncs the capture.
 #[test]
-fn a_capture_only_process_neither_listens_nor_polls() {
-    let mut server = FakeServer::new(noon(test_today()));
-    server.add_space(fixture_id(0x5_0001), "Personal", &[me_id()]);
-    let mut shell = Shell::new().with_local_space("Personal").signed_in();
+fn a_capture_only_process_never_syncs_listens_or_refreshes() {
+    let mut shell = Shell::new().with_local_space("Personal");
+    // An access token expired long ago: any request would refresh first.
+    shell.stored_session = Some(session(shell.now_ms - 3_600_000));
     shell.platform.capture_only = true;
     let mut shell = shell.start();
-    shell.serve(&mut server);
+    assert!(shell.http_log.is_empty(), "{:?}", shell.http_log);
     assert!(!shell.platform_log.iter().any(|p| matches!(
         p,
         iwilldo_core::effects::PlatformOperation::ListenEvents { .. }
     )));
     assert!(!shell.timer_millis().contains(&(15 * 60_000)));
     assert!(!shell.timer_millis().contains(&60_000));
-    // A capture still syncs after the debounce.
     shell.create_task("From the popup");
-    shell.fire_timers_of(2_000);
-    shell.serve(&mut server);
-    assert!(shell.store.outbox.is_empty());
+    shell.fire_timers();
+    shell.send(Event::App(AppEvent::Foreground));
+    shell.send(Event::App(AppEvent::BackgroundSync));
+    shell.send(Event::Settings(iwilldo_core::event::SettingsEvent::SyncNow));
+    shell.fire_timers();
+    assert!(shell.http_log.is_empty(), "{:?}", shell.http_log);
+    assert!(
+        !shell
+            .auth_log
+            .iter()
+            .any(|a| matches!(a, AuthOperation::Store { .. } | AuthOperation::SignOut)),
+        "{:?}",
+        shell.auth_log
+    );
+    // The capture waits in the replica's outbox for the running app.
+    assert!(!shell.store.outbox.is_empty());
 }
 
 #[test]
