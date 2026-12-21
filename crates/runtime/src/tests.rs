@@ -314,3 +314,166 @@ fn manual_timers_wait_to_be_fired() {
     assert_eq!(fired, held);
     rt.flush();
 }
+
+type Syncs = Arc<Mutex<Vec<iwilldo_sync::SyncRequest>>>;
+
+/// Reads one HTTP request: (head, lowercased; body).
+fn read_request(stream: &mut std::net::TcpStream) -> Option<(String, Vec<u8>)> {
+    use std::io::Read;
+    let mut data = Vec::new();
+    let mut buf = [0u8; 8192];
+    let head_end = loop {
+        let n = stream.read(&mut buf).ok().filter(|n| *n > 0)?;
+        data.extend_from_slice(&buf[..n]);
+        if let Some(i) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+            break i + 4;
+        }
+    };
+    let head = String::from_utf8_lossy(&data[..head_end]).to_lowercase();
+    let length: usize = head
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length:"))
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(0);
+    while data.len() < head_end + length {
+        match stream.read(&mut buf) {
+            Ok(n) if n > 0 => data.extend_from_slice(&buf[..n]),
+            _ => break,
+        }
+    }
+    Some((head, data[head_end..].to_vec()))
+}
+
+/// A stand-in sync server: answers `POST /api/v1/sync` with an empty pull
+/// for every requested space (recording each request), anything else 404.
+fn fake_sync_server(space: iwilldo_domain::SpaceId) -> (String, Syncs) {
+    use std::io::Write;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let syncs = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&syncs);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let Some((head, body)) = read_request(&mut stream) else {
+                continue;
+            };
+            let (status, answer) = if head.starts_with("post /api/v1/sync") {
+                let request: iwilldo_sync::SyncRequest = serde_json::from_slice(&body).unwrap();
+                let response = iwilldo_sync::SyncResponse {
+                    server_id: String::new(),
+                    dataset_id: String::new(),
+                    spaces: request
+                        .spaces
+                        .iter()
+                        .map(|s| iwilldo_sync::SpaceSyncResponse {
+                            space: s.space,
+                            cursor: s.cursor + 1,
+                            changes: Vec::new(),
+                            forbidden: false,
+                        })
+                        .collect(),
+                    memberships: vec![iwilldo_domain::SpaceInfo {
+                        id: space,
+                        name: "Personal".into(),
+                        members: Vec::new(),
+                    }],
+                    profiles: Vec::new(),
+                    agents: Vec::new(),
+                };
+                log.lock().unwrap().push(request);
+                (200, serde_json::to_string(&response).unwrap())
+            } else {
+                (
+                    404,
+                    r#"{"code":"not_found","message":"Not found"}"#.to_owned(),
+                )
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\n\
+                 content-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                answer.len()
+            );
+        }
+    });
+    (base, syncs)
+}
+
+/// The task titles a sync request pushes.
+fn pushed_titles(request: &iwilldo_sync::SyncRequest) -> Vec<String> {
+    request
+        .spaces
+        .iter()
+        .flat_map(|s| &s.changes)
+        .filter_map(|c| match &c.field {
+            iwilldo_domain::Field::Task(iwilldo_domain::TaskField::Title(t)) => Some(t.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `sync.lock` covers building the request (review M2 #8): a round waiting
+/// for another process's round builds its request from the replica only
+/// once it has the lock, so it sees what was written meanwhile (and, after
+/// a real round, that round's cursors and acks) instead of re-sending a
+/// stale batch.
+#[test]
+fn a_round_builds_its_request_once_it_holds_the_sync_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let replica = dir.path().join("p/replica.db");
+    let space = seed_local_space(&replica, "Personal").unwrap();
+    let (base, syncs) = fake_sync_server(space);
+    {
+        let mut store = iwilldo_store::DeviceStore::open(&replica).unwrap();
+        store.set_pref("server_url", &base).unwrap();
+    }
+    // Another process's round holds the lock.
+    let profile = Profile::at_replica(&replica);
+    let held = crate::SyncLock::acquire(profile.replica_dir()).unwrap();
+
+    let mut opts = options(&replica);
+    opts.debug = true;
+    opts.auth.storage = SessionStorage::memory(Some(iwilldo_core::effects::AuthSession {
+        issuer: format!("{base}/application/o/iwilldo/"),
+        client_id: "iwilldo".into(),
+        token_endpoint: format!("{base}/application/o/token/"),
+        access_token: "access".into(),
+        refresh_token: "refresh".into(),
+        expires_at: i64::MAX / 2,
+        subject: "me".into(),
+        username: "me".into(),
+        email: "me@example.com".into(),
+    }));
+    let syncing = Runtime::start(opts, |_| {}).unwrap();
+    // Signed in: the start syncs, and the round waits for the lock.
+    syncing.start_core();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(syncs.lock().unwrap().is_empty(), "the round waits");
+
+    // Meanwhile a capture lands in the shared replica.
+    let mut capture_opts = options(&replica);
+    capture_opts.capture_only = true;
+    let adder = Runtime::start(capture_opts, |_| {}).unwrap();
+    adder.start_core();
+    adder.flush();
+    capture(&adder, "Written while waiting");
+    adder.flush_store();
+    drop(adder);
+
+    drop(held);
+    syncing.flush();
+    let syncs = syncs.lock().unwrap();
+    assert!(!syncs.is_empty(), "the round ran");
+    assert!(
+        pushed_titles(&syncs[0]).contains(&"Written while waiting".to_owned()),
+        "the request was built after the lock: {:?}",
+        pushed_titles(&syncs[0])
+    );
+    assert!(
+        crate::SyncLock::try_acquire(profile.replica_dir())
+            .unwrap()
+            .is_some(),
+        "released after the round"
+    );
+}

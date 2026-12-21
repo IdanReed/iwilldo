@@ -6,13 +6,15 @@
 //! status (the core reads 4xx/5xx itself); a transport failure answers
 //! `HttpResult::Err`.
 //!
-//! **Single-flight sync.** A `POST …/api/v1/sync` first takes the profile's
-//! `sync.lock` (waiting for another process's round to finish), and the
-//! lock travels back with the response: the runtime releases it once the
-//! store has applied that response (or right away if the core doesn't
-//! apply one). Two processes on one replica therefore never interleave
-//! their rounds, and each builds its request from the file
-//! (`Store::SyncRequest`) after the other's response landed.
+//! **Single-flight sync** (review M2 #8). A round takes the profile's
+//! `sync.lock` before its `Store::SyncRequest` runs (waiting for another
+//! process's round to finish) and keeps it through the POST, applying the
+//! response and the ack; a POST that fails releases it (the core applies
+//! nothing), and so does the core going idle. Two processes on one replica
+//! therefore never interleave their rounds, and each builds its request
+//! from the file after the other's round acked: current cursors, and only
+//! what is still in the outbox. [`perform_sync`] is the per-POST variant
+//! (the lock taken for the POST alone).
 
 use std::{
     path::{Path, PathBuf},
