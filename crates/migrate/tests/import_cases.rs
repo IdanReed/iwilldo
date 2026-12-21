@@ -14,7 +14,7 @@ use iwilldo_domain::{
     Kind, LocalDate, ProjectField, Role, SectionField, TaskField, TaskState, TemplateField,
     TemplateLink,
 };
-use iwilldo_migrate::import::{is_importable_key, token_hash};
+use iwilldo_migrate::import::{is_importable_key, is_valid_color, token_hash};
 use iwilldo_migrate::model::TrashSnapshot;
 
 // ─────────────────────────────── field readers ───────────────────────────────
@@ -242,6 +242,27 @@ fn every_import_is_consistent() {
                     if let Some(k) = key {
                         assert!(is_importable_key(k), "{name}: key {k:?} of {}", e.id);
                     }
+                    // The sync bounds (ADR 0002 §Validation) on text.
+                    match f {
+                        Field::Folder(FolderField::Title(t))
+                        | Field::Project(ProjectField::Title(t) | ProjectField::Icon(t))
+                        | Field::Section(SectionField::Title(t))
+                        | Field::Task(TaskField::Title(t))
+                        | Field::Template(TemplateField::Title(t))
+                        | Field::Checklist(ChecklistField::Text(t)) => {
+                            assert!(t.len() <= iwilldo_sync::MAX_TITLE_LEN, "{name}: {t:?}");
+                            assert!(!t.contains(['\n', '\r']), "{name}: one line {t:?}");
+                        }
+                        Field::Task(TaskField::Description(t))
+                        | Field::Template(TemplateField::Description(t) | TemplateField::Rule(t)) =>
+                        {
+                            assert!(t.len() <= iwilldo_sync::MAX_TEXT_LEN, "{name}: {}", e.id);
+                        }
+                        Field::Project(ProjectField::Color(Some(c))) => {
+                            assert!(is_valid_color(c), "{name}: colour {c:?}");
+                        }
+                        _ => {}
+                    }
                     let (creator, assigned) = match f {
                         Field::Project(ProjectField::CreatedBy(c))
                         | Field::Section(SectionField::CreatedBy(c))
@@ -300,6 +321,26 @@ fn every_import_is_consistent() {
             }
         }
         assert_eq!(migration.report.imported.changes, changes, "{name}");
+        // Every table the fixtures hold is either imported, archived,
+        // dropped for a stated reason, or one of the known cut tables: no
+        // table goes unaccounted for.
+        for table in migration.report.skipped.tables.keys() {
+            assert!(
+                [
+                    "main.space_public_links",
+                    "space.external_calendars",
+                    "space.external_events"
+                ]
+                .contains(&table.as_str()),
+                "{name}: unaccounted table {table}"
+            );
+        }
+        // What the fork itself wrote imports without repairs.
+        assert!(
+            migration.report.warnings.is_empty(),
+            "{name}: {:?}",
+            migration.report.warnings
+        );
         assert_eq!(
             migration.report.imported.spaces,
             data.spaces.len(),

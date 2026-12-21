@@ -62,6 +62,13 @@ Imported at 2026-12-22 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 - pending invite of pending@example.test as editor to space `01a29710-82b1-7b64-96e7-e7f98568fee5` (invite again by username)
 - trash row of "Meditate" (`569cfb18-c424-5360-8eb1-18c11bc12254`): the task is live again, so the live one is imported
 - 1 built-in background photo links
+- dropped: agent_profiles (agents come from the main database) × 1
+- dropped: derived indexes and counts (recomputed) × 74
+- dropped: member_profiles (names and colours come from the accounts, profile-1) × 4
+- dropped: rows with Yjs documents (titleDoc/contentDoc; their Markdown text is kept) × 2
+- dropped: storage migration markers × 9
+- dropped: sync logs and state (IWillDo syncs its own) × 254
+- dropped: users.password (IWillDo has no passwords) × 4
 
 ### Warnings
 

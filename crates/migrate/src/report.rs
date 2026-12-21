@@ -160,6 +160,10 @@ pub struct Skipped {
     pub tables: BTreeMap<String, usize>,
     /// Built-in background photos (`preset:` links), not files.
     pub preset_backgrounds: usize,
+    /// Data of kept rows that IWillDo doesn't hold and the archive doesn't
+    /// need, counted by what it is (passwords, Yjs documents, the fork's
+    /// server-written profile copies, its sync logs and derived indexes).
+    pub dropped: BTreeMap<String, usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -407,6 +411,9 @@ impl Report {
                 "- {} built-in background photo links",
                 s.preset_backgrounds
             );
+        }
+        for (what, n) in &s.dropped {
+            let _ = writeln!(o, "- dropped: {what} × {n}");
         }
         for (table, n) in &s.tables {
             let _ = writeln!(o, "- {n} rows of `{table}`");

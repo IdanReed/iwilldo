@@ -58,6 +58,13 @@ Imported at 2026-12-21 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 - 1 plain API token(s) of guest@example.test (only agent tokens carry over)
 - pending invite of pending@example.test as editor to space `01a29493-93fc-7965-a5f5-751fb7a03022` (invite again by username)
 - 2 built-in background photo links
+- dropped: agent_profiles (agents come from the main database) × 3
+- dropped: derived indexes and counts (recomputed) × 86
+- dropped: member_profiles (names and colours come from the accounts, profile-1) × 5
+- dropped: rows with Yjs documents (titleDoc/contentDoc; their Markdown text is kept) × 4
+- dropped: storage migration markers × 18
+- dropped: sync logs and state (IWillDo syncs its own) × 228
+- dropped: users.password (IWillDo has no passwords) × 4
 
 ### Warnings
 

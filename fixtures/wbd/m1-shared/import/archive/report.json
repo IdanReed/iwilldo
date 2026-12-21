@@ -143,7 +143,16 @@
     "tables": {
       "main.space_public_links": 1
     },
-    "preset_backgrounds": 2
+    "preset_backgrounds": 2,
+    "dropped": {
+      "agent_profiles (agents come from the main database)": 4,
+      "derived indexes and counts (recomputed)": 102,
+      "member_profiles (names and colours come from the accounts, profile-1)": 6,
+      "rows with Yjs documents (titleDoc/contentDoc; their Markdown text is kept)": 7,
+      "storage migration markers": 18,
+      "sync logs and state (IWillDo syncs its own)": 234,
+      "users.password (IWillDo has no passwords)": 4
+    }
   },
   "warnings": []
 }

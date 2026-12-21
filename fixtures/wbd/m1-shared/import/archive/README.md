@@ -57,6 +57,13 @@ Imported at 2026-12-22 09:00 UTC (time zone UTC, stamp node 0069646f2d776264).
 - pending invite of pending@example.test as editor to space `01a29710-a39d-768f-bbf2-f32efbef16e9` (invite again by username)
 - pending invite of later@example.test as viewer to space `01a29710-a39d-768f-bbf2-f32efbef16e9` (invite again by username)
 - 2 built-in background photo links
+- dropped: agent_profiles (agents come from the main database) × 4
+- dropped: derived indexes and counts (recomputed) × 102
+- dropped: member_profiles (names and colours come from the accounts, profile-1) × 6
+- dropped: rows with Yjs documents (titleDoc/contentDoc; their Markdown text is kept) × 7
+- dropped: storage migration markers × 18
+- dropped: sync logs and state (IWillDo syncs its own) × 234
+- dropped: users.password (IWillDo has no passwords) × 4
 - 1 rows of `main.space_public_links`
 
 ### Warnings

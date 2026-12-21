@@ -524,6 +524,68 @@ impl<'a> Importer<'a> {
                     .insert(format!("main.{table}"), rows.len());
             }
         }
+        let count = |f: fn(&model::User) -> bool| main.users.iter().filter(|u| f(u)).count();
+        self.dropped(
+            "users.password (IWillDo has no passwords)",
+            count(|u| u.password.is_some()),
+        );
+        self.dropped("users.googleEmail", count(|u| u.google_email.is_some()));
+        self.dropped(
+            "users.emailVerifiedAt",
+            count(|u| u.email_verified_at.is_some()),
+        );
+        for user in &self.dump.users {
+            for (table, rows) in &user.raw {
+                self.raw_table("user", table, rows.len());
+            }
+        }
+    }
+
+    fn dropped(&mut self, what: &str, n: usize) {
+        if n > 0 {
+            *self
+                .report
+                .skipped
+                .dropped
+                .entry(what.to_owned())
+                .or_default() += n;
+        }
+    }
+
+    /// Accounts for a raw (not decoded) table of a user or space database:
+    /// the fork's sync bookkeeping and derived data are dropped (IWillDo
+    /// rebuilds its own); a table nothing here knows is listed as skipped.
+    fn raw_table(&mut self, db: &str, table: &str, rows: usize) {
+        if rows == 0 || crate::dump::SPACE_CUT.contains(&table) {
+            return;
+        }
+        let what = match table {
+            "changes" | "syncState" => "sync logs and state (IWillDo syncs its own)",
+            t if t.starts_with("server_") || t.starts_with("sync_") => {
+                "sync logs and state (IWillDo syncs its own)"
+            }
+            t if t.starts_with("search_") => "derived indexes and counts (recomputed)",
+            "project_section_task_stats" | "scheduled_todo_tasks" | "daily_task_counts" => {
+                "derived indexes and counts (recomputed)"
+            }
+            "space_migrations" => "storage migration markers",
+            crate::legacy::LEGACY_SECTIONS
+            | crate::legacy::LEGACY_DAILY_ENTRIES
+            | crate::legacy::LEGACY_STASH_ENTRIES => {
+                "rows of legacy tables (already migrated, or replayed by the reader)"
+            }
+            "attachment_sweep_marks" => "attachment clean-up marks",
+            _ => {
+                *self
+                    .report
+                    .skipped
+                    .tables
+                    .entry(format!("{db}.{table}"))
+                    .or_default() += rows;
+                return;
+            }
+        };
+        self.dropped(what, rows);
     }
 
     /// Registry rows whose space file is missing.
@@ -732,17 +794,52 @@ impl<'a> Importer<'a> {
         self.report.converted.rules.extend(rules);
         self.report.converted.truncated.extend(overflow);
         self.report.imported.add(&stats);
-        for table in ["external_calendars", "external_events"] {
-            let n = space.raw.get(table).map_or(0, Vec::len);
-            if n > 0 {
-                *self
-                    .report
-                    .skipped
-                    .tables
-                    .entry(format!("space.{table}"))
-                    .or_default() += n;
-            }
+        for (table, rows) in &space.raw {
+            self.raw_table("space", table, rows.len());
         }
+        self.dropped(
+            "member_profiles (names and colours come from the accounts, profile-1)",
+            space.member_profiles.len(),
+        );
+        self.dropped(
+            "agent_profiles (agents come from the main database)",
+            space.agent_profiles.len(),
+        );
+        let cut = &space.cut;
+        let docs = space
+            .tasks
+            .iter()
+            .filter(|t| t.title_doc.is_some() || t.content_doc.is_some())
+            .count()
+            + space
+                .templates
+                .iter()
+                .filter(|t| t.title_doc.is_some() || t.content_doc.is_some())
+                .count()
+            + space
+                .checklist_items
+                .iter()
+                .filter(|c| c.content_doc.is_some())
+                .count()
+            + cut
+                .notes
+                .iter()
+                .filter(|n| n.title_doc.is_some() || n.content_doc.is_some())
+                .count()
+            + cut
+                .comments
+                .iter()
+                .filter(|c| c.content_doc.is_some())
+                .count()
+            + cut
+                .mindmap_nodes
+                .iter()
+                .filter(|n| n.title_doc.is_some() || n.content_doc.is_some())
+                .count();
+        self.dropped(
+            "rows with Yjs documents (titleDoc/contentDoc; their Markdown text is kept)",
+            docs,
+        );
         self.report.spaces.push(SpaceReport {
             id: space.space_id.clone(),
             name: name.clone(),
