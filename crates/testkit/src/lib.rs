@@ -136,6 +136,13 @@ impl TestEnv {
     /// once. Its first sync creates the user's "Personal" space if they
     /// have none.
     pub fn device(&self, user: &str, name: &str) -> Device {
+        self.device_with_clock(user, name, 0)
+    }
+
+    /// [`TestEnv::device`] on a device whose clock is `offset_ms` off (the
+    /// system clock moved by it; the server and the issuer keep the real
+    /// time).
+    pub fn device_with_clock(&self, user: &str, name: &str, offset_ms: i64) -> Device {
         let dir = self
             .dir
             .path()
@@ -150,7 +157,11 @@ impl TestEnv {
             SessionStorage::memory(None),
             Arc::new(()),
             Some(self.oidc.url()),
-            false,
+            &|o: &mut Options| {
+                if offset_ms != 0 {
+                    o.clock = iwilldo_runtime::Clock::Offset(offset_ms);
+                }
+            },
         );
         device.wait_until("signed in with a space", |vm| {
             vm.phase == Phase::Ready && vm.space.is_some() && vm.sync.state == SyncState::Idle
@@ -353,11 +364,10 @@ impl Device {
         sessions: SessionStorage,
         processes: Arc<()>,
         sign_in_at: Option<&str>,
-        capture_only: bool,
+        tweak: &dyn Fn(&mut Options),
     ) -> Device {
         let mut options = Options::new(Profile::at_replica(replica), PlatformKind::Tui);
         options.debug = true;
-        options.capture_only = capture_only;
         options.timers = Timers::Manual;
         options.auth = AuthOptions::new(
             sessions.clone(),
@@ -365,6 +375,7 @@ impl Device {
                 login_hint: user.to_owned(),
             },
         );
+        tweak(&mut options);
         let runtime = Runtime::start(options, |_| {}).expect("the runtime starts");
         runtime.start_core();
         runtime.send(Event::App(AppEvent::Foreground));
@@ -402,7 +413,7 @@ impl Device {
             self.sessions.clone(),
             Arc::clone(&self.processes),
             None,
-            false,
+            &|_| {},
         )
     }
 
@@ -419,7 +430,7 @@ impl Device {
             self.sessions.clone(),
             Arc::clone(&self.processes),
             None,
-            true,
+            &|o: &mut Options| o.capture_only = true,
         );
         process.capture(text);
         process.runtime.flush_store();
@@ -439,7 +450,14 @@ impl Device {
         runtime.flush_store();
         drop(runtime);
         Device::open(
-            &name, &user, &replica, proxy, sessions, processes, None, false,
+            &name,
+            &user,
+            &replica,
+            proxy,
+            sessions,
+            processes,
+            None,
+            &|_| {},
         )
     }
 

@@ -79,6 +79,7 @@ The wire types are in `crates/sync/src/lib.rs` (sync) and `crates/sync/src/api.r
 |---|---|---|
 | 400 | `invalid_body` | Not JSON or not the expected shape; sync: missing `api_version` |
 | 400 | `unsupported_api_version` | Sync: `api_version` ≠ 1 (read before the shape, so a future version still gets this) |
+| 400 | `clock_drift` | Sync: a change is stamped more than a day ahead of the server's clock (nothing is applied). The body also carries `server_time` (Unix ms): the device re-stamps its unsynced changes from it and sends them again (`docs/sync.md`, review M1 #2) |
 | 400 | `invalid_change` | Sync: some change fails `Change::validate` (nothing is applied); a server-side write the bounds refuse |
 | 400 | `bad_request` | An empty or overlong name, a bad colour, a path id that isn't a UUID; a domain `Invalid` error |
 | 401 | `unauthorized` | No or malformed bearer, bad signature, wrong `iss`/`aud`/`azp`, expired, unknown key, an ID token, an unknown or revoked agent token, an agent token on a user-only route |
@@ -91,7 +92,7 @@ The wire types are in `crates/sync/src/lib.rs` (sync) and `crates/sync/src/api.r
 
 ### `POST /api/v1/sync`
 
-ADR 0002 §Sync protocol; the store does the work (`ServerStore::sync`, `docs/sync.md`). Order of checks: bearer (before the body is read) → body size → `api_version` → shape → every change's `Change::validate(now)` → one store transaction. The response covers every space the caller is a member of (from 0 when not asked for), marks requested spaces they aren't in as `forbidden` (nothing applied there), and carries `memberships`, `profiles` (everyone sharing a space with the caller, former members included) and `agents`. Every space the request pushed to gets an SSE hint with its new `seq`.
+ADR 0002 §Sync protocol; the store does the work (`ServerStore::sync`, `docs/sync.md`). Order of checks: bearer (before the body is read) → body size → `api_version` → shape → a stamp more than a day ahead (`clock_drift`, with `server_time`) → every change's `Change::validate(now)` → one store transaction. The response covers every space the caller is a member of (from 0 when not asked for), marks requested spaces they aren't in as `forbidden` (nothing applied there), and carries `memberships`, `profiles` (everyone sharing a space with the caller, former members included) and `agents`. Every space the request pushed to gets an SSE hint with its new `seq`.
 
 ### `GET /api/v1/events`
 
