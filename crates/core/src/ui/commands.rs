@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use crux_core::Command;
-use iwilldo_domain::drop::{self, DropSource, DropTarget, Edge as DomainEdge};
+use iwilldo_domain::drop::{self, DropSource, DropTarget};
 use iwilldo_domain::ops::{self, Position, TaskPatch, TemplatePatch, TreePlacement};
 use iwilldo_domain::query;
 use iwilldo_domain::{Id, Nature, SpaceData, TaskState, Write};
@@ -656,25 +656,37 @@ fn nature(h: &mut dyn Host, screen: &Screen, nature: Nature) -> Cmd {
 // ───────────────────────────── planning ─────────────────────────────
 
 fn schedule_today(h: &mut dyn Host, screen: &Screen) -> Cmd {
-    let ids = task_ids(&targets(h, screen));
-    if ids.is_empty() {
-        return Cmd::done();
-    }
+    let rows = targets(h, screen);
     let today = h.today();
-    let label = format!("Scheduled {} for today", format::tasks(ids.len()));
-    h.commit(
-        Some(label),
-        Box::new(move |space, ctx| ops::schedule(space, ctx, &ids, today, Position::Last)),
-    )
-    .1
+    schedule_on(h, &rows, Some(today))
 }
 
+/// Schedules (`Some`) or unschedules (`None`) the rows' tasks; tasks the
+/// command leaves as they are (already on that day, not scheduled) are
+/// skipped, so a no-op makes no batch and no toast.
 pub(crate) fn schedule_on(
     h: &mut dyn Host,
     rows: &[RowRef],
     date: Option<iwilldo_domain::LocalDate>,
 ) -> Cmd {
-    let ids = task_ids(rows);
+    let Some(space) = h.space() else {
+        return Cmd::done();
+    };
+    let today = h.today();
+    let ids: Vec<Id> = task_ids(rows)
+        .into_iter()
+        .filter(|id| {
+            let day = space
+                .tasks
+                .get(id)
+                .and_then(|t| t.day.as_ref())
+                .map(|d| d.date);
+            match date {
+                Some(date) => day != Some(date),
+                None => day.is_some(),
+            }
+        })
+        .collect();
     if ids.is_empty() {
         return Cmd::done();
     }
@@ -682,11 +694,12 @@ pub(crate) fn schedule_on(
     let n = ids.len();
     let cmd = match date {
         Some(date) => {
-            let label = format!(
-                "Scheduled {} for {}",
-                format::tasks(n),
+            let when = if date == today {
+                "today".to_owned()
+            } else {
                 format::day_month(date)
-            );
+            };
+            let label = format!("Scheduled {} for {when}", format::tasks(n));
             h.commit(
                 Some(label),
                 Box::new(move |space, ctx| ops::schedule(space, ctx, &ids, date, Position::Last)),
@@ -711,34 +724,30 @@ fn unschedule(h: &mut dyn Host, screen: &Screen) -> Cmd {
     schedule_on(h, &rows, None)
 }
 
+/// The fork's `S`: a drop on the stash (prepend). Stash rows are skipped,
+/// a day row leaves its day, done tasks are refused (by the drop rules).
 fn stash(h: &mut dyn Host, screen: &Screen) -> Cmd {
-    // The fork's `S`: a drop on the stash (prepend); stash rows are
-    // skipped, a day row leaves its day, done tasks are refused.
     let rows: Vec<RowRef> = targets(h, screen)
         .into_iter()
         .filter(|r| rows::parse(r).is_some_and(|row| !row.is_stash_row()))
         .collect();
-    let sources: Vec<DropSource> = rows.iter().filter_map(rows::drop_source).collect();
-    if sources.is_empty() {
+    let Some(space) = h.space() else {
+        return Cmd::done();
+    };
+    let accepted = rows
+        .iter()
+        .filter_map(rows::drop_source)
+        .filter(|&s| drop::can_drop(space, s, DropTarget::Stash))
+        .count();
+    if accepted == 0 {
         return Cmd::done();
     }
-    let label = format!("Stashed {}", format::tasks(task_ids(&rows).len()));
-    let cmd = h
-        .commit(
-            Some(label),
-            Box::new(move |space, ctx| {
-                Ok(drop::drop(
-                    space,
-                    ctx,
-                    &sources,
-                    DropTarget::Stash,
-                    DomainEdge::Top,
-                ))
-            }),
-        )
-        .1;
-    repair(h, screen);
-    cmd
+    let label = format!("Stashed {}", format::tasks(accepted));
+    let at = DropAt::List {
+        list: ListRef::Stash,
+        edge: crate::event::Edge::Top,
+    };
+    drop_rows(h, screen, &rows, &at, None, Some(label))
 }
 
 fn move_to_project(h: &mut dyn Host, screen: &Screen) {
