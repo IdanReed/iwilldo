@@ -154,6 +154,31 @@ pub fn default_name(email: &str) -> String {
     }
 }
 
+/// Makes the placeholder usernames (each email's local part) unique, in
+/// the users' order: the first holder keeps the name, every later one gets
+/// the first `<name>-<n>` (n = 2, 3, …) that is neither taken nor another
+/// user's own local part. `user_by_username` (the admin CLI) then never
+/// meets two imported users under one name.
+fn unique_usernames(users: &mut [UserRecord]) {
+    let natural: BTreeSet<String> = users.iter().map(|u| u.username.clone()).collect();
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    for user in users.iter_mut() {
+        if taken.insert(user.username.clone()) {
+            continue;
+        }
+        let base = std::mem::take(&mut user.username);
+        let mut n = 2u32;
+        user.username = loop {
+            let candidate = format!("{base}-{n}");
+            if !natural.contains(&candidate) && !taken.contains(&candidate) {
+                break candidate;
+            }
+            n += 1;
+        };
+        taken.insert(user.username.clone());
+    }
+}
+
 /// A preset key or `#rrggbb`, as the fork's API accepts.
 pub fn is_valid_color(color: &str) -> bool {
     COLOR_PRESETS.contains(&color)
@@ -459,6 +484,7 @@ impl<'a> Importer<'a> {
             });
         }
         out.sort_by_key(|u| u.id);
+        unique_usernames(&mut out);
         out
     }
 

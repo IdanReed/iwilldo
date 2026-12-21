@@ -512,16 +512,24 @@ impl ServerStore {
     /// On every authenticated request: creates the user on first sign-in
     /// (or binds an imported user by email), updates username/email, and
     /// binds pending invites for the username.
+    ///
+    /// `email_verified` is the token's `email_verified` claim. An imported
+    /// user (no subject yet) is bound by email only when it is true; an
+    /// unverified email that matches one is a [`StoreError::Conflict`] (the
+    /// caller answers 403), so nobody takes an imported account with an
+    /// address they haven't proven, and its owner doesn't end up with a
+    /// second, empty account. A user with a subject is found by it alone.
     pub fn upsert_user(
         &mut self,
         sub: &str,
         username: &str,
         email: &str,
+        email_verified: bool,
     ) -> StoreResult<UserRecord> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let user = server::upsert_user(&tx, sub, username, email)?;
+        let user = server::upsert_user(&tx, sub, username, email, email_verified)?;
         tx.commit()?;
         Ok(user)
     }
@@ -530,7 +538,10 @@ impl ServerStore {
         server::user(&self.conn, id)
     }
 
-    /// A user by Authentik username (the admin CLI's agent commands).
+    /// A user by Authentik username (the admin CLI's agent commands), exact
+    /// match. Usernames aren't unique (an imported placeholder can equal a
+    /// real username until its user signs in): more than one match is a
+    /// [`StoreError::Conflict`], never an arbitrary pick.
     pub fn user_by_username(&self, username: &str) -> StoreResult<Option<UserRecord>> {
         server::user_by_username(&self.conn, username)
     }

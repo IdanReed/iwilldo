@@ -360,6 +360,55 @@ fn users_map_by_oidc_subject_then_email() {
     assert_eq!(m.report.imported.users_with_subject, 1);
 }
 
+/// Review M1 #7: every imported user got their email's local part as a
+/// placeholder username, so `alice@a` and `alice@b` were both `alice` and
+/// the admin CLI could resolve `alice` to either. Placeholders are unique:
+/// the first user (by id) keeps the local part, the others get the first
+/// free `-2`, `-3`, … that no other user's local part already is.
+#[test]
+fn placeholder_usernames_are_unique() {
+    let (a, b, c, d) = (
+        "0190f5a4-0000-7000-8000-0000000000b1",
+        "0190f5a4-0000-7000-8000-0000000000b2",
+        "0190f5a4-0000-7000-8000-0000000000b3",
+        "0190f5a4-0000-7000-8000-0000000000b4",
+    );
+    let dir = dump(
+        vec![(
+            "users",
+            vec![
+                user(c, "alice-2@c.test", json!({})),
+                user(b, "alice@b.test", json!({})),
+                user(a, "alice@a.test", json!({})),
+                user(d, "Alice@d.test", json!({})),
+            ],
+        )],
+        vec![("space_migrations", markers())],
+    );
+    let (_, m) = run(&dir, &opts());
+    let by_email = |e: &str| {
+        m.data
+            .users
+            .iter()
+            .find(|u| u.email == e)
+            .unwrap()
+            .username
+            .clone()
+    };
+    assert_eq!(by_email("alice@a.test"), "alice");
+    assert_eq!(by_email("alice@b.test"), "alice-3");
+    assert_eq!(by_email("alice-2@c.test"), "alice-2");
+    // Usernames are exact (Authentik's are case-sensitive), so `Alice` is
+    // already distinct.
+    assert_eq!(by_email("Alice@d.test"), "Alice");
+    let mut names: Vec<&str> = m.data.users.iter().map(|u| u.username.as_str()).collect();
+    names.sort_unstable();
+    let len = names.len();
+    names.dedup();
+    assert_eq!(names.len(), len, "{names:?}");
+    assert!(m.report.warnings.is_empty(), "{:?}", m.report.warnings);
+}
+
 #[test]
 fn instances_deleted_for_good_inside_the_window_get_tombstones() {
     let today = LocalDate::from_utc_ms(DAY0).unwrap();

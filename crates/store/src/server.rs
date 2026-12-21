@@ -111,18 +111,24 @@ pub(crate) fn user(conn: &Connection, id: UserId) -> StoreResult<Option<UserReco
         .transpose()
 }
 
-/// A user by Authentik username (exact match).
+/// A user by Authentik username (exact match); several is a `Conflict`.
 pub(crate) fn user_by_username(
     conn: &Connection,
     username: &str,
 ) -> StoreResult<Option<UserRecord>> {
-    conn.prepare_cached(&format!(
-        "SELECT {USER_COLS} FROM users WHERE username = ?1"
-    ))?
-    .query_row(params![username], user_from_row)
-    .optional()?
-    .map(to_user)
-    .transpose()
+    let rows: Vec<UserRow> = conn
+        .prepare_cached(&format!(
+            "SELECT {USER_COLS} FROM users WHERE username = ?1 ORDER BY id LIMIT 2"
+        ))?
+        .query_map(params![username], user_from_row)?
+        .collect::<rusqlite::Result<_>>()?;
+    match <[UserRow; 1]>::try_from(rows) {
+        Ok([row]) => to_user(row).map(Some),
+        Err(rows) if rows.is_empty() => Ok(None),
+        Err(_) => Err(StoreError::Conflict(format!(
+            "the username {username:?} names more than one user"
+        ))),
+    }
 }
 
 /// Every space id, in id order.
@@ -193,6 +199,7 @@ pub(crate) fn upsert_user(
     sub: &str,
     username: &str,
     email: &str,
+    email_verified: bool,
 ) -> StoreResult<UserRecord> {
     let user = if let Some(mut u) = user_by_sub(conn, sub)? {
         if u.username != username || u.email != email {
@@ -205,6 +212,12 @@ pub(crate) fn upsert_user(
         }
         u
     } else if let Some(mut u) = unbound_user_by_email(conn, email)? {
+        if !email_verified {
+            return Err(StoreError::Conflict(format!(
+                "the email {email} belongs to an imported account, which binds only once \
+                 the identity provider reports the address as verified"
+            )));
+        }
         conn.execute(
             "UPDATE users SET sub = ?2, username = ?3, email = ?4 WHERE id = ?1",
             params![u.id.to_string(), sub, username, email],

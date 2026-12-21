@@ -112,7 +112,7 @@ Schema v1: `crates/store/src/sql/server_v1.sql` (`application_id` "IWSV", `synch
 | `entities`, `registers` | as on the device; `registers.seq` is the space's log position |
 
 - **The registers are the log.** Each row is the newest winning change of one register under the `seq` it was appended with, so a pull from 0 is exactly the state, and a tombstone's other registers leave the log. `log_since(space, cursor)` is `WHERE space = ? AND seq > ? ORDER BY seq`.
-- **Users**: `upsert_user(sub, username, email)` on every authenticated request finds the user by `sub`, else binds an imported user (no `sub` yet) with that email (case-insensitive), else creates one (display name: the email's local part); then binds every pending invite for the username.
+- **Users**: `upsert_user(sub, username, email, email_verified)` on every authenticated request finds the user by `sub`, else binds an imported user (no `sub` yet) with that email (case-insensitive) if `email_verified` (an unverified match is a `Conflict`, answered 403; `docs/migration.md` §Binding at first sign-in), else creates one (display name: the email's local part); then binds every pending invite for the username. `user_by_username` (exact) is a `Conflict` when the name matches more than one user.
 - **Members**: the owner can't be removed. Authorisation (owner-only actions) is the HTTP layer's; the store enforces only integrity.
 - **Agents**: `create_agent` stores the caller's hash (a reused hash is a `Conflict`); `agent_by_token` finds live agents only; `revoke_agent` keeps the row and deletes its hashes.
 - **Profiles**: `profiles_for(u)` and `agent_profiles_for(u)` cover everyone sharing an active space with `u` (former members of those spaces included) and `u`.
