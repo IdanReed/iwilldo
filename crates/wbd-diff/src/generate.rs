@@ -22,7 +22,7 @@ impl Rng {
         Rng(seed)
     }
 
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -32,7 +32,7 @@ impl Rng {
 
     /// `0..n` (`n > 0`).
     pub fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
+        (self.next_u64() % n as u64) as usize
     }
 
     /// `lo..=hi`.
@@ -41,7 +41,7 @@ impl Rng {
     }
 
     pub fn chance(&mut self, percent: u64) -> bool {
-        self.next() % 100 < percent
+        self.next_u64() % 100 < percent
     }
 
     pub fn pick<'a, T>(&mut self, items: &'a [T]) -> Option<&'a T> {
@@ -49,9 +49,14 @@ impl Rng {
     }
 }
 
+/// Title and description words; no two share their first three letters,
+/// so a query (a 3–5 letter prefix of one) matches one word only.
 const WORDS: &[&str] = &[
-    "milk", "plants", "report", "garden", "call", "email", "taxes", "book", "clean", "fix",
-    "plan", "read", "write", "ship", "review", "bake", "pay", "order", "walk", "paint",
+    "milk", "garden", "call", "email", "taxes", "book", "clean", "fix", "plan", "read", "write",
+    "ship", "bake", "order", "walk", "paint", "report", "review", "pay", "gift", "house",
+    "kitchen", "laundry", "music", "needle", "oven", "quiz", "river", "salad", "tickets",
+    "umbrella", "visa", "yoga", "zebra", "dentist", "jacket", "lamp", "mirror", "nails", "olives",
+    "phone", "sofa",
 ];
 
 #[derive(Clone, Debug)]
@@ -62,6 +67,15 @@ struct TaskM {
     day: Option<i32>,
     stash: bool,
     alive: bool,
+    /// Its section's insert count when it was last marked done.
+    done_epoch: u64,
+    /// The call that created it, and every searchable word it has had.
+    /// Tasks made by one call share a creation time on IWillDo, while the
+    /// fork stamps each row with its own `Date.now()`, so a search tie
+    /// between them is broken differently (or, in the fork, by timing): no
+    /// two tasks of one call ever share a word.
+    batch: usize,
+    words: Vec<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -88,6 +102,15 @@ pub struct Generator {
     nodes: Vec<NodeM>,
     counter: usize,
     second_space: bool,
+    /// Inserts into each section. The fork keys a section insert after its
+    /// last *todo* item with a random jitter, so a task done before an
+    /// insert lands at an undefined place among the new ones once it is
+    /// reopened (IWillDo keys relative to done tasks too, deviation
+    /// `order-3`). Such a task is never reopened.
+    epochs: std::collections::BTreeMap<String, u64>,
+    /// The current creating call, and the words its tasks use.
+    batch: usize,
+    batch_words: Vec<&'static str>,
 }
 
 fn obj(value: Value) -> Map<String, Value> {
@@ -111,7 +134,52 @@ impl Generator {
             nodes: Vec::new(),
             counter: 0,
             second_space,
+            epochs: Default::default(),
+            batch: 0,
+            batch_words: Vec::new(),
         }
+    }
+
+    /// Starts a call that creates tasks.
+    fn begin_batch(&mut self) {
+        self.batch += 1;
+        self.batch_words.clear();
+    }
+
+    /// A word none of `taken` is.
+    fn fresh_word(&mut self, taken: &[&'static str]) -> &'static str {
+        let free: Vec<&'static str> = WORDS
+            .iter()
+            .copied()
+            .filter(|w| !taken.contains(w))
+            .collect();
+        match self.rng.pick(&free) {
+            Some(w) => w,
+            None => self.rng.pick(WORDS).copied().unwrap_or("milk"),
+        }
+    }
+
+    /// A word for task `i` that no other task of its call has had.
+    fn word_for_task(&mut self, i: usize) -> &'static str {
+        let batch = self.tasks[i].batch;
+        let taken: Vec<&'static str> = self
+            .tasks
+            .iter()
+            .enumerate()
+            .filter(|(j, t)| *j != i && t.batch == batch)
+            .flat_map(|(_, t)| t.words.iter().copied())
+            .collect();
+        let word = self.fresh_word(&taken);
+        self.tasks[i].words.push(word);
+        word
+    }
+
+    fn bump(&mut self, section: &str) {
+        *self.epochs.entry(section.to_owned()).or_default() += 1;
+    }
+
+    fn epoch(&self, section: &str) -> u64 {
+        self.epochs.get(section).copied().unwrap_or_default()
     }
 
     /// A unique title `<prefix><n> <word>` and its capture name.
@@ -167,7 +235,9 @@ impl Generator {
     }
 
     fn alive_tasks(&self) -> Vec<usize> {
-        (0..self.tasks.len()).filter(|&i| self.tasks[i].alive).collect()
+        (0..self.tasks.len())
+            .filter(|&i| self.tasks[i].alive)
+            .collect()
     }
 
     fn alive_sections(&self) -> Vec<usize> {
@@ -193,7 +263,12 @@ impl Generator {
     /// A task draft (`create_tasks` / nested), registered in the model as
     /// living in `section` once the call succeeds.
     fn task_draft(&mut self, section: Option<&str>) -> (Value, TaskM, (String, String)) {
-        let (title, var) = self.title("t");
+        let taken = self.batch_words.clone();
+        let word = self.fresh_word(&taken);
+        self.batch_words.push(word);
+        self.counter += 1;
+        let var = format!("t{}", self.counter);
+        let title = format!("{var} {word}");
         let mut draft = Map::new();
         draft.insert("title".into(), json!(title));
         let mut task = TaskM {
@@ -203,6 +278,9 @@ impl Generator {
             day: None,
             stash: false,
             alive: true,
+            done_epoch: 0,
+            batch: self.batch,
+            words: vec![word],
         };
         if self.rng.chance(40) {
             let (offset, expr) = self.date();
@@ -228,8 +306,11 @@ impl Generator {
             draft.insert("checklist".into(), json!(items));
         }
         if self.rng.chance(20) {
-            let text = format!("about {}", self.rng.pick(WORDS).unwrap());
-            draft.insert("content".into(), json!(text));
+            let taken = self.batch_words.clone();
+            let word = self.fresh_word(&taken);
+            self.batch_words.push(word);
+            task.words.push(word);
+            draft.insert("content".into(), json!(format!("about {word}")));
         }
         if self.rng.chance(5) {
             draft.insert("durationMinutes".into(), json!(30));
@@ -238,6 +319,7 @@ impl Generator {
     }
 
     fn create_tasks(&mut self) {
+        self.begin_batch();
         let n = if self.rng.chance(10) {
             self.rng.range(5, 8)
         } else {
@@ -266,6 +348,9 @@ impl Generator {
             drafts[at]["sectionId"] = json!("${gone_section}");
         }
         self.mcp("create_tasks", json!({ "tasks": drafts }), capture);
+        for task in &tasks {
+            self.bump(&task.section.clone());
+        }
         if !fails {
             self.tasks.extend(tasks);
         }
@@ -283,18 +368,22 @@ impl Generator {
             let mut u = Map::new();
             u.insert("id".into(), json!(format!("${{{}}}", self.tasks[i].var)));
             if self.rng.chance(30) {
-                let (title, _) = self.title(&format!("{}r", self.tasks[i].var));
+                self.counter += 1;
+                let word = self.word_for_task(i);
+                let title = format!("{}r{} {word}", self.tasks[i].var, self.counter);
                 u.insert("title".into(), json!(title));
             }
             if self.rng.chance(20) {
                 let content = if self.rng.chance(30) {
                     Value::Null
                 } else {
-                    json!(format!("note {}", self.rng.pick(WORDS).unwrap()))
+                    json!(format!("note {}", self.word_for_task(i)))
                 };
                 u.insert("content".into(), content);
             }
-            if !toggled && self.rng.chance(35) {
+            let task = &self.tasks[i];
+            let reopen_ok = !task.done || self.epoch(&task.section) == task.done_epoch;
+            if !toggled && reopen_ok && self.rng.chance(35) {
                 toggled = true;
                 let done = !self.tasks[i].done;
                 u.insert("state".into(), json!(if done { "done" } else { "todo" }));
@@ -314,7 +403,11 @@ impl Generator {
                     .rng
                     .pick(&["${email.owner}", "${email.partner}", "null"])
                     .unwrap();
-                let value = if who == "null" { Value::Null } else { json!(who) };
+                let value = if who == "null" {
+                    Value::Null
+                } else {
+                    json!(who)
+                };
                 u.insert("assignee".into(), value);
             }
             updates.push(Value::Object(u));
@@ -335,6 +428,7 @@ impl Generator {
         if !fails {
             for (i, done) in changes {
                 self.tasks[i].done = done;
+                self.tasks[i].done_epoch = self.epoch(&self.tasks[i].section.clone());
             }
         }
     }
@@ -404,6 +498,7 @@ impl Generator {
         };
         let moves = json!([{"id": format!("${{{}}}", self.tasks[i].var), "sectionId": section}]);
         self.mcp("move_tasks", json!({ "moves": moves }), Vec::new());
+        self.bump(&self.sections[s].var.clone());
         if !missing && !self.tasks[i].done {
             self.tasks[i].section = self.sections[s].var.clone();
         }
@@ -464,7 +559,13 @@ impl Generator {
     fn project_draft(
         &mut self,
         explicit_sections: bool,
-    ) -> (Value, Vec<(String, String)>, String, Vec<SectionM>, Vec<TaskM>) {
+    ) -> (
+        Value,
+        Vec<(String, String)>,
+        String,
+        Vec<SectionM>,
+        Vec<TaskM>,
+    ) {
         let (title, var) = self.title("p");
         let mut draft = Map::new();
         draft.insert("title".into(), json!(title));
@@ -504,6 +605,7 @@ impl Generator {
     }
 
     fn create_project(&mut self) {
+        self.begin_batch();
         let explicit = self.rng.chance(60);
         let (mut draft, mut capture, var, mut sections, tasks) = self.project_draft(explicit);
         let parent = if self.rng.chance(30) {
@@ -547,11 +649,15 @@ impl Generator {
                 alive: true,
             });
             self.sections.extend(sections);
+            for task in &tasks {
+                self.bump(&task.section.clone());
+            }
             self.tasks.extend(tasks);
         }
     }
 
     fn create_folder(&mut self) {
+        self.begin_batch();
         let (title, var) = self.title("f");
         let mut draft = Map::new();
         draft.insert("title".into(), json!(title));
@@ -767,14 +873,16 @@ impl Generator {
             0 => self.rest("GET", "/spaces".into(), None),
             1 | 2 => {
                 let todo_only = !self.rng.chance(10);
-        let (Some(i), Some(s)) = (self.pick_task(todo_only), self.pick_section()) else {
+                let (Some(i), Some(s)) = (self.pick_task(todo_only), self.pick_section()) else {
                     return;
                 };
                 let target = self.sections[s].var.clone();
                 let siblings: Vec<String> = self
                     .tasks
                     .iter()
-                    .filter(|t| t.alive && !t.done && t.section == target && t.var != self.tasks[i].var)
+                    .filter(|t| {
+                        t.alive && !t.done && t.section == target && t.var != self.tasks[i].var
+                    })
                     .map(|t| t.var.clone())
                     .collect();
                 let placement = match (self.rng.below(4), self.rng.pick(&siblings)) {
@@ -789,6 +897,7 @@ impl Generator {
                     path,
                     Some(json!({"projectSectionId": format!("${{{target}}}"), "placement": placement})),
                 );
+                self.bump(&target);
                 if !self.tasks[i].done {
                     self.tasks[i].section = target;
                 }
@@ -808,23 +917,32 @@ impl Generator {
                 let mut body = json!({ "date": expr });
                 match (self.rng.below(4), self.rng.pick(&siblings)) {
                     (0, Some(a)) => {
-                        body["placement"] = json!({"kind": "before", "anchorId": format!("${{{a}}}")})
+                        body["placement"] =
+                            json!({"kind": "before", "anchorId": format!("${{{a}}}")})
                     }
                     (1, Some(a)) => {
-                        body["placement"] = json!({"kind": "after", "anchorId": format!("${{{a}}}")})
+                        body["placement"] =
+                            json!({"kind": "after", "anchorId": format!("${{{a}}}")})
                     }
                     // First/last on its own day: deviation sched-1.
                     _ if same_day => return,
                     (2, _) => body["placement"] = json!({"kind": "first"}),
                     _ => {}
                 }
-                let path = format!("/spaces/${{space}}/tasks/${{{}}}/schedule", self.tasks[i].var);
+                let path = format!(
+                    "/spaces/${{space}}/tasks/${{{}}}/schedule",
+                    self.tasks[i].var
+                );
                 self.rest("POST", path, Some(body));
                 self.tasks[i].day = Some(offset);
             }
             5 | 6 => {
                 let (_, expr) = self.date();
-                let query = if self.rng.chance(30) { "?state=done" } else { "" };
+                let query = if self.rng.chance(30) {
+                    "?state=done"
+                } else {
+                    ""
+                };
                 self.rest(
                     "GET",
                     format!("/spaces/${{space}}/daily-lists/{expr}/items{query}"),
@@ -1023,7 +1141,10 @@ mod tests {
                         tools.insert(tool);
                     }
                     Step::Rest { method, path, .. } => {
-                        let route = path.split('/').filter(|p| !p.starts_with("${")).last().map(|l| l.split('?').next().unwrap_or(l).to_owned());
+                        let route = path
+                            .split('/')
+                            .rfind(|p| !p.starts_with("${"))
+                            .map(|l| l.split('?').next().unwrap_or(l).to_owned());
                         routes.insert(format!("{method} {}", route.unwrap_or_default()));
                     }
                     Step::Raw { .. } => {
@@ -1032,11 +1153,18 @@ mod tests {
                 }
             }
         }
-        let kept = serde_json::from_str::<Value>(include_str!("../../server/src/mcp/tools.json")).unwrap();
+        let kept =
+            serde_json::from_str::<Value>(include_str!("../../server/src/mcp/tools.json")).unwrap();
         for tool in kept.as_array().unwrap() {
             assert!(tools.contains(tool["name"].as_str().unwrap()), "{tool}");
         }
-        for route in ["GET spaces", "POST move", "POST schedule", "GET items", "raw"] {
+        for route in [
+            "GET spaces",
+            "POST move",
+            "POST schedule",
+            "GET items",
+            "raw",
+        ] {
             assert!(routes.contains(route), "{route}: {routes:?}");
         }
     }

@@ -137,10 +137,7 @@ pub fn missing_id(name: &str) -> String {
     for b in name.bytes() {
         h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
     }
-    format!(
-        "00000000-0000-4000-8000-{:012x}",
-        h & 0xffff_ffff_ffff
-    )
+    format!("00000000-0000-4000-8000-{:012x}", h & 0xffff_ffff_ffff)
 }
 
 /// Replaces `${name}` in every string of `value`.

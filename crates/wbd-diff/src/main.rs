@@ -66,16 +66,27 @@ fn parse() -> Args {
             "--budget" => args.budget = number(it.next(), "--budget") as usize,
             "--max-failures" => args.max_failures = number(it.next(), "--max-failures") as usize,
             "--fixtures" => {
-                args.fixtures = it.next().map(PathBuf::from).unwrap_or_else(|| usage("--fixtures needs a dir"))
+                args.fixtures = it
+                    .next()
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| usage("--fixtures needs a dir"))
             }
-            "--replay" => args.replay = Some(it.next().map(PathBuf::from).unwrap_or_else(|| usage("--replay needs a dir"))),
+            "--replay" => {
+                args.replay = Some(
+                    it.next()
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| usage("--replay needs a dir")),
+                )
+            }
             "--fork" => args.fork = it.next(),
             "--fork-state" => {
-                let path = it.next().unwrap_or_else(|| usage("--fork-state needs a file"));
+                let path = it
+                    .next()
+                    .unwrap_or_else(|| usage("--fork-state needs a file"));
                 let text = std::fs::read_to_string(&path)
                     .unwrap_or_else(|e| usage(&format!("{path}: {e}")));
-                let state: serde_json::Value = serde_json::from_str(&text)
-                    .unwrap_or_else(|e| usage(&format!("{path}: {e}")));
+                let state: serde_json::Value =
+                    serde_json::from_str(&text).unwrap_or_else(|e| usage(&format!("{path}: {e}")));
                 args.fork = state["base_url"].as_str().map(str::to_owned);
             }
             "--show" => {
@@ -162,7 +173,8 @@ async fn main() {
                     }
                     None if case < keep => corpus.lock().await.push(Fixture {
                         format: FORMAT.to_owned(),
-                        note: "regression corpus: identical on both servers when recorded".to_owned(),
+                        note: "regression corpus: identical on both servers when recorded"
+                            .to_owned(),
                         script: script.clone(),
                         expected: result.fork,
                     }),
@@ -181,16 +193,20 @@ async fn main() {
 
     std::fs::create_dir_all(&args.fixtures).expect("the fixtures directory");
     for fixture in corpus.lock().await.iter() {
-        let path = args
-            .fixtures
-            .join(format!("corpus-{}-{}.json", fixture.script.seed, fixture.script.case));
+        let path = args.fixtures.join(format!(
+            "corpus-{}-{}.json",
+            fixture.script.seed, fixture.script.case
+        ));
         write(&path, fixture);
     }
     let mut failures = failures.lock().await.clone();
     failures.sort();
     for (case, step) in failures.iter().take(args.max_failures) {
         let script = generate::generate(args.seed, *case);
-        println!("wbd-diff: minimising case {case} ({} steps)", script.steps.len());
+        println!(
+            "wbd-diff: minimising case {case} ({} steps)",
+            script.steps.len()
+        );
         let small = minimise(&fork, &ours, &nonce, &script, args.budget).await;
         let result = run_case(&fork, &ours, &nonce, &small).await;
         let Some(at) = result.first_diff() else {

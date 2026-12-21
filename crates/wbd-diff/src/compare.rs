@@ -65,7 +65,11 @@ pub fn report(script: &Script, expected: &[Outcome], actual: &[Outcome], limit: 
         }
         shown += 1;
         let (a, b) = (pretty(expected.get(i)), pretty(actual.get(i)));
-        out.push_str(&format!("--- step {} ({})\n", i + 1, label(script.steps.get(i))));
+        out.push_str(&format!(
+            "--- step {} ({})\n",
+            i + 1,
+            label(script.steps.get(i))
+        ));
         out.push_str(
             &TextDiff::from_lines(&a, &b)
                 .unified_diff()

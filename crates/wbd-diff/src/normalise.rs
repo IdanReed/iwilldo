@@ -89,11 +89,7 @@ fn iso_time_len(b: &[u8], at: usize) -> Option<usize> {
     }
     match b.get(i) {
         Some(b'Z') => i += 1,
-        Some(b'+' | b'-')
-            if digits(b, i + 1, 2).is_some() && b.get(i + 3) == Some(&b':') =>
-        {
-            i += 6
-        }
+        Some(b'+' | b'-') if digits(b, i + 1, 2).is_some() && b.get(i + 3) == Some(&b':') => i += 6,
         _ => {}
     }
     Some(i - at)
@@ -115,7 +111,11 @@ fn word_char(b: u8) -> bool {
 
 impl Normaliser {
     /// `names` maps raw ids to their names (`<space>`, `<t3>`, …).
-    pub fn new(names: BTreeMap<String, String>, emails: Vec<(String, String)>, today: LocalDate) -> Normaliser {
+    pub fn new(
+        names: BTreeMap<String, String>,
+        emails: Vec<(String, String)>,
+        today: LocalDate,
+    ) -> Normaliser {
         Normaliser {
             names,
             emails,
@@ -331,7 +331,10 @@ pub fn both_sides(path: &str, outcome: &mut Outcome) {
                 if map.get("type").and_then(Value::as_str) == Some("template")
                     && map.contains_key("lastGeneratedAt")
                 {
-                    map.insert("lastGeneratedAt".into(), Value::String("<checkpoint>".into()));
+                    map.insert(
+                        "lastGeneratedAt".into(),
+                        Value::String("<checkpoint>".into()),
+                    );
                 }
                 map.values_mut().for_each(walk);
             }
@@ -386,7 +389,10 @@ mod tests {
             json!({"createdAt": "<ms:today>", "x": "<epoch-ms>", "n": 5})
         );
         // Not an id or a date inside a longer word.
-        assert_eq!(n.text("x2026-12-20 a1a29489-99ee-79e2-b9d4-b18b205aeef4z"), "x2026-12-20 a1a29489-99ee-79e2-b9d4-b18b205aeef4z");
+        assert_eq!(
+            n.text("x2026-12-20 a1a29489-99ee-79e2-b9d4-b18b205aeef4z"),
+            "x2026-12-20 a1a29489-99ee-79e2-b9d4-b18b205aeef4z"
+        );
     }
 
     #[test]
@@ -399,7 +405,8 @@ mod tests {
             fork_to_iwilldo(&fork),
             Outcome::Tool {
                 is_error: false,
-                text: "Created 2 tasks:\n- [ ] A (x) · 2026-12-21 · red · in Inbox\n- [ ] B (y)".into()
+                text: "Created 2 tasks:\n- [ ] A (x) · 2026-12-21 · red · in Inbox\n- [ ] B (y)"
+                    .into()
             }
         );
         let rest = Outcome::Http {

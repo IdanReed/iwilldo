@@ -33,8 +33,9 @@ impl IdSource for Ids {
 pub enum Clock {
     /// (Unix ms, today); tests move it with [`Memory::tick`].
     Fixed(i64, LocalDate),
-    /// The system clock, today in UTC.
-    System,
+    /// The system clock, today in UTC; strictly increasing per call (the
+    /// last value), so two requests never share a creation time.
+    System(i64),
 }
 
 struct User {
@@ -235,12 +236,15 @@ impl Backend for Memory {
     }
 
     fn now(&self) -> (i64, LocalDate) {
-        match *self.clock.lock().unwrap() {
+        let mut clock = self.clock.lock().unwrap();
+        match *clock {
             Clock::Fixed(ms, today) => (ms, today),
-            Clock::System => {
+            Clock::System(last) => {
                 let ms = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
-                    .map_or(0, |d| d.as_millis() as i64);
+                    .map_or(0, |d| d.as_millis() as i64)
+                    .max(last + 1);
+                *clock = Clock::System(ms);
                 let today = LocalDate::from_utc_ms(ms).unwrap_or(LocalDate::MIN);
                 (ms, today)
             }

@@ -9,7 +9,9 @@ use iwilldo_domain::LocalDate;
 use iwilldo_server::mcp::memory::{Clock, Memory};
 use serde_json::{Value, json};
 
-use crate::script::{Outcome, Script, Step, Who, World, date_expr, missing_id, substitute, substitute_str};
+use crate::script::{
+    Outcome, Script, Step, Who, World, date_expr, missing_id, substitute, substitute_str,
+};
 
 pub const MCP_ACCEPT: &str = "application/json, text/event-stream";
 
@@ -57,7 +59,18 @@ impl Server {
         if let Some(body) = body {
             request = request.body(body);
         }
-        let response = request.send().await.expect("the server answers");
+        let response = match request.send().await {
+            Ok(response) => response,
+            // A dropped connection (a panicking handler) is a difference
+            // like any other.
+            Err(e) => {
+                return Answer {
+                    status: 0,
+                    headers: BTreeMap::new(),
+                    body: format!("no answer: {e}"),
+                };
+            }
+        };
         let status = response.status().as_u16();
         let headers = ["content-type", "allow", "www-authenticate"]
             .iter()
@@ -74,7 +87,13 @@ impl Server {
         }
     }
 
-    async fn json(&self, method: &str, path: &str, token: Option<&str>, body: &Value) -> (u16, Value) {
+    async fn json(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: &Value,
+    ) -> (u16, Value) {
         let bearer = token.map(|t| format!("Bearer {t}"));
         let mut headers = vec![("content-type", "application/json")];
         if let Some(b) = &bearer {
@@ -132,7 +151,12 @@ pub async fn provision_fork(fork: &Server, nonce: &str, case: u64, second_space:
     let emails = emails(nonce, case);
     let trpc = |procedure: &'static str, input: Value, token: Option<String>| async move {
         let (status, doc) = fork
-            .json("POST", &format!("/api/trpc/{procedure}"), token.as_deref(), &input)
+            .json(
+                "POST",
+                &format!("/api/trpc/{procedure}"),
+                token.as_deref(),
+                &input,
+            )
             .await;
         assert_eq!(status, 200, "tRPC {procedure}: {doc}");
         doc["result"]["data"].clone()
@@ -146,7 +170,12 @@ pub async fn provision_fork(fork: &Server, nonce: &str, case: u64, second_space:
         )
         .await;
         let session = reg["token"].as_str().unwrap().to_owned();
-        let agent = trpc("createAgent", json!({ "name": agent }), Some(session.clone())).await;
+        let agent = trpc(
+            "createAgent",
+            json!({ "name": agent }),
+            Some(session.clone()),
+        )
+        .await;
         users.push((
             reg["userId"].as_str().unwrap().to_owned(),
             session,
@@ -156,7 +185,12 @@ pub async fn provision_fork(fork: &Server, nonce: &str, case: u64, second_space:
     }
     let create_space = |name: &'static str, session: String| async move {
         let (status, doc) = fork
-            .json("POST", "/api/v1/spaces", Some(&session), &json!({ "name": name }))
+            .json(
+                "POST",
+                "/api/v1/spaces",
+                Some(&session),
+                &json!({ "name": name }),
+            )
             .await;
         assert_eq!(status, 201, "create space: {doc}");
         doc["space"]["id"].as_str().unwrap().to_owned()
@@ -194,8 +228,10 @@ pub async fn provision_fork(fork: &Server, nonce: &str, case: u64, second_space:
             .await;
         assert_eq!(answer.status, 200, "{}", answer.body);
     }
-    let [(owner, _, claude, owner_token), (partner, _, codex, partner_token)] =
-        <[_; 2]>::try_from(users).expect("two users");
+    let [
+        (owner, _, claude, owner_token),
+        (partner, _, codex, partner_token),
+    ] = <[_; 2]>::try_from(users).expect("two users");
     world(
         space,
         space2,
@@ -219,7 +255,7 @@ pub struct Ours {
 
 impl Ours {
     pub async fn start() -> Ours {
-        let memory = Arc::new(Memory::empty(Clock::System));
+        let memory = Arc::new(Memory::empty(Clock::System(0)));
         let app = axum::Router::new()
             .nest("/api/mcp", iwilldo_server::mcp::router_with(memory.clone()))
             .nest("/api/v1", iwilldo_server::rest::router_with(memory.clone()));
@@ -337,12 +373,18 @@ pub async fn run(server: &Server, world: &World, script: &Script, today: LocalDa
                 let message = json!({"jsonrpc": "2.0", "id": n + 1, "method": "tools/call",
                     "params": {"name": tool, "arguments": substitute(args, &lookup)}});
                 let auth = bearer(who);
-                let mut headers = vec![("content-type", "application/json"), ("accept", MCP_ACCEPT)];
+                let mut headers =
+                    vec![("content-type", "application/json"), ("accept", MCP_ACCEPT)];
                 if let Some(a) = &auth {
                     headers.push(("authorization", a.as_str()));
                 }
                 let answer = server
-                    .send("POST", "/api/mcp", &headers, Some(message.to_string().into_bytes()))
+                    .send(
+                        "POST",
+                        "/api/mcp",
+                        &headers,
+                        Some(message.to_string().into_bytes()),
+                    )
                     .await;
                 let doc: Value = serde_json::from_str(&answer.body).unwrap_or(Value::Null);
                 let result = &doc["result"];
@@ -406,13 +448,20 @@ pub async fn run(server: &Server, world: &World, script: &Script, today: LocalDa
             }
             Step::Raw { who, body, headers } => {
                 let auth = bearer(who);
-                let mut list: Vec<(&str, &str)> =
-                    headers.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+                let mut list: Vec<(&str, &str)> = headers
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .collect();
                 if let Some(a) = &auth {
                     list.push(("authorization", a.as_str()));
                 }
                 let answer = server
-                    .send("POST", "/api/mcp", &list, Some(substitute_str(body, &lookup).into_bytes()))
+                    .send(
+                        "POST",
+                        "/api/mcp",
+                        &list,
+                        Some(substitute_str(body, &lookup).into_bytes()),
+                    )
                     .await;
                 let doc: Value = if answer.body.is_empty() {
                     Value::String(String::new())
@@ -432,7 +481,9 @@ pub async fn run(server: &Server, world: &World, script: &Script, today: LocalDa
         };
         for (name, id) in captured {
             if let Some(id) = id {
-                names.entry(id.clone()).or_insert_with(|| format!("<{name}>"));
+                names
+                    .entry(id.clone())
+                    .or_insert_with(|| format!("<{name}>"));
                 vars.insert(name, id);
             }
         }

@@ -55,8 +55,7 @@ impl CaseResult {
 pub async fn run_case(fork: &Server, ours: &Ours, nonce: &str, script: &Script) -> CaseResult {
     loop {
         let day = today();
-        let fork_world =
-            exec::provision_fork(fork, nonce, next_world(), script.second_space).await;
+        let fork_world = exec::provision_fork(fork, nonce, next_world(), script.second_space).await;
         let our_world = ours.provision(nonce, next_world(), script.second_space);
         let fork_run = exec::run(fork, &fork_world, script, day).await;
         let our_run = exec::run(&ours.server, &our_world, script, day).await;
@@ -72,7 +71,13 @@ pub async fn run_case(fork: &Server, ours: &Ours, nonce: &str, script: &Script) 
 
 /// ddmin over the steps after the first (which learns the inbox ids): the
 /// smallest script found that still differs. `budget` caps the reruns.
-pub async fn minimise(fork: &Server, ours: &Ours, nonce: &str, script: &Script, budget: usize) -> Script {
+pub async fn minimise(
+    fork: &Server,
+    ours: &Ours,
+    nonce: &str,
+    script: &Script,
+    budget: usize,
+) -> Script {
     let mut best = script.clone();
     let mut attempts = 0usize;
     let mut chunk = (best.steps.len().saturating_sub(1)).div_ceil(2).max(1);
@@ -84,7 +89,11 @@ pub async fn minimise(fork: &Server, ours: &Ours, nonce: &str, script: &Script, 
             let mut candidate = best.clone();
             candidate.steps.drain(start..end);
             attempts += 1;
-            if run_case(fork, ours, nonce, &candidate).await.first_diff().is_some() {
+            if run_case(fork, ours, nonce, &candidate)
+                .await
+                .first_diff()
+                .is_some()
+            {
                 best = candidate;
                 removed_any = true;
             } else {
@@ -126,8 +135,8 @@ pub fn fixtures(dir: &Path) -> Vec<(String, Fixture)> {
         .into_iter()
         .map(|path| {
             let text = std::fs::read_to_string(&path).expect("a readable fixture");
-            let fixture: Fixture = serde_json::from_str(&text)
-                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let fixture: Fixture =
+                serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             (name, fixture)
         })
