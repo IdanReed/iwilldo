@@ -19,6 +19,8 @@ Read `docs/briefs/README.md` first. Then `docs/reviews/m2.md` (findings 1–8), 
 8. **`sync.lock`** covers building the request through applying the response, as `docs/runtime.md` claims (or fix the doc and accept duplicate traffic — choose and justify).
 
 **Integration follow-ups**
+- **Orphans in the ui (from F1):** core ui code reads `task.home.section` raw, so an orphan shown in the inbox gets the dead section's chip and list key. Use `SpaceData::home_section`/`shown_home` in `ui/rows.rs`, `ui/view.rs`, `ui/screen.rs`, `ui/dialogs.rs`, `ui/edit.rs`, `ui/commands.rs` (F1's report lists the lines); `data/undo.rs::rewrite_refs` keeps the raw value. Regenerate any fixture this changes (viewed diff).
+- **The inbox's other registers**: also refuse a change that would un-inbox the inbox project (`Project(Inbox(false))`) or move its section to another project, and run the inbox check in `import_dataset`.
 - **sched-1 revisited**: explicit `First`/`Last` on the task's current day moves it (the fork's REST behaviour; also what `t` on a task already today does in the fork); MCP and REST without a placement on the current day leave it in place (handled in the MCP/REST layer). Update deviation `sched-1` (or remove it if nothing differs from the fork any more) and keep T4 at 0 diffs.
 - `ops::create_project` gains a way to skip the default sections (MCP's `create_project` with sections uses it; drop B3's workaround).
 - `ServerIds`: uuidv7s that rise within a millisecond on the server (drop B3's `Monotonic` wrapper).

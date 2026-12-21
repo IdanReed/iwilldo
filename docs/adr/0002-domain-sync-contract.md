@@ -29,6 +29,9 @@ UUIDs everywhere (`Id`), hyphenated lowercase on the wire. New rows are uuidv7 f
 - `Deleted` registers merge as **true wins**, whatever the HLCs: a tombstone is final, and later writes to that id are ignored. When a tombstone wins, every replica drops the entity's other registers, so edits arriving before or after it end in the same state.
 - HLCs: an exhausted counter carries into the wall clock (+1 ms), as the fork does, so a skewed peer can't block a node's writes. Stores refuse invalid changes with `StoreError::Invalid`, all or nothing.
 - An entity materialises once its `CreatedAt` and its kind's required registers exist (`Kind::required`); missing optional registers take the fork's new-row defaults.
+- **Read repair (review M1 #1):** a task or template whose home section, or that section's project, is missing or tombstoned shows in the inbox section (`SpaceData::home_section`/`shown_home`) in every query, drop, operation and generation; its `home` register is unchanged until an operation moves it.
+- The inbox project and its section can't be tombstoned: stores refuse such a change (`StoreError::Invalid`; 400 on sync). `apply_local` is all or nothing, kind conflicts included. `Hlc::generated` never reaches `Hlc::ZERO` (dates up to 1970-01-03 clamp to `wall_ms = 1`).
+- Text bounds live in `iwilldo_domain::text` (`MAX_TITLE_LEN` 1 KiB one line, `MAX_TEXT_LEN` 16 KiB); operations normalise and refuse with readable messages before anything is stamped.
 
 ## Behaviour decisions (from the survey)
 
@@ -51,7 +54,7 @@ UUIDs everywhere (`Id`), hyphenated lowercase on the wire. New rows are uuidv7 f
 
 ## Store signatures
 
-`crates/store/src/lib.rs` holds the signatures (A-sync implements them). Device: `open`, `load → DeviceSnapshot`, `apply_local`, `outbox`, `ack`, `apply_response`, `changes_since(local_seq)` (the shared desktop replica's feed), `set_pref`/`prefs`, `reset`, `export_unsynced`. Server: users by OIDC `sub`, spaces, members and invites by Authentik username, profiles, agents with SHA-256 token hashes, `sync`, `apply_server_changes` (MCP, REST, jobs), `space_replica`, `log_since`, server/dataset ids, `import_dataset(ImportData)`.
+`crates/store/src/lib.rs` holds the signatures (A-sync implements them). Device: `open`, `load → DeviceSnapshot`, `apply_local`, `outbox`, `ack`, `apply_response`, `changes_since(local_seq)` (the shared desktop replica's feed), `set_pref`/`prefs`, `reset`, `export_unsynced`. Server: users by OIDC `sub` (`upsert_user(sub, username, email, email_verified)`: an imported user binds by verified email only; `user_by_username` errors on an ambiguous match), spaces, members and invites by Authentik username, profiles, agents with SHA-256 token hashes, `sync`, `apply_server_changes` (MCP, REST, jobs), `space_replica`, `log_since`, server/dataset ids, `import_dataset(ImportData)`.
 
 ## Consequences
 
