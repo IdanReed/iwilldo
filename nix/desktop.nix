@@ -6,9 +6,10 @@
 #       the real app on a seeded temp replica under a headless sway on
 #       lavapipe; fails if it crashes or the capture is blank
 #   nix run .#desktop-wayland-e2e
-#       the real app under the same compositor, driven with real Wayland input:
-#       a pointer drag (sway seat commands) and typing (wtype); checks the
-#       replica afterwards
+#       the real app under the same compositor, driven with real Wayland input
+#       (wayvnc's virtual pointer and keyboard, scripted with vncdotool): a
+#       drag between the lists, typing into the input, a key binding; checks
+#       the replica afterwards
 # verify.t2 runs both. The spike: docs/spikes/s2-desktop.md.
 {
   pkgs,
@@ -174,7 +175,9 @@ let
     pkgs.sway
     pkgs.grim
     pkgs.jq
-    pkgs.wtype
+    pkgs.wayvnc
+    pkgs.vncdotool
+    pkgs.python3
     pkgs.sqlite
     pkgs.imagemagick
     pkgs.gawk
@@ -220,69 +223,76 @@ let
       seed today "delta"
       start_app
       list_of() { sqlite3 "$replica" "SELECT list FROM tasks WHERE title = '$1'"; }
+      done_of() { sqlite3 "$replica" "SELECT done FROM tasks WHERE title = '$1'"; }
+      fail() {
+        echo "$1" >&2
+        cat "$work/app.log" >&2
+        exit 1
+      }
       passed=0
 
-      # 1. A pointer drag, alpha (Inbox) onto the lower half of delta (Today),
-      #    as real wl_pointer events from the compositor's seat.
+      # Input: the headless seat has no devices, so wayvnc provides a
+      # virtual pointer and keyboard (wlr virtual-pointer / virtual-keyboard)
+      # and vncdotool drives them. The app sees ordinary wl_pointer and
+      # wl_keyboard events.
+      port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+      wayvnc 127.0.0.1 "$port" > "$work/wayvnc.log" 2>&1 &
+      vnc_pid=$!
+      vnc() { vncdo -s "127.0.0.1::$port" "$@"; }
+      for _ in $(seq 100); do
+        if vnc pause 0.01 2>/dev/null; then break; fi
+        if ! kill -0 "$vnc_pid" 2>/dev/null; then
+          cat "$work/wayvnc.log" >&2
+          echo "wayvnc exited" >&2
+          exit 1
+        fi
+        sleep 0.1
+      done
+
+      # 1. A pointer drag, alpha (Inbox) onto the lower half of delta
+      #    (Today): press, move past gpui's threshold, across, release.
       read -r fx fy < <(center "row inbox 0")
       read -r tx ty < <(center "row today 0")
       ty=$((ty + 8))
-      swaymsg -q seat seat0 cursor set "$fx" "$fy"
-      sleep 0.2
-      swaymsg -q seat seat0 cursor press button1
-      for step in 1 2 3 4 5 6 7 8; do
-        swaymsg -q seat seat0 cursor set $((fx + (tx - fx) * step / 8)) $((fy + (ty - fy) * step / 8))
-        sleep 0.05
+      vnc move "$fx" "$fy" pause 0.2 mousedown 1 pause 0.1 \
+        move $((fx + 10)) "$fy" pause 0.1 \
+        move $(((fx + tx) / 2)) $(((fy + ty) / 2)) pause 0.1 \
+        move "$tx" "$ty" pause 0.3 mouseup 1
+      for _ in $(seq 50); do
+        if [ "$(list_of alpha)" = today ]; then break; fi
+        sleep 0.1
       done
-      sleep 0.2
-      swaymsg -q seat seat0 cursor release button1
-      for _ in $(seq 50); do [ "$(list_of alpha)" = today ] && break; sleep 0.1; done
       alive
       order=$(sqlite3 "$replica" "SELECT group_concat(title, ',') FROM (SELECT title FROM tasks WHERE list = 'today' ORDER BY ord, id)")
-      if [ "$order" != "delta,alpha" ]; then
-        echo "drag: expected Today = delta,alpha, got '$order'" >&2
-        cat "$work/app.log" >&2
-        exit 1
-      fi
+      [ "$order" = "delta,alpha" ] || fail "drag: expected Today = delta,alpha, got '$order'"
       echo "PASS pointer drag Inbox -> Today (Today = $order)"
       passed=$((passed + 1))
 
-      # 2. Typing into the input with a virtual keyboard (wl_keyboard), Enter.
+      # 2. Click the input, type, Enter.
       read -r ix iy < <(center "input")
-      swaymsg -q seat seat0 cursor set "$ix" "$iy"
-      swaymsg -q seat seat0 cursor press button1
-      swaymsg -q seat seat0 cursor release button1
-      sleep 0.3
-      wtype "Typed on Wayland"
-      sleep 0.2
-      wtype -k Return
-      for _ in $(seq 50); do [ "$(list_of 'Typed on Wayland')" = inbox ] && break; sleep 0.1; done
+      vnc move "$ix" "$iy" pause 0.1 click 1 pause 0.3 type "Typed on Wayland" pause 0.2 key enter
+      for _ in $(seq 50); do
+        if [ "$(list_of 'Typed on Wayland')" = inbox ]; then break; fi
+        sleep 0.1
+      done
       alive
-      if [ "$(list_of 'Typed on Wayland')" != inbox ]; then
-        echo "typing: 'Typed on Wayland' never reached the Inbox" >&2
-        cat "$work/app.log" >&2
-        exit 1
-      fi
+      [ "$(list_of 'Typed on Wayland')" = inbox ] || fail "typing: 'Typed on Wayland' never reached the Inbox"
       echo "PASS typing into the input adds to the Inbox"
       passed=$((passed + 1))
 
-      # 3. A key binding from the default keymap: click bravo to focus the
+      # 3. A default key binding: click bravo (now Inbox row 0) to focus the
       #    lists, then space toggles it done.
       read -r bx by < <(center "row inbox 0")
-      swaymsg -q seat seat0 cursor set "$bx" "$by"
-      swaymsg -q seat seat0 cursor press button1
-      swaymsg -q seat seat0 cursor release button1
-      sleep 0.3
-      wtype -k space
-      for _ in $(seq 50); do [ "$(sqlite3 "$replica" "SELECT done FROM tasks WHERE title = 'bravo'")" = 1 ] && break; sleep 0.1; done
+      vnc move "$bx" "$by" pause 0.1 click 1 pause 0.3 key space
+      for _ in $(seq 50); do
+        if [ "$(done_of bravo)" = 1 ]; then break; fi
+        sleep 0.1
+      done
       alive
-      if [ "$(sqlite3 "$replica" "SELECT done FROM tasks WHERE title = 'bravo'")" != 1 ]; then
-        echo "keymap: space did not toggle bravo" >&2
-        cat "$work/app.log" >&2
-        exit 1
-      fi
+      [ "$(done_of bravo)" = 1 ] || fail "keymap: space did not toggle bravo"
       echo "PASS click + space toggles the focused task"
       passed=$((passed + 1))
+      kill "$vnc_pid" 2>/dev/null || true
 
       echo "desktop-wayland-e2e: $passed/3 passed"
     '';
