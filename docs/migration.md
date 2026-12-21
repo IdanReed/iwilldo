@@ -153,7 +153,8 @@ Only after the user approves pulling a copy of the live data (PLAN §9 M4, §11.
 6. With M2's server: import into a local `ServerStore`, then T4's comparison of IWillDo's MCP outputs against Ido's on the same copy.
 7. Delete the scratch directory.
 
-## 8. Not covered yet
+## 8. Round trip
 
-- The round trip `ImportData → ServerStore::import_dataset → space_replica().materialize()` against the dump's entity counts and placements, and `Change::validate_shape` over every imported change, land when the store, sync and domain bodies merge (M1 A-sync, A-domain).
-- Rules that parse in the fork but that IWillDo's `recurrence::validate_rule` rejects (beyond sub-daily and times of day) are caught by `validate_shape` in that round trip; how to convert them is decided when one shows up.
+`crates/migrate/tests/roundtrip.rs` applies every imported space's changes to a `SpaceData` (the domain's materialisation) and checks it against the dump: every entity materialises; folders, projects, sections, templates, live and trashed tasks and checklist items one for one; each live task's title, description, state, nature, home, day, stash, assignee, template and times as the fork had them; trashed tasks in the trash with their day, stash and checklist; tombstones. It then runs recurring generation at the import day: every rule expands, and no occurrence the fork generated is generated again.
+
+Not covered yet: the same through the store (`ServerStore::import_dataset` → `space_replica().materialize()`) and `Change::validate_shape` over every imported change land when the store and sync bodies merge (M1 A-sync).
