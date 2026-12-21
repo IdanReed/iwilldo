@@ -1,0 +1,750 @@
+{
+  "description": "M1 importer case: a shared space worked on by four members and several agents. Extra agents (one per member, one revoked after the cast's), plain API tokens, a pending and a revoked invite, a changed role, a member who left while assigned a task, a space whose ownership moved away from its creator and was renamed, member profile changes, project default assignees, every assignee state, tasks created by members directly and through agents, comments with replies and edits on tasks, templates, notes and mindmap topics, attachments on every kind of parent (covers, a Markdown reference, an unlinked file), a mindmap with task, note, nested and floating topics, times, durations and a public link.",
+  "steps": [
+    {
+      "mcp": "list_projects",
+      "capture": {
+        "inbox": "Inbox",
+        "inbox_section": {
+          "title": "Inbox",
+          "nth": 2
+        }
+      }
+    },
+    {
+      "why": "a second live agent for the owner",
+      "trpc": "createAgent",
+      "input": {
+        "name": "Claude Desktop"
+      },
+      "capture": {
+        "desktop_agent": "id"
+      }
+    },
+    {
+      "as": "helper",
+      "trpc": "createAgent",
+      "input": {
+        "name": "Helper bot"
+      },
+      "capture": {
+        "helper_bot": "id"
+      }
+    },
+    {
+      "as": "partner",
+      "trpc": "createAgent",
+      "input": {
+        "name": "Old script"
+      },
+      "capture": {
+        "old_script": "id"
+      }
+    },
+    {
+      "as": "partner",
+      "trpc": "deleteAgent",
+      "input": {
+        "agentId": "${old_script}"
+      }
+    },
+    {
+      "why": "a plain API token (not an agent's)",
+      "trpc": "createToken",
+      "input": {}
+    },
+    {
+      "as": "helper",
+      "trpc": "createToken",
+      "input": {}
+    },
+    {
+      "trpc": "sharing.invite",
+      "input": {
+        "spaceId": "${space.home}",
+        "email": "later@example.test",
+        "role": "viewer"
+      }
+    },
+    {
+      "trpc": "sharing.invite",
+      "input": {
+        "spaceId": "${space.home}",
+        "email": "revoked@example.test",
+        "role": "editor"
+      },
+      "capture": {
+        "revoked_invite": "inviteId"
+      }
+    },
+    {
+      "trpc": "sharing.revokeInvite",
+      "input": {
+        "spaceId": "${space.home}",
+        "inviteId": "${revoked_invite}"
+      }
+    },
+    {
+      "as": "partner",
+      "trpc": "sharing.invite",
+      "input": {
+        "spaceId": "${space.studio}",
+        "email": "${email.owner}",
+        "role": "admin"
+      },
+      "capture": {
+        "studio_invite": "token"
+      }
+    },
+    {
+      "trpc": "sharing.acceptInvite",
+      "input": {
+        "token": "${studio_invite}"
+      }
+    },
+    {
+      "why": "the creator becomes an admin; the registry row (dbs.userId) follows the new owner",
+      "as": "partner",
+      "trpc": "sharing.transferOwnership",
+      "input": {
+        "spaceId": "${space.studio}",
+        "userId": "${user.owner}"
+      }
+    },
+    {
+      "trpc": "sharing.rename",
+      "input": {
+        "spaceId": "${space.studio}",
+        "name": "Shared studio"
+      }
+    },
+    {
+      "trpc": "updateProfile",
+      "input": {
+        "name": "Olive O.",
+        "color": "pink"
+      }
+    },
+    {
+      "as": "helper",
+      "trpc": "updateProfile",
+      "input": {
+        "name": "Hal",
+        "color": "yellow"
+      }
+    },
+    {
+      "mcp": "create_project",
+      "args": {
+        "spaceId": "${space.home}",
+        "title": "Groceries",
+        "icon": "🛒",
+        "sections": [
+          {
+            "title": "Weekly",
+            "tasks": [
+              {
+                "title": "Eggs",
+                "nature": "red"
+              },
+              {
+                "title": "Bread"
+              },
+              {
+                "title": "Coffee beans",
+                "nature": "green",
+                "checklist": [
+                  "Decaf",
+                  "Espresso"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Pantry",
+            "tasks": [
+              {
+                "title": "Rice",
+                "stash": true
+              }
+            ]
+          }
+        ]
+      },
+      "capture": {
+        "groceries": "Groceries",
+        "weekly": "Weekly",
+        "pantry": "Pantry",
+        "eggs": "Eggs",
+        "bread": "Bread",
+        "coffee": "Coffee beans",
+        "rice": "Rice"
+      }
+    },
+    {
+      "mcp": "create_project",
+      "args": {
+        "spaceId": "${space.home}",
+        "title": "House",
+        "icon": "🏡",
+        "sections": [
+          {
+            "title": "Repairs",
+            "tasks": [
+              {
+                "title": "Fix the fence",
+                "nature": "red",
+                "content": "Posts 3 and 4 lean"
+              },
+              {
+                "title": "Paint the shed"
+              },
+              {
+                "title": "Hang shelves",
+                "date": "${today+1}",
+                "time": "14:00",
+                "durationMinutes": 90
+              }
+            ]
+          }
+        ]
+      },
+      "capture": {
+        "house": "House",
+        "repairs": "Repairs",
+        "fence": "Fix the fence",
+        "shed": "Paint the shed",
+        "shelves": "Hang shelves"
+      }
+    },
+    {
+      "mcp": "create_project",
+      "args": {
+        "spaceId": "${space.home}",
+        "title": "Errands"
+      },
+      "capture": {
+        "errands": "Errands",
+        "errands_week": "Week"
+      }
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/projects/${groceries}",
+      "body": {
+        "defaultAssignee": "${user.partner}"
+      }
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/projects/${house}",
+      "body": {
+        "defaultAssignee": "${user.owner}",
+        "color": "orange"
+      }
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/projects/${errands}",
+      "body": {
+        "color": "pink"
+      }
+    },
+    {
+      "as": "partner",
+      "mcp": "create_tasks",
+      "args": {
+        "spaceId": "${space.home}",
+        "tasks": [
+          {
+            "title": "Return library books",
+            "sectionId": "${errands_week}",
+            "date": "${today}"
+          },
+          {
+            "title": "Pick up parcel",
+            "sectionId": "${errands_week}",
+            "nature": "red",
+            "time": "17:30",
+            "date": "${today+2}"
+          },
+          {
+            "title": "Milk",
+            "sectionId": "${weekly}"
+          }
+        ]
+      },
+      "capture": {
+        "books": "Return library books",
+        "parcel": "Pick up parcel",
+        "milk": "Milk"
+      }
+    },
+    {
+      "as": "helper",
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${weekly}/tasks",
+      "body": {
+        "title": "Apples",
+        "nature": "green"
+      },
+      "expect_status": 201,
+      "capture": {
+        "apples": "task.id"
+      }
+    },
+    {
+      "as": "helper",
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${repairs}/tasks",
+      "body": {
+        "title": "Oil the hinges",
+        "content": "WD-40 is in the garage"
+      },
+      "expect_status": 201,
+      "capture": {
+        "hinges": "task.id"
+      }
+    },
+    {
+      "as": "helper",
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${hinges}/checklist-items",
+      "body": {
+        "content": "Front door"
+      },
+      "expect_status": 201
+    },
+    {
+      "mcp": "update_tasks",
+      "args": {
+        "spaceId": "${space.home}",
+        "updates": [
+          {
+            "id": "${eggs}",
+            "assignee": "${email.partner}"
+          },
+          {
+            "id": "${bread}",
+            "assignee": null
+          },
+          {
+            "id": "${fence}",
+            "assignee": "${email.helper}",
+            "durationMinutes": 120
+          },
+          {
+            "id": "${shed}",
+            "assignee": "${email.guest}"
+          },
+          {
+            "id": "${shelves}",
+            "assignee": "${email.guest}"
+          },
+          {
+            "id": "${parcel}",
+            "assignee": "${email.owner}"
+          }
+        ]
+      }
+    },
+    {
+      "why": "first schedules: unset takes the project default (partner, owner), null stays anyone, a member stays",
+      "mcp": "schedule_tasks",
+      "args": {
+        "spaceId": "${space.home}",
+        "changes": [
+          {
+            "id": "${eggs}",
+            "date": "${today}"
+          },
+          {
+            "id": "${bread}",
+            "date": "${today}"
+          },
+          {
+            "id": "${coffee}",
+            "date": "${today+1}"
+          },
+          {
+            "id": "${milk}",
+            "date": "${today+1}",
+            "time": "08:00"
+          },
+          {
+            "id": "${fence}",
+            "date": "${today+3}"
+          },
+          {
+            "id": "${hinges}",
+            "date": "${today+3}"
+          },
+          {
+            "id": "${rice}",
+            "date": "${today+6}"
+          }
+        ]
+      }
+    },
+    {
+      "as": "helper",
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${apples}/schedule",
+      "body": {
+        "date": "${today}",
+        "placement": {
+          "kind": "first"
+        }
+      }
+    },
+    {
+      "mcp": "update_tasks",
+      "args": {
+        "spaceId": "${space.home}",
+        "updates": [
+          {
+            "id": "${books}",
+            "state": "done"
+          }
+        ]
+      }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${repairs}/task-templates",
+      "body": {
+        "title": "Check smoke alarms",
+        "content": "Press the test button",
+        "nature": "red",
+        "repeatRule": "FREQ=MONTHLY;INTERVAL=3",
+        "repeatRuleDtStart": "${ms:today}",
+        "time": "09:00",
+        "durationMinutes": 10
+      },
+      "expect_status": 201,
+      "capture": {
+        "alarms_tpl": "template.id"
+      }
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/task-templates/${alarms_tpl}",
+      "body": {
+        "assignee": "${user.helper}"
+      }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/task-templates/${alarms_tpl}/checklist-items",
+      "body": {
+        "content": "Upstairs"
+      },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${shed}/convert-to-note",
+      "capture": {
+        "shed_note": "note.id"
+      }
+    },
+    {
+      "mcp": "add_comments",
+      "args": {
+        "spaceId": "${space.home}",
+        "comments": [
+          {
+            "itemId": "${eggs}",
+            "text": "Free range please"
+          },
+          {
+            "itemId": "${shed_note}",
+            "text": "Green or blue?"
+          }
+        ]
+      },
+      "capture": {
+        "eggs_comment": "comment",
+        "shed_comment": {
+          "title": "comment",
+          "nth": 2
+        }
+      }
+    },
+    {
+      "as": "partner",
+      "mcp": "add_comments",
+      "args": {
+        "spaceId": "${space.home}",
+        "comments": [
+          {
+            "itemId": "${eggs}",
+            "text": "Got a **dozen**",
+            "replyToId": "${eggs_comment}"
+          }
+        ]
+      }
+    },
+    {
+      "as": "helper",
+      "rest": "POST /api/v1/spaces/${space.home}/comments",
+      "body": {
+        "parentType": "template",
+        "parentId": "${alarms_tpl}",
+        "content": "Batteries are in the drawer"
+      },
+      "expect_status": 201,
+      "capture": {
+        "alarms_comment": "comment.id"
+      }
+    },
+    {
+      "as": "helper",
+      "rest": "PATCH /api/v1/spaces/${space.home}/comments/${alarms_comment}",
+      "body": {
+        "content": "Batteries are in the kitchen drawer"
+      }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/attachments?name=receipt.txt&mimeType=text/plain&parentType=task&parentId=${eggs}",
+      "raw": "synthetic receipt: 12 eggs\n",
+      "expect_status": 201,
+      "capture": {
+        "receipt": "attachment.id"
+      }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/attachments?name=floor%20plan.svg&mimeType=image/svg%2Bxml&parentType=note&parentId=${shed_note}",
+      "raw": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"2\"><rect width=\"4\" height=\"2\" fill=\"#3a7\"/></svg>\n",
+      "expect_status": 201,
+      "capture": {
+        "floorplan": "attachment.id"
+      }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/attachments?name=manual.txt&mimeType=text/plain&parentType=template&parentId=${alarms_tpl}",
+      "raw": "synthetic manual: hold the button for 5 s\n",
+      "expect_status": 201,
+      "capture": {
+        "manual": "attachment.id"
+      }
+    },
+    {
+      "why": "a file in the space's library, linked from nothing",
+      "rest": "POST /api/v1/spaces/${space.home}/attachments?name=library.txt",
+      "raw": "synthetic library file\n",
+      "expect_status": 201,
+      "capture": {
+        "library": "attachment.id"
+      }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/attachments?name=fence.svg&mimeType=image/svg%2Bxml&parentType=task&parentId=${fence}",
+      "raw": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2\" height=\"2\"><rect width=\"2\" height=\"2\"/></svg>\n",
+      "expect_status": 201,
+      "capture": {
+        "fence_img": "attachment.id"
+      }
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/tasks/${fence}",
+      "body": {
+        "coverAttachmentId": "${fence_img}",
+        "content": "Posts 3 and 4 lean. See the plan: ![floor plan](wbd-attachment:${floorplan})"
+      }
+    },
+    {
+      "why": "one file linked from a second item",
+      "rest": "POST /api/v1/spaces/${space.home}/item-attachments",
+      "body": {
+        "attachmentId": "${receipt}",
+        "parentType": "task",
+        "parentId": "${apples}"
+      },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/mindmaps",
+      "body": {
+        "title": "Trip map"
+      },
+      "expect_status": 201,
+      "capture": {
+        "trip_map": "mindmap.id"
+      }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/mindmaps/${trip_map}/nodes",
+      "body": {
+        "title": "Places"
+      },
+      "expect_status": 201,
+      "capture": {
+        "places": "node.id"
+      }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/mindmaps/${trip_map}/nodes",
+      "body": {
+        "title": "Lisbon",
+        "parentId": "${places}"
+      },
+      "expect_status": 201,
+      "capture": {
+        "lisbon": "node.id"
+      }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/mindmaps/${trip_map}/nodes",
+      "body": {
+        "title": "Porto",
+        "parentId": "${places}"
+      },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/mindmaps/${trip_map}/nodes",
+      "body": {
+        "taskId": "${parcel}",
+        "parentId": "${places}"
+      },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/mindmaps/${trip_map}/nodes",
+      "body": {
+        "noteId": "${shed_note}"
+      },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/mindmaps/${trip_map}/nodes",
+      "body": {
+        "title": "Loose thought",
+        "position": {
+          "x": 300,
+          "y": -120
+        }
+      },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/attachments?name=tram.txt&mimeType=text/plain&parentType=mindmapNode&parentId=${lisbon}",
+      "raw": "synthetic tram timetable\n",
+      "expect_status": 201
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/mindmap-nodes/${lisbon}",
+      "body": {
+        "content": "Tram **28**",
+        "collapsed": true
+      }
+    },
+    {
+      "as": "partner",
+      "rest": "POST /api/v1/spaces/${space.home}/comments",
+      "body": {
+        "parentType": "mindmapNode",
+        "parentId": "${lisbon}",
+        "content": "Two nights?"
+      },
+      "expect_status": 201
+    },
+    {
+      "why": "a member who leaves keeps their assigned task and their name on it",
+      "as": "guest",
+      "rest": "DELETE /api/v1/spaces/${space.home}?action=leave",
+      "expect_status": 204
+    },
+    {
+      "trpc": "sharing.enablePublicLink",
+      "input": {
+        "spaceId": "${space.home}"
+      }
+    },
+    {
+      "mcp": "create_project",
+      "args": {
+        "spaceId": "${space.studio}",
+        "title": "Album",
+        "sections": [
+          {
+            "title": "Tracks",
+            "tasks": [
+              {
+                "title": "Mix track 1",
+                "date": "${today}"
+              }
+            ]
+          }
+        ]
+      },
+      "capture": {
+        "album": "Album",
+        "tracks": "Tracks"
+      }
+    },
+    {
+      "as": "partner",
+      "mcp": "create_tasks",
+      "args": {
+        "spaceId": "${space.studio}",
+        "tasks": [
+          {
+            "title": "Master track 1",
+            "sectionId": "${tracks}",
+            "date": "${today+1}"
+          }
+        ]
+      }
+    },
+    {
+      "mcp": "list_projects",
+      "args": {
+        "spaceId": "${space.home}"
+      }
+    },
+    {
+      "mcp": "get_project",
+      "args": {
+        "spaceId": "${space.home}",
+        "projectId": "${groceries}"
+      }
+    },
+    {
+      "mcp": "get_project",
+      "args": {
+        "spaceId": "${space.home}",
+        "projectId": "${house}"
+      }
+    },
+    {
+      "mcp": "get_project",
+      "args": {
+        "spaceId": "${space.home}",
+        "projectId": "${errands}"
+      }
+    },
+    {
+      "as": "partner",
+      "mcp": "get_agenda",
+      "args": {
+        "spaceId": "${space.home}",
+        "from": "${today}",
+        "to": "${today+6}",
+        "includeDone": true
+      }
+    },
+    {
+      "mcp": "get_items",
+      "args": {
+        "spaceId": "${space.home}",
+        "ids": [
+          "${eggs}",
+          "${fence}",
+          "${alarms_tpl}",
+          "${shed_note}"
+        ]
+      }
+    },
+    {
+      "mcp": "get_project",
+      "args": {
+        "spaceId": "${space.studio}",
+        "projectId": "${album}"
+      }
+    },
+    {
+      "rest": "GET /api/v1/spaces"
+    }
+  ]
+}
