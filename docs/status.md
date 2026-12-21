@@ -31,7 +31,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M2 review | agent | merged | done | 45262ab docs/reviews/m2.md: 8 findings — 1 high (desktop processes sign each other out on refresh rotation), 2 medium (SSE stops ~6 min after a refresh; undo/redo bypasses delete rules), 5 low |
 | M2 F2 fix round (M2 1–8, M1 #2, integration follow-ups) | agent | worktree | running (agent a2af5a1a033ce18bc) | brief docs/briefs/m2-f2-fixes.md |
 | M3 C1 TUI | agent | worktree | running (agent ad04bf8967b981f28) | brief docs/briefs/m3-c1-tui.md |
-| M3 C2 GUI | agent | worktree | running (agent a8ec6a49fb22b242d) | brief docs/briefs/m3-c2-gui.md |
+| M3 C2 GUI | agent | merged | done | 6b13cd3; T2 on main: desktop-goldens 112/112, desktop-wayland-e2e 5/5 (incl. the quick-add popup), android 38/38, swift 103/103; desktop 74 tests; T5: 112 GUI shots. Dialogs/lists custom-drawn (decisions in docs/desktop.md). Core requests (ChoiceVm.command, member ids, EditingVm.above, ToggleDoneFold) → F2 |
 | M3 C3 Android | agent | worktree | running (agent a777edc5ce0b153a7) | brief docs/briefs/m3-c3-android.md |
 | M3 C4 iOS | agent | merged | done (SDK-blocked parts) | 0792cea; T2 on main green (swift-linux 103/103, ios-build SKIP); all 56 fixtures through screen digests + invariants + key facts; SwiftUI app, read-only widget, share extension (queues captures in the App Group until the app opens), ASWebAuthenticationSession, BGAppRefresh — syntax-checked only until the Xcode SDK. Core requests (default-assignee ids, PointerEvent::Run, ViewModel.commands, ChoiceVm.hint, SourceEntryVm.draggable) → F2 |
 | M4 S1 server security review | agent | merged | done | docs/reviews/m4-security.md: 0 critical/high, 1 medium (unauthenticated 16 MiB JSON parsed before auth → memory blow-up), 5 low (cursor-past-end server-id rotation by any user; no timeouts; no rate limit / stream cap; server clock shared across spaces; world-readable DB/archive), 2 info. Fix round F3 (brief docs/briefs/m4-f3-security-fixes.md) after F2 merges. M5 deployment checks listed in the review |
@@ -82,6 +82,7 @@ PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake che
 
 ## Log
 
+- 2026-12-21: C2 (GUI) merged (6b13cd3); T2 on main green (goldens 112/112, Wayland e2e 5/5). F2 now carries 11 additive core requests from C1/C2/C4. M4 S1 security review merged (8c3e0f3); F3 brief written.
 - 2026-12-21: C4 (iOS) merged (0792cea); T2 on main green (verify 3 steps; swift-linux 103/103). C4's 4 core requests → F2.
 - 2026-12-21 ~16:30: fourth usage limit stopped F2, C2, C3, C4 (C1 still alive); resumed each by message; F2 and C3 told to commit their uncommitted work first. C1's five core requests (ChoiceVm.id/command, Date.error, CopyToken, ViewModel.account + distinct pending count) batched into F2.
 - 2026-12-21: F1 merged (81bec19), deviations orphan-1/text-1/mig-8; T1 green; **tag m1**. F2 launched.
