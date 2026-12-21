@@ -195,8 +195,10 @@ impl Runtime {
             .build()
             .map_err(|e| RuntimeError::Net(e.to_string()))?;
         let http_client = http::client().map_err(|e| RuntimeError::Net(e.to_string()))?;
+        // Every process of the profile shares the stored session.
         let auth = auth::AuthHandler::new(options.auth.clone())
-            .map_err(|e| RuntimeError::Net(e.to_string()))?;
+            .map_err(|e| RuntimeError::Net(e.to_string()))?
+            .with_lock_dir(options.profile.session_dir().to_path_buf());
 
         let profile = options.profile.clone();
         let store = store::StoreHandler::open(&profile.replica, &profile.files_dir);
@@ -562,10 +564,21 @@ impl CoreThread {
                     let client = self.http.clone();
                     let lock_dir =
                         http::is_sync_post(&request.operation).then(|| self.lock_dir.clone());
+                    // A token refresh goes through the shared session.
+                    let refresh = http::is_refresh_post(&request.operation)
+                        .then(|| (Arc::clone(&self.auth), self.clock.now().0));
                     self.net.spawn(async move {
-                        let (result, lock) = match lock_dir {
-                            Some(dir) => http::perform_sync(&client, &request.operation, dir).await,
-                            None => (http::perform(&client, &request.operation).await, None),
+                        let (result, lock) = match (lock_dir, refresh) {
+                            (Some(dir), _) => {
+                                http::perform_sync(&client, &request.operation, dir).await
+                            }
+                            (None, Some((auth, now_ms))) => (
+                                auth.refresh(&client, &request.operation, now_ms).await,
+                                None,
+                            ),
+                            (None, None) => {
+                                (http::perform(&client, &request.operation).await, None)
+                            }
                         };
                         let _ = tx.send(Msg::Http(request, result, lock));
                     });
@@ -609,6 +622,7 @@ impl CoreThread {
             }
             PlatformOperation::ListenEvents { url, bearer } => {
                 let tx = self.tx.clone();
+                let refused = self.tx.clone();
                 // Replaces (and so closes) the previous stream.
                 self.events = Some(sse::listen(
                     self.net.handle(),
@@ -619,6 +633,11 @@ impl CoreThread {
                             space: hint.space.to_string(),
                             seq: hint.seq,
                         })));
+                    },
+                    // The token went stale (the server ends a stream at its
+                    // expiry): the core refreshes and listens again.
+                    move || {
+                        let _ = refused.send(Msg::Event(Event::App(AppEvent::EventsRefused)));
                     },
                 ));
             }

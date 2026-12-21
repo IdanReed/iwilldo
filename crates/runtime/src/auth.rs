@@ -15,11 +15,21 @@
 //!    `email`) is stored ([`crate::session`]) and returned.
 //!
 //! `Load`, `Store` and `SignOut` read, replace and forget the stored
-//! session. The core refreshes tokens itself (with `Http`).
+//! session. The core refreshes tokens itself (with `Http`), but on the
+//! desktop every process of a profile shares the stored session (review
+//! M2 #1), so the runtime routes the core's refresh POSTs through
+//! [`AuthHandler::refresh`]: under `session.lock` it re-reads the stored
+//! session, uses the refresh token stored there if another process rotated
+//! it (or answers with that process's fresh access token without asking
+//! the issuer), stores the new session before letting go, and forgets the
+//! stored session only if it holds the very refresh token the issuer
+//! refused. `Store` also runs under the lock and never replaces a newer
+//! session of the same user with an older one.
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use crux_http::protocol::{HttpRequest, HttpResponse, HttpResult};
 use iwilldo_core::effects::{AuthOperation, AuthResult, AuthSession};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -32,6 +42,9 @@ use crate::session::SessionStorage;
 
 /// The loopback redirect's path (dev-oidc's `DEFAULT_LOOPBACK_PATH`).
 pub const CALLBACK_PATH: &str = "/callback";
+/// A stored access token valid for longer than this is handed out instead
+/// of refreshing (the core's `TOKEN_MARGIN_MS`).
+pub const REFRESH_MARGIN_MS: i64 = 60_000;
 /// How long sign-in waits for the browser to come back.
 pub const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -96,6 +109,9 @@ impl AuthOptions {
 /// Performs `Auth` requests.
 pub struct AuthHandler {
     options: AuthOptions,
+    /// Where `session.lock` lives (the session file's directory), shared
+    /// by every process of the profile. `None`: no cross-process lock.
+    lock_dir: Option<PathBuf>,
     /// Follows no redirects: the authorization redirect is the answer.
     http: reqwest::Client,
 }
@@ -109,7 +125,19 @@ impl AuthHandler {
             .timeout(crate::http::REQUEST_TIMEOUT)
             .user_agent(crate::http::USER_AGENT)
             .build()?;
-        Ok(AuthHandler { options, http })
+        Ok(AuthHandler {
+            options,
+            lock_dir: None,
+            http,
+        })
+    }
+
+    /// Serialises refreshes and session writes with the other processes
+    /// of the profile through `<dir>/session.lock`.
+    #[must_use]
+    pub fn with_lock_dir(mut self, dir: PathBuf) -> AuthHandler {
+        self.lock_dir = Some(dir);
+        self
     }
 
     pub fn storage(&self) -> &SessionStorage {
@@ -127,7 +155,24 @@ impl AuthHandler {
                 Err(message) => AuthResult::Error { message },
             },
             AuthOperation::Store { session } => {
-                match blocking(move || storage.store(&session)).await {
+                let lock = self.lock().await;
+                let result = blocking(move || {
+                    // Another process may have stored a newer session of
+                    // this user meanwhile (it refreshed after this one):
+                    // keep that one.
+                    if let Ok(Some(stored)) = storage.load()
+                        && stored.subject == session.subject
+                        && stored.issuer == session.issuer
+                        && stored.refresh_token != session.refresh_token
+                        && stored.expires_at > session.expires_at
+                    {
+                        return Ok(());
+                    }
+                    storage.store(&session)
+                })
+                .await;
+                drop(lock);
+                match result {
                     Ok(()) => AuthResult::Done,
                     Err(message) => AuthResult::Error { message },
                 }
@@ -155,6 +200,89 @@ impl AuthHandler {
                 Err(SignInError::Failed(message)) => AuthResult::Error { message },
             },
         }
+    }
+
+    /// Holds the profile's `session.lock` (if it has a lock dir).
+    async fn lock(&self) -> Option<crate::SyncLock> {
+        match &self.lock_dir {
+            Some(dir) => {
+                crate::http::acquire_file(dir.clone(), crate::lock::SESSION_LOCK_FILE).await
+            }
+            None => None,
+        }
+    }
+
+    /// Performs the core's token refresh (`request`, a form POST with
+    /// `grant_type=refresh_token`) for a profile whose processes share the
+    /// stored session, under `session.lock`:
+    ///
+    /// 1. the stored session is read again;
+    /// 2. if it holds another refresh token (another process rotated the
+    ///    one this process presents), that one is used instead, or, when its
+    ///    access token is still good for [`REFRESH_MARGIN_MS`], the answer is
+    ///    made from it without asking the issuer;
+    /// 3. a new token is stored before the lock is released (the answer
+    ///    always names the refresh token in use, so the core keeps it);
+    /// 4. a refused refresh token forgets the stored session only if it is
+    ///    still the one refused.
+    ///
+    /// Every completed exchange answers `Ok`, like [`crate::http::perform`].
+    pub async fn refresh(
+        &self,
+        client: &reqwest::Client,
+        request: &HttpRequest,
+        now_ms: i64,
+    ) -> HttpResult {
+        let lock = self.lock().await;
+        let storage = self.options.storage.clone();
+        let stored = blocking(move || storage.load()).await.ok().flatten();
+        let mut form = crate::http::form(&request.body);
+        let presented = form
+            .iter()
+            .find(|(k, _)| k == "refresh_token")
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default();
+        let mut request = request.clone();
+        let mut used = presented.clone();
+        if let Some(s) = &stored
+            && !s.refresh_token.is_empty()
+            && s.refresh_token != presented
+        {
+            if s.expires_at > now_ms + REFRESH_MARGIN_MS {
+                return token_answer(s, now_ms);
+            }
+            used = s.refresh_token.clone();
+            for (k, v) in &mut form {
+                if k == "refresh_token" {
+                    v.clone_from(&used);
+                }
+            }
+            request.body = crate::http::encode_form(&form);
+        }
+        let mut result = crate::http::perform(client, &request).await;
+        if let HttpResult::Ok(response) = &mut result {
+            if (200..300).contains(&response.status) {
+                if let Some((body, session)) = refreshed(&response.body, &used, stored, now_ms) {
+                    response.body = body;
+                    if let Some(session) = session {
+                        let storage = self.options.storage.clone();
+                        let _ = blocking(move || storage.store(&session)).await;
+                    }
+                }
+            } else if matches!(response.status, 400 | 401) {
+                // The issuer refused `used`: forget the stored session only
+                // if that is what it holds (compare and delete, under the
+                // lock).
+                let storage = self.options.storage.clone();
+                let _ = blocking(move || match storage.load() {
+                    Ok(Some(s)) if s.refresh_token == used => storage.clear(),
+                    _ => Ok(()),
+                })
+                .await;
+            }
+        }
+        drop(lock);
+        result
     }
 
     async fn sign_in(
@@ -342,6 +470,50 @@ impl AuthHandler {
             expires_in: body["expires_in"].as_i64(),
         })
     }
+}
+
+/// A token endpoint answer made from a stored session (another process's
+/// fresh refresh).
+fn token_answer(session: &AuthSession, now_ms: i64) -> HttpResult {
+    let body = serde_json::json!({
+        "access_token": session.access_token,
+        "refresh_token": session.refresh_token,
+        "token_type": "Bearer",
+        "expires_in": (session.expires_at - now_ms) / 1000,
+    });
+    HttpResult::Ok(HttpResponse {
+        status: 200,
+        headers: vec![crux_http::protocol::HttpHeader {
+            name: "content-type".to_owned(),
+            value: "application/json".to_owned(),
+        }],
+        body: serde_json::to_vec(&body).unwrap_or_default(),
+    })
+}
+
+/// A successful token answer: its body naming the refresh token in use
+/// (`used` when the issuer didn't rotate it), and the session to store
+/// (`stored` with the new tokens; none without a stored base).
+fn refreshed(
+    body: &[u8],
+    used: &str,
+    stored: Option<AuthSession>,
+    now_ms: i64,
+) -> Option<(Vec<u8>, Option<AuthSession>)> {
+    let mut json: Value = serde_json::from_slice(body).ok()?;
+    let access = json["access_token"].as_str()?.to_owned();
+    if json["refresh_token"].as_str().is_none_or(str::is_empty) {
+        json["refresh_token"] = Value::String(used.to_owned());
+    }
+    let refresh = json["refresh_token"].as_str().unwrap_or(used).to_owned();
+    let expires_in = json["expires_in"].as_i64().unwrap_or(300);
+    let session = stored.map(|s| AuthSession {
+        access_token: access,
+        refresh_token: refresh,
+        expires_at: now_ms + expires_in * 1000,
+        ..s
+    });
+    Some((serde_json::to_vec(&json).ok()?, session))
 }
 
 struct Discovery {

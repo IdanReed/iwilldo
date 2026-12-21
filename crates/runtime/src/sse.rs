@@ -5,8 +5,10 @@
 //! The stream is kept open: on a dropped connection or a silent one (no
 //! bytes, keep-alive comments included, for [`IDLE_TIMEOUT`]) it reconnects
 //! with backoff (1 s doubling to 60 s). A 401 or 403 ends it: the token is
-//! no longer good, and the core re-issues `ListenEvents` with a fresh one
-//! after every refresh (which replaces this stream).
+//! no longer good (the server ends a stream when its token expires, and the
+//! reconnection still carries that token). The runtime then tells the core
+//! (`AppEvent::EventsRefused`), which refreshes the token and re-issues
+//! `ListenEvents` with the fresh one (replacing this stream).
 
 use std::time::Duration;
 
@@ -42,12 +44,15 @@ enum End {
     Refused,
 }
 
-/// Opens `url` with `bearer` on `rt` and calls `on_hint` for each hint.
+/// Opens `url` with `bearer` on `rt` and calls `on_hint` for each hint, and
+/// `on_refused` once if the server refuses the token (the stream then
+/// stops).
 pub fn listen(
     rt: &tokio::runtime::Handle,
     url: String,
     bearer: String,
     on_hint: impl Fn(EventHint) + Send + Sync + 'static,
+    on_refused: impl FnOnce() + Send + 'static,
 ) -> Listener {
     let task = rt.spawn(async move {
         let client = match reqwest::Client::builder()
@@ -62,6 +67,7 @@ pub fn listen(
         loop {
             let (end, delivered) = connect(&client, &url, &bearer, &on_hint).await;
             if end == End::Refused {
+                on_refused();
                 return;
             }
             if delivered {
@@ -225,9 +231,15 @@ mod tests {
         });
         let rt = tokio::runtime::Runtime::new().unwrap();
         let (tx, rx) = mpsc::channel();
-        let listener = listen(rt.handle(), url, "tok".into(), move |h| {
-            let _ = tx.send(h.seq);
-        });
+        let listener = listen(
+            rt.handle(),
+            url,
+            "tok".into(),
+            move |h| {
+                let _ = tx.send(h.seq);
+            },
+            || panic!("not refused"),
+        );
         let seqs: Vec<u64> = (0..4)
             .map(|_| rx.recv_timeout(Duration::from_secs(10)).unwrap())
             .collect();
@@ -244,12 +256,51 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_token_stops_the_stream() {
+    fn a_refused_token_stops_the_stream_and_says_so() {
         let (url, heads) = server(|_| (401, Vec::new()));
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let listener = listen(rt.handle(), url, "expired".into(), |_| {});
+        let (tx, rx) = mpsc::channel();
+        let listener = listen(
+            rt.handle(),
+            url,
+            "expired".into(),
+            |_| {},
+            move || {
+                let _ = tx.send(());
+            },
+        );
+        rx.recv_timeout(Duration::from_secs(5))
+            .expect("the refusal is reported");
         thread::sleep(Duration::from_millis(1500));
         assert_eq!(heads.lock().unwrap().len(), 1, "no retries after a 401");
         assert!(listener.task.is_finished());
+        assert!(rx.try_recv().is_err(), "reported once");
+    }
+
+    /// The server ends a stream when its token expires; the reconnection
+    /// with the same token is refused, and that is reported (review M2 #2).
+    #[test]
+    fn a_stream_ended_by_expiry_reports_the_refused_reconnection() {
+        let (url, heads) = server(|n| match n {
+            0 => (200, vec![hint(SPACE, 1)]),
+            _ => (401, Vec::new()),
+        });
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let hints = tx.clone();
+        let _listener = listen(
+            rt.handle(),
+            url,
+            "short-lived".into(),
+            move |h| {
+                let _ = hints.send(Some(h.seq));
+            },
+            move || {
+                let _ = tx.send(None);
+            },
+        );
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), Some(1));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), None);
+        assert_eq!(heads.lock().unwrap().len(), 2);
     }
 }

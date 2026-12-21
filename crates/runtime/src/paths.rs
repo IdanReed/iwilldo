@@ -110,6 +110,14 @@ impl Profile {
         }
     }
 
+    /// The directory holding the session file (and `session.lock`).
+    pub fn session_dir(&self) -> &Path {
+        self.session_file
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+    }
+
     /// The directory holding the replica (and `sync.lock`).
     pub fn replica_dir(&self) -> &Path {
         self.replica

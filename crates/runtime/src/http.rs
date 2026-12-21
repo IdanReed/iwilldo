@@ -47,6 +47,32 @@ pub fn client() -> Result<reqwest::Client, reqwest::Error> {
         .build()
 }
 
+/// Whether `request` is a token refresh (RFC 6749 §6: a form POST with
+/// `grant_type=refresh_token`): it goes through [`crate::auth::AuthHandler::refresh`].
+pub fn is_refresh_post(request: &HttpRequest) -> bool {
+    request.method.eq_ignore_ascii_case("POST")
+        && form(&request.body)
+            .iter()
+            .any(|(k, v)| k == "grant_type" && v == "refresh_token")
+}
+
+/// A form-encoded body's fields (empty if it isn't one).
+pub fn form(body: &[u8]) -> Vec<(String, String)> {
+    let Ok(text) = std::str::from_utf8(body) else {
+        return Vec::new();
+    };
+    reqwest::Url::parse(&format!("http://form.invalid/?{text}"))
+        .map(|u| u.query_pairs().into_owned().collect())
+        .unwrap_or_default()
+}
+
+/// `fields` form-encoded.
+pub fn encode_form(fields: &[(String, String)]) -> Vec<u8> {
+    let mut url = reqwest::Url::parse("http://form.invalid/").expect("a valid URL");
+    url.query_pairs_mut().extend_pairs(fields);
+    url.query().unwrap_or_default().as_bytes().to_vec()
+}
+
 /// Whether `request` is a sync round's POST.
 pub fn is_sync_post(request: &HttpRequest) -> bool {
     request.method.eq_ignore_ascii_case("POST")
@@ -112,7 +138,13 @@ pub async fn perform_sync(
 /// wedged process must not stop this one from syncing; the protocol is
 /// safe without the lock, just wasteful).
 async fn acquire(dir: PathBuf) -> Option<SyncLock> {
-    let waiting = tokio::task::spawn_blocking(move || SyncLock::acquire(&dir));
+    acquire_file(dir, crate::lock::LOCK_FILE).await
+}
+
+/// Takes the lock file `name` in `dir` on a blocking thread, giving up
+/// after [`LOCK_WAIT`].
+pub async fn acquire_file(dir: PathBuf, name: &'static str) -> Option<SyncLock> {
+    let waiting = tokio::task::spawn_blocking(move || SyncLock::acquire_file(&dir, name));
     match tokio::time::timeout(LOCK_WAIT, waiting).await {
         Ok(Ok(Ok(lock))) => Some(lock),
         _ => None,
