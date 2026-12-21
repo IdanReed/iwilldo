@@ -1,4 +1,4 @@
-# Track: ios (M0 spike S2-mobile; Idid's nix/ios.nix, renamed). Builds the
+# Track: ios (M0 S2-mobile, on iwilldo-core since M2 B5; Idid's nix/ios.nix, renamed). Builds the
 # SwiftUI shell on Linux with xtool. Pipeline and fallbacks: Idid's ADR 0003
 # (PLAN §7); the shell: docs/ios.md; the spike: docs/spikes/s2-mobile.md.
 #

@@ -1,4 +1,4 @@
-# Track: android (M0 spike S2-mobile; Idid's nix/android.nix, renamed). The
+# Track: android (M0 S2-mobile, on iwilldo-core since M2 B5; Idid's nix/android.nix, renamed). The
 # Android SDK (nixpkgs androidenv), the `android` devshell, and the scripts
 # behind
 #   nix run .#android-build       Rust .so + Kotlin bindings/types + assembleDebug
