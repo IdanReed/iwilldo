@@ -43,7 +43,7 @@ source: crates/core/tests/ui_fixtures.rs
   },
   "toast": null,
   "widget": {
-    "title": "Today · Thu 1 Jan",
+    "title": "Today",
     "rows": [],
     "overdue": "",
     "empty": "Nothing planned for today"

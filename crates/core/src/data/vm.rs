@@ -151,7 +151,13 @@ fn nature(n: Nature) -> NatureVm {
 /// recently toggled first) and the overdue count, through the Yours filter.
 pub(crate) fn widget(model: &Model) -> TodayWidgetVm {
     let today = model.data.clock.today();
-    let title = format!("Today · {}", format::short_date(today));
+    // Before the first clock reading the date is unknown (the clock still
+    // reads the epoch): no date rather than 1 Jan 1970.
+    let title = if model.data.clock.now.is_some() {
+        format!("Today · {}", format::short_date(today))
+    } else {
+        "Today".to_owned()
+    };
     let Some(space) = super::space(model) else {
         let empty = if phase(model) == Phase::Welcome {
             "Sign in to see today's tasks"
