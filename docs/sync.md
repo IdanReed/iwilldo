@@ -123,6 +123,7 @@ Schema v1: `crates/store/src/sql/server_v1.sql` (`application_id` "IWSV", `synch
 ## Tests
 
 - `crates/sync/tests/replica_props.rs`: merge properties (order, batches, replays, winners, gossip, commutativity/associativity/idempotence, snapshots, tombstones, trash, composite moves, generated stamps, wire round trips).
+- `crates/sync/tests/materialize.rs`: materialisation through `SpaceData::apply` (defaults, incomplete entities, tombstones, order independence) and fork order keys.
 - `crates/sync/tests/validation.rs`: one test per bound. `crates/sync/tests/fork_port.rs`: the fork's merge, entry-merge and HLC tests, adapted.
 - `crates/store/tests/device.rs`, `server.rs`, `isolation.rs`, `two_devices.rs`: the stores' contracts, per-space isolation, two devices across a dataset reset and a server restore.
 - `crates/store/tests/convergence.rs` (`tests/common/sim.rs`): devices of two users sharing spaces, random edits of all six kinds, generated instances, server-side writes, forged requests, lost requests and responses, restarts, sign-outs, skewed clocks; variants with server restores and with dataset resets. After a final round the server, every device in memory and on disk, a full pull and the merge of every write (made against the current dataset) agree per space.

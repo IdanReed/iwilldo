@@ -129,7 +129,7 @@ fn restore_converges_in_every_arrival_order() {
         Some(Field::Task(TaskField::TrashedAt(None))),
         "restored"
     );
-    // Deviation (trash-1): the concurrent title edit survives the restore.
+    // Deviation (trash-2): the concurrent title edit survives the restore.
     assert_eq!(title_of(first, f.t), title("stale"));
     for s in &states {
         assert_eq!(s, first);
