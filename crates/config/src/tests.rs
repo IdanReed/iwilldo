@@ -275,7 +275,8 @@ fn layout_and_theme_apply() {
         config.layout,
         Layout {
             sources_width: 30,
-            detail_width: 40
+            detail_width: 40,
+            ..Layout::default()
         }
     );
     assert_eq!(config.theme.accent, Color::Named(NamedColor::BrightBlue));
@@ -437,4 +438,167 @@ fn every_command_round_trips_by_name() {
     assert_eq!(command_name(CommandId::FocusDown), "focus_down");
     assert_eq!(command_name(CommandId::RollOverdue), "roll_overdue");
     assert_eq!(parse_command("FocusDown"), None);
+}
+
+#[test]
+fn layout_sets_the_start_panes_plan_mode_and_narrow_width() {
+    let loaded = parse(
+        r#"
+        [layout]
+        sources = false
+        detail = true
+        plan = "today"
+        narrow_below = 80
+        "#,
+    );
+    assert_eq!(loaded.issues, []);
+    let layout = &loaded.config.layout;
+    assert_eq!(layout.sources, Some(false));
+    assert_eq!(layout.detail, Some(true));
+    assert_eq!(layout.plan, Some(iwilldo_core::event::PlanMode::Today));
+    assert_eq!(layout.narrow_below, 80);
+    // Unset: as the app was left; the defaults decide nothing.
+    let default = Layout::default();
+    assert_eq!(
+        (default.sources, default.detail, default.plan),
+        (None, None, None)
+    );
+    assert_eq!(default.narrow_below, 100);
+
+    let loaded = parse(
+        r#"
+        [layout]
+        sources = "yes"
+        plan = "month"
+        narrow_below = -1
+        "#,
+    );
+    assert_eq!(loaded.config.layout, Layout::default());
+    let settings: Vec<String> = loaded
+        .issues
+        .iter()
+        .map(|i| match i {
+            Issue::BadValue { setting, .. } => setting.clone(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        settings,
+        ["layout.narrow_below", "layout.plan", "layout.sources"]
+    );
+}
+
+#[test]
+fn theme_roles_and_preset_colours_apply() {
+    let loaded = parse(
+        r##"
+        [theme]
+        focus = "#334455"
+        selection = "blue"
+        chip = "cyan"
+        [theme.colors]
+        orange = "#e08030"
+        pink = "bright_red"
+        "##,
+    );
+    assert_eq!(loaded.issues, []);
+    let theme = &loaded.config.theme;
+    assert_eq!(theme.focus, Color::Rgb(0x33, 0x44, 0x55));
+    assert_eq!(theme.selection, Color::Named(NamedColor::Blue));
+    assert_eq!(theme.chip, Color::Named(NamedColor::Cyan));
+    assert_eq!(theme.resolve("orange"), Some(Color::Rgb(0xe0, 0x80, 0x30)));
+    assert_eq!(
+        theme.resolve("pink"),
+        Some(Color::Named(NamedColor::BrightRed))
+    );
+    // The rest keep the terminal palette; hex colours pass through.
+    assert_eq!(theme.resolve("teal"), Some(Color::Named(NamedColor::Cyan)));
+    assert_eq!(theme.resolve("#d14d41"), Some(Color::Rgb(0xd1, 0x4d, 0x41)));
+    assert_eq!(theme.resolve("chartreuse"), None);
+
+    let loaded = parse("[theme]\ncolors = \"loud\"\n[defaults]\n");
+    assert_eq!(loaded.issues, [Issue::NotATable("theme.colors".into())]);
+    let loaded = parse("[theme.colors]\nmauve = \"red\"\nred = \"nope\"\n");
+    assert_eq!(loaded.issues.len(), 2, "{:?}", loaded.issues);
+    assert!(
+        loaded
+            .issues
+            .contains(&Issue::UnknownSetting("theme.colors.mauve".into()))
+    );
+}
+
+/// The presets are the core's (`dialog__project_form`'s colours), in its
+/// order.
+#[test]
+fn presets_are_the_cores() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/viewmodels/dialog__project_form.json");
+    let vm: iwilldo_core::ViewModel =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let Some(iwilldo_core::view_model::DialogVm::Project { colors, .. }) = vm.dialog else {
+        panic!("the fixture shows the project form");
+    };
+    assert_eq!(colors, crate::PRESETS);
+}
+
+#[test]
+fn defaults_apply_and_are_checked() {
+    let loaded = parse(
+        r#"
+        [defaults]
+        profile = "work"
+        editor = "nvim -u NONE"
+        server_url = "http://127.0.0.1:10312"
+        issuer = "http://127.0.0.1:9000"
+        "#,
+    );
+    assert_eq!(loaded.issues, []);
+    let defaults = &loaded.config.defaults;
+    assert_eq!(defaults.profile.as_deref(), Some("work"));
+    assert_eq!(defaults.editor.as_deref(), Some("nvim -u NONE"));
+    assert_eq!(
+        defaults.server,
+        Some(crate::ServerOverride {
+            url: "http://127.0.0.1:10312".into(),
+            issuer: "http://127.0.0.1:9000".into(),
+        })
+    );
+
+    let loaded = parse(
+        r#"
+        [defaults]
+        profile = "../escape"
+        editor = 3
+        server_url = "ftp://x"
+        colour = "red"
+        "#,
+    );
+    assert_eq!(loaded.config.defaults, crate::Defaults::default());
+    let mut settings: Vec<String> = loaded
+        .issues
+        .iter()
+        .map(|i| match i {
+            Issue::BadValue { setting, .. } => setting.clone(),
+            Issue::UnknownSetting(s) => s.clone(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    settings.sort();
+    assert_eq!(
+        settings,
+        [
+            "defaults.colour",
+            "defaults.editor",
+            "defaults.profile",
+            "defaults.server_url"
+        ]
+    );
+    // A server needs its issuer.
+    let loaded = parse("[defaults]\nserver_url = \"https://example.com\"\n");
+    assert_eq!(loaded.config.defaults.server, None);
+    assert!(
+        matches!(&loaded.issues[..], [Issue::BadValue { expected, .. }] if expected.contains("both")),
+        "{:?}",
+        loaded.issues
+    );
 }

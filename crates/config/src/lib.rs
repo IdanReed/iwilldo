@@ -11,10 +11,23 @@
 //! [layout]
 //! sources_width = 28     # percent of the window
 //! detail_width = 32
+//! sources = true         # panes open at start (unset: as you left them)
+//! detail = false
+//! plan = "today"         # or "two_weeks" (unset: as you left it)
 //!
 //! [theme]
 //! accent = "blue"        # a terminal colour name, "#rrggbb" or "default"
 //! must = "#d14d41"
+//! focus = "#334455"      # the focused row's background (default: reversed)
+//!
+//! [theme.colors]         # the app's colour presets (projects, members)
+//! orange = "#e08030"
+//!
+//! [defaults]
+//! profile = "work"       # unless --profile or IWILLDO_PROFILE says otherwise
+//! editor = "nvim"        # for descriptions (else $VISUAL, $EDITOR, vi)
+//! server_url = "http://127.0.0.1:10312"   # debug builds only, with issuer
+//! issuer = "http://127.0.0.1:9000"
 //! ```
 //!
 //! - `[keymap]` maps keys and key sequences to the core's command set
@@ -23,7 +36,11 @@
 //!   ones). Keys are `modifier-…-key` (gpui's syntax), sequences are keys
 //!   separated by spaces (`"g t"`). `"none"` removes a binding.
 //! - `[layout]` and `[theme]` are the shells' appearance; behaviour stays in
-//!   the core, so a config can't change what a command does.
+//!   the core, so a config can't change what a command does. The panes and
+//!   plan mode a shell starts with are sent to the core as the commands a
+//!   user would type.
+//! - `[defaults]`: the profile, the description editor and (debug builds)
+//!   the server and issuer.
 //! - Anything the file gets wrong is an [`Issue`], and the rest of the file
 //!   still applies; both shells show the issues.
 
@@ -36,7 +53,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use iwilldo_core::CommandId;
+use iwilldo_core::{CommandId, event::PlanMode};
 use serde::Deserialize;
 
 pub use docs::doc;
@@ -52,20 +69,33 @@ pub struct Config {
     pub keymap: Keymap,
     pub layout: Layout,
     pub theme: Theme,
+    pub defaults: Defaults,
 }
 
-/// `[layout]`: pane sizes, as percentages of the window's width.
+/// `[layout]`: pane sizes (percentages of the window's width), the panes
+/// and plan mode to start with, and when the TUI shows one pane at a time.
+/// The week always starts on Monday (PLAN §5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
     /// The sources pane (Today, Inbox, Stash, projects).
     pub sources_width: u16,
     /// The detail pane (`v`).
     pub detail_width: u16,
+    /// Open (or close) the sources pane at start; `None`: as last left.
+    pub sources: Option<bool>,
+    /// Open (or close) the detail pane at start; `None`: as last left.
+    pub detail: Option<bool>,
+    /// The plan's mode at start; `None`: as last left.
+    pub plan: Option<PlanMode>,
+    /// Terminals narrower than this many columns show one pane at a time.
+    pub narrow_below: u16,
 }
 
 impl Layout {
     /// The range a width may take.
     pub const WIDTHS: std::ops::RangeInclusive<i64> = 10..=60;
+    /// The range `narrow_below` may take.
+    pub const NARROW: std::ops::RangeInclusive<i64> = 0..=1000;
 }
 
 impl Default for Layout {
@@ -73,8 +103,32 @@ impl Default for Layout {
         Layout {
             sources_width: 25,
             detail_width: 30,
+            sources: None,
+            detail: None,
+            plan: None,
+            narrow_below: 100,
         }
     }
+}
+
+/// `[defaults]`: what a process starts with.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Defaults {
+    /// The desktop profile when neither `--profile` nor `IWILLDO_PROFILE`
+    /// names one.
+    pub profile: Option<String>,
+    /// The editor for descriptions (a command line; the file is appended).
+    /// Else `$VISUAL`, `$EDITOR`, `vi`.
+    pub editor: Option<String>,
+    /// Debug builds: the server and OIDC issuer to use (both or neither).
+    pub server: Option<ServerOverride>,
+}
+
+/// A server and its OIDC issuer (debug builds; PLAN §4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerOverride {
+    pub url: String,
+    pub issuer: String,
 }
 
 /// A colour: the terminal's (or the GUI theme's) default, one of the 16
@@ -160,20 +214,38 @@ impl Color {
 /// an in-app setting (the core's), not a config value.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Theme {
-    /// Focus, selection and links.
+    /// Headings, today, links.
     pub accent: Color,
     /// Secondary text: subtitles, counts, done rows.
     pub muted: Color,
-    /// Errors and config problems.
+    /// Errors, overdue and config problems.
     pub danger: Color,
     /// The "must" nature marker (the fork's red).
     pub must: Color,
     /// The "nice" nature marker (the fork's green).
     pub nice: Color,
+    /// The focused row's background (default: reversed video).
+    pub focus: Color,
+    /// Selected rows' background (default: bold and underlined).
+    pub selection: Color,
+    /// Chips that have no colour of their own (default: muted).
+    pub chip: Color,
+    /// `[theme.colors]`: what the app's colour presets (project and member
+    /// colours) look like.
+    pub colors: Presets,
 }
 
 impl Theme {
-    const ROLES: [&'static str; 5] = ["accent", "muted", "danger", "must", "nice"];
+    const ROLES: [&'static str; 8] = [
+        "accent",
+        "muted",
+        "danger",
+        "must",
+        "nice",
+        "focus",
+        "selection",
+        "chip",
+    ];
 
     fn role_mut(&mut self, role: &str) -> Option<&mut Color> {
         match role {
@@ -182,8 +254,66 @@ impl Theme {
             "danger" => Some(&mut self.danger),
             "must" => Some(&mut self.must),
             "nice" => Some(&mut self.nice),
+            "focus" => Some(&mut self.focus),
+            "selection" => Some(&mut self.selection),
+            "chip" => Some(&mut self.chip),
             _ => None,
         }
+    }
+
+    /// A colour the core sent (a preset key or `#rrggbb`) as this theme
+    /// shows it; `None` for one it doesn't know.
+    pub fn resolve(&self, color: &str) -> Option<Color> {
+        if color.starts_with('#') {
+            return Color::parse(color);
+        }
+        self.colors.get(color)
+    }
+}
+
+/// The app's colour presets (the core's project and member colours), in
+/// its order.
+pub const PRESETS: [&str; 8] = [
+    "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink",
+];
+
+/// `[theme.colors]`: each preset's colour. By default the terminal's own
+/// palette: red, bright red (for orange), yellow, green, cyan (teal), blue,
+/// magenta (purple), bright magenta (pink).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Presets {
+    colors: [Color; 8],
+}
+
+impl Default for Presets {
+    fn default() -> Self {
+        use NamedColor::*;
+        Presets {
+            colors: [
+                Red,
+                BrightRed,
+                Yellow,
+                Green,
+                Cyan,
+                Blue,
+                Magenta,
+                BrightMagenta,
+            ]
+            .map(Color::Named),
+        }
+    }
+}
+
+impl Presets {
+    /// The colour of preset `name`.
+    pub fn get(&self, name: &str) -> Option<Color> {
+        let i = PRESETS.iter().position(|p| *p == name)?;
+        Some(self.colors[i])
+    }
+
+    fn slot(&mut self, name: &str) -> Option<&mut Color> {
+        let i = PRESETS.iter().position(|p| *p == name)?;
+        Some(&mut self.colors[i])
     }
 }
 
@@ -196,7 +326,8 @@ pub enum Issue {
     Unreadable(String),
     /// A top-level key or table this version doesn't know.
     UnknownSetting(String),
-    /// A table (`[keymap]`, `[layout]`, `[theme]`) that isn't a table.
+    /// A table (`[keymap]`, `[layout]`, `[theme]`, `[theme.colors]`,
+    /// `[defaults]`) that isn't a table.
     NotATable(String),
     /// A key string that isn't `modifier-…-key` (or a sequence of them).
     BadKey { key: String, reason: KeyError },
@@ -325,7 +456,7 @@ pub fn parse(text: &str) -> Loaded {
     };
     for (name, value) in table {
         let toml::Value::Table(section) = value else {
-            if matches!(name.as_str(), "keymap" | "layout" | "theme") {
+            if matches!(name.as_str(), "keymap" | "layout" | "theme" | "defaults") {
                 issues.push(Issue::NotATable(name));
             } else {
                 issues.push(Issue::UnknownSetting(name));
@@ -336,6 +467,7 @@ pub fn parse(text: &str) -> Loaded {
             "keymap" => config.keymap.apply(section, &mut issues),
             "layout" => apply_layout(&mut config.layout, section, &mut issues),
             "theme" => apply_theme(&mut config.theme, section, &mut issues),
+            "defaults" => apply_defaults(&mut config.defaults, section, &mut issues),
             _ => issues.push(Issue::UnknownSetting(name)),
         }
     }
@@ -344,53 +476,174 @@ pub fn parse(text: &str) -> Loaded {
 
 fn apply_layout(layout: &mut Layout, table: toml::Table, issues: &mut Vec<Issue>) {
     for (name, value) in table {
-        let slot = match name.as_str() {
-            "sources_width" => &mut layout.sources_width,
-            "detail_width" => &mut layout.detail_width,
-            _ => {
-                issues.push(Issue::UnknownSetting(format!("layout.{name}")));
-                continue;
+        let setting = format!("layout.{name}");
+        match name.as_str() {
+            "sources_width" | "detail_width" => {
+                let slot = if name == "sources_width" {
+                    &mut layout.sources_width
+                } else {
+                    &mut layout.detail_width
+                };
+                match value {
+                    toml::Value::Integer(n) if Layout::WIDTHS.contains(&n) => {
+                        *slot = u16::try_from(n).unwrap_or(*slot);
+                    }
+                    other => issues.push(bad_value(
+                        setting,
+                        &other,
+                        format!(
+                            "a percentage from {} to {}",
+                            Layout::WIDTHS.start(),
+                            Layout::WIDTHS.end()
+                        ),
+                    )),
+                }
             }
-        };
-        match value {
-            toml::Value::Integer(n) if Layout::WIDTHS.contains(&n) => {
-                *slot = u16::try_from(n).unwrap_or(*slot);
+            "sources" | "detail" => {
+                let slot = if name == "sources" {
+                    &mut layout.sources
+                } else {
+                    &mut layout.detail
+                };
+                match value {
+                    toml::Value::Boolean(open) => *slot = Some(open),
+                    other => issues.push(bad_value(setting, &other, "true or false".into())),
+                }
             }
-            other => issues.push(Issue::BadValue {
-                setting: format!("layout.{name}"),
-                value: other.to_string(),
-                expected: format!(
-                    "a percentage from {} to {}",
-                    Layout::WIDTHS.start(),
-                    Layout::WIDTHS.end()
-                ),
-            }),
+            "plan" => match value.as_str() {
+                Some("two_weeks") => layout.plan = Some(PlanMode::TwoWeeks),
+                Some("today") => layout.plan = Some(PlanMode::Today),
+                _ => issues.push(bad_value(
+                    setting,
+                    &value,
+                    "\"two_weeks\" or \"today\"".into(),
+                )),
+            },
+            "narrow_below" => match value {
+                toml::Value::Integer(n) if Layout::NARROW.contains(&n) => {
+                    layout.narrow_below = u16::try_from(n).unwrap_or(layout.narrow_below);
+                }
+                other => issues.push(bad_value(
+                    setting,
+                    &other,
+                    format!(
+                        "a number of columns from {} to {}",
+                        Layout::NARROW.start(),
+                        Layout::NARROW.end()
+                    ),
+                )),
+            },
+            _ => issues.push(Issue::UnknownSetting(setting)),
         }
     }
 }
 
+fn bad_value(setting: String, value: &toml::Value, expected: String) -> Issue {
+    Issue::BadValue {
+        setting,
+        value: value.to_string(),
+        expected,
+    }
+}
+
+fn color_expected() -> String {
+    format!(
+        "\"default\", \"#rrggbb\" or a colour name ({})",
+        NamedColor::ALL
+            .iter()
+            .map(|(n, _)| *n)
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
 fn apply_theme(theme: &mut Theme, table: toml::Table, issues: &mut Vec<Issue>) {
     for (name, value) in table {
+        if name == "colors" {
+            match value {
+                toml::Value::Table(colors) => apply_presets(&mut theme.colors, colors, issues),
+                _ => issues.push(Issue::NotATable("theme.colors".into())),
+            }
+            continue;
+        }
         let Some(slot) = theme.role_mut(&name) else {
             issues.push(Issue::UnknownSetting(format!("theme.{name}")));
             continue;
         };
         match value.as_str().and_then(Color::parse) {
             Some(color) => *slot = color,
-            None => issues.push(Issue::BadValue {
-                setting: format!("theme.{name}"),
-                value: value.to_string(),
-                expected: format!(
-                    "\"default\", \"#rrggbb\" or a colour name ({})",
-                    NamedColor::ALL
-                        .iter()
-                        .map(|(n, _)| *n)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-            }),
+            None => issues.push(bad_value(format!("theme.{name}"), &value, color_expected())),
         }
     }
+}
+
+fn apply_presets(presets: &mut Presets, table: toml::Table, issues: &mut Vec<Issue>) {
+    for (name, value) in table {
+        let setting = format!("theme.colors.{name}");
+        let Some(slot) = presets.slot(&name) else {
+            issues.push(Issue::UnknownSetting(setting));
+            continue;
+        };
+        match value.as_str().and_then(Color::parse) {
+            Some(color) => *slot = color,
+            None => issues.push(bad_value(setting, &value, color_expected())),
+        }
+    }
+}
+
+fn apply_defaults(defaults: &mut Defaults, table: toml::Table, issues: &mut Vec<Issue>) {
+    let mut url = None;
+    let mut issuer = None;
+    for (name, value) in table {
+        let setting = format!("defaults.{name}");
+        let text = value.as_str().map(str::trim).filter(|t| !t.is_empty());
+        match name.as_str() {
+            "profile" => match text {
+                Some(p) if profile_name_ok(p) => defaults.profile = Some(p.to_owned()),
+                _ => issues.push(bad_value(
+                    setting,
+                    &value,
+                    "a profile name (letters, digits, '-', '_', '.')".into(),
+                )),
+            },
+            "editor" => match text {
+                Some(e) => defaults.editor = Some(e.to_owned()),
+                None => issues.push(bad_value(setting, &value, "a command".into())),
+            },
+            "server_url" | "issuer" => match text {
+                Some(u) if u.starts_with("http://") || u.starts_with("https://") => {
+                    if name == "server_url" {
+                        url = Some(u.to_owned());
+                    } else {
+                        issuer = Some(u.to_owned());
+                    }
+                }
+                _ => issues.push(bad_value(setting, &value, "an http(s) URL".into())),
+            },
+            _ => issues.push(Issue::UnknownSetting(setting)),
+        }
+    }
+    match (url, issuer) {
+        (Some(url), Some(issuer)) => defaults.server = Some(ServerOverride { url, issuer }),
+        (None, None) => {}
+        (url, issuer) => issues.push(Issue::BadValue {
+            setting: if url.is_some() {
+                "defaults.server_url".into()
+            } else {
+                "defaults.issuer".into()
+            },
+            value: url.or(issuer).unwrap_or_default(),
+            expected: "both defaults.server_url and defaults.issuer".into(),
+        }),
+    }
+}
+
+/// A name `iwilldo-runtime` accepts as a profile.
+fn profile_name_ok(name: &str) -> bool {
+    !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
 /// A command by its serde name (`"toggle_done"`).
