@@ -8,7 +8,7 @@ Execute M0 through M4 (PLAN.md §8–9), fanning tracks out to worktree subagent
 
 Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; cancel with `~/.claude/skills/deadman/deadman.sh cancel 23bf0aca-2681-433e-b969-1d049cc957f5` when the goal is done or on another pause).
 
-## Current milestone: M1 (domain, sync, storage), M2 starting (M0 tagged m0)
+## Current milestone: M2 closing (fix rounds F1, F2) + M3 shells running (M0 tagged m0)
 
 | Track | Owner | Branch/worktree | State | Notes |
 |---|---|---|---|---|
@@ -28,6 +28,12 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M2 B2 server + dev-oidc + image | agent | merged | done | c5fa2d4 (with B3); T1 on main 782/782 all checks incl. server-smoke + server-image. Follow-ups (track F2): purge all spaces (ServerStore::space_ids now exists), reset-dataset restores every inbox, agent CLI by username, upsert_user email_verified wiring after F1, monotonic uuidv7 ServerIds, spaces_of → SpaceInfo |
 | M2 B4 runtime + config + testkit + desktop shells | agent | merged | done | b0fb531; T1 832/832 (99 B4 tests); T2 3 steps incl. desktop-shot + desktop-wayland-e2e 4/4; **testkit 6/6 against the real server** (2 users + shared space + 2nd device = the gate; offline edits + restart; server restore; dataset reset; 2 processes on one replica + phone; token refresh rotation); shared replica worst 17–20 ms, 180/180 captures under 6 concurrent `iwilldo add`. Shells minimal (M3 C1/C2). Contract request: Feed carries the replica's outbox length (pending count across processes) → F2 |
 | M2 B5 mobile bridge (ffi + Android/iOS on the new core) | agent | merged | done | 446c0c6; ffi on iwilldo-core (6 shell effects, Store worker on DeviceStore incl. SyncRequest/ChangesSince/Reset, files_dir, seed_local_space); codegen 77 types; Android Core.kt + handlers + HomeScreen + plan drag on PointerEvent.Drop with ids; iOS IWillDoKit handlers + SwiftUI (parse-only); crates/spike deleted. ffi 20/20. Sign-in, widgets, share target, WorkManager, Roborazzi = M3 |
+| M2 review | agent | merged | done | 45262ab docs/reviews/m2.md: 8 findings — 1 high (desktop processes sign each other out on refresh rotation), 2 medium (SSE stops ~6 min after a refresh; undo/redo bypasses delete rules), 5 low |
+| M2 F2 fix round (M2 1–8, M1 #2, integration follow-ups) | agent | — | waiting for F1 to merge | brief docs/briefs/m2-f2-fixes.md |
+| M3 C1 TUI | agent | worktree | running (agent ad04bf8967b981f28) | brief docs/briefs/m3-c1-tui.md |
+| M3 C2 GUI | agent | worktree | running (agent a8ec6a49fb22b242d) | brief docs/briefs/m3-c2-gui.md |
+| M3 C3 Android | agent | worktree | running (agent a777edc5ce0b153a7) | brief docs/briefs/m3-c3-android.md |
+| M3 C4 iOS | agent | worktree | running (agent a71a76dbf2fe73a54) | brief docs/briefs/m3-c4-ios.md |
 | M1 A-domain-core | agent | merged | done | f978008; T1 at merge 232/232 (139 domain); proptests 3k–20k cases; test-port: 60 ported (24 adapted), 3 skipped, 2 waiting for A-domain-rec; deviations order-3, sched-1, del-1b, trash-1 added. New public helpers: SpaceData::applied/kind_of, order_key::{is_canonical_key,keys_between,plan_move_by}, drop::paste_copies, query::{ancestors,project_counts,day_counts,default_member_name}. `query::agenda`'s `today` param now unused (fork: overdue = todo before `from`) |
 | M1 A-domain-rec | agent | merged | done | 642108b; T1 309/309 at merge (216 domain); parity goldens from the fork's own code: rrule expansion 1,062 cases, toText 70, searchSpace 59 queries on 900 tasks (incl. the 500-row cap); proptests (idempotent generation, identical replicas, never regenerate known ids, index == rebuild). Test-port 30 ported (9 adapted), 7 skip; :522 ported by the orchestrator with the id guard. Deviations rec-4b, rec-2b, search-2. Additive API: recurrence::generate_template, search::highlights. Callers stamp Generated.writes with Hlc::generated(date) and checkpoints with their own tick |
 | S3 Android drag | agent | merged | done | d7ad723; T2 on branch: android JVM 30/30 + assembleDebug, swift 17/17; T3 12/12 on emulator-5584; PlanDragTest 20 runs 180/180; 5 mutation checks caught. Hand-rolled long-press detector (Initial pass), nearest-centre drop rule. M2 note: drops must carry ids (the M2 contract's Pointer::Drop does) |
@@ -73,6 +79,7 @@ PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake che
 
 ## Log
 
+- 2026-12-21: M2 review merged (45262ab). M3 started early (shell paths are disjoint from the fix rounds): C1–C4 launched. F2 brief written; F2 starts when F1 merges.
 - 2026-12-21: B5 merged (446c0c6), spike crate gone; T2 + T3 green on main (android 38/38, swift 30/30, desktop e2e 4/4, emulator 13/13).
 - 2026-12-21: B4 merged (b0fb531) + per-crate clippy fix; **T2 green on main**. M2 PLAN gate met (T1, T2, testkit convergence, T4). M2 review launched (agent a5e726377ba8499d5 → docs/reviews/m2.md).
 - 2026-12-21: **T4 on main green:** `nix run .#wbd-diff -- --cases 2000 --seed 20261222 --jobs 5` → 2000 cases (55,142 steps) 0 differ; migration round trip 2000 cases (10,684 reads) 0 differ, 0 skipped; exit 0. Third usage limit stopped F1/B4/B5; resumed; F1 authorised to update B2/B3's upsert_user call sites (email_verified) in its own commit.
