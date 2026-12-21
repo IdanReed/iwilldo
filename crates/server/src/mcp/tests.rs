@@ -430,6 +430,9 @@ async fn plans_a_day_through_bulk_tools_and_reads_it_back() {
     assert!(items.contains("checklist:\n- [ ] Outline"));
     assert!(items.contains("### Not found: missing"));
 
+    let search = ok(&m, "owner", "search", json!({"query": "milk"})).await;
+    assert!(search.contains(&format!("Buy milk ({milk})")));
+
     assert_eq!(
         ok(&m, "owner", "delete_tasks", json!({"ids": [milk]})).await,
         "Moved 1 tasks to the trash."
@@ -556,6 +559,9 @@ async fn members_see_who_made_what() {
     let view = ok(&m, "owner", "get_project", json!({"projectId": project})).await;
     assert!(view.contains("Book venue ("));
     assert!(view.ends_with(" · by partner@example.test · via Codex"));
+    let found = ok(&m, "owner", "search", json!({"query": "venue"})).await;
+    assert!(found.starts_with("- [ ] Book venue ("), "{found}");
+    assert!(found.ends_with(" · in Fixture / Tasks · by partner@example.test · via Codex"));
     // Partners write too.
     assert!(
         !call(
@@ -592,6 +598,8 @@ async fn assigns_tasks_to_members_by_email_and_names_the_assignee() {
     assert!(assigned.contains(&format!("Water plants ({task}) · for partner@example.test")));
     let theirs = ok(&m, "partner", "get_project", json!({"projectId": project})).await;
     assert!(theirs.contains(&format!("Water plants ({task}) · for you")));
+    let found = ok(&m, "partner", "search", json!({"query": "plants"})).await;
+    assert!(found.contains(&format!("Water plants ({task}) · for you")));
     assert_eq!(
         call(
             &m,
@@ -720,9 +728,8 @@ async fn organizes_projects_into_folders_and_deletes_into_the_trash() {
         "Nothing was applied. Entry #1: the inbox cannot be deleted"
     );
 
-    // `create_folder` lists projects, not tasks: read the task back.
-    let view = ok(&m, "owner", "get_project", json!({"projectId": hiring})).await;
-    let post_job = id_of(&view, "Post job");
+    let found = ok(&m, "owner", "search", json!({"query": "post job"})).await;
+    let post_job = id_of(&found, "Post job");
     assert_eq!(
         ok(&m, "owner", "delete_projects", json!({"ids": [hiring]})).await,
         "Deleted 1 projects; their tasks are in the trash."
