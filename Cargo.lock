@@ -4415,6 +4415,7 @@ dependencies = [
  "iwilldo-core",
  "iwilldo-runtime",
  "iwilldo-store",
+ "iwilldo-testkit",
  "libc",
  "ratatui",
  "serde_json",

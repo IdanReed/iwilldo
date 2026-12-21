@@ -23,6 +23,7 @@ tempfile = "3.27"
 
 [dev-dependencies]
 iwilldo-store = { path = "../store" }
+iwilldo-testkit = { path = "../testkit" }
 insta = "1.49"
 libc = "0.2"
 

@@ -486,7 +486,8 @@ fn status(profile: &Profile, config: &Config) -> Result<(), String> {
     if let Some(space) = &vm.space {
         let mut line = space.name.clone();
         if let Some(members) = settings.as_ref().and_then(|s| s.space.as_ref()) {
-            line.push_str(&format!(" ({} members)", members.members.len()));
+            let n = members.members.len();
+            line.push_str(&format!(" ({n} member{})", if n == 1 { "" } else { "s" }));
         }
         row("Space", &line);
     }
