@@ -107,6 +107,68 @@ fn remapped_keys_follow_the_config() {
     assert_eq!(commands(&char(&mut app, 'z')), [CommandId::ToggleDone]);
 }
 
+/// Types a key sequence ("g t", "ctrl-j") as terminal key events.
+fn sequence(app: &mut App, keys: &str) -> Vec<Action> {
+    let mut out = Vec::new();
+    for chord in keys.split(' ') {
+        out = app.on_key(crate::keys::event(chord));
+    }
+    out
+}
+
+/// Every default binding of every command, typed as a terminal sends it,
+/// dispatches that command (PLAN §5 "Keyboard": the fork's keys).
+#[test]
+fn every_default_binding_dispatches_its_command() {
+    let mut count = 0;
+    for &command in CommandId::ALL {
+        for keys in command.default_keys() {
+            let mut app = app();
+            let canonical = iwilldo_config::canonical_sequence(keys).unwrap();
+            assert_eq!(
+                commands(&sequence(&mut app, &canonical)),
+                [command],
+                "{keys} → {command:?}"
+            );
+            count += 1;
+        }
+    }
+    assert!(count > CommandId::ALL.len(), "{count}");
+}
+
+/// Remapped keys, new sequences (up to four chords), unbinding, and a
+/// sequence that fails part-way falling back to its last key.
+#[test]
+fn remaps_and_sequences_from_the_config() {
+    let loaded = iwilldo_config::parse(
+        "[keymap]\n\"g i\" = \"open_trash\"\n\", a b c\" = \"sync\"\n\"ctrl-n\" = \"focus_down\"\nj = \"none\"\n\"g t\" = \"none\"\n",
+    );
+    assert_eq!(loaded.issues, []);
+    let mut app = App::new(loaded.config, Vec::new());
+    app.set_view(sample::ready());
+    assert_eq!(commands(&sequence(&mut app, "g i")), [CommandId::OpenTrash]);
+    assert_eq!(commands(&sequence(&mut app, ", a b c")), [CommandId::Sync]);
+    assert_eq!(
+        commands(&sequence(&mut app, "ctrl-n")),
+        [CommandId::FocusDown]
+    );
+    assert!(sequence(&mut app, "j").is_empty(), "unbound");
+    // `g t` unbound: `t` after `g` is taken on its own.
+    assert_eq!(
+        commands(&sequence(&mut app, "g t")),
+        [CommandId::ScheduleToday]
+    );
+    assert_eq!(
+        commands(&sequence(&mut app, "g s")),
+        [CommandId::OpenSettings]
+    );
+    // `, a` then `k`: the sequence is dropped, `k` acts on its own.
+    assert_eq!(commands(&sequence(&mut app, ", a k")), [CommandId::FocusUp]);
+    // The pending keys show on the status line.
+    sequence(&mut app, ", a");
+    assert_eq!(app.keys.pending().as_deref(), Some(", a"));
+}
+
 fn editing(kind: EditKind, text: &str) -> EditingVm {
     EditingVm {
         kind,
