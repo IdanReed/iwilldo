@@ -1,0 +1,602 @@
+//! Sync orchestration (ADR 0002 §Sync protocol, ADR 0003 §Behaviour
+//! "Sync"; Idid ADR 0005's flow, per space).
+//!
+//! A round: a fresh clock → a token valid for a minute (refresh first if
+//! not) → `Store::Outbox` → `POST /api/v1/sync` (every space the device
+//! holds, with its cursor, and the outbox batch) → `Store::ApplyResponse`
+//! → merge into memory (or reload on a new dataset) → `Store::Ack` → again
+//! while the batch was full.
+//!
+//! - 401: refresh once, retry the same batch once, then signed out.
+//! - 400 (an invalid change): an error; that batch isn't retried until the
+//!   next trigger.
+//! - Transport errors and other statuses: offline/error, retried with
+//!   backoff 30 s · 2ⁿ up to 15 min.
+//! - A lost response acks nothing: the next round re-sends (the server is
+//!   idempotent).
+//! - New server id (a restore): the store re-queued the whole replica and
+//!   reset the cursors; another round sends it.
+//! - New dataset id (`import-wbd`, `reset-dataset`): the store exported the
+//!   unsynced outbox and replaced the replica; the core reloads it and
+//!   names the export file in a toast and the sync status.
+//! - Forbidden spaces are dropped (store and memory) with a toast.
+//!
+//! Every step's reply carries its round's [`RoundTag`] and is dropped
+//! unless that round is still running for the same account and replica
+//! (Idid's F2 lesson: a stale response never merges into a replaced
+//! replica).
+
+use std::collections::BTreeMap;
+
+use crux_core::Command;
+use iwilldo_domain::SpaceId;
+use iwilldo_sync::{API_VERSION, Change, SpaceSyncRequest, SyncRequest, SyncResponse};
+
+use super::account::{self, Waiter};
+use super::cmd::{self, Http, HttpOutcome, TimerKind};
+use super::lifecycle::{self, Pending};
+use super::prefs::keys;
+use super::{DataInternal, api, replica};
+use crate::effects::{ResponseOutcome, StoreOperation, StoreResult};
+use crate::{Cmd, Model};
+
+/// Outbox changes pushed per request.
+pub const BATCH_LIMIT: usize = 500;
+/// Quiet time after a local edit before syncing.
+pub const DEBOUNCE_MS: u64 = 2_000;
+/// Periodic sync while running.
+pub const PERIODIC_MS: u64 = 15 * 60_000;
+/// First retry delay after a failure; doubles up to [`MAX_BACKOFF_MS`].
+pub const BACKOFF_MS: u64 = 30_000;
+pub const MAX_BACKOFF_MS: u64 = 15 * 60_000;
+/// The space a user without any gets after their first sync.
+pub const FIRST_SPACE_NAME: &str = "Personal";
+
+/// Which round a reply belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoundTag {
+    pub round: u64,
+    /// `Account::epoch` when the round started.
+    pub account: u64,
+    /// `Replica::epoch` when the round started.
+    pub replica: u64,
+}
+
+#[derive(Debug)]
+pub(crate) struct Round {
+    pub tag: RoundTag,
+    /// `(outbox id, space, change)` being pushed.
+    batch: Vec<(i64, SpaceId, Change)>,
+    /// The outbox batch was read (a refresh resumes with the POST).
+    batch_read: bool,
+    /// A 401 already led to a refresh and a retry.
+    retried: bool,
+    /// The response, between `ApplyResponse` and the in-memory merge.
+    response: Option<Box<SyncResponse>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Problem {
+    /// The server was unreachable.
+    Offline,
+    /// The server (or the token endpoint) answered with an error.
+    Failed(String),
+    /// HTTP 400: the server rejected a change.
+    Rejected,
+    /// The refresh token was refused: sign in again.
+    SessionExpired,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct SyncState {
+    pub round: Option<Round>,
+    /// A trigger arrived during a round: run again after it.
+    pub again: bool,
+    pub problem: Option<Problem>,
+    /// Consecutive failed rounds (the backoff exponent).
+    pub failures: u32,
+    rounds: u64,
+    /// The first-space creation was asked for (once per session).
+    first_space: bool,
+    /// The last dataset change's export: (file, changes).
+    pub exported: Option<(String, usize)>,
+}
+
+impl SyncState {
+    pub fn reset(&mut self) {
+        let rounds = self.rounds;
+        *self = SyncState {
+            rounds,
+            ..SyncState::default()
+        };
+    }
+
+    pub fn running(&self) -> bool {
+        self.round.is_some()
+    }
+}
+
+// ───────────────────────────── triggers ─────────────────────────────
+
+/// Start a round now if possible, or right after the running one.
+pub(crate) fn trigger(model: &mut Model) -> Cmd {
+    let data = &mut model.data;
+    if !data.life.ready
+        || !data.account.loaded
+        || data.account.session.is_none()
+        || data.account.signing_out
+        || !data.replica.persisted
+    {
+        return Command::done();
+    }
+    if data.sync.round.is_some() {
+        data.sync.again = true;
+        return Command::done();
+    }
+    data.sync.rounds += 1;
+    let tag = RoundTag {
+        round: data.sync.rounds,
+        account: data.account.epoch,
+        replica: data.replica.epoch,
+    };
+    data.sync.round = Some(Round {
+        tag,
+        batch: Vec::new(),
+        batch_read: false,
+        retried: false,
+        response: None,
+    });
+    data.widget.touch();
+    cmd::now(Pending::Sync(tag))
+}
+
+/// After a local edit: sync once edits pause (signed in only).
+pub(crate) fn debounce(model: &mut Model) -> Cmd {
+    if model.data.account.session.is_none() {
+        return Command::done();
+    }
+    cmd::timer(model, TimerKind::SyncDebounce, DEBOUNCE_MS)
+}
+
+/// The periodic timer (desktop and mobile foreground).
+pub(crate) fn periodic(model: &mut Model) -> Cmd {
+    if model.data.life.capture_only() || model.data.account.session.is_none() {
+        return Command::done();
+    }
+    cmd::timer(model, TimerKind::SyncPeriodic, PERIODIC_MS)
+}
+
+pub(crate) fn on_periodic(model: &mut Model) -> Cmd {
+    if model.data.account.session.is_none() {
+        return Command::done();
+    }
+    let sync = trigger(model);
+    sync.and(periodic(model))
+}
+
+/// `AppEvent::ServerHint`: sync when the hint is past the space's cursor,
+/// or names a space this device doesn't hold yet (a new membership).
+pub(crate) fn on_hint(space: &str, seq: u64, model: &mut Model) -> Cmd {
+    let Ok(space) = space.parse::<SpaceId>() else {
+        return Command::done();
+    };
+    if let Some(held) = model.data.replica.spaces.get(&space)
+        && seq <= held.cursor
+    {
+        return Command::done();
+    }
+    trigger(model)
+}
+
+// ───────────────────────────── the round ─────────────────────────────
+
+/// Whether a reply tagged `tag` belongs to the running round, for the
+/// account and the replica that started it.
+fn is_current(tag: RoundTag, model: &Model) -> bool {
+    let data = &model.data;
+    data.account.epoch == tag.account
+        && data.replica.epoch == tag.replica
+        && data.sync.round.as_ref().is_some_and(|r| r.tag == tag)
+}
+
+/// The clock is fresh: get a valid token, then go on.
+pub(crate) fn start_round(tag: RoundTag, model: &mut Model) -> Cmd {
+    if !is_current(tag, model) {
+        return Command::done();
+    }
+    if model.data.account.session.is_none() {
+        model.data.sync.round = None;
+        return Command::done();
+    }
+    account::with_token(model, Waiter::Sync(tag))
+}
+
+/// The token is valid: read the outbox, or re-post the batch read before
+/// a refresh.
+pub(crate) fn resume(tag: RoundTag, model: &mut Model) -> Cmd {
+    if !is_current(tag, model) {
+        return Command::done();
+    }
+    let read = model.data.sync.round.as_ref().is_some_and(|r| r.batch_read);
+    if read { post(model) } else { read_outbox(tag) }
+}
+
+fn read_outbox(tag: RoundTag) -> Cmd {
+    cmd::store(StoreOperation::Outbox { limit: BATCH_LIMIT }, move |r| {
+        DataInternal::OutboxRead(tag, r)
+    })
+}
+
+pub(crate) fn on_outbox(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
+    if !is_current(tag, model) {
+        return Command::done();
+    }
+    let StoreResult::Outbox(batch) = result else {
+        return fail(Problem::Failed("couldn't read the outbox".to_owned()), model);
+    };
+    if let Some(round) = &mut model.data.sync.round {
+        round.batch = batch;
+        round.batch_read = true;
+    }
+    post(model)
+}
+
+/// The request: every space the device holds with its cursor, plus the
+/// batch's changes per space.
+fn request(model: &Model) -> SyncRequest {
+    let replica = &model.data.replica;
+    let mut spaces: BTreeMap<SpaceId, SpaceSyncRequest> = replica
+        .spaces
+        .iter()
+        .map(|(id, s)| {
+            (
+                *id,
+                SpaceSyncRequest {
+                    space: *id,
+                    cursor: s.cursor,
+                    changes: Vec::new(),
+                },
+            )
+        })
+        .collect();
+    if let Some(round) = &model.data.sync.round {
+        for (_, space, change) in &round.batch {
+            spaces
+                .entry(*space)
+                .or_insert_with(|| SpaceSyncRequest {
+                    space: *space,
+                    cursor: 0,
+                    changes: Vec::new(),
+                })
+                .changes
+                .push(change.clone());
+        }
+    }
+    SyncRequest {
+        api_version: API_VERSION,
+        node: replica.node,
+        server_id: replica.server_id.clone(),
+        dataset_id: replica.dataset_id.clone(),
+        spaces: spaces.into_values().collect(),
+    }
+}
+
+fn post(model: &mut Model) -> Cmd {
+    let (Some(session), Some(round)) = (&model.data.account.session, &model.data.sync.round)
+    else {
+        return Command::done();
+    };
+    let tag = round.tag;
+    let url = format!("{}/api/v1/sync", model.data.prefs.server_url());
+    let Ok(parsed) = crux_http::Url::parse(&url) else {
+        return fail(Problem::Failed(format!("invalid server URL {url}")), model);
+    };
+    if !cmd::scheme_allowed(&parsed, model.data.life.debug()) {
+        // Never the token and the data in the clear. Retrying can't help;
+        // the next trigger (after the URL is fixed) tries again.
+        record_failure(
+            Problem::Failed("the server address isn't https".to_owned()),
+            model,
+        );
+        return Command::done();
+    }
+    let Some(bearer) = cmd::bearer(&session.access_token) else {
+        return fail(Problem::Failed("invalid access token".to_owned()), model);
+    };
+    let body = request(model);
+    match Http::request(crux_http::http::Method::POST, parsed)
+        .header("Authorization", &bearer)
+        .body_json(&body)
+    {
+        Ok(builder) => builder
+            .expect_json::<SyncResponse>()
+            .build()
+            .then_send(move |r| cmd::event(DataInternal::SyncAnswered(tag, r.into()))),
+        Err(e) => fail(Problem::Failed(e.to_string()), model),
+    }
+}
+
+pub(crate) fn on_response(
+    tag: RoundTag,
+    outcome: HttpOutcome<SyncResponse>,
+    model: &mut Model,
+) -> Cmd {
+    if !is_current(tag, model) {
+        return Command::done();
+    }
+    match outcome {
+        HttpOutcome::Ok(response) => persist_response(tag, response, model),
+        HttpOutcome::Status { code: 401, .. } => {
+            let retried = model.data.sync.round.as_ref().is_some_and(|r| r.retried);
+            if retried {
+                account::expire(model)
+            } else {
+                if let Some(round) = &mut model.data.sync.round {
+                    round.retried = true;
+                }
+                account::refresh_for(model, Waiter::Sync(tag))
+            }
+        }
+        // An invalid change: re-sending the same batch would fail the same
+        // way, so no automatic retry; the next trigger tries again.
+        HttpOutcome::Status { code: 400, .. } => {
+            record_failure(Problem::Rejected, model);
+            Command::done()
+        }
+        HttpOutcome::Status { code, .. } => fail(Problem::Failed(format!("HTTP {code}")), model),
+        HttpOutcome::Transport(_) => fail(Problem::Offline, model),
+        HttpOutcome::Invalid(m) => fail(Problem::Failed(m), model),
+    }
+}
+
+/// `Store::ApplyResponse` first (with the HLC moved past the response),
+/// then the in-memory merge once it is durable.
+fn persist_response(tag: RoundTag, response: SyncResponse, model: &mut Model) -> Cmd {
+    let now = model.data.clock.now_ms();
+    for space in &response.spaces {
+        for change in &space.changes {
+            if !change.hlc.is_generated() && change.validate_shape().is_ok() {
+                model.data.replica.hlc.observe(change.hlc, now);
+            }
+        }
+    }
+    let last_hlc = model.data.replica.hlc.last();
+    if let Some(round) = &mut model.data.sync.round {
+        round.response = Some(Box::new(response.clone()));
+    }
+    cmd::store(
+        StoreOperation::ApplyResponse {
+            response: Box::new(response),
+            last_hlc,
+        },
+        move |r| DataInternal::ResponseApplied(tag, r),
+    )
+}
+
+pub(crate) fn on_applied(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
+    if !is_current(tag, model) {
+        return Command::done();
+    }
+    let outcome = match result {
+        StoreResult::Responded(outcome) => outcome,
+        StoreResult::Error(e) => return fail(Problem::Failed(e), model),
+        _ => return fail(Problem::Failed("unexpected store answer".to_owned()), model),
+    };
+    let Some(response) = model
+        .data
+        .sync
+        .round
+        .as_mut()
+        .and_then(|r| r.response.take())
+    else {
+        return fail(Problem::Failed("lost response".to_owned()), model);
+    };
+    if outcome.dataset_changed {
+        return dataset_changed(outcome, model);
+    }
+    let maintain = merge_response(*response, &outcome, model);
+    let up_to = model
+        .data
+        .sync
+        .round
+        .as_ref()
+        .and_then(|r| r.batch.iter().map(|(id, _, _)| *id).max());
+    let next = match up_to {
+        Some(up_to) => cmd::store(StoreOperation::Ack { up_to }, move |r| {
+            DataInternal::Acked(tag, r)
+        }),
+        None => finish(model),
+    };
+    maintain.and(next)
+}
+
+/// The server's data was replaced: the store exported what wasn't synced
+/// and holds the new data; this process reloads it. Nothing to ack (the
+/// outbox was replaced too).
+fn dataset_changed(outcome: ResponseOutcome, model: &mut Model) -> Cmd {
+    let text = match &outcome.exported {
+        Some((path, n)) => {
+            model.data.sync.exported = Some((path.clone(), *n));
+            format!(
+                "The server's data was replaced. {n} unsynced {} saved to {path}",
+                if *n == 1 { "change was" } else { "changes were" }
+            )
+        }
+        None => "The server's data was replaced; this device now shows it".to_owned(),
+    };
+    model.data.toasts.show(text, false);
+    end_round(model);
+    lifecycle::reload(model)
+}
+
+/// Merges a persisted response into memory, as the store did: forbidden
+/// spaces dropped, the others merged with their cursors (all 0 after a new
+/// server id, with the whole replica re-queued), server-owned data
+/// replaced. Returns the upkeep of new spaces and changed templates.
+fn merge_response(response: SyncResponse, outcome: &ResponseOutcome, model: &mut Model) -> Cmd {
+    let now = model.data.clock.now_ms();
+    let SyncResponse {
+        server_id,
+        dataset_id,
+        spaces,
+        memberships,
+        profiles,
+        agents,
+    } = response;
+    let old_names: BTreeMap<SpaceId, String> = model
+        .data
+        .replica
+        .memberships
+        .iter()
+        .map(|m| (m.id, m.name.clone()))
+        .collect();
+    let mut upkeep = Vec::new();
+    let mut dropped = Vec::new();
+    for space in spaces {
+        if space.forbidden || outcome.dropped.contains(&space.space) {
+            dropped.push(space.space);
+            continue;
+        }
+        let new = !model.data.replica.spaces.contains_key(&space.space);
+        let touched = model
+            .data
+            .replica
+            .merge_remote(space.space, &space.changes, now);
+        let state = model
+            .data
+            .replica
+            .spaces
+            .entry(space.space)
+            .or_insert_with(|| replica::SpaceState::new(space.space));
+        state.cursor = if outcome.server_changed {
+            0
+        } else {
+            space.cursor
+        };
+        if new || touched.templates {
+            upkeep.push(space.space);
+        }
+    }
+    let replica = &mut model.data.replica;
+    for space in &dropped {
+        replica.spaces.remove(space);
+        model.data.history.forget_space(*space);
+    }
+    if outcome.server_changed {
+        for state in replica.spaces.values_mut() {
+            state.cursor = 0;
+        }
+        replica.outbox_len += outcome.requeued;
+        model.data.sync.again = true;
+    }
+    if !server_id.is_empty() {
+        replica.server_id = server_id;
+    }
+    if !dataset_id.is_empty() {
+        replica.dataset_id = dataset_id;
+    }
+    replica.memberships = memberships;
+    replica.profiles = profiles;
+    replica.agents = agents;
+    replica.refresh_server_owned();
+    for space in &dropped {
+        let name = old_names.get(space).cloned().unwrap_or_default();
+        let text = if name.is_empty() {
+            "You no longer have access to a space".to_owned()
+        } else {
+            format!("You no longer have access to “{name}”")
+        };
+        model.data.toasts.show(text, false);
+    }
+    model.data.widget.touch();
+    replica::maintain(model, &upkeep)
+}
+
+pub(crate) fn on_acked(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
+    if !is_current(tag, model) {
+        return Command::done();
+    }
+    if let StoreResult::Error(e) = result {
+        return fail(Problem::Failed(e), model);
+    }
+    let sent = model.data.sync.round.as_ref().map_or(0, |r| r.batch.len());
+    model.data.replica.outbox_len = model.data.replica.outbox_len.saturating_sub(sent);
+    if sent >= BATCH_LIMIT {
+        // More in the outbox: the next batch, same round.
+        if let Some(round) = &mut model.data.sync.round {
+            round.batch.clear();
+            round.batch_read = false;
+            round.retried = false;
+        }
+        return read_outbox(tag);
+    }
+    finish(model)
+}
+
+fn end_round(model: &mut Model) {
+    let data = &mut model.data;
+    data.sync.round = None;
+    data.sync.problem = None;
+    data.sync.failures = 0;
+    let now = data.clock.now_ms();
+    data.prefs.set(keys::LAST_SYNC, now.to_string());
+    data.widget.touch();
+}
+
+fn finish(model: &mut Model) -> Cmd {
+    end_round(model);
+    let first_space = if model.data.replica.memberships.is_empty() && !model.data.sync.first_space
+    {
+        model.data.sync.first_space = true;
+        api::call(
+            model,
+            api::ApiCall::CreateSpace {
+                name: FIRST_SPACE_NAME.to_owned(),
+                first: true,
+            },
+        )
+    } else {
+        Command::done()
+    };
+    let again = if std::mem::take(&mut model.data.sync.again) {
+        trigger(model)
+    } else {
+        Command::done()
+    };
+    first_space.and(again)
+}
+
+/// Ends the round with `problem`, without a retry.
+fn record_failure(problem: Problem, model: &mut Model) {
+    let sync = &mut model.data.sync;
+    sync.round = None;
+    sync.again = false;
+    sync.failures += 1;
+    sync.problem = Some(problem);
+    model.data.widget.touch();
+}
+
+/// Ends the round with `problem` and retries with exponential backoff.
+fn fail(problem: Problem, model: &mut Model) -> Cmd {
+    record_failure(problem, model);
+    let exponent = model.data.sync.failures.saturating_sub(1).min(16);
+    let delay = BACKOFF_MS.saturating_mul(1 << exponent).min(MAX_BACKOFF_MS);
+    cmd::timer(model, TimerKind::SyncRetry, delay)
+}
+
+/// A refresh for the round failed (offline, a server error).
+pub(crate) fn fail_round(tag: RoundTag, problem: Problem, model: &mut Model) -> Cmd {
+    if !is_current(tag, model) {
+        return Command::done();
+    }
+    fail(problem, model)
+}
+
+/// The last finished round's time (the prefs keep it across launches).
+pub(crate) fn last_synced(model: &Model) -> Option<i64> {
+    model
+        .data
+        .prefs
+        .get(keys::LAST_SYNC)
+        .and_then(|s| s.parse().ok())
+}

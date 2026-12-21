@@ -4052,6 +4052,7 @@ dependencies = [
  "crux_macros",
  "facet",
  "insta",
+ "iwilldo-core",
  "iwilldo-domain",
  "iwilldo-sync",
  "serde",
