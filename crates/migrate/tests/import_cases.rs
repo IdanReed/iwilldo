@@ -585,12 +585,15 @@ fn nesting_recurring_templates_and_instances() {
             .any(|t| t.id == live.id.to_string())
     );
 
-    // Sub-daily rules become daily from the day after their checkpoint;
-    // a time of day is dropped.
+    // Sub-daily rules become daily. Neither generated an instance on its
+    // checkpoint's day (no occurrence had passed yet), so the checkpoint
+    // stays: IWillDo generates that day's occurrence, as the fork would have
+    // later that day (`hand-made dumps` cover the day after). A time of day
+    // is dropped.
     for title in ["Hydrate", "Freeform"] {
         let t = s.named(Kind::Template, title);
         assert_eq!(rule(t), "FREQ=DAILY;INTERVAL=1", "{title}");
-        assert_eq!(template_date(t, "checkpoint"), today.add_days(1), "{title}");
+        assert_eq!(template_date(t, "checkpoint"), today, "{title}");
     }
     let vitamins = s.named(Kind::Template, "Vitamins");
     assert_eq!(rule(vitamins), "FREQ=DAILY;INTERVAL=1");

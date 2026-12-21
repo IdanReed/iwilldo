@@ -165,7 +165,7 @@ pub fn is_valid_color(color: &str) -> bool {
 /// An order key the domain can hold: non-empty base-62 of at most
 /// [`MAX_KEY_LEN`] (the fork's keys, `'0'`-terminated ones included).
 pub fn is_importable_key(key: &str) -> bool {
-    !key.is_empty() && key.len() <= MAX_KEY_LEN && key.bytes().all(|b| b.is_ascii_alphanumeric())
+    iwilldo_domain::order_key::is_valid_key(key)
 }
 
 /// An ISO-8601 instant from the main database → Unix ms.
@@ -198,19 +198,48 @@ pub struct RuleNormalised {
     pub sub_daily: bool,
 }
 
-/// The fork's `isDailyOrCoarser` and IWillDo's rule bounds: sub-daily rules
-/// (HOURLY, MINUTELY, SECONDLY, or no FREQ) become `FREQ=DAILY;INTERVAL=1`;
-/// times of day (`BYHOUR`, `BYMINUTE`, `BYSECOND`) are dropped; anything
-/// else is kept as written (an `RRULE:` prefix included).
+/// The fork's `isDailyOrCoarser` and IWillDo's rule bounds (rec-4, rec-4b):
+/// - sub-daily rules (HOURLY, MINUTELY, SECONDLY, or no FREQ) become
+///   `FREQ=DAILY;INTERVAL=1`;
+/// - times of day (`BYHOUR`, `BYMINUTE`, `BYSECOND`) are dropped, keeping
+///   the rest of the rule;
+/// - `DTSTART` lines are dropped (the fork overrides them with the
+///   template's start, and IWillDo reads only the rule line);
+/// - whatever `recurrence::validate_rule` still rejects becomes
+///   `FREQ=DAILY;INTERVAL=1`;
+/// - anything else is kept as written (an `RRULE:` prefix included).
 pub fn normalise_rule(rule: &str) -> RuleNormalised {
+    let n = shape_rule(rule);
+    if iwilldo_domain::recurrence::validate_rule(&n.rule).is_ok() {
+        return n;
+    }
+    RuleNormalised {
+        rule: iwilldo_domain::recurrence::DEFAULT_RULE.to_owned(),
+        reason: Some("a rule IWillDo can't expand (rec-4b): every day instead"),
+        sub_daily: n.sub_daily,
+    }
+}
+
+fn shape_rule(rule: &str) -> RuleNormalised {
     let trimmed = rule.trim();
     // The rule's own line: `RRULE:…` or a bare `KEY=VALUE;…` line (rrule.js's
     // parseString); DTSTART lines are ignored by both the fork and IWillDo.
-    let line = trimmed
+    let lines: Vec<&str> = trimmed
         .lines()
         .map(str::trim)
-        .find(|l| !l.to_ascii_uppercase().starts_with("DTSTART"))
-        .unwrap_or("");
+        .filter(|l| !l.is_empty())
+        .collect();
+    let others: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| !l.to_ascii_uppercase().starts_with("DTSTART"))
+        .collect();
+    let line = match others.as_slice() {
+        [one] => *one,
+        // Several rule lines (EXRULE, RDATE…): leave it to validation.
+        _ => trimmed,
+    };
+    let dropped_dtstart = others.len() == 1 && lines.len() > 1;
     let (prefix, body) = match line.get(..6) {
         Some(p) if p.eq_ignore_ascii_case("RRULE:") => (&line[..6], &line[6..]),
         _ => ("", line),
@@ -249,6 +278,13 @@ pub fn normalise_rule(rule: &str) -> RuleNormalised {
         return RuleNormalised {
             rule: format!("{prefix}{}", kept.join(";")),
             reason: Some("time of day (BYHOUR/BYMINUTE/BYSECOND) dropped"),
+            sub_daily: false,
+        };
+    }
+    if dropped_dtstart {
+        return RuleNormalised {
+            rule: line.to_owned(),
+            reason: Some("DTSTART line dropped (the template's start applies, as in the fork)"),
             sub_daily: false,
         };
     }
@@ -1402,10 +1438,11 @@ impl<'a> SpaceImport<'a> {
         };
         let start = self.date(&what, "start", dtstart);
         let mut checkpoint = self.date(&what, "checkpoint", t.last_generated_at);
-        if rule.sub_daily {
-            // Its day of the checkpoint already has instances under the
-            // fork's sub-daily ids; start the daily rule the day after, so the
-            // first IWillDo run doesn't add a second one.
+        if rule.sub_daily && self.has_instance_on(&t.id, checkpoint) {
+            // The checkpoint's day already has an instance under the fork's
+            // sub-daily id, which differs from the daily one: start the daily
+            // rule the day after, so the first IWillDo run doesn't add a
+            // second instance that day.
             checkpoint = checkpoint.add_days(1);
         }
         let home_section = self.home_section(&what, &t.project_section_id, &t.title, false);
@@ -1436,6 +1473,23 @@ impl<'a> SpaceImport<'a> {
         self.push(id, Field::Template(TemplateField::CreatedAt(t.created_at)));
         self.push(id, Field::Template(TemplateField::CreatedBy(creator)));
         self.stats.templates += 1;
+    }
+
+    /// Whether a sub-daily template has an instance (live or trashed) whose
+    /// occurrence falls on `day` in the import's zone.
+    fn has_instance_on(&self, template: &str, day: LocalDate) -> bool {
+        let on_day = |t: &model::Task| {
+            t.template_id.as_deref() == Some(template)
+                && t.template_date
+                    .and_then(|ms| self.opts.local_date(ms))
+                    .is_some_and(|d| d == day)
+        };
+        self.space.tasks.iter().any(on_day)
+            || self
+                .space
+                .trashed
+                .iter()
+                .any(|row| matches!(row.snapshot(), Ok(TrashSnapshot::Task(s)) if on_day(&s.task)))
     }
 
     fn date(&mut self, what: &str, field: &str, ms: i64) -> LocalDate {
@@ -1695,8 +1749,33 @@ mod tests {
         let n = normalise_rule("RRULE:FREQ=weekly;BYSECOND=0;BYDAY=MO");
         assert_eq!(n.rule, "RRULE:FREQ=weekly;BYDAY=MO");
         let n = normalise_rule("DTSTART:20260101T000000Z\nRRULE:FREQ=MONTHLY");
-        assert_eq!(n.reason, None);
-        assert!(!n.sub_daily);
+        assert_eq!(n.rule, "RRULE:FREQ=MONTHLY");
+        assert!(n.reason.is_some() && !n.sub_daily);
+        // Shapes rrule.js expanded loosely and IWillDo rejects (rec-4b).
+        for loose in ["FREQ=WEEKLY;BYMONTHDAY=5", "FREQ=DAILY;INTERVAL=0"] {
+            let n = normalise_rule(loose);
+            assert_eq!(n.rule, "FREQ=DAILY;INTERVAL=1", "{loose}");
+            assert!(n.reason.unwrap().contains("rec-4b"), "{loose}");
+            assert!(!n.sub_daily, "{loose}");
+        }
+        // Every result is a rule the domain expands.
+        for rule in [
+            "RRULE:FREQ=DAILY;INTERVAL=1",
+            "FREQ=HOURLY;INTERVAL=2",
+            "INTERVAL=3",
+            "FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=30",
+            "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20281231T000000Z",
+            "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24",
+            "FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5",
+            "nonsense",
+        ] {
+            let n = normalise_rule(rule);
+            assert!(
+                iwilldo_domain::recurrence::validate_rule(&n.rule).is_ok(),
+                "{rule} → {}",
+                n.rule
+            );
+        }
     }
 
     #[test]

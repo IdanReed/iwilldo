@@ -74,8 +74,10 @@ Every field of every entity is written, `CreatedAt` included; `deleted` only for
 | Fork rule | Imported as |
 |---|---|
 | daily, weekly, monthly, yearly; `RRULE:` prefix or not; `UNTIL`, `COUNT`, `BY…` | kept as written |
-| HOURLY, MINUTELY, SECONDLY, or no `FREQ` (the fork's sub-daily test) | `FREQ=DAILY;INTERVAL=1`, and the checkpoint moves one day later: the checkpoint's day already has instances under the fork's sub-daily ids, so the first daily run would add a second |
+| HOURLY, MINUTELY, SECONDLY, or no `FREQ` (the fork's sub-daily test) | `FREQ=DAILY;INTERVAL=1`. If the template has an instance on its checkpoint's day, the checkpoint moves one day later: that instance has the fork's sub-daily id, so the first daily run would add a second. Without one, the first run generates that day's occurrence, as the fork would have later that day |
 | daily or coarser with `BYHOUR`/`BYMINUTE`/`BYSECOND` | those parts dropped |
+| a `DTSTART` line next to the rule | dropped (the fork uses the template's start too) |
+| anything else `recurrence::validate_rule` rejects (rec-4b: `INTERVAL=0`, `BYEASTER`, several rule lines, loose `BY…` combinations) | `FREQ=DAILY;INTERVAL=1` |
 
 Each change is listed in the report with the old and new rule.
 

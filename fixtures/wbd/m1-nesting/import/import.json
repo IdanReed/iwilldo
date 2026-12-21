@@ -732,7 +732,7 @@
         "01a29710-84d0-7ca2-a1c2-5f158ac9d7d0": {
           "fields": {
             "assignee": "unset",
-            "checkpoint": "2026-12-22",
+            "checkpoint": "2026-12-21",
             "created_at": 1797830771919,
             "created_by": {
               "agent": null,
@@ -753,7 +753,7 @@
         "01a29710-84d2-7569-85d1-f095bc38c9bd": {
           "fields": {
             "assignee": "unset",
-            "checkpoint": "2026-12-22",
+            "checkpoint": "2026-12-21",
             "created_at": 1797830771922,
             "created_by": {
               "agent": null,
