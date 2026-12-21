@@ -507,6 +507,7 @@ pub(crate) fn maintain(model: &mut Model, spaces: &[SpaceId]) -> Cmd {
             && let Ok((cmd, _)) = local_batch(model, space, inbox, now)
         {
             commands.push(cmd);
+            commands.push(sync::debounce(model));
         }
         commands.push(generate(model, space, false).0);
     }

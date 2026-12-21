@@ -1156,18 +1156,29 @@ impl FakeServer {
             }
         }
         self.syncs.push(request.clone());
+        // The server's identity rules (docs/sync.md): a request for another
+        // database is served from 0; one for a replaced dataset isn't
+        // merged at all (its changes belong to the replaced data).
+        let foreign_server =
+            !request.server_id.is_empty() && request.server_id != self.server_id;
+        let foreign_dataset =
+            !request.dataset_id.is_empty() && request.dataset_id != self.dataset_id;
         let member_of = |s: &ServerSpace| s.info.members.iter().any(|m| m.user == user);
         let mut cursors: BTreeMap<SpaceId, u64> = BTreeMap::new();
         let mut forbidden = Vec::new();
         for space in &request.spaces {
             match self.spaces.get_mut(&space.space) {
                 Some(s) if s.info.members.iter().any(|m| m.user == user) => {
-                    for change in &space.changes {
-                        if s.replica.apply(change) == Applied::Won {
-                            s.log.push(change.clone());
+                    if !foreign_dataset {
+                        for change in &space.changes {
+                            if s.replica.apply(change) == Applied::Won {
+                                s.log.push(change.clone());
+                            }
                         }
                     }
-                    cursors.insert(space.space, space.cursor);
+                    if !foreign_server && !foreign_dataset {
+                        cursors.insert(space.space, space.cursor);
+                    }
                 }
                 _ => forbidden.push(space.space),
             }
