@@ -16,8 +16,8 @@ use crux_http::{
     HttpError,
     protocol::{HttpRequest, HttpResponse, HttpResult},
 };
-use iwilldo_core::{CommandId, Event, ListId, ViewModel};
 use iwilldo_ffi::{CoreFfi, CruxShell, EffectFfi};
+use iwilldo_spike_core::{CommandId, Event, ListId, ViewModel};
 
 /// A shell that forwards every `process_effects` call.
 struct RecordingShell(Sender<Vec<u8>>);

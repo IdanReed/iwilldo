@@ -1,15 +1,25 @@
-//! The core's effects (M0 spike contract).
+//! Effects (ADR 0003 §Effects; the Idid ADR 0005 pattern).
 //!
-//! `Store` is handled in Rust: by `iwilldo-ffi`'s `EffectRouter` on mobile and
-//! by `iwilldo-runtime` on the desktop. Its payloads are plain Rust types and
-//! never cross the FFI. `Render` and `Http` go to the shell (mobile) or to the
-//! runtime (desktop). The FFI crate defines its own shell-visible `Effect`
-//! with only the shell-bound variants (Idid S2 gotcha 4).
+//! `Store` is handled in Rust: by `iwilldo-ffi`'s `EffectRouter` (a store
+//! worker over `iwilldo_store::DeviceStore`) on mobile and by
+//! `iwilldo-runtime` on the desktop, so its payloads are plain Rust types.
+//! `Http`, `Time`, `Auth`, `Platform` and `Widgets` go to the shell (mobile)
+//! or the runtime (desktop); their operations derive `Facet` and serde, and
+//! `iwilldo-ffi` re-exports them in the FFI-level effect.
+//!
+//! Task discipline (Crux #577): every command task awaits one request and
+//! then sends one event; multi-step flows are chains of internal events.
+
+use std::collections::BTreeMap;
 
 use crux_core::{capability::Operation, macros::effect, render::RenderOperation};
 use crux_http::protocol::HttpRequest;
+use facet::Facet;
+use iwilldo_domain::{AgentProfile, MemberProfile, SpaceId, SpaceInfo};
+use iwilldo_sync::{Change, Hlc, SpaceReplica, SyncResponse};
+use serde::{Deserialize, Serialize};
 
-use crate::event::ListId;
+use crate::view_model::TodayWidgetVm;
 
 #[effect]
 #[derive(Debug)]
@@ -17,36 +27,207 @@ pub enum Effect {
     Render(RenderOperation),
     Store(StoreOperation),
     Http(HttpRequest),
+    Time(TimeOperation),
+    Auth(AuthOperation),
+    Platform(PlatformOperation),
+    Widgets(WidgetsOperation),
 }
 
-/// One stored task row. The spike stores whole rows; M1's DeviceStore
-/// replaces this with per-field registers.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TaskRow {
-    pub id: String,
-    pub title: String,
-    pub done: bool,
-    pub list: ListId,
-    /// Position in `list`, ascending.
-    pub ord: i64,
-}
+// ───────────────────────────── Store (Rust) ─────────────────────────────
 
-/// A request to the device replica.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A request to the device replica (`iwilldo_store::DeviceStore`).
+#[derive(Clone, Debug, PartialEq)]
 pub enum StoreOperation {
-    /// Every row.
+    /// `DeviceStore::load`.
     Load,
-    /// Upsert these rows (by id), in one transaction.
-    Put { rows: Vec<TaskRow> },
+    /// `DeviceStore::apply_local`.
+    ApplyLocal {
+        space: SpaceId,
+        changes: Vec<Change>,
+        last_hlc: Hlc,
+    },
+    /// `DeviceStore::outbox`.
+    Outbox { limit: usize },
+    /// `DeviceStore::ack`.
+    Ack { up_to: i64 },
+    /// `DeviceStore::apply_response` (the handler supplies the export dir).
+    ApplyResponse {
+        response: Box<SyncResponse>,
+        last_hlc: Hlc,
+    },
+    /// `DeviceStore::changes_since` (the desktop's shared replica).
+    ChangesSince { local_seq: u64 },
+    /// `DeviceStore::set_pref`.
+    SetPref { key: String, value: String },
+    /// `DeviceStore::reset`, then a fresh `Load`.
+    Reset,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// `iwilldo_store::DeviceSnapshot` in core types.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Snapshot {
+    pub node: u64,
+    pub last_hlc: Hlc,
+    pub server_id: String,
+    pub dataset_id: String,
+    /// Per space: its cursor and replica.
+    pub spaces: BTreeMap<SpaceId, (u64, SpaceReplica)>,
+    pub memberships: Vec<SpaceInfo>,
+    pub profiles: Vec<MemberProfile>,
+    pub agents: Vec<AgentProfile>,
+    pub outbox_len: usize,
+    pub local_seq: u64,
+    pub prefs: BTreeMap<String, String>,
+}
+
+/// `iwilldo_store::ResponseOutcome` in core types.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResponseOutcome {
+    pub server_changed: bool,
+    pub dataset_changed: bool,
+    pub requeued: usize,
+    /// Where the unsynced changes were exported, and how many.
+    pub exported: Option<(String, usize)>,
+    pub dropped: Vec<SpaceId>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum StoreResult {
-    Loaded { rows: Vec<TaskRow> },
-    Written,
-    Error { message: String },
+    Loaded(Box<Snapshot>),
+    /// `(outbox id, space, change)`.
+    Outbox(Vec<(i64, SpaceId, Change)>),
+    Responded(ResponseOutcome),
+    /// `(new local_seq, changes, reload)`.
+    Feed(u64, Vec<(SpaceId, Change)>, bool),
+    /// `apply_local`'s new `local_seq`.
+    Applied(u64),
+    Done,
+    Error(String),
 }
 
 impl Operation for StoreOperation {
     type Output = StoreResult;
+}
+
+// ───────────────────────────── Time (shell) ─────────────────────────────
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum TimeOperation {
+    /// The wall clock and the local zone's current offset.
+    Now,
+    /// Answer after `millis` (single-await timers; stale ones are ignored
+    /// by generation counters, never cancelled).
+    After { millis: u64 },
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum TimeResult {
+    Now { epoch_ms: i64, utc_offset_ms: i64 },
+    Elapsed,
+}
+
+impl Operation for TimeOperation {
+    type Output = TimeResult;
+}
+
+// ───────────────────────────── Auth (shell) ─────────────────────────────
+
+/// OIDC Authorization Code + PKCE (PLAN §4): the shell runs the browser
+/// flow (custom scheme on mobile, a loopback redirect on the desktop) and
+/// keeps the session in secure storage.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum AuthOperation {
+    /// The stored session, if any.
+    Load,
+    SignIn {
+        issuer: String,
+        client_id: String,
+        /// Empty on the desktop: the runtime picks its loopback port.
+        redirect_uri: String,
+        scopes: Vec<String>,
+    },
+    /// Persist a refreshed session.
+    Store {
+        session: AuthSession,
+    },
+    SignOut,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AuthSession {
+    pub issuer: String,
+    pub client_id: String,
+    pub token_endpoint: String,
+    pub access_token: String,
+    pub refresh_token: String,
+    /// Unix ms.
+    pub expires_at: i64,
+    pub subject: String,
+    pub username: String,
+    pub email: String,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum AuthResult {
+    Session { session: AuthSession },
+    None,
+    Done,
+    Cancelled,
+    Error { message: String },
+}
+
+impl Operation for AuthOperation {
+    type Output = AuthResult;
+}
+
+// ───────────────────────────── Platform (shell) ─────────────────────────────
+
+/// Fire-and-forget requests to the shell.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum PlatformOperation {
+    OpenUrl {
+        url: String,
+    },
+    /// Put text on the system clipboard (copy writes the rows' titles too).
+    CopyText {
+        text: String,
+    },
+    Haptic,
+    /// Open (or re-open with a fresh token) `GET <url>` as server-sent
+    /// events with this bearer, and send `AppEvent::ServerHint` per event.
+    /// Mobile shells listen only in the foreground.
+    ListenEvents {
+        url: String,
+        bearer: String,
+    },
+    StopEvents,
+    /// The quick-add popup finished: the shell may close.
+    CloseWindow,
+}
+
+impl Operation for PlatformOperation {
+    type Output = ();
+}
+
+// ───────────────────────────── Widgets (shell) ─────────────────────────────
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum WidgetsOperation {
+    Update { today: TodayWidgetVm },
+}
+
+impl Operation for WidgetsOperation {
+    type Output = ();
 }

@@ -1,34 +1,495 @@
-//! View models (M0 spike contract). Shell-visible types use only structs,
-//! enums, `Vec`, `Option`, strings, integers and booleans (facet's Kotlin and
-//! Swift generators handle those).
+//! View models (ADR 0003 §View models). Everything is pre-formatted: labels,
+//! dates, counts, colours (preset keys or `#rrggbb`), enabled flags. Shells
+//! lay them out (TUI/GUI: sources | plan | detail panes; mobile: Plan and
+//! Sources destinations, the plan as one list with sticky day headers) and
+//! never decide what to show. Shell-visible types use only structs, enums,
+//! `Vec`, `Option`, strings, integers and booleans.
+//!
+//! Every screen's view model is snapshot-tested with insta and exported to
+//! `fixtures/viewmodels/<screen>__<case>.json`; the shells' screenshot tests
+//! render those fixtures (PLAN §6, fixture contract).
 
 use facet::Facet;
 use serde::{Deserialize, Serialize};
 
-use crate::event::ListId;
+use crate::event::{CommandId, ListRef, MobileTab, PlanMode, RowRef, Source, ThemeChoice};
 
-#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ViewModel {
-    /// False until the replica is loaded.
-    pub loaded: bool,
+    pub phase: Phase,
+    pub theme: ThemeVm,
+    /// The current space and the others the user can switch to.
+    pub space: Option<SpaceVm>,
+    pub sources: SourcesVm,
+    pub plan: PlanVm,
+    /// The detail pane (`v`), or the mobile detail screen.
+    pub detail: Option<DetailVm>,
+    /// The open editor, if any: the shell shows a text field (one line or
+    /// multi-line) seeded with `text` and answers `EditEvent::Submit`.
+    pub editing: Option<EditingVm>,
+    pub dialog: Option<DialogVm>,
+    /// A full-screen view over the panes (search, trash, settings, help).
+    pub overlay: Option<OverlayVm>,
+    pub layout: LayoutVm,
+    pub selection: SelectionVm,
+    pub sync: SyncVm,
+    /// A transient message, with an undo button after destructive actions
+    /// and moves (PLAN §5: "an undo snackbar follows every destructive
+    /// action or move").
+    pub toast: Option<ToastVm>,
+    /// The Today widget's content (also sent with `Widgets::Update`).
+    pub widget: TodayWidgetVm,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum Phase {
+    /// The replica is loading.
+    Loading,
+    /// Loaded, no account and no local data: the welcome / sign-in screen.
+    Welcome,
+    Ready,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ThemeVm {
+    pub choice: ThemeChoice,
+    /// The effective theme (`System` resolved with the platform's setting).
+    pub dark: bool,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SpaceVm {
+    pub id: String,
+    pub name: String,
+    /// More than one member: assignee chips and Yours/All are shown.
+    pub shared: bool,
+    pub yours_only: bool,
+    pub others: Vec<SpaceChoiceVm>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SpaceChoiceVm {
+    pub id: String,
+    pub name: String,
+}
+
+// ───────────────────────────── rows and lists ─────────────────────────────
+
+/// One task, template, occurrence, checklist item or placeholder row.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RowVm {
+    pub row: RowRef,
+    /// Markdown inline title (shells render light inline styling).
+    pub title: String,
+    pub kind: RowKind,
+    pub done: bool,
+    pub nature: NatureVm,
+    pub assignee: Option<ChipVm>,
+    /// Where it lives, shown where the list isn't its section ("Home ›
+    /// Week"), with the project's colour and icon.
+    pub home: Option<ChipVm>,
+    /// Its day, shown where the list isn't a day ("Today", "Mon 21",
+    /// "overdue 3d").
+    pub day: Option<String>,
+    pub stashed: bool,
+    pub recurring: bool,
+    pub has_description: bool,
+    /// "2/5", if it has a checklist.
+    pub checklist: Option<String>,
+    pub focused: bool,
+    pub selected: bool,
+    /// Marked by a pending cut.
+    pub cut: bool,
+    /// Rows the user may drag (not placeholders or upcoming occurrences).
+    pub draggable: bool,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum RowKind {
+    Task,
+    Template,
+    Upcoming,
+    ChecklistItem,
+    Placeholder,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum NatureVm {
+    Red,
+    Green,
+    Unknown,
+}
+
+/// A small coloured label: an assignee (member colour, initials) or a home.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChipVm {
+    pub label: String,
+    /// One or two characters for compact display (initials or an emoji).
+    pub short: String,
+    pub color: Option<String>,
+}
+
+/// One ordered list: a section, a day, the stash, the overdue group.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ListVm {
+    pub list: ListRef,
+    pub title: String,
+    /// "3 left", "Mon 21 Dec", …
+    pub subtitle: String,
+    /// Todo rows in order, then a placeholder row when empty.
+    pub rows: Vec<RowVm>,
+    /// Done rows (most recently toggled first), shown under a fold.
+    pub done: Vec<RowVm>,
+    pub done_folded: bool,
+    /// Whether a drop on this list's header is accepted for the current
+    /// drag source kinds (shells still send every drop; the core decides).
+    pub accepts_drops: bool,
+}
+
+// ───────────────────────────── panes ─────────────────────────────
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SourcesVm {
+    /// Today, Inbox, Stash, then the project tree (depth-first).
+    pub entries: Vec<SourceEntryVm>,
+    pub selected: Source,
+    /// The selected source's content: Today = overdue group + today's list;
+    /// Inbox/Stash = one list; a project = one list per section.
     pub lists: Vec<ListVm>,
-    /// The last `CheckServer` outcome, pre-formatted ("" before any check).
-    pub server: String,
-    /// The last storage error, if any.
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SourceEntryVm {
+    pub row: RowRef,
+    pub source: Option<Source>,
+    pub title: String,
+    pub icon: String,
+    pub color: Option<String>,
+    pub depth: u32,
+    pub is_folder: bool,
+    pub expanded: bool,
+    pub has_children: bool,
+    /// Todo count ("" when zero).
+    pub count: String,
+    /// Overdue count for Today and projects ("" when zero).
+    pub overdue: String,
+    pub selected: bool,
+    pub focused: bool,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PlanVm {
+    pub mode: PlanMode,
+    /// "14 – 27 Dec 2026", or "Today, Sun 20 Dec".
+    pub title: String,
+    /// 14 days (Monday first) or 1.
+    pub days: Vec<DayVm>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct DayVm {
+    pub date: String,
+    /// "Mon 21"; mobile headers use `long_label` ("Monday, 21 December").
+    pub label: String,
+    pub long_label: String,
+    pub is_today: bool,
+    pub is_past: bool,
+    pub list: ListVm,
+    /// Upcoming recurring occurrences (greyed, read-only).
+    pub upcoming: Vec<RowVm>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct DetailVm {
+    pub row: RowRef,
+    pub kind: RowKind,
+    pub title: String,
+    /// Markdown.
+    pub description: String,
+    pub done: bool,
+    pub nature: NatureVm,
+    pub assignee: Option<ChipVm>,
+    /// "Home › Week".
+    pub home: String,
+    pub day: Option<String>,
+    pub stashed: bool,
+    /// "every week on Monday" (templates and instances).
+    pub recurrence: Option<String>,
+    pub checklist: ListVm,
+    /// "Created by Idan via Claude · 3 Dec".
+    pub created: String,
+    /// The detail's own action buttons (mobile and GUI), with enabled flags.
+    pub actions: Vec<ActionVm>,
+}
+
+/// A command offered as a button or menu item.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ActionVm {
+    pub command: CommandId,
+    pub label: String,
+    /// The default key, for menus and help ("s", "Ctrl-j").
+    pub hint: String,
+    pub enabled: bool,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct EditingVm {
+    pub kind: EditKind,
+    /// The row being edited, or where a new one will be created.
+    pub row: RowRef,
+    pub text: String,
+    pub multiline: bool,
+    pub placeholder: String,
+    /// The last submit's validation error ("Title can't be empty").
+    pub error: Option<String>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum EditKind {
+    Title,
+    Description,
+    NewTask,
+    ChecklistItem,
+    NewChecklistItem,
+    TreeTitle,
+    NewSection,
+    NewFolder,
+    NewProject,
+    /// The quick-add line (PLAN §5 syntax), with `DialogVm::Capture`'s
+    /// preview of what it will create.
+    Capture,
+}
+
+// ───────────────────────────── dialogs and overlays ─────────────────────────────
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum DialogVm {
+    /// The schedule date picker: answer with `DialogEvent::Date`.
+    Date {
+        title: String,
+        selected: Option<String>,
+        today: String,
+        /// Shortcuts shown as buttons (Today, Tomorrow, Next Monday …).
+        quick: Vec<DateChoiceVm>,
+    },
+    /// A list to choose from (project picker, action menu, assignee list,
+    /// space switcher, the mobile schedule sheet): `Choose`, `Filter`.
+    Choose {
+        title: String,
+        filter: Option<String>,
+        choices: Vec<ChoiceVm>,
+        highlighted: u32,
+    },
+    /// The repeat-rule editor: answer with `DialogEvent::Rule`.
+    Rule {
+        title: String,
+        rule: crate::event::RuleSpec,
+        /// The current rule in words, or the validation error.
+        text: String,
+        error: Option<String>,
+    },
+    /// Project title, icon, colour and default assignee.
+    Project {
+        form: crate::event::ProjectForm,
+        colors: Vec<String>,
+        members: Vec<ChoiceVm>,
+    },
+    Confirm {
+        title: String,
+        message: String,
+        confirm: String,
+        destructive: bool,
+    },
+    /// Quick-add preview of the capture being typed.
+    Capture { preview: Vec<String> },
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct DateChoiceVm {
+    pub label: String,
+    pub date: String,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChoiceVm {
+    pub label: String,
+    /// A secondary line (a project's path, a key hint).
+    pub detail: String,
+    pub icon: String,
+    pub color: Option<String>,
+    pub enabled: bool,
+    pub checked: bool,
+}
+
+// Boxing `SettingsVm` would complicate facet's generated Kotlin/Swift for
+// no gain: view models are built once per render.
+#[allow(clippy::large_enum_variant)]
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum OverlayVm {
+    Search {
+        query: String,
+        results: Vec<RowVm>,
+        /// "No matches." / "There may be more matches…".
+        note: String,
+    },
+    Trash {
+        rows: Vec<TrashRowVm>,
+        note: String,
+    },
+    Settings(SettingsVm),
+    Help {
+        groups: Vec<HelpGroupVm>,
+    },
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TrashRowVm {
+    pub row: RowRef,
+    pub title: String,
+    pub done: bool,
+    /// "Deleted 3 days ago · 27 days left".
+    pub subtitle: String,
+    pub focused: bool,
+    pub selected: bool,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct HelpGroupVm {
+    pub title: String,
+    /// The shell fills in its actual bindings from its keymap.
+    pub commands: Vec<ActionVm>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SettingsVm {
+    pub account: AccountVm,
+    pub server_url: String,
+    /// Debug builds only.
+    pub issuer: Option<String>,
+    pub space: Option<SpaceSettingsVm>,
+    pub tokens: Vec<TokenVm>,
+    /// A just-minted token, shown once with a copy button.
+    pub new_token: Option<String>,
+    pub theme: ThemeChoice,
+    pub about: String,
+    /// The last settings request's error.
     pub error: Option<String>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct ListVm {
-    pub id: ListId,
-    pub title: String,
-    pub tasks: Vec<TaskVm>,
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum AccountVm {
+    SignedOut,
+    SigningIn,
+    SignedIn {
+        name: String,
+        email: String,
+        color: Option<String>,
+    },
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct TaskVm {
-    pub id: String,
+pub struct SpaceSettingsVm {
+    pub name: String,
+    pub is_owner: bool,
+    pub members: Vec<MemberVm>,
+    pub invites: Vec<String>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct MemberVm {
+    pub user: String,
+    pub chip: ChipVm,
+    pub email: String,
+    pub is_owner: bool,
+    pub is_you: bool,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TokenVm {
+    pub agent: String,
+    pub name: String,
+    pub created: String,
+}
+
+// ───────────────────────────── chrome ─────────────────────────────
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct LayoutVm {
+    pub sources_visible: bool,
+    pub detail_visible: bool,
+    pub zen: bool,
+    pub mobile_tab: MobileTab,
+    pub select_mode: bool,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SelectionVm {
+    pub focus: Option<RowRef>,
+    /// "3 selected" ("" when none).
+    pub label: String,
+    pub count: u32,
+    /// Bulk actions offered for the selection (mobile select mode toolbar).
+    pub actions: Vec<ActionVm>,
+    /// "2 cut" / "2 copied" while the clipboard holds rows.
+    pub clipboard: Option<String>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SyncVm {
+    pub state: SyncState,
+    /// "Synced 2 min ago", "Offline · 3 changes waiting", "Sign in to sync".
+    pub label: String,
+    pub pending: u32,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum SyncState {
+    SignedOut,
+    Idle,
+    Syncing,
+    Offline,
+    Error,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ToastVm {
+    pub message: String,
+    pub undo: bool,
+    /// Increments per toast, so shells can tell a new toast from a re-render.
+    pub id: u32,
+}
+
+/// The Today widget (Android Glance interactive, iOS WidgetKit read-only).
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TodayWidgetVm {
+    /// "Today · Sun 20 Dec".
+    pub title: String,
+    pub rows: Vec<WidgetRowVm>,
+    /// "3 overdue" ("" when none).
+    pub overdue: String,
+    pub empty: String,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct WidgetRowVm {
+    pub task: String,
     pub title: String,
     pub done: bool,
-    pub focused: bool,
+    pub nature: NatureVm,
 }

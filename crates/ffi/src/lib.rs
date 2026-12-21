@@ -28,11 +28,11 @@ use crux_core::{
     render::RenderOperation,
 };
 use crux_http::protocol::HttpRequest;
-use iwilldo_core::{IWillDo, StoreOperation, StoreResult};
+use iwilldo_spike_core::{IWillDo, StoreOperation, StoreResult};
 
 use crate::worker::{AfterPanic, Worker};
 
-/// The effects a shell performs. This, not `iwilldo_core::Effect`, is what
+/// The effects a shell performs. This, not `iwilldo_spike_core::Effect`, is what
 /// gets serialized and what gets foreign types, so the Rust-handled `Store`
 /// never appears in shell code (Idid S2 gotcha 4). Each shell-bound core
 /// effect is mapped onto it explicitly in the routing closure below.
@@ -115,9 +115,9 @@ impl CoreFfi {
 
             move |effect| {
                 let to_shell = match effect {
-                    iwilldo_core::Effect::Store(request) => return store.handle(request),
-                    iwilldo_core::Effect::Render(r) => Effect::Render(r),
-                    iwilldo_core::Effect::Http(r) => Effect::Http(r),
+                    iwilldo_spike_core::Effect::Store(request) => return store.handle(request),
+                    iwilldo_spike_core::Effect::Render(r) => Effect::Render(r),
+                    iwilldo_spike_core::Effect::Http(r) => Effect::Http(r),
                 };
                 let bytes = routes
                     .serialized

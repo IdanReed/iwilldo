@@ -1,11 +1,11 @@
-//! The Rust-side handler for `iwilldo_core::Effect::Store` (the M0 spike
+//! The Rust-side handler for `iwilldo_spike_core::Effect::Store` (the M0 spike
 //! replica): one SQLite file with a `tasks` table. It runs on the store
 //! worker, which owns the connection. M1's `crates/store` (DeviceStore)
 //! replaces it behind the same worker.
 
 use std::path::Path;
 
-use iwilldo_core::{ListId, StoreOperation, StoreResult, TaskRow};
+use iwilldo_spike_core::{ListId, StoreOperation, StoreResult, TaskRow};
 use rusqlite::{Connection, params};
 
 const SCHEMA: &str = "

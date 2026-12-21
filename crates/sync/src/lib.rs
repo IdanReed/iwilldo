@@ -12,6 +12,7 @@
 //! [`Hlc::generated`] ones, whose values are deterministic; equal stamps are
 //! broken by the value anyway ([`wins`]).
 
+pub mod api;
 mod hlc;
 mod replica;
 mod validate;
