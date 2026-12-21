@@ -437,8 +437,12 @@ fn create_task_with_a_day_and_the_stash_next_to_a_row() {
     assert_eq!(stash_order(&space), ["a".to_owned(), n, "b".into()]);
 }
 
+/// Explicit first/last on a task's own day move it there, as the fork's REST
+/// `placement` does (F2: deviation sched-1 removed). Callers without a
+/// position in mind (MCP and REST without a placement) don't call
+/// `schedule` for a task already on that day.
 #[test]
-fn scheduling_keeps_a_task_on_its_day_unless_an_anchor_moves_it() {
+fn scheduling_on_its_own_day_moves_a_task_to_the_position() {
     let mut env = Env::default();
     let d = "2026-03-02";
     let mut space = tasks_in("s", &["a", "b", "c"]);
@@ -453,30 +457,30 @@ fn scheduling_keeps_a_task_on_its_day_unless_an_anchor_moves_it() {
         .unwrap(),
     );
     assert_eq!(day_order(&space, d), ["a", "b", "c"]);
-    // Already on that day: first/last don't move it (MCP schedule_tasks).
-    assert_eq!(
-        schedule(
+    // Already on that day: last and first move it (the fork's REST).
+    space.apply(
+        &schedule(
             &space,
             &mut env.ctx(),
             &ids(&["a"]),
             date(d),
-            Position::Last
+            Position::Last,
         )
         .unwrap(),
-        vec![]
     );
-    assert_eq!(
-        schedule(
+    assert_eq!(day_order(&space, d), ["b", "c", "a"]);
+    space.apply(
+        &schedule(
             &space,
             &mut env.ctx(),
-            &ids(&["c"]),
+            &ids(&["a"]),
             date(d),
-            Position::First
+            Position::First,
         )
         .unwrap(),
-        vec![]
     );
-    // An anchor does.
+    assert_eq!(day_order(&space, d), ["a", "b", "c"]);
+    // An anchor does too.
     space.apply(
         &schedule(
             &space,

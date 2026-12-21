@@ -586,9 +586,18 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
                             let date = local_date(raw).map_err(|e| entry_error(&entry, e))?;
                             let at = position(c.placement.as_ref())
                                 .map_err(|e| entry_error(&entry, e))?;
-                            let w = ops::schedule(&work.space, ctx, &[id], date, at)
-                                .map_err(|e| entry_error(&entry, e))?;
-                            work.push(w);
+                            // No placement and already on that day: it stays
+                            // where it is (the fork's MCP); an explicit one
+                            // moves it (the fork's REST).
+                            let on_day = work.space.tasks[&id]
+                                .day
+                                .as_ref()
+                                .is_some_and(|d| d.date == date);
+                            if c.placement.is_some() || !on_day {
+                                let w = ops::schedule(&work.space, ctx, &[id], date, at)
+                                    .map_err(|e| entry_error(&entry, e))?;
+                                work.push(w);
+                            }
                         }
                     }
                     match c.stash {

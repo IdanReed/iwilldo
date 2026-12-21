@@ -7,8 +7,9 @@
 //! Every created thing gets a unique title (`t12 milk`, `p3 garden`, …) so
 //! its id can be captured from the answer. Nothing generated depends on
 //! timing: at most one task changes state per call (done tasks sort by when
-//! they were toggled), and nothing is positioned with `first`/`last` on the
-//! day it is already on (deviation `sched-1`).
+//! they were toggled). Scheduling a task to the day it is already on, with
+//! `first`, `last` or no placement, is generated too (F2: no deviation any
+//! more).
 
 use serde_json::{Map, Value, json};
 
@@ -999,9 +1000,8 @@ impl Generator {
                         body["placement"] =
                             json!({"kind": "after", "anchorId": format!("${{{a}}}")})
                     }
-                    // First/last on its own day: deviation sched-1.
-                    _ if same_day => return,
                     (2, _) => body["placement"] = json!({"kind": "first"}),
+                    (3, _) if same_day => body["placement"] = json!({"kind": "last"}),
                     _ => {}
                 }
                 let path = format!(

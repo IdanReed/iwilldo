@@ -509,6 +509,11 @@ async fn schedule_task<B: Backend>(
                 Ok(at) => at,
                 Err(_) => return fail(conflict(ANCHOR)),
             };
+            // No placement and already on that day: it stays where it is;
+            // an explicit placement moves it (the fork's REST).
+            if placement.is_none() && t.day.as_ref().is_some_and(|d| d.date == date) {
+                return (Ok(t.id), Vec::new());
+            }
             match iwilldo_domain::ops::schedule(data, ctx, &[t.id], date, at) {
                 Ok(writes) => (Ok(t.id), writes),
                 Err(e) => fail(domain_answer(e)),

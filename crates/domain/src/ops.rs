@@ -585,9 +585,11 @@ pub fn toggle_done(space: &SpaceData, ctx: &mut Ctx, ids: &[Id]) -> DomainResult
         .collect())
 }
 
-/// Schedules each task to `date` at `position` (in order); a task already on
-/// `date` doesn't move unless `position` names an anchor. Keeps the stash
-/// ("scheduling never unstashes"). Done tasks may be scheduled.
+/// Schedules each task to `date` at `position` (in order), also a task
+/// already on `date` (the fork's REST: `last` on its own day moves it to the
+/// end; callers with no position in mind leave such a task alone, as MCP and
+/// REST without a placement do). Keeps the stash ("scheduling never
+/// unstashes"). Done tasks may be scheduled.
 pub fn schedule(
     space: &SpaceData,
     ctx: &mut Ctx,
@@ -602,13 +604,6 @@ pub fn schedule(
     }
     let mut batch = Batch::new(space);
     for id in batch_order(&ids, position) {
-        let on_date = batch.work.tasks[&id]
-            .day
-            .as_ref()
-            .is_some_and(|d| d.date == date);
-        if on_date && matches!(position, Position::First | Position::Last) {
-            continue;
-        }
         let to = day_index(&batch.work, id, date, position)?;
         let writes = day_writes(&batch.work, id, date, to);
         batch.push(writes);

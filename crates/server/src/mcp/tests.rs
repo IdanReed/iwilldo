@@ -831,6 +831,54 @@ async fn placement_positions_tasks_in_days_and_sections() {
     );
 }
 
+/// Scheduling to a task's own day (F2, deviation sched-1 removed): without
+/// a placement it stays where it is (the fork's MCP); the additive
+/// `placement` moves it there, as the fork's REST does.
+#[tokio::test]
+async fn scheduling_to_its_own_day_moves_it_only_with_a_placement() {
+    let m = Memory::new(today());
+    let created = ok(
+        &m,
+        "owner",
+        "create_tasks",
+        json!({"tasks": [{"title": "One"}, {"title": "Two"}]}),
+    )
+    .await;
+    let (one, two) = (id_of(&created, "One"), id_of(&created, "Two"));
+    ok(
+        &m,
+        "owner",
+        "schedule_tasks",
+        json!({"changes": [{"id": one, "date": "2026-12-07"}, {"id": two, "date": "2026-12-07"}]}),
+    )
+    .await;
+    let order = || {
+        let data = space(&m);
+        let list = iwilldo_domain::query::day_list(&data, "2026-12-07".parse().unwrap());
+        list.todo
+            .iter()
+            .map(|id| data.tasks[id].title.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(), ["One", "Two"]);
+    ok(
+        &m,
+        "owner",
+        "schedule_tasks",
+        json!({"changes": [{"id": one, "date": "2026-12-07"}]}),
+    )
+    .await;
+    assert_eq!(order(), ["One", "Two"], "no placement: stays");
+    ok(
+        &m,
+        "owner",
+        "schedule_tasks",
+        json!({"changes": [{"id": one, "date": "2026-12-07", "placement": {"kind": "last"}}]}),
+    )
+    .await;
+    assert_eq!(order(), ["Two", "One"], "last: moved");
+}
+
 #[tokio::test]
 async fn done_tasks_can_be_scheduled_but_not_moved_or_stashed() {
     let m = Memory::new(today());
