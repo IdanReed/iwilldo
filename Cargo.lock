@@ -4108,9 +4108,15 @@ dependencies = [
 name = "iwilldo-migrate"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "chrono-tz",
+ "iwilldo-domain",
+ "iwilldo-store",
+ "iwilldo-sync",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

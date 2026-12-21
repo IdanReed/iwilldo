@@ -275,7 +275,8 @@ def trpc(base: str, procedure: str, payload: Any, token: str | None = None) -> A
     doc = parse_json(body)
     if status != 200 or not isinstance(doc, dict) or "error" in doc:
         raise HarnessError(f"tRPC {procedure} failed ({status}): {short(doc)}")
-    return doc["result"]["data"]
+    # A mutation that returns nothing answers `{"result":{}}`.
+    return doc["result"].get("data")
 
 
 def rest(

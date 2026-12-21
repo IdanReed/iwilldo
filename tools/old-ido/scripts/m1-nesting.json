@@ -1,0 +1,421 @@
+{
+  "description": "M1 importer case: a seven-level tree (folders inside folders, a project inside a project, a folder inside a project), a template-only project, recurring templates of every frequency (an RRULE: prefix, BYDAY with UNTIL, BYMONTHDAY with COUNT, yearly, a BYHOUR time part, an hourly and a FREQ-less sub-daily rule) with checklists, times and durations, done, trashed and note-converted instances, trashed tasks with their day, stash and checklist, a deleted project's trashed tasks, a hard-deleted project, a lifted folder, live and trashed notes with comments, and a deleted space.",
+  "steps": [
+    {
+      "mcp": "list_projects",
+      "capture": { "inbox": "Inbox", "inbox_section": { "title": "Inbox", "nth": 2 } }
+    },
+    { "mcp": "create_folder", "args": { "title": "Life" }, "capture": { "life": "Life" } },
+    {
+      "mcp": "create_folder",
+      "args": { "title": "Areas", "parentId": "${life}" },
+      "capture": { "areas": "Areas" }
+    },
+    {
+      "mcp": "create_folder",
+      "args": { "title": "Health", "parentId": "${areas}" },
+      "capture": { "health": "Health" }
+    },
+    {
+      "mcp": "create_project",
+      "args": {
+        "title": "Fitness",
+        "icon": "💪",
+        "parentId": "${health}",
+        "sections": [
+          {
+            "title": "Plan",
+            "tasks": [
+              { "title": "Book a physio", "nature": "red", "date": "${today}" },
+              { "title": "Gym notes", "content": "Squat 3x5, then **deadlift**" },
+              { "title": "Old idea", "content": "Becomes a note, then the trash" }
+            ]
+          },
+          { "title": "Later" }
+        ]
+      },
+      "capture": {
+        "fitness": "Fitness",
+        "fitness_plan": "Plan",
+        "fitness_later": "Later",
+        "physio": "Book a physio",
+        "gym_notes": "Gym notes",
+        "old_idea": "Old idea"
+      }
+    },
+    {
+      "why": "a project nested in a project",
+      "mcp": "create_project",
+      "args": {
+        "title": "Running",
+        "icon": "🏃",
+        "parentId": "${fitness}",
+        "sections": [
+          {
+            "title": "Races",
+            "tasks": [
+              {
+                "title": "Sign up for 10k",
+                "date": "${today+3}",
+                "stash": true,
+                "checklist": ["Pick a race", "Pay the fee"]
+              },
+              { "title": "Buy gels" }
+            ]
+          }
+        ]
+      },
+      "capture": { "running": "Running", "races": "Races", "signup": "Sign up for 10k", "gels": "Buy gels" }
+    },
+    {
+      "why": "a folder nested in a project",
+      "mcp": "create_folder",
+      "args": { "title": "Gear", "parentId": "${running}" },
+      "capture": { "gear": "Gear" }
+    },
+    {
+      "why": "seven levels: Life / Areas / Health / Fitness / Running / Gear / Shoes",
+      "mcp": "create_project",
+      "args": {
+        "title": "Shoes",
+        "parentId": "${gear}",
+        "sections": [
+          {
+            "title": "Shortlist",
+            "tasks": [
+              { "title": "Try trail shoes", "date": "${today+1}", "checklist": ["Size 44"] },
+              { "title": "Return old pair", "stash": true }
+            ]
+          }
+        ]
+      },
+      "capture": { "shoes": "Shoes", "shortlist": "Shortlist", "trail": "Try trail shoes", "return_pair": "Return old pair" }
+    },
+    {
+      "why": "stays at the seventh level after Shoes is deleted",
+      "mcp": "create_project",
+      "args": {
+        "title": "Spikes",
+        "parentId": "${gear}",
+        "sections": [{ "title": "Track", "tasks": [{ "title": "Check spike length", "nature": "green" }] }]
+      },
+      "capture": { "spikes": "Spikes", "track": "Track", "spike_length": "Check spike length" }
+    },
+    {
+      "mcp": "create_project",
+      "args": {
+        "title": "Insoles",
+        "parentId": "${gear}",
+        "sections": [{ "title": "Options", "tasks": [{ "title": "Measure feet" }] }]
+      },
+      "capture": { "insoles": "Insoles", "insole_options": "Options", "measure": "Measure feet" }
+    },
+    {
+      "why": "a project that holds only templates",
+      "mcp": "create_project",
+      "args": {
+        "title": "Routines",
+        "icon": "🔁",
+        "parentId": "${life}",
+        "sections": [{ "title": "Daily" }, { "title": "Seasonal" }]
+      },
+      "capture": { "routines": "Routines", "routines_daily": "Daily", "routines_seasonal": "Seasonal" }
+    },
+    {
+      "mcp": "create_folder",
+      "args": {
+        "title": "Old stuff",
+        "parentId": "${life}",
+        "projects": [
+          { "title": "Attic", "sections": [{ "title": "Boxes", "tasks": [{ "title": "Label boxes" }] }] }
+        ]
+      },
+      "capture": { "old_stuff": "Old stuff", "attic": "Attic" }
+    },
+    {
+      "mcp": "get_project",
+      "args": { "projectId": "${attic}" },
+      "capture": { "label_boxes": "Label boxes" }
+    },
+    {
+      "why": "a custom colour",
+      "rest": "PATCH /api/v1/spaces/${space.home}/projects/${running}",
+      "body": { "color": "#1a2b3c" }
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/projects/${fitness}",
+      "body": { "color": "green", "defaultAssignee": "${user.owner}" }
+    },
+    {
+      "mcp": "create_tasks",
+      "args": {
+        "tasks": [
+          {
+            "title": "Trash me with everything",
+            "sectionId": "${fitness_later}",
+            "content": "Has a day, a time, a duration, a stash entry and a checklist",
+            "date": "${today+1}",
+            "time": "08:15",
+            "durationMinutes": 20,
+            "stash": true,
+            "checklist": ["One", "Two"]
+          },
+          { "title": "Done long ago", "sectionId": "${fitness_later}", "nature": "green" },
+          { "title": "Inbox overdue", "date": "${today-4}", "time": "21:00" },
+          {
+            "title": "Long description",
+            "content": "# Heading\n\nA paragraph with **bold**, _italic_ and a [link](https://example.test).\n\n- one\n- two\n\n```\ncode\n```"
+          }
+        ]
+      },
+      "capture": {
+        "trash_all": "Trash me with everything",
+        "done_long": "Done long ago",
+        "overdue": "Inbox overdue",
+        "long_desc": "Long description"
+      }
+    },
+    {
+      "mcp": "update_tasks",
+      "args": {
+        "updates": [
+          { "id": "${done_long}", "state": "done" },
+          { "id": "${gels}", "assignee": null, "durationMinutes": 10 },
+          { "id": "${physio}", "durationMinutes": 45 }
+        ]
+      }
+    },
+    {
+      "rest": "GET /api/v1/spaces/${space.home}/tasks/${signup}/checklist-items",
+      "capture": { "signup_first": "checklistItems.0.id" }
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/checklist-items/${signup_first}",
+      "body": { "state": "done" }
+    },
+    {
+      "why": "a daily rule written with the web app's RRULE: prefix, started before it was created",
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${routines_daily}/task-templates",
+      "body": {
+        "title": "Stretch",
+        "nature": "green",
+        "repeatRule": "RRULE:FREQ=DAILY;INTERVAL=1",
+        "repeatRuleDtStart": "${ms:today-3}",
+        "time": "07:00",
+        "durationMinutes": 15
+      },
+      "expect_status": 201,
+      "capture": { "stretch_tpl": "template.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/task-templates/${stretch_tpl}/checklist-items",
+      "body": { "content": "Hamstrings" },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/task-templates/${stretch_tpl}/checklist-items",
+      "body": { "content": "Calves", "placement": { "kind": "first" } },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${routines_daily}/task-templates",
+      "body": { "title": "Meditate", "repeatRule": "FREQ=DAILY;INTERVAL=1", "repeatRuleDtStart": "${ms:today}" },
+      "expect_status": 201,
+      "capture": { "meditate_tpl": "template.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${routines_daily}/task-templates",
+      "body": {
+        "title": "Journal",
+        "content": "A line a day",
+        "nature": "red",
+        "repeatRule": "FREQ=DAILY;INTERVAL=1",
+        "repeatRuleDtStart": "${ms:today}"
+      },
+      "expect_status": 201,
+      "capture": { "journal_tpl": "template.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${routines_daily}/task-templates",
+      "body": {
+        "title": "Strength days",
+        "repeatRule": "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20281231T000000Z",
+        "repeatRuleDtStart": "${ms:today}"
+      },
+      "expect_status": 201,
+      "capture": { "strength_tpl": "template.id" }
+    },
+    {
+      "why": "a time of day inside a daily rule (BYHOUR/BYMINUTE are cut)",
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${routines_daily}/task-templates",
+      "body": {
+        "title": "Vitamins",
+        "repeatRule": "FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=30",
+        "repeatRuleDtStart": "${ms:today}"
+      },
+      "expect_status": 201,
+      "capture": { "vitamins_tpl": "template.id" }
+    },
+    {
+      "why": "sub-daily rules are accepted by the fork's REST; IWillDo converts them (rec-4)",
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${routines_daily}/task-templates",
+      "body": {
+        "title": "Hydrate",
+        "nature": null,
+        "repeatRule": "FREQ=HOURLY;INTERVAL=2",
+        "repeatRuleDtStart": "${ms:today}"
+      },
+      "expect_status": 201,
+      "capture": { "hydrate_tpl": "template.id" }
+    },
+    {
+      "why": "no FREQ at all: the fork treats it as sub-daily",
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${routines_daily}/task-templates",
+      "body": { "title": "Freeform", "repeatRule": "INTERVAL=3", "repeatRuleDtStart": "${ms:today}" },
+      "expect_status": 201,
+      "capture": { "freeform_tpl": "template.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${routines_seasonal}/task-templates",
+      "body": {
+        "title": "Pay rent",
+        "repeatRule": "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24",
+        "repeatRuleDtStart": "${ms:today-40}",
+        "durationMinutes": 5
+      },
+      "expect_status": 201,
+      "capture": { "rent_tpl": "template.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/sections/${routines_seasonal}/task-templates",
+      "body": {
+        "title": "Birthday card",
+        "content": "For **Gran**",
+        "repeatRule": "FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5",
+        "repeatRuleDtStart": "${ms:today}",
+        "time": "10:00"
+      },
+      "expect_status": 201,
+      "capture": { "birthday_tpl": "template.id" }
+    },
+    {
+      "rest": "PATCH /api/v1/spaces/${space.home}/task-templates/${birthday_tpl}",
+      "body": { "assignee": null }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/task-templates/${birthday_tpl}/checklist-items",
+      "body": { "content": "Buy a stamp" },
+      "expect_status": 201
+    },
+    {
+      "why": "a template in an ordinary section next to tasks",
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${gels}/convert-to-template",
+      "body": { "repeatRule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=SA", "repeatRuleDtStart": "${ms:today}" },
+      "capture": { "gels_tpl": "template.id" }
+    },
+    {
+      "mcp": "get_project",
+      "args": { "projectId": "${routines}" },
+      "capture": {
+        "stretch_today": { "title": "Stretch", "nth": 2 },
+        "meditate_today": { "title": "Meditate", "nth": 2 },
+        "journal_today": { "title": "Journal", "nth": 2 }
+      },
+      "expect_text": ["- template: Stretch (", "- [ ] Stretch (", "- [ ] Meditate (", "- [ ] Journal ("]
+    },
+    {
+      "mcp": "update_tasks",
+      "args": { "updates": [{ "id": "${stretch_today}", "state": "done" }] }
+    },
+    {
+      "why": "a trashed instance keeps its deterministic id in the trash",
+      "mcp": "delete_tasks",
+      "args": { "ids": ["${meditate_today}", "${trash_all}"] }
+    },
+    {
+      "why": "converting an instance to a note tombstones its id inside the generation window",
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${journal_today}/convert-to-note",
+      "capture": { "journal_note": "note.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${gym_notes}/convert-to-note",
+      "capture": { "gym_note": "note.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/tasks/${old_idea}/convert-to-note",
+      "capture": { "old_note": "note.id" }
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/comments",
+      "body": { "parentType": "note", "parentId": "${old_note}", "content": "Still worth keeping?" },
+      "expect_status": 201
+    },
+    {
+      "rest": "POST /api/v1/spaces/${space.home}/comments",
+      "body": { "parentType": "template", "parentId": "${stretch_tpl}", "content": "Ten minutes is enough" },
+      "expect_status": 201
+    },
+    {
+      "why": "a trashed note keeps its comments until the trash is purged",
+      "rest": "DELETE /api/v1/spaces/${space.home}/notes/${old_note}",
+      "expect_status": 204
+    },
+    {
+      "why": "a deleted project's tasks go to the trash, holding a section that no longer exists",
+      "mcp": "delete_projects",
+      "args": { "ids": ["${shoes}"] }
+    },
+    {
+      "why": "a template-only project can't be deleted",
+      "mcp": "delete_projects",
+      "args": { "ids": ["${routines}"] },
+      "expect": "error"
+    },
+    {
+      "why": "REST deletes a project's tasks outright (no trash)",
+      "rest": "DELETE /api/v1/spaces/${space.home}/projects/${insoles}",
+      "expect_status": 204
+    },
+    {
+      "why": "deleting a folder lifts its children",
+      "mcp": "delete_folders",
+      "args": { "ids": ["${old_stuff}"] }
+    },
+    {
+      "mcp": "schedule_tasks",
+      "args": {
+        "changes": [
+          { "id": "${overdue}", "stash": true },
+          { "id": "${label_boxes}", "date": "${today+2}", "time": "11:45" }
+        ]
+      }
+    },
+    {
+      "as": "partner",
+      "mcp": "create_project",
+      "args": {
+        "spaceId": "${space.studio}",
+        "title": "Doomed",
+        "sections": [{ "title": "Now", "tasks": [{ "title": "Lost with the space", "date": "${today}" }] }]
+      }
+    },
+    {
+      "why": "a deleted space keeps its file and its registry row (deletedAt)",
+      "as": "partner",
+      "rest": "DELETE /api/v1/spaces/${space.studio}?action=delete",
+      "expect_status": 204
+    },
+    { "restart": true },
+    { "mcp": "list_projects" },
+    { "mcp": "get_project", "args": { "projectId": "${fitness}" } },
+    { "mcp": "get_project", "args": { "projectId": "${running}" } },
+    { "mcp": "get_project", "args": { "projectId": "${routines}" } },
+    { "mcp": "get_project", "args": { "projectId": "${attic}" } },
+    { "mcp": "get_project", "args": { "projectId": "${inbox}" } },
+    { "mcp": "get_agenda", "args": { "from": "${today-5}", "to": "${today+5}", "includeDone": true } },
+    {
+      "mcp": "get_items",
+      "args": { "ids": ["${stretch_tpl}", "${hydrate_tpl}", "${signup}", "${trash_all}", "${gym_note}"] }
+    }
+  ]
+}

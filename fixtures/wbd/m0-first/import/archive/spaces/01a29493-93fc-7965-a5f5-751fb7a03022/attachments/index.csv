@@ -1,0 +1,2 @@
+attachment_id,name,mime_type,size,sha256,created_at,created_by,link,parent_type,parent_id,parent_title,file,file_status
+d1546548-8c47-46ea-ab25-add1475b86c3,receipt.txt,text/plain,28,f3b7d8a04f7a2eac01e5a4259a1fbac4302ac3f02319521855107f60905aa10b,2026-12-20 17:50 UTC,Olive <owner@example.test>,item,task,01a29493-95a8-75cb-9fa2-ab172598faf5,Buy milk,files/d1546548-8c47-46ea-ab25-add1475b86c3/receipt.txt,ok

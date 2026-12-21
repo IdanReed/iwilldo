@@ -1,0 +1,184 @@
+{
+  "import": {
+    "time": "2026-12-22 09:00 UTC",
+    "now_ms": 1797930000000,
+    "time_zone": "UTC",
+    "node": "0069646f2d776264"
+  },
+  "imported": {
+    "users": 4,
+    "users_with_subject": 0,
+    "spaces": 1,
+    "members": 4,
+    "agents": 3,
+    "agents_revoked": 1,
+    "agent_tokens": 2,
+    "changes": 448,
+    "folders": 4,
+    "projects": 6,
+    "sections": 8,
+    "tasks": 14,
+    "tasks_done": 2,
+    "tasks_trashed": 3,
+    "tasks_scheduled": 10,
+    "tasks_stashed": 4,
+    "instances": 4,
+    "checklist_items": 8,
+    "checklist_items_trashed": 3,
+    "templates": 10,
+    "instance_tombstones": 0,
+    "orphan_entries": 0,
+    "orphan_checklist_items": 0
+  },
+  "spaces": [
+    {
+      "id": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+      "name": "Home",
+      "owner": "01a29710-81df-7213-858f-7cb307488070",
+      "members": 4,
+      "changes": 448,
+      "folders": 4,
+      "projects": 6,
+      "sections": 8,
+      "tasks": 14,
+      "tasks_done": 2,
+      "tasks_trashed": 3,
+      "tasks_scheduled": 10,
+      "tasks_stashed": 4,
+      "instances": 4,
+      "checklist_items": 8,
+      "checklist_items_trashed": 3,
+      "templates": 10,
+      "instance_tombstones": 0,
+      "orphan_entries": 0,
+      "orphan_checklist_items": 0
+    }
+  ],
+  "archived": {
+    "notes": 2,
+    "trashed_notes": 1,
+    "comments": 2,
+    "attachments": 0,
+    "attachment_links": 0,
+    "attachment_bytes": 0,
+    "attachment_problems": [],
+    "mindmaps": 0,
+    "mindmap_nodes": 0,
+    "times": 9
+  },
+  "converted": {
+    "roles": {
+      "admin → member": 1,
+      "editor → member": 1,
+      "viewer → member": 1
+    },
+    "rules": [
+      {
+        "space": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+        "template": "01a29710-84cd-7dfa-bd01-7e6f1f9d086e",
+        "title": "Vitamins",
+        "from": "FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=30",
+        "to": "FREQ=DAILY;INTERVAL=1",
+        "reason": "time of day (BYHOUR/BYMINUTE/BYSECOND) dropped"
+      },
+      {
+        "space": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+        "template": "01a29710-84d0-7ca2-a1c2-5f158ac9d7d0",
+        "title": "Hydrate",
+        "from": "FREQ=HOURLY;INTERVAL=2",
+        "to": "FREQ=DAILY;INTERVAL=1",
+        "reason": "sub-daily rule (times are cut): every day instead"
+      },
+      {
+        "space": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+        "template": "01a29710-84d2-7569-85d1-f095bc38c9bd",
+        "title": "Freeform",
+        "from": "INTERVAL=3",
+        "to": "FREQ=DAILY;INTERVAL=1",
+        "reason": "sub-daily rule (times are cut): every day instead"
+      }
+    ],
+    "rehomed": [
+      {
+        "space": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+        "id": "01a29710-842a-70cd-a5f0-54b15266bb91",
+        "title": "Try trail shoes",
+        "from_section": "01a29710-8429-7a02-903c-4af4f6808d36",
+        "trashed": true
+      },
+      {
+        "space": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+        "id": "01a29710-842e-7ed4-8a6c-a8f99d3ec76a",
+        "title": "Return old pair",
+        "from_section": "01a29710-8429-7a02-903c-4af4f6808d36",
+        "trashed": true
+      }
+    ],
+    "truncated": [],
+    "legacy_migrations": []
+  },
+  "skipped": {
+    "deleted_spaces": [
+      {
+        "id": "01a29710-8371-7cf3-891e-01daa5da2a79",
+        "name": "(name not kept)",
+        "owner": "01a29710-821b-7312-a564-c4039e4344c7",
+        "deleted_at": 1797830772077,
+        "tasks": 1,
+        "trashed": 0
+      }
+    ],
+    "plain_tokens": [
+      {
+        "user": "01a29710-81df-7213-858f-7cb307488070",
+        "email": "owner@example.test",
+        "tokens": 1
+      },
+      {
+        "user": "01a29710-821b-7312-a564-c4039e4344c7",
+        "email": "partner@example.test",
+        "tokens": 1
+      },
+      {
+        "user": "01a29710-8253-7543-bc65-f96bd04538f7",
+        "email": "helper@example.test",
+        "tokens": 1
+      },
+      {
+        "user": "01a29710-8287-76dd-a90b-3585cc540254",
+        "email": "guest@example.test",
+        "tokens": 1
+      }
+    ],
+    "revoked_agent_tokens": 0,
+    "invites": [
+      {
+        "space": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+        "email": "pending@example.test",
+        "role": "editor",
+        "accepted": false,
+        "expired": false
+      }
+    ],
+    "stale_trash": [
+      {
+        "space": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+        "id": "569cfb18-c424-5360-8eb1-18c11bc12254",
+        "title": "Meditate",
+        "trashed_at": 1797830771954
+      }
+    ],
+    "tables": {},
+    "preset_backgrounds": 1,
+    "dropped": {
+      "agent_profiles (agents come from the main database)": 1,
+      "derived indexes and counts (recomputed)": 74,
+      "member_profiles (names and colours come from the accounts, profile-1)": 4,
+      "rows with Yjs documents (titleDoc/contentDoc; their Markdown text is kept)": 2,
+      "storage migration markers": 9,
+      "sync logs and state (IWillDo syncs its own)": 254,
+      "users.password (IWillDo has no passwords)": 4
+    }
+  },
+  "warnings": []
+}

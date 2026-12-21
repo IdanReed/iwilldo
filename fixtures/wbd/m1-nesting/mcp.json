@@ -1,0 +1,1836 @@
+{
+  "format": "old-ido-transcript/1",
+  "script": "m1-nesting",
+  "description": "M1 importer case: a seven-level tree (folders inside folders, a project inside a project, a folder inside a project), a template-only project, recurring templates of every frequency (an RRULE: prefix, BYDAY with UNTIL, BYMONTHDAY with COUNT, yearly, a BYHOUR time part, an hourly and a FREQ-less sub-daily rule) with checklists, times and durations, done, trashed and note-converted instances, trashed tasks with their day, stash and checklist, a deleted project's trashed tasks, a hard-deleted project, a lifted folder, live and trashed notes with comments, and a deleted space.",
+  "image": "ghcr.io/idanreed/ido:0.17.0-3@sha256:cb547657f5759c6f52d34353251f58dfd99f650737bb00e2c8200d0f4ad032ac",
+  "today": "2026-12-21",
+  "identities": {
+    "users": {
+      "owner": {
+        "id": "01a29710-81df-7213-858f-7cb307488070",
+        "email": "owner@example.test",
+        "name": "Olive",
+        "color": "teal",
+        "agent": {
+          "id": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+          "name": "Claude"
+        }
+      },
+      "partner": {
+        "id": "01a29710-821b-7312-a564-c4039e4344c7",
+        "email": "partner@example.test",
+        "name": "Pat",
+        "color": "orange",
+        "agent": {
+          "id": "01a29710-821d-7ac1-a025-fdc003f0c62a",
+          "name": "Codex"
+        }
+      },
+      "helper": {
+        "id": "01a29710-8253-7543-bc65-f96bd04538f7",
+        "email": "helper@example.test",
+        "name": "Hal",
+        "color": null
+      },
+      "guest": {
+        "id": "01a29710-8287-76dd-a90b-3585cc540254",
+        "email": "guest@example.test",
+        "name": "Gus",
+        "color": "purple"
+      }
+    },
+    "retired_agents": [
+      {
+        "user": "owner",
+        "id": "01a29710-8289-7a6f-b8e6-387a20dca7e3",
+        "name": "Retired bot"
+      }
+    ],
+    "spaces": {
+      "home": {
+        "id": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+        "name": "Home",
+        "owner": "owner",
+        "members": {
+          "owner": "owner",
+          "partner": "editor",
+          "helper": "admin",
+          "guest": "viewer"
+        },
+        "pending_invites": [
+          "pending@example.test"
+        ]
+      },
+      "studio": {
+        "id": "01a29710-8371-7cf3-891e-01daa5da2a79",
+        "name": "Studio",
+        "owner": "partner",
+        "members": {
+          "partner": "owner"
+        },
+        "pending_invites": []
+      }
+    }
+  },
+  "vars": {
+    "user.owner": "01a29710-81df-7213-858f-7cb307488070",
+    "email.owner": "owner@example.test",
+    "agent.owner": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+    "user.partner": "01a29710-821b-7312-a564-c4039e4344c7",
+    "email.partner": "partner@example.test",
+    "agent.partner": "01a29710-821d-7ac1-a025-fdc003f0c62a",
+    "user.helper": "01a29710-8253-7543-bc65-f96bd04538f7",
+    "email.helper": "helper@example.test",
+    "user.guest": "01a29710-8287-76dd-a90b-3585cc540254",
+    "email.guest": "guest@example.test",
+    "space.home": "01a29710-82b1-7b64-96e7-e7f98568fee5",
+    "space.studio": "01a29710-8371-7cf3-891e-01daa5da2a79",
+    "retired.owner": "01a29710-8289-7a6f-b8e6-387a20dca7e3",
+    "inbox": "2b643629-ee5a-55e5-9bde-47ec36059b77",
+    "inbox_section": "d172899c-7f0a-59eb-9a02-98d3f02e37e6",
+    "life": "01a29710-83dd-7e3a-bbc0-1e10f656c7d9",
+    "areas": "01a29710-83e1-72d0-8698-437720e3f8ff",
+    "health": "01a29710-83e5-7aba-82b9-5ffc5cc299f9",
+    "fitness": "01a29710-83ea-7383-b7ae-c1c2992511fe",
+    "fitness_plan": "01a29710-83f0-75df-92e8-cf37f4899e24",
+    "fitness_later": "01a29710-8404-71b0-981d-378adee634bf",
+    "physio": "01a29710-83f2-7c32-a7db-4879ee587ac1",
+    "gym_notes": "01a29710-83fe-7dc5-9940-4f898803111b",
+    "old_idea": "01a29710-8402-7a7c-bf11-0eed90ef68e6",
+    "running": "01a29710-840e-751e-8f26-ad2746e3fdb5",
+    "races": "01a29710-8412-7b4b-b99a-4a5c3dd988f6",
+    "signup": "01a29710-8413-7e8a-be03-9cbd9335c245",
+    "gels": "01a29710-8419-7b4f-8fa1-ee9f0a13abc3",
+    "gear": "01a29710-8421-7e90-82a7-0fa6338f3e10",
+    "shoes": "01a29710-8426-7f77-bc93-d2acb3cefb93",
+    "shortlist": "01a29710-8429-7a02-903c-4af4f6808d36",
+    "trail": "01a29710-842a-70cd-a5f0-54b15266bb91",
+    "return_pair": "01a29710-842e-7ed4-8a6c-a8f99d3ec76a",
+    "spikes": "01a29710-8436-7cf3-ae94-1d791a42b608",
+    "track": "01a29710-843a-7e55-ac9d-de591bc53d2e",
+    "spike_length": "01a29710-843b-7714-8da3-933747b42478",
+    "insoles": "01a29710-843f-7835-a62b-5ff1b4d71442",
+    "insole_options": "01a29710-8442-7669-a2d4-b63ee5fa2cc9",
+    "measure": "01a29710-8443-7fdc-b1ee-9332a8b5505a",
+    "routines": "01a29710-8447-77dc-9957-367342a4e8f3",
+    "routines_daily": "01a29710-844b-7ae1-b18e-0a2224ab6c8d",
+    "routines_seasonal": "01a29710-844c-7a92-a098-928830c1d90c",
+    "old_stuff": "01a29710-8452-7ba3-b6a8-76741856ae6c",
+    "attic": "01a29710-8453-7296-b08a-a010a0a4ec80",
+    "label_boxes": "01a29710-8457-70ee-bba4-84c8263db363",
+    "trash_all": "01a29710-8469-7555-b734-98ca44cd5cce",
+    "done_long": "01a29710-8470-77f2-8922-62cf871afe3b",
+    "overdue": "01a29710-8472-7327-88c1-d50a65e87854",
+    "long_desc": "01a29710-8475-7bca-9f8e-a263b49e1af8",
+    "signup_first": "01a29710-8418-75ef-a7c3-cd4f7c474f84",
+    "stretch_tpl": "01a29710-84a6-7d6a-ac67-a5ada55ffec2",
+    "meditate_tpl": "01a29710-84b8-7ac7-b9d9-d7587fa896a7",
+    "journal_tpl": "01a29710-84bf-75b9-a04c-fd385592f510",
+    "strength_tpl": "01a29710-84c7-70e4-9a49-579b30d72102",
+    "vitamins_tpl": "01a29710-84cd-7dfa-bd01-7e6f1f9d086e",
+    "hydrate_tpl": "01a29710-84d0-7ca2-a1c2-5f158ac9d7d0",
+    "freeform_tpl": "01a29710-84d2-7569-85d1-f095bc38c9bd",
+    "rent_tpl": "01a29710-84d5-7df4-96f5-2ead3b9e0264",
+    "birthday_tpl": "01a29710-84d9-7829-b0d4-308d33c19eff",
+    "gels_tpl": "01a29710-84e1-7a02-a268-9e23b40c5e53",
+    "stretch_today": "fc3b74d0-1d4c-51d6-8aff-c2b98be897b8",
+    "meditate_today": "569cfb18-c424-5360-8eb1-18c11bc12254",
+    "journal_today": "85b32f20-e4d0-5901-b744-cde4cf5fd36f",
+    "journal_note": "01a29710-8501-7c3f-90b8-18d5dd50e321",
+    "gym_note": "01a29710-8507-777b-8201-7e23b9003fbd",
+    "old_note": "01a29710-850a-7227-a9da-f2908a15dbcf"
+  },
+  "summary": {
+    "steps": 58,
+    "mcp_calls": 31,
+    "rest_calls": 26,
+    "trpc_calls": 0,
+    "rpc_calls": 0,
+    "expected_errors": 1,
+    "complete": true
+  },
+  "steps": [
+    {
+      "n": 1,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "list_projects",
+      "args": {},
+      "status": 200,
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (2b643629-ee5a-55e5-9bde-47ec36059b77) [inbox] · 0 todo\n  - section: Inbox (d172899c-7f0a-59eb-9a02-98d3f02e37e6) · 0",
+      "normalized": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0"
+    },
+    {
+      "n": 2,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_folder",
+      "args": {
+        "title": "Life"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created folder:\nFolders and projects (todo counts):\n- Inbox (2b643629-ee5a-55e5-9bde-47ec36059b77) [inbox] · 0 todo\n  - section: Inbox (d172899c-7f0a-59eb-9a02-98d3f02e37e6) · 0\n- folder: Life (01a29710-83dd-7e3a-bbc0-1e10f656c7d9)",
+      "normalized": "Created folder:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0\n- folder: Life (<life>)"
+    },
+    {
+      "n": 3,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_folder",
+      "args": {
+        "title": "Areas",
+        "parentId": "01a29710-83dd-7e3a-bbc0-1e10f656c7d9"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created folder:\nFolders and projects (todo counts):\n- Inbox (2b643629-ee5a-55e5-9bde-47ec36059b77) [inbox] · 0 todo\n  - section: Inbox (d172899c-7f0a-59eb-9a02-98d3f02e37e6) · 0\n- folder: Life (01a29710-83dd-7e3a-bbc0-1e10f656c7d9)\n  - folder: Areas (01a29710-83e1-72d0-8698-437720e3f8ff)",
+      "normalized": "Created folder:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0\n- folder: Life (<life>)\n  - folder: Areas (<areas>)"
+    },
+    {
+      "n": 4,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_folder",
+      "args": {
+        "title": "Health",
+        "parentId": "01a29710-83e1-72d0-8698-437720e3f8ff"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created folder:\nFolders and projects (todo counts):\n- Inbox (2b643629-ee5a-55e5-9bde-47ec36059b77) [inbox] · 0 todo\n  - section: Inbox (d172899c-7f0a-59eb-9a02-98d3f02e37e6) · 0\n- folder: Life (01a29710-83dd-7e3a-bbc0-1e10f656c7d9)\n  - folder: Areas (01a29710-83e1-72d0-8698-437720e3f8ff)\n    - folder: Health (01a29710-83e5-7aba-82b9-5ffc5cc299f9)",
+      "normalized": "Created folder:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0\n- folder: Life (<life>)\n  - folder: Areas (<areas>)\n    - folder: Health (<health>)"
+    },
+    {
+      "n": 5,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "title": "Fitness",
+        "icon": "💪",
+        "parentId": "01a29710-83e5-7aba-82b9-5ffc5cc299f9",
+        "sections": [
+          {
+            "title": "Plan",
+            "tasks": [
+              {
+                "title": "Book a physio",
+                "nature": "red",
+                "date": "2026-12-21"
+              },
+              {
+                "title": "Gym notes",
+                "content": "Squat 3x5, then **deadlift**"
+              },
+              {
+                "title": "Old idea",
+                "content": "Becomes a note, then the trash"
+              }
+            ]
+          },
+          {
+            "title": "Later"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Fitness (01a29710-83ea-7383-b7ae-c1c2992511fe)\n## Plan (01a29710-83f0-75df-92e8-cf37f4899e24) · 3 items\n- [ ] Book a physio (01a29710-83f2-7c32-a7db-4879ee587ac1) · 2026-12-21 · red\n- [ ] Gym notes (01a29710-83fe-7dc5-9940-4f898803111b)\n- [ ] Old idea (01a29710-8402-7a7c-bf11-0eed90ef68e6)\n## Later (01a29710-8404-71b0-981d-378adee634bf) · 0 items",
+      "normalized": "Created project:\n# Fitness (<fitness>)\n## Plan (<fitness_plan>) · 3 items\n- [ ] Book a physio (<physio>) · <today> · red\n- [ ] Gym notes (<gym_notes>)\n- [ ] Old idea (<old_idea>)\n## Later (<fitness_later>) · 0 items"
+    },
+    {
+      "n": 6,
+      "kind": "mcp",
+      "why": "a project nested in a project",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "title": "Running",
+        "icon": "🏃",
+        "parentId": "01a29710-83ea-7383-b7ae-c1c2992511fe",
+        "sections": [
+          {
+            "title": "Races",
+            "tasks": [
+              {
+                "title": "Sign up for 10k",
+                "date": "2026-12-24",
+                "stash": true,
+                "checklist": [
+                  "Pick a race",
+                  "Pay the fee"
+                ]
+              },
+              {
+                "title": "Buy gels"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Running (01a29710-840e-751e-8f26-ad2746e3fdb5)\n## Races (01a29710-8412-7b4b-b99a-4a5c3dd988f6) · 2 items\n- [ ] Sign up for 10k (01a29710-8413-7e8a-be03-9cbd9335c245) · 2026-12-24 · stash · checklist 0/2\n- [ ] Buy gels (01a29710-8419-7b4f-8fa1-ee9f0a13abc3)",
+      "normalized": "Created project:\n# Running (<running>)\n## Races (<races>) · 2 items\n- [ ] Sign up for 10k (<signup>) · <today+3> · stash · checklist 0/2\n- [ ] Buy gels (<gels>)"
+    },
+    {
+      "n": 7,
+      "kind": "mcp",
+      "why": "a folder nested in a project",
+      "as": "owner",
+      "tool": "create_folder",
+      "args": {
+        "title": "Gear",
+        "parentId": "01a29710-840e-751e-8f26-ad2746e3fdb5"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created folder:\nFolders and projects (todo counts):\n- Inbox (2b643629-ee5a-55e5-9bde-47ec36059b77) [inbox] · 0 todo\n  - section: Inbox (d172899c-7f0a-59eb-9a02-98d3f02e37e6) · 0\n- folder: Life (01a29710-83dd-7e3a-bbc0-1e10f656c7d9)\n  - folder: Areas (01a29710-83e1-72d0-8698-437720e3f8ff)\n    - folder: Health (01a29710-83e5-7aba-82b9-5ffc5cc299f9)\n      - Fitness (01a29710-83ea-7383-b7ae-c1c2992511fe) · 3 todo\n        - section: Plan (01a29710-83f0-75df-92e8-cf37f4899e24) · 3\n        - section: Later (01a29710-8404-71b0-981d-378adee634bf) · 0\n        - Running (01a29710-840e-751e-8f26-ad2746e3fdb5) · 2 todo\n          - section: Races (01a29710-8412-7b4b-b99a-4a5c3dd988f6) · 2\n          - folder: Gear (01a29710-8421-7e90-82a7-0fa6338f3e10)",
+      "normalized": "Created folder:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0\n- folder: Life (<life>)\n  - folder: Areas (<areas>)\n    - folder: Health (<health>)\n      - Fitness (<fitness>) · 3 todo\n        - section: Plan (<fitness_plan>) · 3\n        - section: Later (<fitness_later>) · 0\n        - Running (<running>) · 2 todo\n          - section: Races (<races>) · 2\n          - folder: Gear (<gear>)"
+    },
+    {
+      "n": 8,
+      "kind": "mcp",
+      "why": "seven levels: Life / Areas / Health / Fitness / Running / Gear / Shoes",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "title": "Shoes",
+        "parentId": "01a29710-8421-7e90-82a7-0fa6338f3e10",
+        "sections": [
+          {
+            "title": "Shortlist",
+            "tasks": [
+              {
+                "title": "Try trail shoes",
+                "date": "2026-12-22",
+                "checklist": [
+                  "Size 44"
+                ]
+              },
+              {
+                "title": "Return old pair",
+                "stash": true
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Shoes (01a29710-8426-7f77-bc93-d2acb3cefb93)\n## Shortlist (01a29710-8429-7a02-903c-4af4f6808d36) · 2 items\n- [ ] Try trail shoes (01a29710-842a-70cd-a5f0-54b15266bb91) · 2026-12-22 · checklist 0/1\n- [ ] Return old pair (01a29710-842e-7ed4-8a6c-a8f99d3ec76a) · stash",
+      "normalized": "Created project:\n# Shoes (<shoes>)\n## Shortlist (<shortlist>) · 2 items\n- [ ] Try trail shoes (<trail>) · <today+1> · checklist 0/1\n- [ ] Return old pair (<return_pair>) · stash"
+    },
+    {
+      "n": 9,
+      "kind": "mcp",
+      "why": "stays at the seventh level after Shoes is deleted",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "title": "Spikes",
+        "parentId": "01a29710-8421-7e90-82a7-0fa6338f3e10",
+        "sections": [
+          {
+            "title": "Track",
+            "tasks": [
+              {
+                "title": "Check spike length",
+                "nature": "green"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Spikes (01a29710-8436-7cf3-ae94-1d791a42b608)\n## Track (01a29710-843a-7e55-ac9d-de591bc53d2e) · 1 items\n- [ ] Check spike length (01a29710-843b-7714-8da3-933747b42478) · green",
+      "normalized": "Created project:\n# Spikes (<spikes>)\n## Track (<track>) · 1 items\n- [ ] Check spike length (<spike_length>) · green"
+    },
+    {
+      "n": 10,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "title": "Insoles",
+        "parentId": "01a29710-8421-7e90-82a7-0fa6338f3e10",
+        "sections": [
+          {
+            "title": "Options",
+            "tasks": [
+              {
+                "title": "Measure feet"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Insoles (01a29710-843f-7835-a62b-5ff1b4d71442)\n## Options (01a29710-8442-7669-a2d4-b63ee5fa2cc9) · 1 items\n- [ ] Measure feet (01a29710-8443-7fdc-b1ee-9332a8b5505a)",
+      "normalized": "Created project:\n# Insoles (<insoles>)\n## Options (<insole_options>) · 1 items\n- [ ] Measure feet (<measure>)"
+    },
+    {
+      "n": 11,
+      "kind": "mcp",
+      "why": "a project that holds only templates",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "title": "Routines",
+        "icon": "🔁",
+        "parentId": "01a29710-83dd-7e3a-bbc0-1e10f656c7d9",
+        "sections": [
+          {
+            "title": "Daily"
+          },
+          {
+            "title": "Seasonal"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Routines (01a29710-8447-77dc-9957-367342a4e8f3)\n## Daily (01a29710-844b-7ae1-b18e-0a2224ab6c8d) · 0 items\n## Seasonal (01a29710-844c-7a92-a098-928830c1d90c) · 0 items",
+      "normalized": "Created project:\n# Routines (<routines>)\n## Daily (<routines_daily>) · 0 items\n## Seasonal (<routines_seasonal>) · 0 items"
+    },
+    {
+      "n": 12,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_folder",
+      "args": {
+        "title": "Old stuff",
+        "parentId": "01a29710-83dd-7e3a-bbc0-1e10f656c7d9",
+        "projects": [
+          {
+            "title": "Attic",
+            "sections": [
+              {
+                "title": "Boxes",
+                "tasks": [
+                  {
+                    "title": "Label boxes"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created folder:\nFolders and projects (todo counts):\n- Inbox (2b643629-ee5a-55e5-9bde-47ec36059b77) [inbox] · 0 todo\n  - section: Inbox (d172899c-7f0a-59eb-9a02-98d3f02e37e6) · 0\n- folder: Life (01a29710-83dd-7e3a-bbc0-1e10f656c7d9)\n  - folder: Old stuff (01a29710-8452-7ba3-b6a8-76741856ae6c)\n    - Attic (01a29710-8453-7296-b08a-a010a0a4ec80) · 1 todo\n      - section: Boxes (01a29710-8456-7326-bcc0-6683db9568de) · 1\n  - Routines (01a29710-8447-77dc-9957-367342a4e8f3) · 0 todo\n    - section: Daily (01a29710-844b-7ae1-b18e-0a2224ab6c8d) · 0\n    - section: Seasonal (01a29710-844c-7a92-a098-928830c1d90c) · 0\n  - folder: Areas (01a29710-83e1-72d0-8698-437720e3f8ff)\n    - folder: Health (01a29710-83e5-7aba-82b9-5ffc5cc299f9)\n      - Fitness (01a29710-83ea-7383-b7ae-c1c2992511fe) · 3 todo\n        - section: Plan (01a29710-83f0-75df-92e8-cf37f4899e24) · 3\n        - section: Later (01a29710-8404-71b0-981d-378adee634bf) · 0\n        - Running (01a29710-840e-751e-8f26-ad2746e3fdb5) · 2 todo\n          - section: Races (01a29710-8412-7b4b-b99a-4a5c3dd988f6) · 2\n          - folder: Gear (01a29710-8421-7e90-82a7-0fa6338f3e10)\n            - Insoles (01a29710-843f-7835-a62b-5ff1b4d71442) · 1 todo\n              - section: Options (01a29710-8442-7669-a2d4-b63ee5fa2cc9) · 1\n            - Spikes (01a29710-8436-7cf3-ae94-1d791a42b608) · 1 todo\n              - section: Track (01a29710-843a-7e55-ac9d-de591bc53d2e) · 1\n            - Shoes (01a29710-8426-7f77-bc93-d2acb3cefb93) · 2 todo\n              - section: Shortlist (01a29710-8429-7a02-903c-4af4f6808d36) · 2",
+      "normalized": "Created folder:\nFolders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0\n- folder: Life (<life>)\n  - folder: Old stuff (<old_stuff>)\n    - Attic (<attic>) · 1 todo\n      - section: Boxes (<id:1>) · 1\n  - Routines (<routines>) · 0 todo\n    - section: Daily (<routines_daily>) · 0\n    - section: Seasonal (<routines_seasonal>) · 0\n  - folder: Areas (<areas>)\n    - folder: Health (<health>)\n      - Fitness (<fitness>) · 3 todo\n        - section: Plan (<fitness_plan>) · 3\n        - section: Later (<fitness_later>) · 0\n        - Running (<running>) · 2 todo\n          - section: Races (<races>) · 2\n          - folder: Gear (<gear>)\n            - Insoles (<insoles>) · 1 todo\n              - section: Options (<insole_options>) · 1\n            - Spikes (<spikes>) · 1 todo\n              - section: Track (<track>) · 1\n            - Shoes (<shoes>) · 2 todo\n              - section: Shortlist (<shortlist>) · 2"
+    },
+    {
+      "n": 13,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "01a29710-8453-7296-b08a-a010a0a4ec80"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Attic (01a29710-8453-7296-b08a-a010a0a4ec80)\n## Boxes (01a29710-8456-7326-bcc0-6683db9568de) · 1 items\n- [ ] Label boxes (01a29710-8457-70ee-bba4-84c8263db363)",
+      "normalized": "# Attic (<attic>)\n## Boxes (<id:1>) · 1 items\n- [ ] Label boxes (<label_boxes>)"
+    },
+    {
+      "n": 14,
+      "kind": "rest",
+      "why": "a custom colour",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/projects/01a29710-840e-751e-8f26-ad2746e3fdb5",
+      "status": 200,
+      "response": {
+        "project": {
+          "id": "01a29710-840e-751e-8f26-ad2746e3fdb5",
+          "title": "Running",
+          "icon": "🏃",
+          "color": "#1a2b3c",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+          "parentId": "01a29710-83ea-7383-b7ae-c1c2992511fe",
+          "createdAt": 1797830771726
+        }
+      },
+      "body": {
+        "color": "#1a2b3c"
+      },
+      "normalized": {
+        "project": {
+          "id": "<running>",
+          "title": "Running",
+          "icon": "🏃",
+          "color": "#1a2b3c",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "parentId": "<fitness>",
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 15,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/projects/01a29710-83ea-7383-b7ae-c1c2992511fe",
+      "status": 200,
+      "response": {
+        "project": {
+          "id": "01a29710-83ea-7383-b7ae-c1c2992511fe",
+          "title": "Fitness",
+          "icon": "💪",
+          "color": "green",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": "01a29710-81df-7213-858f-7cb307488070",
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+          "parentId": "01a29710-83e5-7aba-82b9-5ffc5cc299f9",
+          "createdAt": 1797830771690
+        }
+      },
+      "body": {
+        "color": "green",
+        "defaultAssignee": "01a29710-81df-7213-858f-7cb307488070"
+      },
+      "normalized": {
+        "project": {
+          "id": "<fitness>",
+          "title": "Fitness",
+          "icon": "💪",
+          "color": "green",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": "<user.owner>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "parentId": "<health>",
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 16,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_tasks",
+      "args": {
+        "tasks": [
+          {
+            "title": "Trash me with everything",
+            "sectionId": "01a29710-8404-71b0-981d-378adee634bf",
+            "content": "Has a day, a time, a duration, a stash entry and a checklist",
+            "date": "2026-12-22",
+            "time": "08:15",
+            "durationMinutes": 20,
+            "stash": true,
+            "checklist": [
+              "One",
+              "Two"
+            ]
+          },
+          {
+            "title": "Done long ago",
+            "sectionId": "01a29710-8404-71b0-981d-378adee634bf",
+            "nature": "green"
+          },
+          {
+            "title": "Inbox overdue",
+            "date": "2026-12-17",
+            "time": "21:00"
+          },
+          {
+            "title": "Long description",
+            "content": "# Heading\n\nA paragraph with **bold**, _italic_ and a [link](https://example.test).\n\n- one\n- two\n\n```\ncode\n```"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created 4 tasks:\n- [ ] Trash me with everything (01a29710-8469-7555-b734-98ca44cd5cce) · 2026-12-22 08:15 · stash · 20m · for you · checklist 0/2 · in Fitness / Later\n- [ ] Done long ago (01a29710-8470-77f2-8922-62cf871afe3b) · green · in Fitness / Later\n- [ ] Inbox overdue (01a29710-8472-7327-88c1-d50a65e87854) · 2026-12-17 21:00 · in Inbox\n- [ ] Long description (01a29710-8475-7bca-9f8e-a263b49e1af8) · in Inbox",
+      "normalized": "Created 4 tasks:\n- [ ] Trash me with everything (<trash_all>) · <today+1> 08:15 · stash · 20m · for you · checklist 0/2 · in Fitness / Later\n- [ ] Done long ago (<done_long>) · green · in Fitness / Later\n- [ ] Inbox overdue (<overdue>) · <today-4> 21:00 · in Inbox\n- [ ] Long description (<long_desc>) · in Inbox"
+    },
+    {
+      "n": 17,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "update_tasks",
+      "args": {
+        "updates": [
+          {
+            "id": "01a29710-8470-77f2-8922-62cf871afe3b",
+            "state": "done"
+          },
+          {
+            "id": "01a29710-8419-7b4f-8fa1-ee9f0a13abc3",
+            "assignee": null,
+            "durationMinutes": 10
+          },
+          {
+            "id": "01a29710-83f2-7c32-a7db-4879ee587ac1",
+            "durationMinutes": 45
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 3 tasks:\n- [x] Done long ago (01a29710-8470-77f2-8922-62cf871afe3b) · green · in Fitness / Later\n- [ ] Buy gels (01a29710-8419-7b4f-8fa1-ee9f0a13abc3) · 10m · in Running / Races\n- [ ] Book a physio (01a29710-83f2-7c32-a7db-4879ee587ac1) · 2026-12-21 · red · 45m · in Fitness / Plan",
+      "normalized": "Updated 3 tasks:\n- [x] Done long ago (<done_long>) · green · in Fitness / Later\n- [ ] Buy gels (<gels>) · 10m · in Running / Races\n- [ ] Book a physio (<physio>) · <today> · red · 45m · in Fitness / Plan"
+    },
+    {
+      "n": 18,
+      "kind": "rest",
+      "as": "owner",
+      "method": "GET",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/tasks/01a29710-8413-7e8a-be03-9cbd9335c245/checklist-items",
+      "status": 200,
+      "response": {
+        "checklistItems": [
+          {
+            "type": "checklistItem",
+            "id": "01a29710-8418-75ef-a7c3-cd4f7c474f84",
+            "parentId": "01a29710-8413-7e8a-be03-9cbd9335c245",
+            "parentType": "task",
+            "state": "todo",
+            "content": "Pick a race",
+            "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+            "createdByAgent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+            "createdAt": 1797830771736,
+            "checkedAt": null
+          },
+          {
+            "type": "checklistItem",
+            "id": "01a29710-8418-75ef-a7c3-cd502d4be1a4",
+            "parentId": "01a29710-8413-7e8a-be03-9cbd9335c245",
+            "parentType": "task",
+            "state": "todo",
+            "content": "Pay the fee",
+            "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+            "createdByAgent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+            "createdAt": 1797830771736,
+            "checkedAt": null
+          }
+        ]
+      },
+      "normalized": {
+        "checklistItems": [
+          {
+            "type": "checklistItem",
+            "id": "<signup_first>",
+            "parentId": "<signup>",
+            "parentType": "task",
+            "state": "todo",
+            "content": "Pick a race",
+            "createdBy": "<user.owner>",
+            "createdByAgent": "<agent.owner>",
+            "createdAt": "<epoch-ms>",
+            "checkedAt": null
+          },
+          {
+            "type": "checklistItem",
+            "id": "<id:2>",
+            "parentId": "<signup>",
+            "parentType": "task",
+            "state": "todo",
+            "content": "Pay the fee",
+            "createdBy": "<user.owner>",
+            "createdByAgent": "<agent.owner>",
+            "createdAt": "<epoch-ms>",
+            "checkedAt": null
+          }
+        ]
+      }
+    },
+    {
+      "n": 19,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/checklist-items/01a29710-8418-75ef-a7c3-cd4f7c474f84",
+      "status": 200,
+      "response": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "01a29710-8418-75ef-a7c3-cd4f7c474f84",
+          "parentId": "01a29710-8413-7e8a-be03-9cbd9335c245",
+          "parentType": "task",
+          "state": "done",
+          "content": "Pick a race",
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+          "createdAt": 1797830771736,
+          "checkedAt": 1797830771874
+        }
+      },
+      "body": {
+        "state": "done"
+      },
+      "normalized": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "<signup_first>",
+          "parentId": "<signup>",
+          "parentType": "task",
+          "state": "done",
+          "content": "Pick a race",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "createdAt": "<epoch-ms>",
+          "checkedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 20,
+      "kind": "rest",
+      "why": "a daily rule written with the web app's RRULE: prefix, started before it was created",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/sections/01a29710-844b-7ae1-b18e-0a2224ab6c8d/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84a6-7d6a-ac67-a5ada55ffec2",
+          "title": "Stretch",
+          "projectSectionId": "01a29710-844b-7ae1-b18e-0a2224ab6c8d",
+          "nature": "green",
+          "repeatRule": "RRULE:FREQ=DAILY;INTERVAL=1",
+          "repeatRuleDtStart": 1797552000000,
+          "time": "07:00",
+          "durationMinutes": 15,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771878,
+          "lastGeneratedAt": 1797830771878
+        }
+      },
+      "body": {
+        "title": "Stretch",
+        "nature": "green",
+        "repeatRule": "RRULE:FREQ=DAILY;INTERVAL=1",
+        "repeatRuleDtStart": 1797552000000,
+        "time": "07:00",
+        "durationMinutes": 15
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<stretch_tpl>",
+          "title": "Stretch",
+          "projectSectionId": "<routines_daily>",
+          "nature": "green",
+          "repeatRule": "RRULE:FREQ=DAILY;INTERVAL=1",
+          "repeatRuleDtStart": "<ms:today-3>",
+          "time": "07:00",
+          "durationMinutes": 15,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 21,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/task-templates/01a29710-84a6-7d6a-ac67-a5ada55ffec2/checklist-items",
+      "status": 201,
+      "response": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "01a29710-84b3-79f3-bed2-09bba5c83df2",
+          "parentId": "01a29710-84a6-7d6a-ac67-a5ada55ffec2",
+          "parentType": "template",
+          "state": "todo",
+          "content": "Hamstrings",
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771891,
+          "checkedAt": null
+        }
+      },
+      "body": {
+        "content": "Hamstrings"
+      },
+      "normalized": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "<id:3>",
+          "parentId": "<stretch_tpl>",
+          "parentType": "template",
+          "state": "todo",
+          "content": "Hamstrings",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "checkedAt": null
+        }
+      }
+    },
+    {
+      "n": 22,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/task-templates/01a29710-84a6-7d6a-ac67-a5ada55ffec2/checklist-items",
+      "status": 201,
+      "response": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "01a29710-84b6-7f5c-946e-6eee01fa9453",
+          "parentId": "01a29710-84a6-7d6a-ac67-a5ada55ffec2",
+          "parentType": "template",
+          "state": "todo",
+          "content": "Calves",
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771894,
+          "checkedAt": null
+        }
+      },
+      "body": {
+        "content": "Calves",
+        "placement": {
+          "kind": "first"
+        }
+      },
+      "normalized": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "<id:4>",
+          "parentId": "<stretch_tpl>",
+          "parentType": "template",
+          "state": "todo",
+          "content": "Calves",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "checkedAt": null
+        }
+      }
+    },
+    {
+      "n": 23,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/sections/01a29710-844b-7ae1-b18e-0a2224ab6c8d/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84b8-7ac7-b9d9-d7587fa896a7",
+          "title": "Meditate",
+          "projectSectionId": "01a29710-844b-7ae1-b18e-0a2224ab6c8d",
+          "nature": "unknown",
+          "repeatRule": "FREQ=DAILY;INTERVAL=1",
+          "repeatRuleDtStart": 1797811200000,
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771896,
+          "lastGeneratedAt": 1797830771896
+        }
+      },
+      "body": {
+        "title": "Meditate",
+        "repeatRule": "FREQ=DAILY;INTERVAL=1",
+        "repeatRuleDtStart": 1797811200000
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<meditate_tpl>",
+          "title": "Meditate",
+          "projectSectionId": "<routines_daily>",
+          "nature": "unknown",
+          "repeatRule": "FREQ=DAILY;INTERVAL=1",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 24,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/sections/01a29710-844b-7ae1-b18e-0a2224ab6c8d/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84bf-75b9-a04c-fd385592f510",
+          "title": "Journal",
+          "content": "A line a day",
+          "projectSectionId": "01a29710-844b-7ae1-b18e-0a2224ab6c8d",
+          "nature": "red",
+          "repeatRule": "FREQ=DAILY;INTERVAL=1",
+          "repeatRuleDtStart": 1797811200000,
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771903,
+          "lastGeneratedAt": 1797830771903
+        }
+      },
+      "body": {
+        "title": "Journal",
+        "content": "A line a day",
+        "nature": "red",
+        "repeatRule": "FREQ=DAILY;INTERVAL=1",
+        "repeatRuleDtStart": 1797811200000
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<journal_tpl>",
+          "title": "Journal",
+          "content": "A line a day",
+          "projectSectionId": "<routines_daily>",
+          "nature": "red",
+          "repeatRule": "FREQ=DAILY;INTERVAL=1",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 25,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/sections/01a29710-844b-7ae1-b18e-0a2224ab6c8d/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84c7-70e4-9a49-579b30d72102",
+          "title": "Strength days",
+          "projectSectionId": "01a29710-844b-7ae1-b18e-0a2224ab6c8d",
+          "nature": "unknown",
+          "repeatRule": "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20281231T000000Z",
+          "repeatRuleDtStart": 1797811200000,
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771911,
+          "lastGeneratedAt": 1797830771911
+        }
+      },
+      "body": {
+        "title": "Strength days",
+        "repeatRule": "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20281231T000000Z",
+        "repeatRuleDtStart": 1797811200000
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<strength_tpl>",
+          "title": "Strength days",
+          "projectSectionId": "<routines_daily>",
+          "nature": "unknown",
+          "repeatRule": "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20281231T000000Z",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 26,
+      "kind": "rest",
+      "why": "a time of day inside a daily rule (BYHOUR/BYMINUTE are cut)",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/sections/01a29710-844b-7ae1-b18e-0a2224ab6c8d/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84cd-7dfa-bd01-7e6f1f9d086e",
+          "title": "Vitamins",
+          "projectSectionId": "01a29710-844b-7ae1-b18e-0a2224ab6c8d",
+          "nature": "unknown",
+          "repeatRule": "FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=30",
+          "repeatRuleDtStart": 1797811200000,
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771917,
+          "lastGeneratedAt": 1797830771917
+        }
+      },
+      "body": {
+        "title": "Vitamins",
+        "repeatRule": "FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=30",
+        "repeatRuleDtStart": 1797811200000
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<vitamins_tpl>",
+          "title": "Vitamins",
+          "projectSectionId": "<routines_daily>",
+          "nature": "unknown",
+          "repeatRule": "FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=30",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 27,
+      "kind": "rest",
+      "why": "sub-daily rules are accepted by the fork's REST; IWillDo converts them (rec-4)",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/sections/01a29710-844b-7ae1-b18e-0a2224ab6c8d/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84d0-7ca2-a1c2-5f158ac9d7d0",
+          "title": "Hydrate",
+          "projectSectionId": "01a29710-844b-7ae1-b18e-0a2224ab6c8d",
+          "nature": "unknown",
+          "repeatRule": "FREQ=HOURLY;INTERVAL=2",
+          "repeatRuleDtStart": 1797811200000,
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771919,
+          "lastGeneratedAt": 1797830771919
+        }
+      },
+      "body": {
+        "title": "Hydrate",
+        "nature": null,
+        "repeatRule": "FREQ=HOURLY;INTERVAL=2",
+        "repeatRuleDtStart": 1797811200000
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<hydrate_tpl>",
+          "title": "Hydrate",
+          "projectSectionId": "<routines_daily>",
+          "nature": "unknown",
+          "repeatRule": "FREQ=HOURLY;INTERVAL=2",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 28,
+      "kind": "rest",
+      "why": "no FREQ at all: the fork treats it as sub-daily",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/sections/01a29710-844b-7ae1-b18e-0a2224ab6c8d/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84d2-7569-85d1-f095bc38c9bd",
+          "title": "Freeform",
+          "projectSectionId": "01a29710-844b-7ae1-b18e-0a2224ab6c8d",
+          "nature": "unknown",
+          "repeatRule": "INTERVAL=3",
+          "repeatRuleDtStart": 1797811200000,
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771922,
+          "lastGeneratedAt": 1797830771922
+        }
+      },
+      "body": {
+        "title": "Freeform",
+        "repeatRule": "INTERVAL=3",
+        "repeatRuleDtStart": 1797811200000
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<freeform_tpl>",
+          "title": "Freeform",
+          "projectSectionId": "<routines_daily>",
+          "nature": "unknown",
+          "repeatRule": "INTERVAL=3",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": null,
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 29,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/sections/01a29710-844c-7a92-a098-928830c1d90c/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84d5-7df4-96f5-2ead3b9e0264",
+          "title": "Pay rent",
+          "projectSectionId": "01a29710-844c-7a92-a098-928830c1d90c",
+          "nature": "unknown",
+          "repeatRule": "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24",
+          "repeatRuleDtStart": 1794355200000,
+          "time": null,
+          "durationMinutes": 5,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771924,
+          "lastGeneratedAt": 1797830771924
+        }
+      },
+      "body": {
+        "title": "Pay rent",
+        "repeatRule": "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24",
+        "repeatRuleDtStart": 1794355200000,
+        "durationMinutes": 5
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<rent_tpl>",
+          "title": "Pay rent",
+          "projectSectionId": "<routines_seasonal>",
+          "nature": "unknown",
+          "repeatRule": "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24",
+          "repeatRuleDtStart": "<ms:today-40>",
+          "time": null,
+          "durationMinutes": 5,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 30,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/sections/01a29710-844c-7a92-a098-928830c1d90c/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84d9-7829-b0d4-308d33c19eff",
+          "title": "Birthday card",
+          "content": "For **Gran**",
+          "projectSectionId": "01a29710-844c-7a92-a098-928830c1d90c",
+          "nature": "unknown",
+          "repeatRule": "FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5",
+          "repeatRuleDtStart": 1797811200000,
+          "time": "10:00",
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771929,
+          "lastGeneratedAt": 1797830771929
+        }
+      },
+      "body": {
+        "title": "Birthday card",
+        "content": "For **Gran**",
+        "repeatRule": "FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5",
+        "repeatRuleDtStart": 1797811200000,
+        "time": "10:00"
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<birthday_tpl>",
+          "title": "Birthday card",
+          "content": "For **Gran**",
+          "projectSectionId": "<routines_seasonal>",
+          "nature": "unknown",
+          "repeatRule": "FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": "10:00",
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 31,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/task-templates/01a29710-84d9-7829-b0d4-308d33c19eff",
+      "status": 200,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84d9-7829-b0d4-308d33c19eff",
+          "title": "Birthday card",
+          "content": "For **Gran**",
+          "projectSectionId": "01a29710-844c-7a92-a098-928830c1d90c",
+          "nature": "unknown",
+          "repeatRule": "FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5",
+          "repeatRuleDtStart": 1797811200000,
+          "time": "10:00",
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771929,
+          "lastGeneratedAt": 1797830771929
+        }
+      },
+      "body": {
+        "assignee": null
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<birthday_tpl>",
+          "title": "Birthday card",
+          "content": "For **Gran**",
+          "projectSectionId": "<routines_seasonal>",
+          "nature": "unknown",
+          "repeatRule": "FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": "10:00",
+          "durationMinutes": null,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 32,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/task-templates/01a29710-84d9-7829-b0d4-308d33c19eff/checklist-items",
+      "status": 201,
+      "response": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "01a29710-84df-79af-b26f-16d693a1f7ac",
+          "parentId": "01a29710-84d9-7829-b0d4-308d33c19eff",
+          "parentType": "template",
+          "state": "todo",
+          "content": "Buy a stamp",
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797830771935,
+          "checkedAt": null
+        }
+      },
+      "body": {
+        "content": "Buy a stamp"
+      },
+      "normalized": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "<id:5>",
+          "parentId": "<birthday_tpl>",
+          "parentType": "template",
+          "state": "todo",
+          "content": "Buy a stamp",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "checkedAt": null
+        }
+      }
+    },
+    {
+      "n": 33,
+      "kind": "rest",
+      "why": "a template in an ordinary section next to tasks",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/tasks/01a29710-8419-7b4f-8fa1-ee9f0a13abc3/convert-to-template",
+      "status": 200,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-84e1-7a02-a268-9e23b40c5e53",
+          "title": "Buy gels",
+          "projectSectionId": "01a29710-8412-7b4b-b99a-4a5c3dd988f6",
+          "nature": "unknown",
+          "repeatRule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=SA",
+          "repeatRuleDtStart": 1797811200000,
+          "time": null,
+          "durationMinutes": 10,
+          "assignee": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+          "createdAt": 1797830771737,
+          "lastGeneratedAt": 1797830771937
+        }
+      },
+      "body": {
+        "repeatRule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=SA",
+        "repeatRuleDtStart": 1797811200000
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<gels_tpl>",
+          "title": "Buy gels",
+          "projectSectionId": "<races>",
+          "nature": "unknown",
+          "repeatRule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=SA",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": null,
+          "durationMinutes": 10,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 34,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "01a29710-8447-77dc-9957-367342a4e8f3"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Routines (01a29710-8447-77dc-9957-367342a4e8f3)\n## Daily (01a29710-844b-7ae1-b18e-0a2224ab6c8d) · 11 items\n- template: Stretch (01a29710-84a6-7d6a-ac67-a5ada55ffec2) · repeats RRULE:FREQ=DAILY;INTERVAL=1\n- [ ] Stretch (fc3b74d0-1d4c-51d6-8aff-c2b98be897b8) · 2026-12-21 07:00 · green · 15m\n- template: Meditate (01a29710-84b8-7ac7-b9d9-d7587fa896a7) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Meditate (569cfb18-c424-5360-8eb1-18c11bc12254) · 2026-12-21\n- template: Journal (01a29710-84bf-75b9-a04c-fd385592f510) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Journal (85b32f20-e4d0-5901-b744-cde4cf5fd36f) · 2026-12-21 · red\n- template: Strength days (01a29710-84c7-70e4-9a49-579b30d72102) · repeats FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20281231T000000Z\n- [ ] Strength days (b92fd8b5-c5f9-5073-9843-7eba262f1cf7) · 2026-12-21\n- template: Vitamins (01a29710-84cd-7dfa-bd01-7e6f1f9d086e) · repeats FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=30\n- template: Hydrate (01a29710-84d0-7ca2-a1c2-5f158ac9d7d0) · repeats FREQ=HOURLY;INTERVAL=2\n- template: Freeform (01a29710-84d2-7569-85d1-f095bc38c9bd) · repeats INTERVAL=3\n## Seasonal (01a29710-844c-7a92-a098-928830c1d90c) · 2 items\n- template: Pay rent (01a29710-84d5-7df4-96f5-2ead3b9e0264) · repeats FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24\n- template: Birthday card (01a29710-84d9-7829-b0d4-308d33c19eff) · repeats FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5",
+      "normalized": "# Routines (<routines>)\n## Daily (<routines_daily>) · 11 items\n- template: Stretch (<stretch_tpl>) · repeats RRULE:FREQ=DAILY;INTERVAL=1\n- [ ] Stretch (<stretch_today>) · <today> 07:00 · green · 15m\n- template: Meditate (<meditate_tpl>) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Meditate (<meditate_today>) · <today>\n- template: Journal (<journal_tpl>) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Journal (<journal_today>) · <today> · red\n- template: Strength days (<strength_tpl>) · repeats FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20281231T000000Z\n- [ ] Strength days (<id:6>) · <today>\n- template: Vitamins (<vitamins_tpl>) · repeats FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=30\n- template: Hydrate (<hydrate_tpl>) · repeats FREQ=HOURLY;INTERVAL=2\n- template: Freeform (<freeform_tpl>) · repeats INTERVAL=3\n## Seasonal (<routines_seasonal>) · 2 items\n- template: Pay rent (<rent_tpl>) · repeats FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24\n- template: Birthday card (<birthday_tpl>) · repeats FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5"
+    },
+    {
+      "n": 35,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "update_tasks",
+      "args": {
+        "updates": [
+          {
+            "id": "fc3b74d0-1d4c-51d6-8aff-c2b98be897b8",
+            "state": "done"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 1 tasks:\n- [x] Stretch (fc3b74d0-1d4c-51d6-8aff-c2b98be897b8) · 2026-12-21 07:00 · green · 15m · in Routines / Daily",
+      "normalized": "Updated 1 tasks:\n- [x] Stretch (<stretch_today>) · <today> 07:00 · green · 15m · in Routines / Daily"
+    },
+    {
+      "n": 36,
+      "kind": "mcp",
+      "why": "a trashed instance keeps its deterministic id in the trash",
+      "as": "owner",
+      "tool": "delete_tasks",
+      "args": {
+        "ids": [
+          "569cfb18-c424-5360-8eb1-18c11bc12254",
+          "01a29710-8469-7555-b734-98ca44cd5cce"
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Moved 2 tasks to the trash.",
+      "normalized": "Moved 2 tasks to the trash."
+    },
+    {
+      "n": 37,
+      "kind": "rest",
+      "why": "converting an instance to a note tombstones its id inside the generation window",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/tasks/85b32f20-e4d0-5901-b744-cde4cf5fd36f/convert-to-note",
+      "status": 200,
+      "response": {
+        "note": {
+          "type": "note",
+          "id": "01a29710-8501-7c3f-90b8-18d5dd50e321",
+          "title": "Journal",
+          "content": "",
+          "projectSectionId": "01a29710-844b-7ae1-b18e-0a2224ab6c8d",
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": null,
+          "createdAt": 1797811200000
+        }
+      },
+      "normalized": {
+        "note": {
+          "type": "note",
+          "id": "<journal_note>",
+          "title": "Journal",
+          "content": "",
+          "projectSectionId": "<routines_daily>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<ms:today>"
+        }
+      }
+    },
+    {
+      "n": 38,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/tasks/01a29710-83fe-7dc5-9940-4f898803111b/convert-to-note",
+      "status": 200,
+      "response": {
+        "note": {
+          "type": "note",
+          "id": "01a29710-8507-777b-8201-7e23b9003fbd",
+          "title": "Gym notes",
+          "content": "Squat 3x5, then **deadlift**",
+          "projectSectionId": "01a29710-83f0-75df-92e8-cf37f4899e24",
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+          "createdAt": 1797830771710
+        }
+      },
+      "normalized": {
+        "note": {
+          "type": "note",
+          "id": "<gym_note>",
+          "title": "Gym notes",
+          "content": "Squat 3x5, then **deadlift**",
+          "projectSectionId": "<fitness_plan>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 39,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/tasks/01a29710-8402-7a7c-bf11-0eed90ef68e6/convert-to-note",
+      "status": 200,
+      "response": {
+        "note": {
+          "type": "note",
+          "id": "01a29710-850a-7227-a9da-f2908a15dbcf",
+          "title": "Old idea",
+          "content": "Becomes a note, then the trash",
+          "projectSectionId": "01a29710-83f0-75df-92e8-cf37f4899e24",
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdByAgent": "01a29710-81e7-788f-a0cb-4f3f457b7ec3",
+          "createdAt": 1797830771714
+        }
+      },
+      "normalized": {
+        "note": {
+          "type": "note",
+          "id": "<old_note>",
+          "title": "Old idea",
+          "content": "Becomes a note, then the trash",
+          "projectSectionId": "<fitness_plan>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 40,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/comments",
+      "status": 201,
+      "response": {
+        "comment": {
+          "id": "01a29710-8511-718f-a300-a16475c093b0",
+          "parentType": "note",
+          "parentId": "01a29710-850a-7227-a9da-f2908a15dbcf",
+          "content": "Still worth keeping?",
+          "replyToId": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdAt": 1797830771985,
+          "editedAt": null
+        }
+      },
+      "body": {
+        "parentType": "note",
+        "parentId": "01a29710-850a-7227-a9da-f2908a15dbcf",
+        "content": "Still worth keeping?"
+      },
+      "normalized": {
+        "comment": {
+          "id": "<id:7>",
+          "parentType": "note",
+          "parentId": "<old_note>",
+          "content": "Still worth keeping?",
+          "replyToId": null,
+          "createdBy": "<user.owner>",
+          "createdAt": "<epoch-ms>",
+          "editedAt": null
+        }
+      }
+    },
+    {
+      "n": 41,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/comments",
+      "status": 201,
+      "response": {
+        "comment": {
+          "id": "01a29710-851b-7203-aa14-029631cd8ed9",
+          "parentType": "template",
+          "parentId": "01a29710-84a6-7d6a-ac67-a5ada55ffec2",
+          "content": "Ten minutes is enough",
+          "replyToId": null,
+          "createdBy": "01a29710-81df-7213-858f-7cb307488070",
+          "createdAt": 1797830771995,
+          "editedAt": null
+        }
+      },
+      "body": {
+        "parentType": "template",
+        "parentId": "01a29710-84a6-7d6a-ac67-a5ada55ffec2",
+        "content": "Ten minutes is enough"
+      },
+      "normalized": {
+        "comment": {
+          "id": "<id:8>",
+          "parentType": "template",
+          "parentId": "<stretch_tpl>",
+          "content": "Ten minutes is enough",
+          "replyToId": null,
+          "createdBy": "<user.owner>",
+          "createdAt": "<epoch-ms>",
+          "editedAt": null
+        }
+      }
+    },
+    {
+      "n": 42,
+      "kind": "rest",
+      "why": "a trashed note keeps its comments until the trash is purged",
+      "as": "owner",
+      "method": "DELETE",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/notes/01a29710-850a-7227-a9da-f2908a15dbcf",
+      "status": 204,
+      "response": null,
+      "normalized": null
+    },
+    {
+      "n": 43,
+      "kind": "mcp",
+      "why": "a deleted project's tasks go to the trash, holding a section that no longer exists",
+      "as": "owner",
+      "tool": "delete_projects",
+      "args": {
+        "ids": [
+          "01a29710-8426-7f77-bc93-d2acb3cefb93"
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Deleted 1 projects; their tasks and notes are in the trash.",
+      "normalized": "Deleted 1 projects; their tasks and notes are in the trash."
+    },
+    {
+      "n": 44,
+      "kind": "mcp",
+      "why": "a template-only project can't be deleted",
+      "as": "owner",
+      "tool": "delete_projects",
+      "args": {
+        "ids": [
+          "01a29710-8447-77dc-9957-367342a4e8f3"
+        ]
+      },
+      "status": 200,
+      "is_error": true,
+      "text": "Nothing was applied. Entry #1: project \"Routines\" has recurring templates; delete or move them in the app first",
+      "normalized": "Nothing was applied. Entry #1: project \"Routines\" has recurring templates; delete or move them in the app first"
+    },
+    {
+      "n": 45,
+      "kind": "rest",
+      "why": "REST deletes a project's tasks outright (no trash)",
+      "as": "owner",
+      "method": "DELETE",
+      "path": "/api/v1/spaces/01a29710-82b1-7b64-96e7-e7f98568fee5/projects/01a29710-843f-7835-a62b-5ff1b4d71442",
+      "status": 204,
+      "response": null,
+      "normalized": null
+    },
+    {
+      "n": 46,
+      "kind": "mcp",
+      "why": "deleting a folder lifts its children",
+      "as": "owner",
+      "tool": "delete_folders",
+      "args": {
+        "ids": [
+          "01a29710-8452-7ba3-b6a8-76741856ae6c"
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Deleted 1 folders.",
+      "normalized": "Deleted 1 folders."
+    },
+    {
+      "n": 47,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "schedule_tasks",
+      "args": {
+        "changes": [
+          {
+            "id": "01a29710-8472-7327-88c1-d50a65e87854",
+            "stash": true
+          },
+          {
+            "id": "01a29710-8457-70ee-bba4-84c8263db363",
+            "date": "2026-12-23",
+            "time": "11:45"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Changed 2 tasks:\n- [ ] Inbox overdue (01a29710-8472-7327-88c1-d50a65e87854) · 2026-12-17 21:00 · stash · in Inbox\n- [ ] Label boxes (01a29710-8457-70ee-bba4-84c8263db363) · 2026-12-23 11:45 · in Attic / Boxes",
+      "normalized": "Changed 2 tasks:\n- [ ] Inbox overdue (<overdue>) · <today-4> 21:00 · stash · in Inbox\n- [ ] Label boxes (<label_boxes>) · <today+2> 11:45 · in Attic / Boxes"
+    },
+    {
+      "n": 48,
+      "kind": "mcp",
+      "as": "partner",
+      "tool": "create_project",
+      "args": {
+        "spaceId": "01a29710-8371-7cf3-891e-01daa5da2a79",
+        "title": "Doomed",
+        "sections": [
+          {
+            "title": "Now",
+            "tasks": [
+              {
+                "title": "Lost with the space",
+                "date": "2026-12-21"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Doomed (01a29710-8560-78a9-8f4d-f09614a072b8)\n## Now (01a29710-8563-7ab1-a38d-63e2ce16343b) · 1 items\n- [ ] Lost with the space (01a29710-8563-7ab1-a38d-63e3c332b90e) · 2026-12-21",
+      "normalized": "Created project:\n# Doomed (<id:9>)\n## Now (<id:10>) · 1 items\n- [ ] Lost with the space (<id:11>) · <today>"
+    },
+    {
+      "n": 49,
+      "kind": "rest",
+      "why": "a deleted space keeps its file and its registry row (deletedAt)",
+      "as": "partner",
+      "method": "DELETE",
+      "path": "/api/v1/spaces/01a29710-8371-7cf3-891e-01daa5da2a79?action=delete",
+      "status": 204,
+      "response": null,
+      "normalized": null
+    },
+    {
+      "n": 50,
+      "kind": "restart"
+    },
+    {
+      "n": 51,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "list_projects",
+      "args": {},
+      "status": 200,
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (2b643629-ee5a-55e5-9bde-47ec36059b77) [inbox] · 2 todo\n  - section: Inbox (d172899c-7f0a-59eb-9a02-98d3f02e37e6) · 2\n- folder: Life (01a29710-83dd-7e3a-bbc0-1e10f656c7d9)\n  - Attic (01a29710-8453-7296-b08a-a010a0a4ec80) · 1 todo\n    - section: Boxes (01a29710-8456-7326-bcc0-6683db9568de) · 1\n  - Routines (01a29710-8447-77dc-9957-367342a4e8f3) · 3 todo\n    - section: Daily (01a29710-844b-7ae1-b18e-0a2224ab6c8d) · 3\n    - section: Seasonal (01a29710-844c-7a92-a098-928830c1d90c) · 0\n  - folder: Areas (01a29710-83e1-72d0-8698-437720e3f8ff)\n    - folder: Health (01a29710-83e5-7aba-82b9-5ffc5cc299f9)\n      - Fitness (01a29710-83ea-7383-b7ae-c1c2992511fe) · 1 todo\n        - section: Plan (01a29710-83f0-75df-92e8-cf37f4899e24) · 1\n        - section: Later (01a29710-8404-71b0-981d-378adee634bf) · 0\n        - Running (01a29710-840e-751e-8f26-ad2746e3fdb5) · 1 todo\n          - section: Races (01a29710-8412-7b4b-b99a-4a5c3dd988f6) · 1\n          - folder: Gear (01a29710-8421-7e90-82a7-0fa6338f3e10)\n            - Spikes (01a29710-8436-7cf3-ae94-1d791a42b608) · 1 todo\n              - section: Track (01a29710-843a-7e55-ac9d-de591bc53d2e) · 1",
+      "normalized": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 2 todo\n  - section: Inbox (<inbox_section>) · 2\n- folder: Life (<life>)\n  - Attic (<attic>) · 1 todo\n    - section: Boxes (<id:1>) · 1\n  - Routines (<routines>) · 3 todo\n    - section: Daily (<routines_daily>) · 3\n    - section: Seasonal (<routines_seasonal>) · 0\n  - folder: Areas (<areas>)\n    - folder: Health (<health>)\n      - Fitness (<fitness>) · 1 todo\n        - section: Plan (<fitness_plan>) · 1\n        - section: Later (<fitness_later>) · 0\n        - Running (<running>) · 1 todo\n          - section: Races (<races>) · 1\n          - folder: Gear (<gear>)\n            - Spikes (<spikes>) · 1 todo\n              - section: Track (<track>) · 1"
+    },
+    {
+      "n": 52,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "01a29710-83ea-7383-b7ae-c1c2992511fe"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Fitness (01a29710-83ea-7383-b7ae-c1c2992511fe)\n## Plan (01a29710-83f0-75df-92e8-cf37f4899e24) · 2 items\n- [ ] Book a physio (01a29710-83f2-7c32-a7db-4879ee587ac1) · 2026-12-21 · red · 45m\n- note: Gym notes (01a29710-8507-777b-8201-7e23b9003fbd)\n## Later (01a29710-8404-71b0-981d-378adee634bf) · 0 items",
+      "normalized": "# Fitness (<fitness>)\n## Plan (<fitness_plan>) · 2 items\n- [ ] Book a physio (<physio>) · <today> · red · 45m\n- note: Gym notes (<gym_note>)\n## Later (<fitness_later>) · 0 items"
+    },
+    {
+      "n": 53,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "01a29710-840e-751e-8f26-ad2746e3fdb5"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Running (01a29710-840e-751e-8f26-ad2746e3fdb5)\n## Races (01a29710-8412-7b4b-b99a-4a5c3dd988f6) · 2 items\n- [ ] Sign up for 10k (01a29710-8413-7e8a-be03-9cbd9335c245) · 2026-12-24 · stash · checklist 1/2\n- template: Buy gels (01a29710-84e1-7a02-a268-9e23b40c5e53) · repeats FREQ=WEEKLY;INTERVAL=2;BYDAY=SA",
+      "normalized": "# Running (<running>)\n## Races (<races>) · 2 items\n- [ ] Sign up for 10k (<signup>) · <today+3> · stash · checklist 1/2\n- template: Buy gels (<gels_tpl>) · repeats FREQ=WEEKLY;INTERVAL=2;BYDAY=SA"
+    },
+    {
+      "n": 54,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "01a29710-8447-77dc-9957-367342a4e8f3"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Routines (01a29710-8447-77dc-9957-367342a4e8f3)\n## Daily (01a29710-844b-7ae1-b18e-0a2224ab6c8d) · 11 items\n- template: Stretch (01a29710-84a6-7d6a-ac67-a5ada55ffec2) · repeats RRULE:FREQ=DAILY;INTERVAL=1\n- template: Meditate (01a29710-84b8-7ac7-b9d9-d7587fa896a7) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Meditate (569cfb18-c424-5360-8eb1-18c11bc12254) · 2026-12-21\n- template: Journal (01a29710-84bf-75b9-a04c-fd385592f510) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Journal (85b32f20-e4d0-5901-b744-cde4cf5fd36f) · 2026-12-21 · red\n- note: Journal (01a29710-8501-7c3f-90b8-18d5dd50e321)\n- template: Strength days (01a29710-84c7-70e4-9a49-579b30d72102) · repeats FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20281231T000000Z\n- [ ] Strength days (b92fd8b5-c5f9-5073-9843-7eba262f1cf7) · 2026-12-21\n- template: Vitamins (01a29710-84cd-7dfa-bd01-7e6f1f9d086e) · repeats FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=30\n- template: Hydrate (01a29710-84d0-7ca2-a1c2-5f158ac9d7d0) · repeats FREQ=HOURLY;INTERVAL=2\n- template: Freeform (01a29710-84d2-7569-85d1-f095bc38c9bd) · repeats INTERVAL=3\n## Seasonal (01a29710-844c-7a92-a098-928830c1d90c) · 2 items\n- template: Pay rent (01a29710-84d5-7df4-96f5-2ead3b9e0264) · repeats FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24\n- template: Birthday card (01a29710-84d9-7829-b0d4-308d33c19eff) · repeats FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5",
+      "normalized": "# Routines (<routines>)\n## Daily (<routines_daily>) · 11 items\n- template: Stretch (<stretch_tpl>) · repeats RRULE:FREQ=DAILY;INTERVAL=1\n- template: Meditate (<meditate_tpl>) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Meditate (<meditate_today>) · <today>\n- template: Journal (<journal_tpl>) · repeats FREQ=DAILY;INTERVAL=1\n- [ ] Journal (<journal_today>) · <today> · red\n- note: Journal (<journal_note>)\n- template: Strength days (<strength_tpl>) · repeats FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20281231T000000Z\n- [ ] Strength days (<id:6>) · <today>\n- template: Vitamins (<vitamins_tpl>) · repeats FREQ=DAILY;INTERVAL=1;BYHOUR=9;BYMINUTE=30\n- template: Hydrate (<hydrate_tpl>) · repeats FREQ=HOURLY;INTERVAL=2\n- template: Freeform (<freeform_tpl>) · repeats INTERVAL=3\n## Seasonal (<routines_seasonal>) · 2 items\n- template: Pay rent (<rent_tpl>) · repeats FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1;COUNT=24\n- template: Birthday card (<birthday_tpl>) · repeats FREQ=YEARLY;INTERVAL=1;BYMONTH=3;BYMONTHDAY=5"
+    },
+    {
+      "n": 55,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "01a29710-8453-7296-b08a-a010a0a4ec80"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Attic (01a29710-8453-7296-b08a-a010a0a4ec80)\n## Boxes (01a29710-8456-7326-bcc0-6683db9568de) · 1 items\n- [ ] Label boxes (01a29710-8457-70ee-bba4-84c8263db363) · 2026-12-23 11:45",
+      "normalized": "# Attic (<attic>)\n## Boxes (<id:1>) · 1 items\n- [ ] Label boxes (<label_boxes>) · <today+2> 11:45"
+    },
+    {
+      "n": 56,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "projectId": "2b643629-ee5a-55e5-9bde-47ec36059b77"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Inbox (2b643629-ee5a-55e5-9bde-47ec36059b77) [inbox]\n## Inbox (d172899c-7f0a-59eb-9a02-98d3f02e37e6) · 2 items\n- [ ] Inbox overdue (01a29710-8472-7327-88c1-d50a65e87854) · 2026-12-17 21:00 · stash\n- [ ] Long description (01a29710-8475-7bca-9f8e-a263b49e1af8)",
+      "normalized": "# Inbox (<inbox>) [inbox]\n## Inbox (<inbox_section>) · 2 items\n- [ ] Inbox overdue (<overdue>) · <today-4> 21:00 · stash\n- [ ] Long description (<long_desc>)"
+    },
+    {
+      "n": 57,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_agenda",
+      "args": {
+        "from": "2026-12-16",
+        "to": "2026-12-26",
+        "includeDone": true
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "## Overdue (scheduled before 2026-12-16)\n- none\n## 2026-12-16 Wed · free\n## 2026-12-17 Thu\n- [ ] Inbox overdue (01a29710-8472-7327-88c1-d50a65e87854) · 2026-12-17 21:00 · stash · in Inbox\n## 2026-12-18 Fri · free\n## 2026-12-19 Sat · free\n## 2026-12-20 Sun · free\n## 2026-12-21 Mon\n- [ ] Journal (85b32f20-e4d0-5901-b744-cde4cf5fd36f) · 2026-12-21 · red · in Routines / Daily\n- [ ] Meditate (569cfb18-c424-5360-8eb1-18c11bc12254) · 2026-12-21 · in Routines / Daily\n- [ ] Strength days (b92fd8b5-c5f9-5073-9843-7eba262f1cf7) · 2026-12-21 · in Routines / Daily\n- [x] Stretch (fc3b74d0-1d4c-51d6-8aff-c2b98be897b8) · 2026-12-21 07:00 · green · 15m · in Routines / Daily\n- [ ] Book a physio (01a29710-83f2-7c32-a7db-4879ee587ac1) · 2026-12-21 · red · 45m · in Fitness / Plan\n## 2026-12-22 Tue · free\n## 2026-12-23 Wed\n- [ ] Label boxes (01a29710-8457-70ee-bba4-84c8263db363) · 2026-12-23 11:45 · in Attic / Boxes\n## 2026-12-24 Thu\n- [ ] Sign up for 10k (01a29710-8413-7e8a-be03-9cbd9335c245) · 2026-12-24 · stash · checklist 1/2 · in Running / Races\n## 2026-12-25 Fri · free\n## 2026-12-26 Sat · free\n## Stash\n- [ ] Sign up for 10k (01a29710-8413-7e8a-be03-9cbd9335c245) · 2026-12-24 · stash · checklist 1/2 · in Running / Races\n- [ ] Inbox overdue (01a29710-8472-7327-88c1-d50a65e87854) · 2026-12-17 21:00 · stash · in Inbox",
+      "normalized": "## Overdue (scheduled before <today-5>)\n- none\n## <today-5> <weekday> · free\n## <today-4> <weekday>\n- [ ] Inbox overdue (<overdue>) · <today-4> 21:00 · stash · in Inbox\n## <today-3> <weekday> · free\n## <today-2> <weekday> · free\n## <today-1> <weekday> · free\n## <today> <weekday>\n- [ ] Journal (<journal_today>) · <today> · red · in Routines / Daily\n- [ ] Meditate (<meditate_today>) · <today> · in Routines / Daily\n- [ ] Strength days (<id:6>) · <today> · in Routines / Daily\n- [x] Stretch (<stretch_today>) · <today> 07:00 · green · 15m · in Routines / Daily\n- [ ] Book a physio (<physio>) · <today> · red · 45m · in Fitness / Plan\n## <today+1> <weekday> · free\n## <today+2> <weekday>\n- [ ] Label boxes (<label_boxes>) · <today+2> 11:45 · in Attic / Boxes\n## <today+3> <weekday>\n- [ ] Sign up for 10k (<signup>) · <today+3> · stash · checklist 1/2 · in Running / Races\n## <today+4> <weekday> · free\n## <today+5> <weekday> · free\n## Stash\n- [ ] Sign up for 10k (<signup>) · <today+3> · stash · checklist 1/2 · in Running / Races\n- [ ] Inbox overdue (<overdue>) · <today-4> 21:00 · stash · in Inbox"
+    },
+    {
+      "n": 58,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_items",
+      "args": {
+        "ids": [
+          "01a29710-84a6-7d6a-ac67-a5ada55ffec2",
+          "01a29710-84d0-7ca2-a1c2-5f158ac9d7d0",
+          "01a29710-8413-7e8a-be03-9cbd9335c245",
+          "01a29710-8469-7555-b734-98ca44cd5cce",
+          "01a29710-8507-777b-8201-7e23b9003fbd"
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "### Recurring template: Stretch (01a29710-84a6-7d6a-ac67-a5ada55ffec2)\nrepeats RRULE:FREQ=DAILY;INTERVAL=1 at 07:00 · in Routines / Daily\nchecklist:\n- [ ] Calves (01a29710-84b6-7f5c-946e-6eee01fa9453)\n- [ ] Hamstrings (01a29710-84b3-79f3-bed2-09bba5c83df2)\ncomments:\n- comment (01a29710-851b-7203-aa14-029631cd8ed9) · 2026-12-21 05:26 UTC\n  Ten minutes is enough\n\n### Recurring template: Hydrate (01a29710-84d0-7ca2-a1c2-5f158ac9d7d0)\nrepeats FREQ=HOURLY;INTERVAL=2 · in Routines / Daily\n\n### Task\n- [ ] Sign up for 10k (01a29710-8413-7e8a-be03-9cbd9335c245) · 2026-12-24 · stash · checklist 1/2 · in Running / Races\nchecklist:\n- [ ] Pay the fee (01a29710-8418-75ef-a7c3-cd502d4be1a4)\n- [x] Pick a race (01a29710-8418-75ef-a7c3-cd4f7c474f84)\n\n### Not found: 01a29710-8469-7555-b734-98ca44cd5cce\n\n### Note: Gym notes (01a29710-8507-777b-8201-7e23b9003fbd)\nin Fitness / Plan\ncontent:\nSquat 3x5, then **deadlift**",
+      "normalized": "### Recurring template: Stretch (<stretch_tpl>)\nrepeats RRULE:FREQ=DAILY;INTERVAL=1 at 07:00 · in Routines / Daily\nchecklist:\n- [ ] Calves (<id:4>)\n- [ ] Hamstrings (<id:3>)\ncomments:\n- comment (<id:8>) · <datetime>\n  Ten minutes is enough\n\n### Recurring template: Hydrate (<hydrate_tpl>)\nrepeats FREQ=HOURLY;INTERVAL=2 · in Routines / Daily\n\n### Task\n- [ ] Sign up for 10k (<signup>) · <today+3> · stash · checklist 1/2 · in Running / Races\nchecklist:\n- [ ] Pay the fee (<id:2>)\n- [x] Pick a race (<signup_first>)\n\n### Not found: <trash_all>\n\n### Note: Gym notes (<gym_note>)\nin Fitness / Plan\ncontent:\nSquat 3x5, then **deadlift**"
+    }
+  ]
+}

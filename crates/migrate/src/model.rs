@@ -401,12 +401,15 @@ entity!(TrashedTask, "trashed_tasks", Some("trashedTask"));
 
 impl TrashedTask {
     /// Decodes the snapshot (a trashed task with its rows, or a trashed note).
+    /// Snapshots written before the fork's storage migrations get the same
+    /// rewrites as live rows ([`crate::legacy::migrate_snapshot`]).
     pub fn snapshot(&self) -> Result<TrashSnapshot, serde_json::Error> {
-        let value: serde_json::Value = serde_json::from_str(&self.snapshot)?;
+        let mut value: serde_json::Value = serde_json::from_str(&self.snapshot)?;
+        crate::legacy::migrate_snapshot(&mut value);
         if value.get("task").is_some() {
             TaskSnapshot::deserialize(&value).map(|s| TrashSnapshot::Task(Box::new(s)))
         } else {
-            NoteSnapshot::deserialize(&value).map(TrashSnapshot::Note)
+            NoteSnapshot::deserialize(&value).map(|s| TrashSnapshot::Note(Box::new(s)))
         }
     }
 }
@@ -415,8 +418,8 @@ impl TrashedTask {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TrashSnapshot {
     Task(Box<TaskSnapshot>),
-    /// Notes are cut; kept raw for the legacy archive.
-    Note(NoteSnapshot),
+    /// Notes are cut; the legacy archive keeps them.
+    Note(Box<NoteSnapshot>),
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -426,15 +429,17 @@ pub struct TaskSnapshot {
     pub checklist_items: Vec<ChecklistItem>,
     pub daily_entry: Option<DailyEntry>,
     pub stash_entry: Option<StashEntry>,
-    /// Absent in snapshots older than mindmaps; cut.
-    pub mindmap_nodes: Option<Vec<serde_json::Value>>,
+    /// The map nodes that showed the task, removed with it. Absent in
+    /// snapshots older than mindmaps; cut (archived).
+    pub mindmap_nodes: Option<Vec<MindmapNode>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NoteSnapshot {
-    pub note: serde_json::Value,
-    pub mindmap_nodes: Option<Vec<serde_json::Value>>,
+    /// Notes are cut (archived).
+    pub note: Note,
+    pub mindmap_nodes: Option<Vec<MindmapNode>>,
 }
 
 /// `member_profiles`: written by the server, keyed by user id. Note: at
@@ -463,3 +468,164 @@ pub struct AgentProfile {
     pub name: String,
 }
 entity!(AgentProfile, "agent_profiles", Some("agentProfile"));
+
+// ---------------------------------------------------------------- cut features (legacy archive)
+//
+// IWillDo drops these (PLAN.md §0); the importer writes them to the legacy
+// archive. They are decoded as strictly as the kept tables, so a field the
+// archive doesn't know about fails the import instead of vanishing.
+
+/// `notes`: a titled Markdown note in a section, next to tasks.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Note {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    pub content: Option<String>,
+    pub title_doc: Option<String>,
+    pub content_doc: Option<String>,
+    pub project_section_id: String,
+    pub order_token: String,
+    pub created_at: i64,
+    pub cover_attachment_id: Option<String>,
+    pub created_by: Option<String>,
+    pub created_by_agent: Option<String>,
+}
+entity!(Note, "notes", Some("note"));
+
+/// What a comment (or a file link) hangs off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ItemType {
+    Task,
+    Template,
+    Note,
+    MindmapNode,
+    /// A surface's background image (`item_attachments` only).
+    Background,
+    /// The files a comment's text references (`item_attachments` only).
+    Comment,
+}
+
+impl ItemType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ItemType::Task => "task",
+            ItemType::Template => "template",
+            ItemType::Note => "note",
+            ItemType::MindmapNode => "mindmapNode",
+            ItemType::Background => "background",
+            ItemType::Comment => "comment",
+        }
+    }
+}
+
+/// `comments`: a dated remark on an item; replies are one level deep.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Comment {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+    pub parent_type: ItemType,
+    pub parent_id: String,
+    pub content: String,
+    pub content_doc: Option<String>,
+    pub created_at: i64,
+    pub reply_to_id: Option<String>,
+    pub edited_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub created_by_agent: Option<String>,
+}
+entity!(Comment, "comments", Some("comment"));
+
+/// `attachments`: a file in the space's library; its bytes are in
+/// `attachments/<spaceId>/<id>` under the fork's storage directory.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Attachment {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+    pub mime_type: String,
+    pub size: i64,
+    /// Hex SHA-256 of the bytes.
+    pub sha256: String,
+    pub created_at: i64,
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+    pub created_by: Option<String>,
+    pub created_by_agent: Option<String>,
+}
+entity!(Attachment, "attachments", Some("attachment"));
+
+/// `item_attachments`: links a file to an item (or a background surface,
+/// or a comment that references it). `attachmentId` is `preset:<photo>` for
+/// the built-in backgrounds, which are not files.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ItemAttachment {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+    pub attachment_id: String,
+    pub parent_id: String,
+    pub parent_type: ItemType,
+    pub order_token: String,
+    pub created_at: i64,
+    pub panel_opacity: Option<f64>,
+}
+entity!(ItemAttachment, "item_attachments", Some("itemAttachment"));
+
+/// `mindmaps`: a map; its centre topic is the node whose id is the map's.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Mindmap {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    pub order_token: String,
+    pub created_at: i64,
+    pub created_by: Option<String>,
+    pub created_by_agent: Option<String>,
+}
+entity!(Mindmap, "mindmaps", Some("mindmap"));
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MindmapSide {
+    Left,
+    Right,
+}
+
+/// `mindmap_nodes`: a topic, or a node showing a task or a note.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MindmapNode {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+    pub mindmap_id: String,
+    /// `None` on a root: the centre topic (id = the map's) or a floating one.
+    pub parent_id: Option<String>,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    pub order_token: String,
+    pub side: MindmapSide,
+    pub task_id: Option<String>,
+    pub note_id: Option<String>,
+    pub title: String,
+    pub content: Option<String>,
+    pub title_doc: Option<String>,
+    pub content_doc: Option<String>,
+    pub cover_attachment_id: Option<String>,
+    pub collapsed: bool,
+    pub created_at: i64,
+    pub created_by: Option<String>,
+    pub created_by_agent: Option<String>,
+}
+entity!(MindmapNode, "mindmap_nodes", Some("mindmapNode"));

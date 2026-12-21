@@ -1,0 +1,4 @@
+kind,id,title,project,section,date,time,duration_minutes,rule
+task,01a29493-95be-7a9c-9078-6cf324224cf3,Stashed and scheduled,Inbox,Inbox,2026-12-24,18:00,,
+task,9597e341-da02-5da9-9181-11cd6acd61fa,Weekly review,Home chores,Month,2026-12-20,17:00,45,
+template,01a29493-963c-7ac3-9a56-8aba974e229a,Weekly review,Home chores,Month,,17:00,45,FREQ=WEEKLY;INTERVAL=1

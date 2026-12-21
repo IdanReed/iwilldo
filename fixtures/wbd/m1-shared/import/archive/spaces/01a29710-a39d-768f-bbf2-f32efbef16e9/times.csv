@@ -1,0 +1,7 @@
+kind,id,title,project,section,date,time,duration_minutes,rule
+task,01a29710-a508-7cb0-a8f0-b07aaf65e0ca,Fix the fence,House,Repairs,2026-12-24,,120,
+task,01a29710-a50c-7747-81b7-351a7e442a40,Hang shelves,House,Repairs,2026-12-22,14:00,90,
+task,01a29710-a532-7cee-86de-11269c3592fa,Pick up parcel,Errands,Week,2026-12-23,17:30,,
+task,01a29710-a537-7f0c-9305-bd31846a7f12,Milk,Groceries,Weekly,2026-12-22,08:00,,
+task,ed2c3066-995e-5e31-815e-d44b10523a4d,Check smoke alarms,House,Repairs,2026-12-21,09:00,10,
+template,01a29710-a577-71dd-a9fb-dc901faf6271,Check smoke alarms,House,Repairs,,09:00,10,FREQ=MONTHLY;INTERVAL=3

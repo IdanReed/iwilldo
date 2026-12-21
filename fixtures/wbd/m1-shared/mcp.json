@@ -1,0 +1,2231 @@
+{
+  "format": "old-ido-transcript/1",
+  "script": "m1-shared",
+  "description": "M1 importer case: a shared space worked on by four members and several agents. Extra agents (one per member, one revoked after the cast's), plain API tokens, a pending and a revoked invite, a changed role, a member who left while assigned a task, a space whose ownership moved away from its creator and was renamed, member profile changes, project default assignees, every assignee state, tasks created by members directly and through agents, comments with replies and edits on tasks, templates, notes and mindmap topics, attachments on every kind of parent (covers, a Markdown reference, an unlinked file), a mindmap with task, note, nested and floating topics, times, durations and a public link.",
+  "image": "ghcr.io/idanreed/ido:0.17.0-3@sha256:cb547657f5759c6f52d34353251f58dfd99f650737bb00e2c8200d0f4ad032ac",
+  "today": "2026-12-21",
+  "identities": {
+    "users": {
+      "owner": {
+        "id": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+        "email": "owner@example.test",
+        "name": "Olive",
+        "color": "teal",
+        "agent": {
+          "id": "01a29710-a2d3-78d5-a0da-f077dbded387",
+          "name": "Claude"
+        }
+      },
+      "partner": {
+        "id": "01a29710-a306-7a24-ba0d-404e5e8c683f",
+        "email": "partner@example.test",
+        "name": "Pat",
+        "color": "orange",
+        "agent": {
+          "id": "01a29710-a308-7574-8cd7-f79efc16a363",
+          "name": "Codex"
+        }
+      },
+      "helper": {
+        "id": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+        "email": "helper@example.test",
+        "name": "Hal",
+        "color": null
+      },
+      "guest": {
+        "id": "01a29710-a372-75ff-9c10-0bdca6b7b339",
+        "email": "guest@example.test",
+        "name": "Gus",
+        "color": "purple"
+      }
+    },
+    "retired_agents": [
+      {
+        "user": "owner",
+        "id": "01a29710-a375-7c4e-83a3-622e23e76047",
+        "name": "Retired bot"
+      }
+    ],
+    "spaces": {
+      "home": {
+        "id": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "name": "Home",
+        "owner": "owner",
+        "members": {
+          "owner": "owner",
+          "partner": "editor",
+          "helper": "admin",
+          "guest": "viewer"
+        },
+        "pending_invites": [
+          "pending@example.test"
+        ]
+      },
+      "studio": {
+        "id": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+        "name": "Studio",
+        "owner": "partner",
+        "members": {
+          "partner": "owner"
+        },
+        "pending_invites": []
+      }
+    }
+  },
+  "vars": {
+    "user.owner": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+    "email.owner": "owner@example.test",
+    "agent.owner": "01a29710-a2d3-78d5-a0da-f077dbded387",
+    "user.partner": "01a29710-a306-7a24-ba0d-404e5e8c683f",
+    "email.partner": "partner@example.test",
+    "agent.partner": "01a29710-a308-7574-8cd7-f79efc16a363",
+    "user.helper": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+    "email.helper": "helper@example.test",
+    "user.guest": "01a29710-a372-75ff-9c10-0bdca6b7b339",
+    "email.guest": "guest@example.test",
+    "space.home": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+    "space.studio": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+    "retired.owner": "01a29710-a375-7c4e-83a3-622e23e76047",
+    "inbox": "3e4abf2b-b512-5b1a-aa66-4d26f68c099c",
+    "inbox_section": "87c018b9-5250-5f68-8c8c-ca5af550d50a",
+    "desktop_agent": "01a29710-a4b9-728b-aee1-e8f1bead63dc",
+    "helper_bot": "01a29710-a4bb-70da-8b00-3457508f3a1a",
+    "old_script": "01a29710-a4bc-7ea2-ae9f-44959704406b",
+    "revoked_invite": "01a29710-a4c6-72d4-94b1-e77c5094b4ea",
+    "studio_invite": "ddAc49_6bbAq3dcNkYX9jkfDhZMkDMenPMavwMV5GOM",
+    "groceries": "01a29710-a4de-71fa-a073-927874ef4ca6",
+    "weekly": "01a29710-a4e4-71ad-a58b-2b00dca1dc30",
+    "pantry": "01a29710-a4f4-7af6-a9a3-8ba672335062",
+    "eggs": "01a29710-a4e6-7f6b-9397-fd6ddd411a1d",
+    "bread": "01a29710-a4ed-73a5-9b03-c24d1843cdb7",
+    "coffee": "01a29710-a4f0-7cf3-ad8f-72ab1c9ed311",
+    "rice": "01a29710-a4f5-7820-b603-a9e5066e6b50",
+    "house": "01a29710-a502-7237-99df-98932e877554",
+    "repairs": "01a29710-a507-7243-aa05-694a0df6073c",
+    "fence": "01a29710-a508-7cb0-a8f0-b07aaf65e0ca",
+    "shed": "01a29710-a50a-720c-8a71-89cb63f436cb",
+    "shelves": "01a29710-a50c-7747-81b7-351a7e442a40",
+    "errands": "01a29710-a51b-75e3-82d3-60e3ebafa1fa",
+    "errands_week": "01a29710-a51c-754c-9d8c-207e1483e3b8",
+    "books": "01a29710-a52d-7888-a78b-98f04088f129",
+    "parcel": "01a29710-a532-7cee-86de-11269c3592fa",
+    "milk": "01a29710-a537-7f0c-9305-bd31846a7f12",
+    "apples": "01a29710-a540-7186-a481-f6d1bf144043",
+    "hinges": "01a29710-a544-7639-8e0a-cc47a49437b7",
+    "alarms_tpl": "01a29710-a577-71dd-a9fb-dc901faf6271",
+    "shed_note": "01a29710-a5a2-7218-b3db-00477647f022",
+    "eggs_comment": "01a29710-a5ab-7475-a542-79d35b837b36",
+    "shed_comment": "01a29710-a5b2-76e1-a89a-4eff1971667b",
+    "alarms_comment": "01a29710-a5be-7203-9a6d-5a2ac2144f27",
+    "receipt": "68b7e23e-f509-4d61-958f-a4a23af41405",
+    "floorplan": "eec7cf31-88b5-4bc9-9da6-01868d94a213",
+    "manual": "5a7ccbf0-aabc-452d-9cca-cd4a193d4eaa",
+    "library": "21d0c7bc-7a49-433b-91f7-a8fd358b5e6f",
+    "fence_img": "f8f42883-d318-40de-b094-0e393538139e",
+    "trip_map": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+    "places": "01a29710-a5fa-767d-b163-bf998ae7636b",
+    "lisbon": "01a29710-a5fe-7d3b-b1c8-9fff1c3eed9d",
+    "album": "01a29710-a622-713f-a412-8eb21d45c0a0",
+    "tracks": "01a29710-a625-7b01-a034-1e572c37a8f2"
+  },
+  "summary": {
+    "steps": 67,
+    "mcp_calls": 19,
+    "rest_calls": 32,
+    "trpc_calls": 16,
+    "rpc_calls": 0,
+    "expected_errors": 0,
+    "complete": true
+  },
+  "steps": [
+    {
+      "n": 1,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "list_projects",
+      "args": {},
+      "status": 200,
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (3e4abf2b-b512-5b1a-aa66-4d26f68c099c) [inbox] · 0 todo\n  - section: Inbox (87c018b9-5250-5f68-8c8c-ca5af550d50a) · 0",
+      "normalized": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0"
+    },
+    {
+      "n": 2,
+      "kind": "trpc",
+      "why": "a second live agent for the owner",
+      "as": "owner",
+      "procedure": "createAgent",
+      "input": {
+        "name": "Claude Desktop"
+      },
+      "response": {
+        "id": "01a29710-a4b9-728b-aee1-e8f1bead63dc",
+        "name": "Claude Desktop",
+        "createdAt": "2026-12-21T05:26:20.089Z",
+        "token": "9b6712bf-d787-43a3-8819-770f819136cb"
+      },
+      "normalized": {
+        "id": "<desktop_agent>",
+        "name": "Claude Desktop",
+        "createdAt": "<datetime>",
+        "token": "<id:1>"
+      }
+    },
+    {
+      "n": 3,
+      "kind": "trpc",
+      "as": "helper",
+      "procedure": "createAgent",
+      "input": {
+        "name": "Helper bot"
+      },
+      "response": {
+        "id": "01a29710-a4bb-70da-8b00-3457508f3a1a",
+        "name": "Helper bot",
+        "createdAt": "2026-12-21T05:26:20.091Z",
+        "token": "23926928-a921-4ddc-801e-31fddd3f77a1"
+      },
+      "normalized": {
+        "id": "<helper_bot>",
+        "name": "Helper bot",
+        "createdAt": "<datetime>",
+        "token": "<id:2>"
+      }
+    },
+    {
+      "n": 4,
+      "kind": "trpc",
+      "as": "partner",
+      "procedure": "createAgent",
+      "input": {
+        "name": "Old script"
+      },
+      "response": {
+        "id": "01a29710-a4bc-7ea2-ae9f-44959704406b",
+        "name": "Old script",
+        "createdAt": "2026-12-21T05:26:20.092Z",
+        "token": "0be1cc67-47e2-4ac9-be7d-7ef32d2f8e80"
+      },
+      "normalized": {
+        "id": "<old_script>",
+        "name": "Old script",
+        "createdAt": "<datetime>",
+        "token": "<id:3>"
+      }
+    },
+    {
+      "n": 5,
+      "kind": "trpc",
+      "as": "partner",
+      "procedure": "deleteAgent",
+      "input": {
+        "agentId": "01a29710-a4bc-7ea2-ae9f-44959704406b"
+      },
+      "response": {
+        "success": true
+      },
+      "normalized": {
+        "success": true
+      }
+    },
+    {
+      "n": 6,
+      "kind": "trpc",
+      "why": "a plain API token (not an agent's)",
+      "as": "owner",
+      "procedure": "createToken",
+      "input": {},
+      "response": {
+        "id": "01a29710-a4c0-7f47-a266-83bd162f4efc",
+        "createdAt": "2026-12-21T05:26:20.096Z"
+      },
+      "normalized": {
+        "id": "<id:4>",
+        "createdAt": "<datetime>"
+      }
+    },
+    {
+      "n": 7,
+      "kind": "trpc",
+      "as": "helper",
+      "procedure": "createToken",
+      "input": {},
+      "response": {
+        "id": "01a29710-a4c3-7b35-93f8-405c1e668e57",
+        "createdAt": "2026-12-21T05:26:20.099Z"
+      },
+      "normalized": {
+        "id": "<id:5>",
+        "createdAt": "<datetime>"
+      }
+    },
+    {
+      "n": 8,
+      "kind": "trpc",
+      "as": "owner",
+      "procedure": "sharing.invite",
+      "input": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "email": "later@example.test",
+        "role": "viewer"
+      },
+      "response": {
+        "inviteId": "01a29710-a4c5-7b5a-953f-665f010560d8",
+        "token": "jrxpBJHZv7VD5aM-SpfJQ7lWqysUDQYirXrj48e4ZcA",
+        "emailSent": false
+      },
+      "normalized": {
+        "inviteId": "<id:6>",
+        "token": "jrxpBJHZv7VD5aM-SpfJQ7lWqysUDQYirXrj48e4ZcA",
+        "emailSent": false
+      }
+    },
+    {
+      "n": 9,
+      "kind": "trpc",
+      "as": "owner",
+      "procedure": "sharing.invite",
+      "input": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "email": "revoked@example.test",
+        "role": "editor"
+      },
+      "response": {
+        "inviteId": "01a29710-a4c6-72d4-94b1-e77c5094b4ea",
+        "token": "5VaO7R5fLlqtNUSXrfQSYgGMqfOE7hmvJe4vGQ3tCZc",
+        "emailSent": false
+      },
+      "normalized": {
+        "inviteId": "<revoked_invite>",
+        "token": "5VaO7R5fLlqtNUSXrfQSYgGMqfOE7hmvJe4vGQ3tCZc",
+        "emailSent": false
+      }
+    },
+    {
+      "n": 10,
+      "kind": "trpc",
+      "as": "owner",
+      "procedure": "sharing.revokeInvite",
+      "input": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "inviteId": "01a29710-a4c6-72d4-94b1-e77c5094b4ea"
+      },
+      "response": true,
+      "normalized": true
+    },
+    {
+      "n": 11,
+      "kind": "trpc",
+      "as": "partner",
+      "procedure": "sharing.invite",
+      "input": {
+        "spaceId": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+        "email": "owner@example.test",
+        "role": "admin"
+      },
+      "response": {
+        "inviteId": "01a29710-a4c9-7e73-9973-463b9a852d5b",
+        "token": "ddAc49_6bbAq3dcNkYX9jkfDhZMkDMenPMavwMV5GOM",
+        "emailSent": false
+      },
+      "normalized": {
+        "inviteId": "<id:7>",
+        "token": "ddAc49_6bbAq3dcNkYX9jkfDhZMkDMenPMavwMV5GOM",
+        "emailSent": false
+      }
+    },
+    {
+      "n": 12,
+      "kind": "trpc",
+      "as": "owner",
+      "procedure": "sharing.acceptInvite",
+      "input": {
+        "token": "ddAc49_6bbAq3dcNkYX9jkfDhZMkDMenPMavwMV5GOM"
+      },
+      "response": {
+        "spaceId": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+        "role": "admin",
+        "name": "Studio"
+      },
+      "normalized": {
+        "spaceId": "<space.studio>",
+        "role": "admin",
+        "name": "Studio"
+      }
+    },
+    {
+      "n": 13,
+      "kind": "trpc",
+      "why": "the creator becomes an admin; the registry row (dbs.userId) follows the new owner",
+      "as": "partner",
+      "procedure": "sharing.transferOwnership",
+      "input": {
+        "spaceId": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+        "userId": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332"
+      },
+      "response": null,
+      "normalized": null
+    },
+    {
+      "n": 14,
+      "kind": "trpc",
+      "as": "owner",
+      "procedure": "sharing.rename",
+      "input": {
+        "spaceId": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+        "name": "Shared studio"
+      },
+      "response": {
+        "id": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+        "type": "space",
+        "name": "Shared studio",
+        "role": "owner",
+        "createdAt": "2026-12-21T05:26:20.107Z",
+        "updatedAt": "2026-12-21T05:26:20.116Z"
+      },
+      "normalized": {
+        "id": "<space.studio>",
+        "type": "space",
+        "name": "Shared studio",
+        "role": "owner",
+        "createdAt": "<datetime>",
+        "updatedAt": "<datetime>"
+      }
+    },
+    {
+      "n": 15,
+      "kind": "trpc",
+      "as": "owner",
+      "procedure": "updateProfile",
+      "input": {
+        "name": "Olive O.",
+        "color": "pink"
+      },
+      "response": {
+        "success": true
+      },
+      "normalized": {
+        "success": true
+      }
+    },
+    {
+      "n": 16,
+      "kind": "trpc",
+      "as": "helper",
+      "procedure": "updateProfile",
+      "input": {
+        "name": "Hal",
+        "color": "yellow"
+      },
+      "response": {
+        "success": true
+      },
+      "normalized": {
+        "success": true
+      }
+    },
+    {
+      "n": 17,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "title": "Groceries",
+        "icon": "🛒",
+        "sections": [
+          {
+            "title": "Weekly",
+            "tasks": [
+              {
+                "title": "Eggs",
+                "nature": "red"
+              },
+              {
+                "title": "Bread"
+              },
+              {
+                "title": "Coffee beans",
+                "nature": "green",
+                "checklist": [
+                  "Decaf",
+                  "Espresso"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Pantry",
+            "tasks": [
+              {
+                "title": "Rice",
+                "stash": true
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Groceries (01a29710-a4de-71fa-a073-927874ef4ca6)\n## Weekly (01a29710-a4e4-71ad-a58b-2b00dca1dc30) · 3 items\n- [ ] Eggs (01a29710-a4e6-7f6b-9397-fd6ddd411a1d) · red\n- [ ] Bread (01a29710-a4ed-73a5-9b03-c24d1843cdb7)\n- [ ] Coffee beans (01a29710-a4f0-7cf3-ad8f-72ab1c9ed311) · green · checklist 0/2\n## Pantry (01a29710-a4f4-7af6-a9a3-8ba672335062) · 1 items\n- [ ] Rice (01a29710-a4f5-7820-b603-a9e5066e6b50) · stash",
+      "normalized": "Created project:\n# Groceries (<groceries>)\n## Weekly (<weekly>) · 3 items\n- [ ] Eggs (<eggs>) · red\n- [ ] Bread (<bread>)\n- [ ] Coffee beans (<coffee>) · green · checklist 0/2\n## Pantry (<pantry>) · 1 items\n- [ ] Rice (<rice>) · stash"
+    },
+    {
+      "n": 18,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "title": "House",
+        "icon": "🏡",
+        "sections": [
+          {
+            "title": "Repairs",
+            "tasks": [
+              {
+                "title": "Fix the fence",
+                "nature": "red",
+                "content": "Posts 3 and 4 lean"
+              },
+              {
+                "title": "Paint the shed"
+              },
+              {
+                "title": "Hang shelves",
+                "date": "2026-12-22",
+                "time": "14:00",
+                "durationMinutes": 90
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# House (01a29710-a502-7237-99df-98932e877554)\n## Repairs (01a29710-a507-7243-aa05-694a0df6073c) · 3 items\n- [ ] Fix the fence (01a29710-a508-7cb0-a8f0-b07aaf65e0ca) · red\n- [ ] Paint the shed (01a29710-a50a-720c-8a71-89cb63f436cb)\n- [ ] Hang shelves (01a29710-a50c-7747-81b7-351a7e442a40) · 2026-12-22 14:00 · 90m",
+      "normalized": "Created project:\n# House (<house>)\n## Repairs (<repairs>) · 3 items\n- [ ] Fix the fence (<fence>) · red\n- [ ] Paint the shed (<shed>)\n- [ ] Hang shelves (<shelves>) · <today+1> 14:00 · 90m"
+    },
+    {
+      "n": 19,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "title": "Errands"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Errands (01a29710-a51b-75e3-82d3-60e3ebafa1fa)\n## Week (01a29710-a51c-754c-9d8c-207e1483e3b8) · 0 items\n## Month (01a29710-a51d-7a03-8d2b-170915bfd270) · 0 items\n## Ideas (01a29710-a51d-7a03-8d2b-170ad50672f5) · 0 items",
+      "normalized": "Created project:\n# Errands (<errands>)\n## Week (<errands_week>) · 0 items\n## Month (<id:8>) · 0 items\n## Ideas (<id:9>) · 0 items"
+    },
+    {
+      "n": 20,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/projects/01a29710-a4de-71fa-a073-927874ef4ca6",
+      "status": 200,
+      "response": {
+        "project": {
+          "id": "01a29710-a4de-71fa-a073-927874ef4ca6",
+          "title": "Groceries",
+          "icon": "🛒",
+          "color": null,
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": "01a29710-a306-7a24-ba0d-404e5e8c683f",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+          "parentId": null,
+          "createdAt": 1797830780126
+        }
+      },
+      "body": {
+        "defaultAssignee": "01a29710-a306-7a24-ba0d-404e5e8c683f"
+      },
+      "normalized": {
+        "project": {
+          "id": "<groceries>",
+          "title": "Groceries",
+          "icon": "🛒",
+          "color": null,
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": "<user.partner>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "parentId": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 21,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/projects/01a29710-a502-7237-99df-98932e877554",
+      "status": 200,
+      "response": {
+        "project": {
+          "id": "01a29710-a502-7237-99df-98932e877554",
+          "title": "House",
+          "icon": "🏡",
+          "color": "orange",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+          "parentId": null,
+          "createdAt": 1797830780162
+        }
+      },
+      "body": {
+        "defaultAssignee": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+        "color": "orange"
+      },
+      "normalized": {
+        "project": {
+          "id": "<house>",
+          "title": "House",
+          "icon": "🏡",
+          "color": "orange",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": "<user.owner>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "parentId": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 22,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/projects/01a29710-a51b-75e3-82d3-60e3ebafa1fa",
+      "status": 200,
+      "response": {
+        "project": {
+          "id": "01a29710-a51b-75e3-82d3-60e3ebafa1fa",
+          "title": "Errands",
+          "icon": "",
+          "color": "pink",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": null,
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+          "parentId": null,
+          "createdAt": 1797830780187
+        }
+      },
+      "body": {
+        "color": "pink"
+      },
+      "normalized": {
+        "project": {
+          "id": "<errands>",
+          "title": "Errands",
+          "icon": "",
+          "color": "pink",
+          "backgroundAttachmentId": null,
+          "isInbox": false,
+          "defaultAssignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "parentId": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 23,
+      "kind": "mcp",
+      "as": "partner",
+      "tool": "create_tasks",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "tasks": [
+          {
+            "title": "Return library books",
+            "sectionId": "01a29710-a51c-754c-9d8c-207e1483e3b8",
+            "date": "2026-12-21"
+          },
+          {
+            "title": "Pick up parcel",
+            "sectionId": "01a29710-a51c-754c-9d8c-207e1483e3b8",
+            "nature": "red",
+            "time": "17:30",
+            "date": "2026-12-23"
+          },
+          {
+            "title": "Milk",
+            "sectionId": "01a29710-a4e4-71ad-a58b-2b00dca1dc30"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created 3 tasks:\n- [ ] Return library books (01a29710-a52d-7888-a78b-98f04088f129) · 2026-12-21 · in Errands / Week\n- [ ] Pick up parcel (01a29710-a532-7cee-86de-11269c3592fa) · 2026-12-23 17:30 · red · in Errands / Week\n- [ ] Milk (01a29710-a537-7f0c-9305-bd31846a7f12) · in Groceries / Weekly",
+      "normalized": "Created 3 tasks:\n- [ ] Return library books (<books>) · <today> · in Errands / Week\n- [ ] Pick up parcel (<parcel>) · <today+2> 17:30 · red · in Errands / Week\n- [ ] Milk (<milk>) · in Groceries / Weekly"
+    },
+    {
+      "n": 24,
+      "kind": "rest",
+      "as": "helper",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/sections/01a29710-a4e4-71ad-a58b-2b00dca1dc30/tasks",
+      "status": 201,
+      "response": {
+        "task": {
+          "type": "task",
+          "id": "01a29710-a540-7186-a481-f6d1bf144043",
+          "title": "Apples",
+          "state": "todo",
+          "projectSectionId": "01a29710-a4e4-71ad-a58b-2b00dca1dc30",
+          "nature": "green",
+          "createdBy": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+          "createdByAgent": null,
+          "createdAt": 1797830780224,
+          "lastToggledAt": 1797830780224,
+          "scheduledDate": null,
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": null
+        }
+      },
+      "body": {
+        "title": "Apples",
+        "nature": "green"
+      },
+      "normalized": {
+        "task": {
+          "type": "task",
+          "id": "<apples>",
+          "title": "Apples",
+          "state": "todo",
+          "projectSectionId": "<weekly>",
+          "nature": "green",
+          "createdBy": "<user.helper>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastToggledAt": "<epoch-ms>",
+          "scheduledDate": null,
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": null
+        }
+      }
+    },
+    {
+      "n": 25,
+      "kind": "rest",
+      "as": "helper",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/sections/01a29710-a507-7243-aa05-694a0df6073c/tasks",
+      "status": 201,
+      "response": {
+        "task": {
+          "type": "task",
+          "id": "01a29710-a544-7639-8e0a-cc47a49437b7",
+          "title": "Oil the hinges",
+          "content": "WD-40 is in the garage",
+          "state": "todo",
+          "projectSectionId": "01a29710-a507-7243-aa05-694a0df6073c",
+          "nature": "unknown",
+          "createdBy": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+          "createdByAgent": null,
+          "createdAt": 1797830780228,
+          "lastToggledAt": 1797830780228,
+          "scheduledDate": null,
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": null
+        }
+      },
+      "body": {
+        "title": "Oil the hinges",
+        "content": "WD-40 is in the garage"
+      },
+      "normalized": {
+        "task": {
+          "type": "task",
+          "id": "<hinges>",
+          "title": "Oil the hinges",
+          "content": "WD-40 is in the garage",
+          "state": "todo",
+          "projectSectionId": "<repairs>",
+          "nature": "unknown",
+          "createdBy": "<user.helper>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastToggledAt": "<epoch-ms>",
+          "scheduledDate": null,
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": null
+        }
+      }
+    },
+    {
+      "n": 26,
+      "kind": "rest",
+      "as": "helper",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/tasks/01a29710-a544-7639-8e0a-cc47a49437b7/checklist-items",
+      "status": 201,
+      "response": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "01a29710-a548-77a2-be7f-7d7aed41c8fc",
+          "parentId": "01a29710-a544-7639-8e0a-cc47a49437b7",
+          "parentType": "task",
+          "state": "todo",
+          "content": "Front door",
+          "createdBy": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+          "createdByAgent": null,
+          "createdAt": 1797830780232,
+          "checkedAt": null
+        }
+      },
+      "body": {
+        "content": "Front door"
+      },
+      "normalized": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "<id:10>",
+          "parentId": "<hinges>",
+          "parentType": "task",
+          "state": "todo",
+          "content": "Front door",
+          "createdBy": "<user.helper>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "checkedAt": null
+        }
+      }
+    },
+    {
+      "n": 27,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "update_tasks",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "updates": [
+          {
+            "id": "01a29710-a4e6-7f6b-9397-fd6ddd411a1d",
+            "assignee": "partner@example.test"
+          },
+          {
+            "id": "01a29710-a4ed-73a5-9b03-c24d1843cdb7",
+            "assignee": null
+          },
+          {
+            "id": "01a29710-a508-7cb0-a8f0-b07aaf65e0ca",
+            "assignee": "helper@example.test",
+            "durationMinutes": 120
+          },
+          {
+            "id": "01a29710-a50a-720c-8a71-89cb63f436cb",
+            "assignee": "guest@example.test"
+          },
+          {
+            "id": "01a29710-a50c-7747-81b7-351a7e442a40",
+            "assignee": "guest@example.test"
+          },
+          {
+            "id": "01a29710-a532-7cee-86de-11269c3592fa",
+            "assignee": "owner@example.test"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 6 tasks:\n- [ ] Eggs (01a29710-a4e6-7f6b-9397-fd6ddd411a1d) · red · for partner@example.test · in Groceries / Weekly\n- [ ] Bread (01a29710-a4ed-73a5-9b03-c24d1843cdb7) · in Groceries / Weekly\n- [ ] Fix the fence (01a29710-a508-7cb0-a8f0-b07aaf65e0ca) · red · 120m · for helper@example.test · in House / Repairs\n- [ ] Paint the shed (01a29710-a50a-720c-8a71-89cb63f436cb) · for guest@example.test · in House / Repairs\n- [ ] Hang shelves (01a29710-a50c-7747-81b7-351a7e442a40) · 2026-12-22 14:00 · 90m · for guest@example.test · in House / Repairs\n- [ ] Pick up parcel (01a29710-a532-7cee-86de-11269c3592fa) · 2026-12-23 17:30 · red · for you · in Errands / Week · by partner@example.test · via Codex",
+      "normalized": "Updated 6 tasks:\n- [ ] Eggs (<eggs>) · red · for partner@example.test · in Groceries / Weekly\n- [ ] Bread (<bread>) · in Groceries / Weekly\n- [ ] Fix the fence (<fence>) · red · 120m · for helper@example.test · in House / Repairs\n- [ ] Paint the shed (<shed>) · for guest@example.test · in House / Repairs\n- [ ] Hang shelves (<shelves>) · <today+1> 14:00 · 90m · for guest@example.test · in House / Repairs\n- [ ] Pick up parcel (<parcel>) · <today+2> 17:30 · red · for you · in Errands / Week · by partner@example.test · via Codex"
+    },
+    {
+      "n": 28,
+      "kind": "mcp",
+      "why": "first schedules: unset takes the project default (partner, owner), null stays anyone, a member stays",
+      "as": "owner",
+      "tool": "schedule_tasks",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "changes": [
+          {
+            "id": "01a29710-a4e6-7f6b-9397-fd6ddd411a1d",
+            "date": "2026-12-21"
+          },
+          {
+            "id": "01a29710-a4ed-73a5-9b03-c24d1843cdb7",
+            "date": "2026-12-21"
+          },
+          {
+            "id": "01a29710-a4f0-7cf3-ad8f-72ab1c9ed311",
+            "date": "2026-12-22"
+          },
+          {
+            "id": "01a29710-a537-7f0c-9305-bd31846a7f12",
+            "date": "2026-12-22",
+            "time": "08:00"
+          },
+          {
+            "id": "01a29710-a508-7cb0-a8f0-b07aaf65e0ca",
+            "date": "2026-12-24"
+          },
+          {
+            "id": "01a29710-a544-7639-8e0a-cc47a49437b7",
+            "date": "2026-12-24"
+          },
+          {
+            "id": "01a29710-a4f5-7820-b603-a9e5066e6b50",
+            "date": "2026-12-27"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Changed 7 tasks:\n- [ ] Eggs (01a29710-a4e6-7f6b-9397-fd6ddd411a1d) · 2026-12-21 · red · for partner@example.test · in Groceries / Weekly\n- [ ] Bread (01a29710-a4ed-73a5-9b03-c24d1843cdb7) · 2026-12-21 · in Groceries / Weekly\n- [ ] Coffee beans (01a29710-a4f0-7cf3-ad8f-72ab1c9ed311) · 2026-12-22 · green · for partner@example.test · checklist 0/2 · in Groceries / Weekly\n- [ ] Milk (01a29710-a537-7f0c-9305-bd31846a7f12) · 2026-12-22 08:00 · for partner@example.test · in Groceries / Weekly · by partner@example.test · via Codex\n- [ ] Fix the fence (01a29710-a508-7cb0-a8f0-b07aaf65e0ca) · 2026-12-24 · red · 120m · for helper@example.test · in House / Repairs\n- [ ] Oil the hinges (01a29710-a544-7639-8e0a-cc47a49437b7) · 2026-12-24 · for you · checklist 0/1 · in House / Repairs · by helper@example.test\n- [ ] Rice (01a29710-a4f5-7820-b603-a9e5066e6b50) · 2026-12-27 · stash · for partner@example.test · in Groceries / Pantry",
+      "normalized": "Changed 7 tasks:\n- [ ] Eggs (<eggs>) · <today> · red · for partner@example.test · in Groceries / Weekly\n- [ ] Bread (<bread>) · <today> · in Groceries / Weekly\n- [ ] Coffee beans (<coffee>) · <today+1> · green · for partner@example.test · checklist 0/2 · in Groceries / Weekly\n- [ ] Milk (<milk>) · <today+1> 08:00 · for partner@example.test · in Groceries / Weekly · by partner@example.test · via Codex\n- [ ] Fix the fence (<fence>) · <today+3> · red · 120m · for helper@example.test · in House / Repairs\n- [ ] Oil the hinges (<hinges>) · <today+3> · for you · checklist 0/1 · in House / Repairs · by helper@example.test\n- [ ] Rice (<rice>) · <today+6> · stash · for partner@example.test · in Groceries / Pantry"
+    },
+    {
+      "n": 29,
+      "kind": "rest",
+      "as": "helper",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/tasks/01a29710-a540-7186-a481-f6d1bf144043/schedule",
+      "status": 200,
+      "response": {
+        "task": {
+          "type": "task",
+          "id": "01a29710-a540-7186-a481-f6d1bf144043",
+          "title": "Apples",
+          "state": "todo",
+          "projectSectionId": "01a29710-a4e4-71ad-a58b-2b00dca1dc30",
+          "nature": "green",
+          "createdBy": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+          "createdByAgent": null,
+          "createdAt": 1797830780224,
+          "lastToggledAt": 1797830780224,
+          "scheduledDate": "2026-12-21",
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": null
+        },
+        "date": "2026-12-21"
+      },
+      "body": {
+        "date": "2026-12-21",
+        "placement": {
+          "kind": "first"
+        }
+      },
+      "normalized": {
+        "task": {
+          "type": "task",
+          "id": "<apples>",
+          "title": "Apples",
+          "state": "todo",
+          "projectSectionId": "<weekly>",
+          "nature": "green",
+          "createdBy": "<user.helper>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastToggledAt": "<epoch-ms>",
+          "scheduledDate": "<today>",
+          "scheduledTime": null,
+          "durationMinutes": null,
+          "coverAttachmentId": null,
+          "assignee": null
+        },
+        "date": "<today>"
+      }
+    },
+    {
+      "n": 30,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "update_tasks",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "updates": [
+          {
+            "id": "01a29710-a52d-7888-a78b-98f04088f129",
+            "state": "done"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Updated 1 tasks:\n- [x] Return library books (01a29710-a52d-7888-a78b-98f04088f129) · 2026-12-21 · in Errands / Week · by partner@example.test · via Codex",
+      "normalized": "Updated 1 tasks:\n- [x] Return library books (<books>) · <today> · in Errands / Week · by partner@example.test · via Codex"
+    },
+    {
+      "n": 31,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/sections/01a29710-a507-7243-aa05-694a0df6073c/task-templates",
+      "status": 201,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-a577-71dd-a9fb-dc901faf6271",
+          "title": "Check smoke alarms",
+          "content": "Press the test button",
+          "projectSectionId": "01a29710-a507-7243-aa05-694a0df6073c",
+          "nature": "red",
+          "repeatRule": "FREQ=MONTHLY;INTERVAL=3",
+          "repeatRuleDtStart": 1797811200000,
+          "time": "09:00",
+          "durationMinutes": 10,
+          "assignee": null,
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780279,
+          "lastGeneratedAt": 1797830780279
+        }
+      },
+      "body": {
+        "title": "Check smoke alarms",
+        "content": "Press the test button",
+        "nature": "red",
+        "repeatRule": "FREQ=MONTHLY;INTERVAL=3",
+        "repeatRuleDtStart": 1797811200000,
+        "time": "09:00",
+        "durationMinutes": 10
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<alarms_tpl>",
+          "title": "Check smoke alarms",
+          "content": "Press the test button",
+          "projectSectionId": "<repairs>",
+          "nature": "red",
+          "repeatRule": "FREQ=MONTHLY;INTERVAL=3",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": "09:00",
+          "durationMinutes": 10,
+          "assignee": null,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 32,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/task-templates/01a29710-a577-71dd-a9fb-dc901faf6271",
+      "status": 200,
+      "response": {
+        "template": {
+          "type": "template",
+          "id": "01a29710-a577-71dd-a9fb-dc901faf6271",
+          "title": "Check smoke alarms",
+          "content": "Press the test button",
+          "projectSectionId": "01a29710-a507-7243-aa05-694a0df6073c",
+          "nature": "red",
+          "repeatRule": "FREQ=MONTHLY;INTERVAL=3",
+          "repeatRuleDtStart": 1797811200000,
+          "time": "09:00",
+          "durationMinutes": 10,
+          "assignee": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780279,
+          "lastGeneratedAt": 1797830780298
+        }
+      },
+      "body": {
+        "assignee": "01a29710-a33e-76ba-833b-b0cbfc9e4f48"
+      },
+      "normalized": {
+        "template": {
+          "type": "template",
+          "id": "<alarms_tpl>",
+          "title": "Check smoke alarms",
+          "content": "Press the test button",
+          "projectSectionId": "<repairs>",
+          "nature": "red",
+          "repeatRule": "FREQ=MONTHLY;INTERVAL=3",
+          "repeatRuleDtStart": "<ms:today>",
+          "time": "09:00",
+          "durationMinutes": 10,
+          "assignee": "<user.helper>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "lastGeneratedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 33,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/task-templates/01a29710-a577-71dd-a9fb-dc901faf6271/checklist-items",
+      "status": 201,
+      "response": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "01a29710-a5a0-79a5-b2f8-936504380a93",
+          "parentId": "01a29710-a577-71dd-a9fb-dc901faf6271",
+          "parentType": "template",
+          "state": "todo",
+          "content": "Upstairs",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780320,
+          "checkedAt": null
+        }
+      },
+      "body": {
+        "content": "Upstairs"
+      },
+      "normalized": {
+        "checklistItem": {
+          "type": "checklistItem",
+          "id": "<id:11>",
+          "parentId": "<alarms_tpl>",
+          "parentType": "template",
+          "state": "todo",
+          "content": "Upstairs",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>",
+          "checkedAt": null
+        }
+      }
+    },
+    {
+      "n": 34,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/tasks/01a29710-a50a-720c-8a71-89cb63f436cb/convert-to-note",
+      "status": 200,
+      "response": {
+        "note": {
+          "type": "note",
+          "id": "01a29710-a5a2-7218-b3db-00477647f022",
+          "title": "Paint the shed",
+          "projectSectionId": "01a29710-a507-7243-aa05-694a0df6073c",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+          "createdAt": 1797830780170
+        }
+      },
+      "normalized": {
+        "note": {
+          "type": "note",
+          "id": "<shed_note>",
+          "title": "Paint the shed",
+          "projectSectionId": "<repairs>",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 35,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "add_comments",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "comments": [
+          {
+            "itemId": "01a29710-a4e6-7f6b-9397-fd6ddd411a1d",
+            "text": "Free range please"
+          },
+          {
+            "itemId": "01a29710-a5a2-7218-b3db-00477647f022",
+            "text": "Green or blue?"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Added 2 comments:\n- comment (01a29710-a5ab-7475-a542-79d35b837b36) on 01a29710-a4e6-7f6b-9397-fd6ddd411a1d\n- comment (01a29710-a5b2-76e1-a89a-4eff1971667b) on 01a29710-a5a2-7218-b3db-00477647f022",
+      "normalized": "Added 2 comments:\n- comment (<eggs_comment>) on <eggs>\n- comment (<shed_comment>) on <shed_note>"
+    },
+    {
+      "n": 36,
+      "kind": "mcp",
+      "as": "partner",
+      "tool": "add_comments",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "comments": [
+          {
+            "itemId": "01a29710-a4e6-7f6b-9397-fd6ddd411a1d",
+            "text": "Got a **dozen**",
+            "replyToId": "01a29710-a5ab-7475-a542-79d35b837b36"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Added 1 comments:\n- comment (01a29710-a5b9-7552-b8cd-86eff69dbd99) on 01a29710-a4e6-7f6b-9397-fd6ddd411a1d",
+      "normalized": "Added 1 comments:\n- comment (<id:12>) on <eggs>"
+    },
+    {
+      "n": 37,
+      "kind": "rest",
+      "as": "helper",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/comments",
+      "status": 201,
+      "response": {
+        "comment": {
+          "id": "01a29710-a5be-7203-9a6d-5a2ac2144f27",
+          "parentType": "template",
+          "parentId": "01a29710-a577-71dd-a9fb-dc901faf6271",
+          "content": "Batteries are in the drawer",
+          "replyToId": null,
+          "createdBy": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+          "createdAt": 1797830780350,
+          "editedAt": null
+        }
+      },
+      "body": {
+        "parentType": "template",
+        "parentId": "01a29710-a577-71dd-a9fb-dc901faf6271",
+        "content": "Batteries are in the drawer"
+      },
+      "normalized": {
+        "comment": {
+          "id": "<alarms_comment>",
+          "parentType": "template",
+          "parentId": "<alarms_tpl>",
+          "content": "Batteries are in the drawer",
+          "replyToId": null,
+          "createdBy": "<user.helper>",
+          "createdAt": "<epoch-ms>",
+          "editedAt": null
+        }
+      }
+    },
+    {
+      "n": 38,
+      "kind": "rest",
+      "as": "helper",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/comments/01a29710-a5be-7203-9a6d-5a2ac2144f27",
+      "status": 200,
+      "response": {
+        "comment": {
+          "id": "01a29710-a5be-7203-9a6d-5a2ac2144f27",
+          "parentType": "template",
+          "parentId": "01a29710-a577-71dd-a9fb-dc901faf6271",
+          "content": "Batteries are in the kitchen drawer",
+          "replyToId": null,
+          "createdBy": "01a29710-a33e-76ba-833b-b0cbfc9e4f48",
+          "createdAt": 1797830780350,
+          "editedAt": 1797830780355
+        }
+      },
+      "body": {
+        "content": "Batteries are in the kitchen drawer"
+      },
+      "normalized": {
+        "comment": {
+          "id": "<alarms_comment>",
+          "parentType": "template",
+          "parentId": "<alarms_tpl>",
+          "content": "Batteries are in the kitchen drawer",
+          "replyToId": null,
+          "createdBy": "<user.helper>",
+          "createdAt": "<epoch-ms>",
+          "editedAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 39,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/attachments?name=receipt.txt&mimeType=text/plain&parentType=task&parentId=01a29710-a4e6-7f6b-9397-fd6ddd411a1d",
+      "status": 201,
+      "response": {
+        "attachment": {
+          "id": "68b7e23e-f509-4d61-958f-a4a23af41405",
+          "name": "receipt.txt",
+          "mimeType": "text/plain",
+          "size": 27,
+          "sha256": "291ab64c45518280ce98c66a330e555f926462cba306e6a2c14040f30efa0554",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780365
+        }
+      },
+      "raw": "synthetic receipt: 12 eggs\n",
+      "normalized": {
+        "attachment": {
+          "id": "<receipt>",
+          "name": "receipt.txt",
+          "mimeType": "text/plain",
+          "size": 27,
+          "sha256": "291ab64c45518280ce98c66a330e555f926462cba306e6a2c14040f30efa0554",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 40,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/attachments?name=floor%20plan.svg&mimeType=image/svg%2Bxml&parentType=note&parentId=01a29710-a5a2-7218-b3db-00477647f022",
+      "status": 201,
+      "response": {
+        "attachment": {
+          "id": "eec7cf31-88b5-4bc9-9da6-01868d94a213",
+          "name": "floor plan.svg",
+          "mimeType": "image/svg+xml",
+          "size": 108,
+          "sha256": "8928c2e5ba6a12d719fd9ce0f91355ec44be8568e4c4f362f51af026ff0ee310",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780369
+        }
+      },
+      "raw": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"2\"><rect width=\"4\" height=\"2\" fill=\"#3a7\"/></svg>\n",
+      "normalized": {
+        "attachment": {
+          "id": "<floorplan>",
+          "name": "floor plan.svg",
+          "mimeType": "image/svg+xml",
+          "size": 108,
+          "sha256": "8928c2e5ba6a12d719fd9ce0f91355ec44be8568e4c4f362f51af026ff0ee310",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 41,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/attachments?name=manual.txt&mimeType=text/plain&parentType=template&parentId=01a29710-a577-71dd-a9fb-dc901faf6271",
+      "status": 201,
+      "response": {
+        "attachment": {
+          "id": "5a7ccbf0-aabc-452d-9cca-cd4a193d4eaa",
+          "name": "manual.txt",
+          "mimeType": "text/plain",
+          "size": 42,
+          "sha256": "5de1b8b1dafa1eb3c154c434f4a08bb62945c607f57da1f03a0246e51688dd98",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780372
+        }
+      },
+      "raw": "synthetic manual: hold the button for 5 s\n",
+      "normalized": {
+        "attachment": {
+          "id": "<manual>",
+          "name": "manual.txt",
+          "mimeType": "text/plain",
+          "size": 42,
+          "sha256": "5de1b8b1dafa1eb3c154c434f4a08bb62945c607f57da1f03a0246e51688dd98",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 42,
+      "kind": "rest",
+      "why": "a file in the space's library, linked from nothing",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/attachments?name=library.txt",
+      "status": 201,
+      "response": {
+        "attachment": {
+          "id": "21d0c7bc-7a49-433b-91f7-a8fd358b5e6f",
+          "name": "library.txt",
+          "mimeType": "application/octet-stream",
+          "size": 23,
+          "sha256": "71aecd7d9c946061b7bf0cade28d621c95b5c3828aeecedd6e3bfdfd7f78f190",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780377
+        }
+      },
+      "raw": "synthetic library file\n",
+      "normalized": {
+        "attachment": {
+          "id": "<library>",
+          "name": "library.txt",
+          "mimeType": "application/octet-stream",
+          "size": 23,
+          "sha256": "71aecd7d9c946061b7bf0cade28d621c95b5c3828aeecedd6e3bfdfd7f78f190",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 43,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/attachments?name=fence.svg&mimeType=image/svg%2Bxml&parentType=task&parentId=01a29710-a508-7cb0-a8f0-b07aaf65e0ca",
+      "status": 201,
+      "response": {
+        "attachment": {
+          "id": "f8f42883-d318-40de-b094-0e393538139e",
+          "name": "fence.svg",
+          "mimeType": "image/svg+xml",
+          "size": 96,
+          "sha256": "c75a8593d01537ce99791e3fa9caae4ae202ee3d3a776bfad4efaa9b52c372b8",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780379
+        }
+      },
+      "raw": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2\" height=\"2\"><rect width=\"2\" height=\"2\"/></svg>\n",
+      "normalized": {
+        "attachment": {
+          "id": "<fence_img>",
+          "name": "fence.svg",
+          "mimeType": "image/svg+xml",
+          "size": 96,
+          "sha256": "c75a8593d01537ce99791e3fa9caae4ae202ee3d3a776bfad4efaa9b52c372b8",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 44,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/tasks/01a29710-a508-7cb0-a8f0-b07aaf65e0ca",
+      "status": 200,
+      "response": {
+        "task": {
+          "type": "task",
+          "id": "01a29710-a508-7cb0-a8f0-b07aaf65e0ca",
+          "title": "Fix the fence",
+          "content": "Posts 3 and 4 lean. See the plan: ![floor plan](wbd-attachment:eec7cf31-88b5-4bc9-9da6-01868d94a213)",
+          "state": "todo",
+          "projectSectionId": "01a29710-a507-7243-aa05-694a0df6073c",
+          "nature": "red",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": "01a29710-a2d3-78d5-a0da-f077dbded387",
+          "createdAt": 1797830780168,
+          "lastToggledAt": 1797830780168,
+          "scheduledDate": "2026-12-24",
+          "scheduledTime": null,
+          "durationMinutes": 120,
+          "coverAttachmentId": "f8f42883-d318-40de-b094-0e393538139e",
+          "assignee": "01a29710-a33e-76ba-833b-b0cbfc9e4f48"
+        }
+      },
+      "body": {
+        "coverAttachmentId": "f8f42883-d318-40de-b094-0e393538139e",
+        "content": "Posts 3 and 4 lean. See the plan: ![floor plan](wbd-attachment:eec7cf31-88b5-4bc9-9da6-01868d94a213)"
+      },
+      "normalized": {
+        "task": {
+          "type": "task",
+          "id": "<fence>",
+          "title": "Fix the fence",
+          "content": "Posts 3 and 4 lean. See the plan: ![floor plan](wbd-attachment:<floorplan>)",
+          "state": "todo",
+          "projectSectionId": "<repairs>",
+          "nature": "red",
+          "createdBy": "<user.owner>",
+          "createdByAgent": "<agent.owner>",
+          "createdAt": "<epoch-ms>",
+          "lastToggledAt": "<epoch-ms>",
+          "scheduledDate": "<today+3>",
+          "scheduledTime": null,
+          "durationMinutes": 120,
+          "coverAttachmentId": "<fence_img>",
+          "assignee": "<user.helper>"
+        }
+      }
+    },
+    {
+      "n": 45,
+      "kind": "rest",
+      "why": "one file linked from a second item",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/item-attachments",
+      "status": 201,
+      "response": {
+        "itemAttachment": {
+          "id": "db5a3832-3ad5-5967-bd58-8ceb9bb0b189",
+          "attachmentId": "68b7e23e-f509-4d61-958f-a4a23af41405",
+          "parentType": "task",
+          "parentId": "01a29710-a540-7186-a481-f6d1bf144043",
+          "orderToken": "a08e6",
+          "createdAt": 1797830780401,
+          "attachment": {
+            "id": "68b7e23e-f509-4d61-958f-a4a23af41405",
+            "name": "receipt.txt",
+            "mimeType": "text/plain",
+            "size": 27,
+            "sha256": "291ab64c45518280ce98c66a330e555f926462cba306e6a2c14040f30efa0554",
+            "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+            "createdByAgent": null,
+            "createdAt": 1797830780365
+          }
+        }
+      },
+      "body": {
+        "attachmentId": "68b7e23e-f509-4d61-958f-a4a23af41405",
+        "parentType": "task",
+        "parentId": "01a29710-a540-7186-a481-f6d1bf144043"
+      },
+      "normalized": {
+        "itemAttachment": {
+          "id": "<id:13>",
+          "attachmentId": "<receipt>",
+          "parentType": "task",
+          "parentId": "<apples>",
+          "orderToken": "a08e6",
+          "createdAt": "<epoch-ms>",
+          "attachment": {
+            "id": "<receipt>",
+            "name": "receipt.txt",
+            "mimeType": "text/plain",
+            "size": 27,
+            "sha256": "291ab64c45518280ce98c66a330e555f926462cba306e6a2c14040f30efa0554",
+            "createdBy": "<user.owner>",
+            "createdByAgent": null,
+            "createdAt": "<epoch-ms>"
+          }
+        }
+      }
+    },
+    {
+      "n": 46,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/mindmaps",
+      "status": 201,
+      "response": {
+        "mindmap": {
+          "type": "mindmap",
+          "id": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+          "title": "Trip map",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "backgroundAttachmentId": null,
+          "createdAt": 1797830780405
+        }
+      },
+      "body": {
+        "title": "Trip map"
+      },
+      "normalized": {
+        "mindmap": {
+          "type": "mindmap",
+          "id": "<trip_map>",
+          "title": "Trip map",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "backgroundAttachmentId": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 47,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/mindmaps/01a29710-a5f5-7894-a5bc-25bc9856f615/nodes",
+      "status": 201,
+      "response": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "01a29710-a5fa-767d-b163-bf998ae7636b",
+          "mindmapId": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+          "parentId": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Places",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780410
+        }
+      },
+      "body": {
+        "title": "Places"
+      },
+      "normalized": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "<places>",
+          "mindmapId": "<trip_map>",
+          "parentId": "<trip_map>",
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Places",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 48,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/mindmaps/01a29710-a5f5-7894-a5bc-25bc9856f615/nodes",
+      "status": 201,
+      "response": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "01a29710-a5fe-7d3b-b1c8-9fff1c3eed9d",
+          "mindmapId": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+          "parentId": "01a29710-a5fa-767d-b163-bf998ae7636b",
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Lisbon",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780414
+        }
+      },
+      "body": {
+        "title": "Lisbon",
+        "parentId": "01a29710-a5fa-767d-b163-bf998ae7636b"
+      },
+      "normalized": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "<lisbon>",
+          "mindmapId": "<trip_map>",
+          "parentId": "<places>",
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Lisbon",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 49,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/mindmaps/01a29710-a5f5-7894-a5bc-25bc9856f615/nodes",
+      "status": 201,
+      "response": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "01a29710-a602-7ce8-9c01-772af1ea9dc3",
+          "mindmapId": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+          "parentId": "01a29710-a5fa-767d-b163-bf998ae7636b",
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Porto",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780418
+        }
+      },
+      "body": {
+        "title": "Porto",
+        "parentId": "01a29710-a5fa-767d-b163-bf998ae7636b"
+      },
+      "normalized": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "<id:14>",
+          "mindmapId": "<trip_map>",
+          "parentId": "<places>",
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Porto",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 50,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/mindmaps/01a29710-a5f5-7894-a5bc-25bc9856f615/nodes",
+      "status": 201,
+      "response": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "01a29710-a605-7109-9f7c-e8ef5e2787ba",
+          "mindmapId": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+          "parentId": "01a29710-a5fa-767d-b163-bf998ae7636b",
+          "kind": "task",
+          "taskId": "01a29710-a532-7cee-86de-11269c3592fa",
+          "noteId": null,
+          "title": "Pick up parcel",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780421
+        }
+      },
+      "body": {
+        "taskId": "01a29710-a532-7cee-86de-11269c3592fa",
+        "parentId": "01a29710-a5fa-767d-b163-bf998ae7636b"
+      },
+      "normalized": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "<id:15>",
+          "mindmapId": "<trip_map>",
+          "parentId": "<places>",
+          "kind": "task",
+          "taskId": "<parcel>",
+          "noteId": null,
+          "title": "Pick up parcel",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 51,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/mindmaps/01a29710-a5f5-7894-a5bc-25bc9856f615/nodes",
+      "status": 201,
+      "response": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "01a29710-a607-7601-bffb-5a6e2f0e9072",
+          "mindmapId": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+          "parentId": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+          "kind": "note",
+          "taskId": null,
+          "noteId": "01a29710-a5a2-7218-b3db-00477647f022",
+          "title": "Paint the shed",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "left",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780423
+        }
+      },
+      "body": {
+        "noteId": "01a29710-a5a2-7218-b3db-00477647f022"
+      },
+      "normalized": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "<id:16>",
+          "mindmapId": "<trip_map>",
+          "parentId": "<trip_map>",
+          "kind": "note",
+          "taskId": null,
+          "noteId": "<shed_note>",
+          "title": "Paint the shed",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "left",
+          "position": null,
+          "collapsed": false,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 52,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/mindmaps/01a29710-a5f5-7894-a5bc-25bc9856f615/nodes",
+      "status": 201,
+      "response": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "01a29710-a609-7631-880e-caf2256c05dd",
+          "mindmapId": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+          "parentId": null,
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Loose thought",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": {
+            "x": 300,
+            "y": -120
+          },
+          "collapsed": false,
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780425
+        }
+      },
+      "body": {
+        "title": "Loose thought",
+        "position": {
+          "x": 300,
+          "y": -120
+        }
+      },
+      "normalized": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "<id:17>",
+          "mindmapId": "<trip_map>",
+          "parentId": null,
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Loose thought",
+          "content": "",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": {
+            "x": 300,
+            "y": -120
+          },
+          "collapsed": false,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 53,
+      "kind": "rest",
+      "as": "owner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/attachments?name=tram.txt&mimeType=text/plain&parentType=mindmapNode&parentId=01a29710-a5fe-7d3b-b1c8-9fff1c3eed9d",
+      "status": 201,
+      "response": {
+        "attachment": {
+          "id": "f641f745-83a6-4f04-ba8c-4b15c70a73d2",
+          "name": "tram.txt",
+          "mimeType": "text/plain",
+          "size": 25,
+          "sha256": "1df0cfa9a0fc3db38e3d7fe1c548cc0844e33c303f165fc5f3d348a2e0b83336",
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780428
+        }
+      },
+      "raw": "synthetic tram timetable\n",
+      "normalized": {
+        "attachment": {
+          "id": "<id:18>",
+          "name": "tram.txt",
+          "mimeType": "text/plain",
+          "size": 25,
+          "sha256": "1df0cfa9a0fc3db38e3d7fe1c548cc0844e33c303f165fc5f3d348a2e0b83336",
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 54,
+      "kind": "rest",
+      "as": "owner",
+      "method": "PATCH",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/mindmap-nodes/01a29710-a5fe-7d3b-b1c8-9fff1c3eed9d",
+      "status": 200,
+      "response": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "01a29710-a5fe-7d3b-b1c8-9fff1c3eed9d",
+          "mindmapId": "01a29710-a5f5-7894-a5bc-25bc9856f615",
+          "parentId": "01a29710-a5fa-767d-b163-bf998ae7636b",
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Lisbon",
+          "content": "Tram **28**",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": true,
+          "createdBy": "01a29710-a2cc-7cd4-90bb-b50e1ab0e332",
+          "createdByAgent": null,
+          "createdAt": 1797830780414
+        }
+      },
+      "body": {
+        "content": "Tram **28**",
+        "collapsed": true
+      },
+      "normalized": {
+        "node": {
+          "type": "mindmapNode",
+          "id": "<lisbon>",
+          "mindmapId": "<trip_map>",
+          "parentId": "<places>",
+          "kind": "topic",
+          "taskId": null,
+          "noteId": null,
+          "title": "Lisbon",
+          "content": "Tram **28**",
+          "coverAttachmentId": null,
+          "side": "right",
+          "position": null,
+          "collapsed": true,
+          "createdBy": "<user.owner>",
+          "createdByAgent": null,
+          "createdAt": "<epoch-ms>"
+        }
+      }
+    },
+    {
+      "n": 55,
+      "kind": "rest",
+      "as": "partner",
+      "method": "POST",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9/comments",
+      "status": 201,
+      "response": {
+        "comment": {
+          "id": "01a29710-a617-7747-92a4-ef9e1ea13537",
+          "parentType": "mindmapNode",
+          "parentId": "01a29710-a5fe-7d3b-b1c8-9fff1c3eed9d",
+          "content": "Two nights?",
+          "replyToId": null,
+          "createdBy": "01a29710-a306-7a24-ba0d-404e5e8c683f",
+          "createdAt": 1797830780439,
+          "editedAt": null
+        }
+      },
+      "body": {
+        "parentType": "mindmapNode",
+        "parentId": "01a29710-a5fe-7d3b-b1c8-9fff1c3eed9d",
+        "content": "Two nights?"
+      },
+      "normalized": {
+        "comment": {
+          "id": "<id:19>",
+          "parentType": "mindmapNode",
+          "parentId": "<lisbon>",
+          "content": "Two nights?",
+          "replyToId": null,
+          "createdBy": "<user.partner>",
+          "createdAt": "<epoch-ms>",
+          "editedAt": null
+        }
+      }
+    },
+    {
+      "n": 56,
+      "kind": "rest",
+      "why": "a member who leaves keeps their assigned task and their name on it",
+      "as": "guest",
+      "method": "DELETE",
+      "path": "/api/v1/spaces/01a29710-a39d-768f-bbf2-f32efbef16e9?action=leave",
+      "status": 204,
+      "response": null,
+      "normalized": null
+    },
+    {
+      "n": 57,
+      "kind": "trpc",
+      "as": "owner",
+      "procedure": "sharing.enablePublicLink",
+      "input": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9"
+      },
+      "response": {
+        "token": "RHE58k8An5GOwY6K2DyO1UHTWR9GsUFuizVTqr65H3M"
+      },
+      "normalized": {
+        "token": "RHE58k8An5GOwY6K2DyO1UHTWR9GsUFuizVTqr65H3M"
+      }
+    },
+    {
+      "n": 58,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "create_project",
+      "args": {
+        "spaceId": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+        "title": "Album",
+        "sections": [
+          {
+            "title": "Tracks",
+            "tasks": [
+              {
+                "title": "Mix track 1",
+                "date": "2026-12-21"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created project:\n# Album (01a29710-a622-713f-a412-8eb21d45c0a0)\n## Tracks (01a29710-a625-7b01-a034-1e572c37a8f2) · 1 items\n- [ ] Mix track 1 (01a29710-a626-7470-add7-d311cac3594b) · 2026-12-21",
+      "normalized": "Created project:\n# Album (<album>)\n## Tracks (<tracks>) · 1 items\n- [ ] Mix track 1 (<id:20>) · <today>"
+    },
+    {
+      "n": 59,
+      "kind": "mcp",
+      "as": "partner",
+      "tool": "create_tasks",
+      "args": {
+        "spaceId": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+        "tasks": [
+          {
+            "title": "Master track 1",
+            "sectionId": "01a29710-a625-7b01-a034-1e572c37a8f2",
+            "date": "2026-12-22"
+          }
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Created 1 tasks:\n- [ ] Master track 1 (01a29710-a631-7a5b-968c-4b55eb881ba0) · 2026-12-22 · in Album / Tracks",
+      "normalized": "Created 1 tasks:\n- [ ] Master track 1 (<id:21>) · <today+1> · in Album / Tracks"
+    },
+    {
+      "n": 60,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "list_projects",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "Folders and projects (todo counts):\n- Inbox (3e4abf2b-b512-5b1a-aa66-4d26f68c099c) [inbox] · 0 todo\n  - section: Inbox (87c018b9-5250-5f68-8c8c-ca5af550d50a) · 0\n- Errands (01a29710-a51b-75e3-82d3-60e3ebafa1fa) · 1 todo\n  - section: Week (01a29710-a51c-754c-9d8c-207e1483e3b8) · 1\n  - section: Month (01a29710-a51d-7a03-8d2b-170915bfd270) · 0\n  - section: Ideas (01a29710-a51d-7a03-8d2b-170ad50672f5) · 0\n- House (01a29710-a502-7237-99df-98932e877554) · 4 todo\n  - section: Repairs (01a29710-a507-7243-aa05-694a0df6073c) · 4\n- Groceries (01a29710-a4de-71fa-a073-927874ef4ca6) · 6 todo\n  - section: Weekly (01a29710-a4e4-71ad-a58b-2b00dca1dc30) · 5\n  - section: Pantry (01a29710-a4f4-7af6-a9a3-8ba672335062) · 1",
+      "normalized": "Folders and projects (todo counts):\n- Inbox (<inbox>) [inbox] · 0 todo\n  - section: Inbox (<inbox_section>) · 0\n- Errands (<errands>) · 1 todo\n  - section: Week (<errands_week>) · 1\n  - section: Month (<id:8>) · 0\n  - section: Ideas (<id:9>) · 0\n- House (<house>) · 4 todo\n  - section: Repairs (<repairs>) · 4\n- Groceries (<groceries>) · 6 todo\n  - section: Weekly (<weekly>) · 5\n  - section: Pantry (<pantry>) · 1"
+    },
+    {
+      "n": 61,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "projectId": "01a29710-a4de-71fa-a073-927874ef4ca6"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Groceries (01a29710-a4de-71fa-a073-927874ef4ca6)\n## Weekly (01a29710-a4e4-71ad-a58b-2b00dca1dc30) · 5 items\n- [ ] Eggs (01a29710-a4e6-7f6b-9397-fd6ddd411a1d) · 2026-12-21 · red · for partner@example.test\n- [ ] Bread (01a29710-a4ed-73a5-9b03-c24d1843cdb7) · 2026-12-21\n- [ ] Coffee beans (01a29710-a4f0-7cf3-ad8f-72ab1c9ed311) · 2026-12-22 · green · for partner@example.test · checklist 0/2\n- [ ] Milk (01a29710-a537-7f0c-9305-bd31846a7f12) · 2026-12-22 08:00 · for partner@example.test · by partner@example.test · via Codex\n- [ ] Apples (01a29710-a540-7186-a481-f6d1bf144043) · 2026-12-21 · green · for partner@example.test · by helper@example.test\n## Pantry (01a29710-a4f4-7af6-a9a3-8ba672335062) · 1 items\n- [ ] Rice (01a29710-a4f5-7820-b603-a9e5066e6b50) · 2026-12-27 · stash · for partner@example.test",
+      "normalized": "# Groceries (<groceries>)\n## Weekly (<weekly>) · 5 items\n- [ ] Eggs (<eggs>) · <today> · red · for partner@example.test\n- [ ] Bread (<bread>) · <today>\n- [ ] Coffee beans (<coffee>) · <today+1> · green · for partner@example.test · checklist 0/2\n- [ ] Milk (<milk>) · <today+1> 08:00 · for partner@example.test · by partner@example.test · via Codex\n- [ ] Apples (<apples>) · <today> · green · for partner@example.test · by helper@example.test\n## Pantry (<pantry>) · 1 items\n- [ ] Rice (<rice>) · <today+6> · stash · for partner@example.test"
+    },
+    {
+      "n": 62,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "projectId": "01a29710-a502-7237-99df-98932e877554"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# House (01a29710-a502-7237-99df-98932e877554)\n## Repairs (01a29710-a507-7243-aa05-694a0df6073c) · 6 items\n- [ ] Fix the fence (01a29710-a508-7cb0-a8f0-b07aaf65e0ca) · 2026-12-24 · red · 120m · for helper@example.test\n- note: Paint the shed (01a29710-a5a2-7218-b3db-00477647f022)\n- [ ] Hang shelves (01a29710-a50c-7747-81b7-351a7e442a40) · 2026-12-22 14:00 · 90m · for guest@example.test\n- [ ] Oil the hinges (01a29710-a544-7639-8e0a-cc47a49437b7) · 2026-12-24 · for you · checklist 0/1 · by helper@example.test\n- template: Check smoke alarms (01a29710-a577-71dd-a9fb-dc901faf6271) · repeats FREQ=MONTHLY;INTERVAL=3\n- [ ] Check smoke alarms (ed2c3066-995e-5e31-815e-d44b10523a4d) · 2026-12-21 09:00 · red · 10m · for you",
+      "normalized": "# House (<house>)\n## Repairs (<repairs>) · 6 items\n- [ ] Fix the fence (<fence>) · <today+3> · red · 120m · for helper@example.test\n- note: Paint the shed (<shed_note>)\n- [ ] Hang shelves (<shelves>) · <today+1> 14:00 · 90m · for guest@example.test\n- [ ] Oil the hinges (<hinges>) · <today+3> · for you · checklist 0/1 · by helper@example.test\n- template: Check smoke alarms (<alarms_tpl>) · repeats FREQ=MONTHLY;INTERVAL=3\n- [ ] Check smoke alarms (<id:22>) · <today> 09:00 · red · 10m · for you"
+    },
+    {
+      "n": 63,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "projectId": "01a29710-a51b-75e3-82d3-60e3ebafa1fa"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Errands (01a29710-a51b-75e3-82d3-60e3ebafa1fa)\n## Week (01a29710-a51c-754c-9d8c-207e1483e3b8) · 1 items\n- [ ] Pick up parcel (01a29710-a532-7cee-86de-11269c3592fa) · 2026-12-23 17:30 · red · for you · by partner@example.test · via Codex\n## Month (01a29710-a51d-7a03-8d2b-170915bfd270) · 0 items\n## Ideas (01a29710-a51d-7a03-8d2b-170ad50672f5) · 0 items",
+      "normalized": "# Errands (<errands>)\n## Week (<errands_week>) · 1 items\n- [ ] Pick up parcel (<parcel>) · <today+2> 17:30 · red · for you · by partner@example.test · via Codex\n## Month (<id:8>) · 0 items\n## Ideas (<id:9>) · 0 items"
+    },
+    {
+      "n": 64,
+      "kind": "mcp",
+      "as": "partner",
+      "tool": "get_agenda",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "from": "2026-12-21",
+        "to": "2026-12-27",
+        "includeDone": true
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "## Overdue (scheduled before 2026-12-21)\n- none\n## 2026-12-21 Mon\n- [ ] Check smoke alarms (ed2c3066-995e-5e31-815e-d44b10523a4d) · 2026-12-21 09:00 · red · 10m · for owner@example.test · in House / Repairs · by owner@example.test\n- [ ] Apples (01a29710-a540-7186-a481-f6d1bf144043) · 2026-12-21 · green · for you · in Groceries / Weekly · by helper@example.test\n- [x] Return library books (01a29710-a52d-7888-a78b-98f04088f129) · 2026-12-21 · in Errands / Week\n- [ ] Eggs (01a29710-a4e6-7f6b-9397-fd6ddd411a1d) · 2026-12-21 · red · for you · in Groceries / Weekly · by owner@example.test · via Claude\n- [ ] Bread (01a29710-a4ed-73a5-9b03-c24d1843cdb7) · 2026-12-21 · in Groceries / Weekly · by owner@example.test · via Claude\n## 2026-12-22 Tue\n- [ ] Hang shelves (01a29710-a50c-7747-81b7-351a7e442a40) · 2026-12-22 14:00 · 90m · for guest@example.test · in House / Repairs · by owner@example.test · via Claude\n- [ ] Coffee beans (01a29710-a4f0-7cf3-ad8f-72ab1c9ed311) · 2026-12-22 · green · for you · checklist 0/2 · in Groceries / Weekly · by owner@example.test · via Claude\n- [ ] Milk (01a29710-a537-7f0c-9305-bd31846a7f12) · 2026-12-22 08:00 · for you · in Groceries / Weekly\n## 2026-12-23 Wed\n- [ ] Pick up parcel (01a29710-a532-7cee-86de-11269c3592fa) · 2026-12-23 17:30 · red · for owner@example.test · in Errands / Week\n## 2026-12-24 Thu\n- [ ] Fix the fence (01a29710-a508-7cb0-a8f0-b07aaf65e0ca) · 2026-12-24 · red · 120m · for helper@example.test · in House / Repairs · by owner@example.test · via Claude\n- [ ] Oil the hinges (01a29710-a544-7639-8e0a-cc47a49437b7) · 2026-12-24 · for owner@example.test · checklist 0/1 · in House / Repairs · by helper@example.test\n## 2026-12-25 Fri · free\n## 2026-12-26 Sat · free\n## 2026-12-27 Sun\n- [ ] Rice (01a29710-a4f5-7820-b603-a9e5066e6b50) · 2026-12-27 · stash · for you · in Groceries / Pantry · by owner@example.test · via Claude\n## Stash\n- [ ] Rice (01a29710-a4f5-7820-b603-a9e5066e6b50) · 2026-12-27 · stash · for you · in Groceries / Pantry · by owner@example.test · via Claude",
+      "normalized": "## Overdue (scheduled before <today>)\n- none\n## <today> <weekday>\n- [ ] Check smoke alarms (<id:22>) · <today> 09:00 · red · 10m · for owner@example.test · in House / Repairs · by owner@example.test\n- [ ] Apples (<apples>) · <today> · green · for you · in Groceries / Weekly · by helper@example.test\n- [x] Return library books (<books>) · <today> · in Errands / Week\n- [ ] Eggs (<eggs>) · <today> · red · for you · in Groceries / Weekly · by owner@example.test · via Claude\n- [ ] Bread (<bread>) · <today> · in Groceries / Weekly · by owner@example.test · via Claude\n## <today+1> <weekday>\n- [ ] Hang shelves (<shelves>) · <today+1> 14:00 · 90m · for guest@example.test · in House / Repairs · by owner@example.test · via Claude\n- [ ] Coffee beans (<coffee>) · <today+1> · green · for you · checklist 0/2 · in Groceries / Weekly · by owner@example.test · via Claude\n- [ ] Milk (<milk>) · <today+1> 08:00 · for you · in Groceries / Weekly\n## <today+2> <weekday>\n- [ ] Pick up parcel (<parcel>) · <today+2> 17:30 · red · for owner@example.test · in Errands / Week\n## <today+3> <weekday>\n- [ ] Fix the fence (<fence>) · <today+3> · red · 120m · for helper@example.test · in House / Repairs · by owner@example.test · via Claude\n- [ ] Oil the hinges (<hinges>) · <today+3> · for owner@example.test · checklist 0/1 · in House / Repairs · by helper@example.test\n## <today+4> <weekday> · free\n## <today+5> <weekday> · free\n## <today+6> <weekday>\n- [ ] Rice (<rice>) · <today+6> · stash · for you · in Groceries / Pantry · by owner@example.test · via Claude\n## Stash\n- [ ] Rice (<rice>) · <today+6> · stash · for you · in Groceries / Pantry · by owner@example.test · via Claude"
+    },
+    {
+      "n": 65,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_items",
+      "args": {
+        "spaceId": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+        "ids": [
+          "01a29710-a4e6-7f6b-9397-fd6ddd411a1d",
+          "01a29710-a508-7cb0-a8f0-b07aaf65e0ca",
+          "01a29710-a577-71dd-a9fb-dc901faf6271",
+          "01a29710-a5a2-7218-b3db-00477647f022"
+        ]
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "### Task\n- [ ] Eggs (01a29710-a4e6-7f6b-9397-fd6ddd411a1d) · 2026-12-21 · red · for partner@example.test · in Groceries / Weekly\ncomments:\n- comment (01a29710-a5ab-7475-a542-79d35b837b36) · 2026-12-21 05:26 UTC · via you\n  Free range please\n  - reply (01a29710-a5b9-7552-b8cd-86eff69dbd99) · 2026-12-21 05:26 UTC · by partner@example.test · via Codex\n    Got a **dozen**\n\n### Task\n- [ ] Fix the fence (01a29710-a508-7cb0-a8f0-b07aaf65e0ca) · 2026-12-24 · red · 120m · for helper@example.test · in House / Repairs\ncontent:\nPosts 3 and 4 lean. See the plan: ![floor plan](wbd-attachment:eec7cf31-88b5-4bc9-9da6-01868d94a213)\n\n### Recurring template: Check smoke alarms (01a29710-a577-71dd-a9fb-dc901faf6271)\nrepeats FREQ=MONTHLY;INTERVAL=3 at 09:00 · in House / Repairs\ncontent:\nPress the test button\nchecklist:\n- [ ] Upstairs (01a29710-a5a0-79a5-b2f8-936504380a93)\ncomments:\n- comment (01a29710-a5be-7203-9a6d-5a2ac2144f27) · 2026-12-21 05:26 UTC · by helper@example.test · edited\n  Batteries are in the kitchen drawer\n\n### Note: Paint the shed (01a29710-a5a2-7218-b3db-00477647f022)\nin House / Repairs\ncomments:\n- comment (01a29710-a5b2-76e1-a89a-4eff1971667b) · 2026-12-21 05:26 UTC · via you\n  Green or blue?",
+      "normalized": "### Task\n- [ ] Eggs (<eggs>) · <today> · red · for partner@example.test · in Groceries / Weekly\ncomments:\n- comment (<eggs_comment>) · <datetime> · via you\n  Free range please\n  - reply (<id:12>) · <datetime> · by partner@example.test · via Codex\n    Got a **dozen**\n\n### Task\n- [ ] Fix the fence (<fence>) · <today+3> · red · 120m · for helper@example.test · in House / Repairs\ncontent:\nPosts 3 and 4 lean. See the plan: ![floor plan](wbd-attachment:<floorplan>)\n\n### Recurring template: Check smoke alarms (<alarms_tpl>)\nrepeats FREQ=MONTHLY;INTERVAL=3 at 09:00 · in House / Repairs\ncontent:\nPress the test button\nchecklist:\n- [ ] Upstairs (<id:11>)\ncomments:\n- comment (<alarms_comment>) · <datetime> · by helper@example.test · edited\n  Batteries are in the kitchen drawer\n\n### Note: Paint the shed (<shed_note>)\nin House / Repairs\ncomments:\n- comment (<shed_comment>) · <datetime> · via you\n  Green or blue?"
+    },
+    {
+      "n": 66,
+      "kind": "mcp",
+      "as": "owner",
+      "tool": "get_project",
+      "args": {
+        "spaceId": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+        "projectId": "01a29710-a622-713f-a412-8eb21d45c0a0"
+      },
+      "status": 200,
+      "is_error": false,
+      "text": "# Album (01a29710-a622-713f-a412-8eb21d45c0a0)\n## Tracks (01a29710-a625-7b01-a034-1e572c37a8f2) · 2 items\n- [ ] Mix track 1 (01a29710-a626-7470-add7-d311cac3594b) · 2026-12-21\n- [ ] Master track 1 (01a29710-a631-7a5b-968c-4b55eb881ba0) · 2026-12-22 · by partner@example.test · via Codex",
+      "normalized": "# Album (<album>)\n## Tracks (<tracks>) · 2 items\n- [ ] Mix track 1 (<id:20>) · <today>\n- [ ] Master track 1 (<id:21>) · <today+1> · by partner@example.test · via Codex"
+    },
+    {
+      "n": 67,
+      "kind": "rest",
+      "as": "owner",
+      "method": "GET",
+      "path": "/api/v1/spaces",
+      "status": 200,
+      "response": {
+        "spaces": [
+          {
+            "id": "01a29710-a39d-768f-bbf2-f32efbef16e9",
+            "name": "Home",
+            "role": "owner",
+            "createdAt": "2026-12-21T05:26:19.805Z",
+            "updatedAt": "2026-12-21T05:26:19.805Z"
+          },
+          {
+            "id": "01a29710-a451-7b2a-8b11-cc3c7e41e073",
+            "name": "Shared studio",
+            "role": "owner",
+            "createdAt": "2026-12-21T05:26:20.107Z",
+            "updatedAt": "2026-12-21T05:26:20.116Z"
+          }
+        ]
+      },
+      "normalized": {
+        "spaces": [
+          {
+            "id": "<space.home>",
+            "name": "Home",
+            "role": "owner",
+            "createdAt": "<datetime>",
+            "updatedAt": "<datetime>"
+          },
+          {
+            "id": "<space.studio>",
+            "name": "Shared studio",
+            "role": "owner",
+            "createdAt": "<datetime>",
+            "updatedAt": "<datetime>"
+          }
+        ]
+      }
+    }
+  ]
+}
