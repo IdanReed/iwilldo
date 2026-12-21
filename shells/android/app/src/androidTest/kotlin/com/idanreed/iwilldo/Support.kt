@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.idanreed.iwilldo.core.Core
@@ -105,10 +106,21 @@ fun ComposeTestRule.exists(tag: String): Boolean = onAllNodesWithTag(tag, useUnm
 
 fun ComposeTestRule.awaitTag(tag: String, timeout: Long = TIMEOUT_MS) = waitOrShot("a node tagged $tag", timeout) { exists(tag) }
 
+/** Taps the node tagged [tag], scrolled into view first when it is in a scrolling container. */
 fun ComposeTestRule.tap(tag: String) {
     awaitTag(tag)
+    runCatching { onNodeWithTag(tag, useUnmergedTree = true).performScrollTo() }
     onNodeWithTag(tag, useUnmergedTree = true).performClick()
     waitForIdle()
+}
+
+/** Waits until the sources drawer has closed (a tap during its animation lands on the scrim). */
+fun ComposeTestRule.awaitDrawerClosed() {
+    waitOrShot("the drawer to close") {
+        onAllNodesWithTag("entries", useUnmergedTree = true).fetchSemanticsNodes().none { node ->
+            node.layoutInfo.isPlaced && node.boundsInRoot.right > 1f
+        }
+    }
 }
 
 /** Shows the Inbox source on the Sources tab (where plain captures land). */
@@ -117,6 +129,7 @@ fun ComposeTestRule.showInbox() {
     tap("open-sources")
     tap("entry:Inbox")
     awaitText("source-title", "Inbox")
+    awaitDrawerClosed()
 }
 
 /** Quick add (the + button, the core's capture editor): types [line] and adds it; waits for the row. */

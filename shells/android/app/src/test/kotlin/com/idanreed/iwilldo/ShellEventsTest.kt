@@ -207,6 +207,17 @@ class ShellEventsTest {
         assertEquals(listOf(command(CommandId.UNDO)), takeSent())
     }
 
+    /** The toast sits clear of the + button: a tap meant to add a task never undoes. */
+    @Test
+    fun theToastNeverCoversTheAddButton() {
+        show("app__toast")
+        val toast = compose.onNodeWithTag("toast", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val add = compose.onNodeWithTag("add", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertFalse("toast $toast overlaps + $add", toast.overlaps(add))
+        tap("add")
+        assertEquals(listOf(command(CommandId.QUICKADD)), takeSent())
+    }
+
     @Test
     fun theClipboardPastesOnTheFocusedRow() {
         show("app__clipboard_cut")

@@ -74,7 +74,7 @@ fun TaskRow(
     modifier: Modifier = Modifier,
     slot: Boolean = false,
     dark: Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
-    tag: String? = "task:${task.title}",
+    tag: String? = rowTag(task),
     /** Shows the grip; the list decides (done rows and checklists don't drag here). */
     draggable: Boolean = task.draggable,
 ) {
@@ -156,6 +156,14 @@ fun TaskRow(
         }
     }
 }
+
+/** A row's test tag: `task:`, `template:` or `upcoming:` and its title. */
+fun rowTag(row: RowVm): String =
+    when (row.kind) {
+        RowKind.TEMPLATE -> "template:${row.title}"
+        RowKind.UPCOMING -> "upcoming:${row.title}"
+        else -> "task:${row.title}"
+    }
 
 /** A swipe this far opens the schedule sheet. */
 private val SwipeThreshold = 72.dp

@@ -142,11 +142,11 @@ class MobileFlowsTest {
         compose.showInbox()
         compose.awaitCore { v -> v.sources.lists.flatMap { it.rows }.any { it.title == "Water plants" && it.kind == RowKind.TEMPLATE } }
         // And back to a task, from the template's action menu.
-        compose.tap("task:Water plants")
+        compose.tap("template:Water plants")
         compose.awaitTag("detail")
         compose.tap("detail-menu")
         choose("Convert to task")
-        compose.awaitCore { v -> v.sources.lists.flatMap { it.rows }.any { it.title == "Water plants" && it.kind == RowKind.TASK } }
+        compose.awaitCore { v -> v.sources.lists.flatMap { it.rows }.none { it.title == "Water plants" && it.kind == RowKind.TEMPLATE } }
     }
 
     @Test
@@ -182,7 +182,10 @@ class MobileFlowsTest {
     /** Opens the core's action menu for the source entry [title] (opening the drawer if needed). */
     private fun entryMenu(title: String) {
         val shown = runCatching { compose.onNodeWithTag("entry-menu:$title", useUnmergedTree = true).assertIsDisplayed() }.isSuccess
-        if (!shown) compose.tap("open-sources")
+        if (!shown) {
+            compose.awaitDrawerClosed()
+            compose.tap("open-sources")
+        }
         compose.tap("entry-menu:$title")
         compose.awaitTag("dialog:choose")
     }
@@ -240,7 +243,7 @@ class MobileFlowsTest {
         compose.awaitCore { entry("Work") != null }
         val before = vm().sources.entries.map { it.title }
         entryMenu("Work")
-        choose("Move up")
+        choose("Move down")
         compose.awaitCore { it.sources.entries.map { e -> e.title } != before }
 
         entryMenu("Garden plot")

@@ -70,7 +70,8 @@ val WideEntries = 900.dp
 fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
     IWillDoTheme(vm.theme) {
         BackHandler(enabled = canGoBack(vm)) { send(Event.Nav(NavEvent.Back)) }
-        Box(modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            val toastLift = toastLift(vm, wide = maxWidth >= WideLayout)
             val overlay = vm.overlay
             when {
                 overlay != null -> OverlayScreen(overlay, vm, send, Modifier.safeDrawingPadding())
@@ -79,11 +80,27 @@ fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifi
                 else -> Ready(vm, send)
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                ToastBar(vm.toast, send, Modifier.navigationBarsPadding().padding(bottom = if (vm.editing == null && vm.overlay == null) 80.dp else 0.dp))
+                ToastBar(vm.toast, send, Modifier.navigationBarsPadding().padding(bottom = toastLift))
                 vm.editing?.let { EditorHost(it, vm.dialog, send) }
             }
             DialogHost(vm.dialog, send)
         }
+    }
+}
+
+/**
+ * How far above the bottom the toast sits: over the bottom bars and clear
+ * of the + button, so its Undo is never under the finger that adds a task.
+ */
+fun toastLift(vm: ViewModel, wide: Boolean): androidx.compose.ui.unit.Dp {
+    val ready = vm.phase == Phase.READY && vm.space != null && vm.overlay == null && vm.editing == null
+    return when {
+        !ready -> 0.dp
+        !wide && vm.layout.detailVisible && vm.detail != null -> 0.dp
+        vm.layout.selectMode -> 64.dp
+        // The + button (56 dp, 16 dp margin) above the tabs (64 dp) on a phone.
+        wide -> 80.dp
+        else -> 144.dp
     }
 }
 
@@ -246,8 +263,10 @@ private fun WidePanes(
         drawerState = drawer,
         gesturesEnabled = !entries,
         drawerContent = {
-            ModalDrawerSheet(Modifier.width(300.dp)) {
-                SourceEntries(vm, send, onPicked = { scope.launch { drawer.close() } }, Modifier.fillMaxHeight())
+            if (!entries) {
+                ModalDrawerSheet(Modifier.width(300.dp)) {
+                    SourceEntries(vm, send, onPicked = { scope.launch { drawer.close() } }, Modifier.fillMaxHeight())
+                }
             }
         },
     ) {

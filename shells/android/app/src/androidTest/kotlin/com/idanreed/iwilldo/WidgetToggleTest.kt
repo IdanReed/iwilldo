@@ -70,6 +70,17 @@ class WidgetToggleTest {
 
         val provider = ComponentName(context, TodayWidgetReceiver::class.java)
         assertTrue("bind $provider", manager.bindAppWidgetIdIfAllowed(widgetId, provider))
+        // A 3×2 placement's size, as a launcher reports it (the widget draws at its exact size).
+        manager.updateAppWidgetOptions(
+            widgetId,
+            android.os.Bundle().apply {
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 250)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 200)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 200)
+                putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(android.util.SizeF(250f, 200f)))
+            },
+        )
         lateinit var hostView: AppWidgetHostView
         instrumentation.runOnMainSync {
             hostView = host.createView(context, widgetId, manager.getAppWidgetInfo(widgetId))
@@ -79,15 +90,13 @@ class WidgetToggleTest {
         drawn = hostView
 
         // The provider's composition reaches the host as RemoteViews.
-        val box = waitFor("the task's checkbox in the widget") { find(hostView) { it.contentDescription == "task:Call mum" } }
-        assertTrue("unticked", (find(hostView) { it is CompoundButton && it.contentDescription == "task:Call mum" } as? CompoundButton)?.isChecked != true)
+        val box = waitFor("the task's checkbox in the widget") { checkbox(hostView, "Call mum") }
+        assertTrue("unticked", !box.isChecked)
         instrumentation.runOnMainSync { box.performClick() }
 
         waitFor("the core toggled it") { true.takeIf { done("Call mum") } }
         waitFor("the widget's view model has it done") { WidgetStore.get(context)?.rows?.firstOrNull { it.title == "Call mum" && it.done } }
-        waitFor("the widget redrew it ticked") {
-            (find(hostView) { it is CompoundButton && it.contentDescription == "task:Call mum" } as? CompoundButton)?.takeIf { it.isChecked }
-        }
+        waitFor("the widget redrew it ticked") { checkbox(hostView, "Call mum")?.takeIf { it.isChecked } }
         assertTrue("the other task is untouched", !done("Water plants"))
     }
 
@@ -95,6 +104,12 @@ class WidgetToggleTest {
         instrumentation.uiAutomation.executeShellCommand(command).use { fd ->
             android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).readBytes()
         }
+    }
+
+    /** The checkbox in the row Glance labels `task:<title>`. */
+    private fun checkbox(root: View, title: String): CompoundButton? {
+        val row = find(root) { it.contentDescription == "task:$title" } ?: return null
+        return find(row) { it is CompoundButton } as? CompoundButton
     }
 
     private fun exactly(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)

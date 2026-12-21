@@ -81,6 +81,8 @@ class Core(context: Context, dbPath: String, private val effects: Effects) {
         onMain {
             if (!closed) {
                 sent.incrementAndGet()
+                // Debug builds log every event (tests read them from logcat).
+                if (BuildConfig.DEBUG) android.util.Log.d(TAG, event.toString().take(240))
                 ffi.update(event.bincodeSerialize())
             }
         }
@@ -125,6 +127,7 @@ class Core(context: Context, dbPath: String, private val effects: Effects) {
 
     companion object {
         const val DB_NAME = "iwilldo.db"
+        private const val TAG = "iwilldo-event"
 
         /** How many Rust cores this process has opened (tests: "a new core"). */
         val opened = AtomicInteger()
