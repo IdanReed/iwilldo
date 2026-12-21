@@ -68,7 +68,12 @@ Ido (`stacks/ido`, 10311, `ido.svc`, its confidential `ido` client, the Claude C
 | Claude Code module | the shape of `ido.nix`, the sops declaration, the MCP scope | `deploy/claude-code/iwilldo.nix` | Drafted from what `ido.nix` installs, without reading it. |
 | Ido's storage | `/mnt/fast/ido` holds `db/` and `attachments/` (the container's `/data`) | trial import, step 3 | `WBD_STORAGE_PATH=/data` in the fork. |
 | Keeping Ido stopped | Komodo → ido → Stop | step 3 | Check that a BBS push that doesn't touch `stacks/ido` leaves it stopped. |
-| Headscale | the login server URL; the partner is already a Headscale user (Idid) | `docs/install.md` | |
+| Ido's backup | `backup-prepare` dumps Ido's databases | step 3.1 | Check which `sqlite_backup` lines (or file backups) cover Ido's `db/` and `attachments/`; the cold tarball in 3.1 covers them either way. |
+| T4 on the live import | the M4 dry run's comparison | step 3.4 | `wbd-diff --round-trip` replays recorded reads; the exact command for a real dump comes from the dry run. |
+| Headscale | the login server URL; the policy lets invited users reach the services VM's `:443`; the partner is already a Headscale user (Idid) | `docs/install.md`, first-login safety | |
+| Desktop CLI and module | `iwilldo login`/`logout`/`sync`/`status`; `programs.iwilldo` options | `docs/install.md` | C1's, not merged yet. |
+| Android certificate | the release key's SHA-256 fingerprint | `docs/install.md` | Exists once the key does; pin it in `android-release` too. |
+| iPhone slots | SideStore + Idid + IWillDo = 3 active apps; 3 App IDs for IWillDo | `docs/install.md` | The free Apple ID's limits are 3 active apps and 10 App IDs per 7 days. |
 
 **Values the app builds must match.** These are already in the code (`crates/core/src/data/prefs.rs`), so the blueprint and the compose file follow them:
 
