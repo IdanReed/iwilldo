@@ -79,6 +79,7 @@ PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake che
 
 ## Log
 
+- 2026-12-21 ~16:30: fourth usage limit stopped F2, C2, C3, C4 (C1 still alive); resumed each by message; F2 and C3 told to commit their uncommitted work first. C1's five core requests (ChoiceVm.id/command, Date.error, CopyToken, ViewModel.account + distinct pending count) batched into F2.
 - 2026-12-21: F1 merged (81bec19), deviations orphan-1/text-1/mig-8; T1 green; **tag m1**. F2 launched.
 - 2026-12-21: M2 review merged (45262ab). M3 started early (shell paths are disjoint from the fix rounds): C1–C4 launched. F2 brief written; F2 starts when F1 merges.
 - 2026-12-21: B5 merged (446c0c6), spike crate gone; T2 + T3 green on main (android 38/38, swift 30/30, desktop e2e 4/4, emulator 13/13).
