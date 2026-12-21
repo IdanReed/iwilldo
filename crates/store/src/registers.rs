@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use iwilldo_domain::ids::{inbox_project_id, inbox_section_id};
 use iwilldo_domain::{Field, Id, Kind, SpaceId};
 use iwilldo_sync::{Applied, Change, Hlc, InvalidChange, Register, SpaceReplica, wins};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -81,6 +82,24 @@ pub(crate) fn kind_conflict_error(change: &Change, existing: &str) -> InvalidCha
 /// The stored kind of `id` in `space`, if any.
 pub(crate) fn kind_of(conn: &Connection, space: SpaceId, id: Id) -> StoreResult<Option<String>> {
     Ok(entity(conn, &space.to_string(), &id.to_string())?.map(|(k, _)| k))
+}
+
+/// The inbox project and its section are permanent (review M1 #6): a
+/// tombstone for either deterministic id of `space` is invalid on every
+/// write path (a sync push, a server-side write, a device's own write), so a
+/// buggy or forged request can't remove the Inbox for good. Every other
+/// tombstone is accepted from any member (there is no permission model);
+/// `SpaceReplica::apply` itself stays generic.
+pub(crate) fn check_inbox(space: SpaceId, change: &Change) -> Result<(), InvalidChange> {
+    let inbox = change.id == inbox_project_id(space) || change.id == inbox_section_id(space);
+    if inbox && change.field.deleted_value() == Some(true) {
+        return Err(InvalidChange {
+            id: change.id,
+            field: change.field.key().as_string(),
+            reason: "the inbox and its section can't be deleted".into(),
+        });
+    }
+    Ok(())
 }
 
 /// Checks that no change gives an id a second kind, against the stored

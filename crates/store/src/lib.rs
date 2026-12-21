@@ -164,9 +164,10 @@ impl DeviceStore {
     /// Merges local changes into `space`, queues them in the outbox and
     /// stores `last_hlc`, in one transaction. Returns the new `local_seq`.
     ///
-    /// All or nothing: a change that fails `validate_shape` or gives an id a
-    /// second kind (against the stored kinds or the batch itself) is
-    /// [`StoreError::Invalid`] and nothing is written. A write to a
+    /// All or nothing: a change that fails `validate_shape`, gives an id a
+    /// second kind (against the stored kinds or the batch itself) or
+    /// tombstones the inbox or its section is [`StoreError::Invalid`] and
+    /// nothing is written. A write to a
     /// tombstoned id is not an error: it loses to the tombstone, as in
     /// `SpaceReplica::apply`, and is neither stored nor queued.
     pub fn apply_local(
@@ -177,6 +178,7 @@ impl DeviceStore {
     ) -> StoreResult<u64> {
         for change in changes {
             change.validate_shape().map_err(StoreError::Invalid)?;
+            registers::check_inbox(space, change).map_err(StoreError::Invalid)?;
         }
         let tx = self
             .conn
@@ -718,9 +720,13 @@ impl ServerStore {
     /// Server-side writes (MCP, REST, generation, purge), already stamped
     /// with the server's node; merged and logged like a device push.
     /// Returns the space's new `seq`.
+    ///
+    /// All or nothing, as a push: an invalid change, a kind conflict or a
+    /// tombstone of the inbox or its section is [`StoreError::Invalid`].
     pub fn apply_server_changes(&mut self, space: SpaceId, changes: &[Change]) -> StoreResult<u64> {
         for change in changes {
             change.validate_shape().map_err(StoreError::Invalid)?;
+            registers::check_inbox(space, change).map_err(StoreError::Invalid)?;
         }
         let tx = self
             .conn

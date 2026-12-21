@@ -513,6 +513,81 @@ fn one_invalid_change_rejects_the_whole_request() {
     );
 }
 
+/// Review M1 #6: a forged or buggy `Deleted(true)` on the deterministic
+/// inbox project or section was accepted, and a tombstone is final: the
+/// Inbox vanished for every member and captured tasks became invisible.
+/// The server refuses it (400, nothing applied) on every write path, and so
+/// does a device's own store; any other tombstone is still accepted.
+#[test]
+fn the_inbox_can_never_be_tombstoned() {
+    use iwilldo_domain::SectionField;
+    use iwilldo_domain::ids::{inbox_project_id, inbox_section_id};
+    let mut st = setup();
+    let inbox_writes = |space| {
+        iwilldo_domain::ops::ensure_inbox(&iwilldo_domain::SpaceData::new(space), NOW)
+            .into_iter()
+            .map(|w| Change::stamp(w, at(NOW, 1)))
+            .collect::<Vec<_>>()
+    };
+    st.server
+        .apply_server_changes(st.shared, &inbox_writes(st.shared))
+        .unwrap();
+    let before = st.server.log_since(st.shared, 0).unwrap();
+    let tombstones = |space| {
+        vec![
+            Change {
+                id: inbox_project_id(space),
+                field: Field::Project(ProjectField::Deleted(true)),
+                hlc: at(NOW + 1, 1),
+            },
+            Change {
+                id: inbox_section_id(space),
+                field: Field::Section(SectionField::Deleted(true)),
+                hlc: at(NOW + 1, 1),
+            },
+        ]
+    };
+    for tombstone in tombstones(st.shared) {
+        let good = title(id(7), "ok", at(NOW + 1, 1));
+        let req = request(vec![(st.shared, 0, vec![good.clone(), tombstone.clone()])]);
+        let err = st.server.sync(st.alice, &req, NOW);
+        assert!(
+            matches!(err, Err(SyncError::Invalid(ref e)) if e.id == tombstone.id),
+            "{err:?}"
+        );
+        let err = st
+            .server
+            .apply_server_changes(st.shared, &[good, tombstone.clone()]);
+        assert!(
+            matches!(err, Err(StoreError::Invalid(ref e)) if e.id == tombstone.id),
+            "{err:?}"
+        );
+        // A device's store refuses its own (buggy) inbox tombstone.
+        let mut device = iwilldo_store::DeviceStore::open_in_memory().unwrap();
+        device
+            .apply_local(st.shared, &inbox_writes(st.shared), at(NOW, 2))
+            .unwrap();
+        let err = device.apply_local(st.shared, std::slice::from_ref(&tombstone), at(NOW + 1, 2));
+        assert!(matches!(err, Err(StoreError::Invalid(_))), "{err:?}");
+        let replica = &device.load().unwrap().spaces[&st.shared].replica;
+        assert!(!replica.is_tombstoned(tombstone.id));
+    }
+    // Nothing was applied: the inbox is still there.
+    assert_eq!(st.server.log_since(st.shared, 0).unwrap(), before);
+    let space = st.server.space_replica(st.shared).unwrap().materialize();
+    assert!(space.inbox().is_some());
+    assert!(space.sections.contains_key(&inbox_section_id(st.shared)));
+    // Tasks may still be tombstoned by any member (there is no permission
+    // model).
+    let t = id(0x77);
+    let mut create = create_task(t, "doomed", at(NOW + 2, 1));
+    create.push(task(t, TaskField::Deleted(true), at(NOW + 3, 1)));
+    st.server
+        .sync(st.bob, &request(vec![(st.shared, 0, create)]), NOW)
+        .unwrap();
+    assert!(st.server.space_replica(st.shared).unwrap().is_tombstoned(t));
+}
+
 #[test]
 fn replays_mint_no_seq_and_resend_nothing() {
     // changes.test.ts:1893 "does not rebroadcast a creation whose response

@@ -40,7 +40,7 @@ Request `{api_version, node, server_id, dataset_id, spaces: [{space, cursor, cha
 
 The server (`server::sync`), for user `u`:
 
-1. `api_version` must be 1 (`SyncError::ApiVersion`); every change passes `validate(now)` (`SyncError::Invalid`). Nothing has been read or written yet.
+1. `api_version` must be 1 (`SyncError::ApiVersion`); every change passes `validate(now)` and none tombstones the space's inbox project or inbox section (`SyncError::Invalid`, see below). Nothing has been read or written yet.
 2. In one `IMMEDIATE` transaction:
    - **Kind check** of every change to a member space, against the stored kinds and within the request (`SyncError::Invalid`, the transaction rolls back).
    - **Identities:**
@@ -116,7 +116,8 @@ Schema v1: `crates/store/src/sql/server_v1.sql` (`application_id` "IWSV", `synch
 - **Members**: the owner can't be removed. Authorisation (owner-only actions) is the HTTP layer's; the store enforces only integrity.
 - **Agents**: `create_agent` stores the caller's hash (a reused hash is a `Conflict`); `agent_by_token` finds live agents only; `revoke_agent` keeps the row and deletes its hashes.
 - **Profiles**: `profiles_for(u)` and `agent_profiles_for(u)` cover everyone sharing an active space with `u` (former members of those spaces included) and `u`.
-- **Server-side writes** (MCP, REST, generation, purge): `apply_server_changes(space, changes)` validates the shape and kinds (all or nothing), merges and logs like a push, and returns the new `seq` (the SSE hint).
+- **Server-side writes** (MCP, REST, generation, purge): `apply_server_changes(space, changes)` validates the shape, the kinds and the inbox rule (all or nothing), merges and logs like a push, and returns the new `seq` (the SSE hint).
+- **The inbox is permanent.** A `Deleted(true)` for a space's deterministic inbox project or inbox section id is an invalid change on every write path: `sync` (400 for the whole request), `apply_server_changes` and a device's own `apply_local` (`StoreError::Invalid`). A tombstone is final, so accepting one would remove the Inbox for every member for good. `SpaceReplica::apply` stays generic. **There is no permission model beyond membership:** any member (or their agent) may tombstone any other entity, a task included, without it going through the 30-day trash; the domain's operations tombstone a task only when it is purged from the trash or converted to a template, but the server doesn't check which operation a change came from.
 - **Import**: `import_dataset` replaces every table's rows in one transaction; every change must validate and keep its kind, or nothing is replaced. The report counts the input changes.
 - **Backups**: `backup_to(path)` (`VACUUM INTO`) writes a consistent copy that keeps the serving mark, so a server started on it rotates its id.
 

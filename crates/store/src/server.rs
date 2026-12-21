@@ -666,8 +666,9 @@ pub(crate) fn invites_for(conn: &Connection, username: &str) -> StoreResult<Vec<
 }
 
 /// `/api/v1/sync` (ADR 0002 §Sync protocol, docs/sync.md):
-/// 1. the API version and every change's bounds (`Change::validate`), before
-///    anything is read;
+/// 1. the API version, every change's bounds (`Change::validate`) and no
+///    tombstone of a space's inbox or inbox section, before anything is
+///    read;
 /// 2. in one transaction: the kind check (an id never changes kind); the
 ///    identity rules: a request naming another server id, or one whose
 ///    cursor is past a space's log end (the log went back: the server id
@@ -689,6 +690,7 @@ pub(crate) fn sync(
     for s in &req.spaces {
         for change in &s.changes {
             change.validate(now_ms).map_err(SyncError::Invalid)?;
+            registers::check_inbox(s.space, change).map_err(SyncError::Invalid)?;
         }
     }
     let tx = conn
