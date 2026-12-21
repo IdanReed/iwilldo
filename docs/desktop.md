@@ -1,0 +1,123 @@
+# The desktop GUI (`iwilldo-desktop`)
+
+The gpui shell (PLAN §1 "Desktop GUI", §5): gpui `=0.3.0`, gpui_platform `=0.3.0`, gpui-component `=1.0.0`, in process on `iwilldo-runtime` (docs/runtime.md). It renders the core's `ViewModel` and reports what the user did; what any of it means is the core's (docs/core.md). Code: `crates/desktop`; nix: `nix/desktop.nix`.
+
+```sh
+nix run .#iwilldo-desktop -- [--profile NAME | --replica PATH] [--config PATH]
+nix run .#iwilldo-desktop -- --quick-add            # the quick-add popup
+nix run .#iwilldo-desktop -- --fixture fixtures/viewmodels/app__loaded.json [--theme dark]
+nix run .#desktop-shots -- [--out DIR] [--only REGEX]   # every fixture, light and dark
+nix run .#desktop-goldens [-- --only REGEX]             # the shots against the goldens (T2)
+nix run .#desktop-wayland-e2e                            # real Wayland input (T2)
+cargo nextest run -p iwilldo-desktop                     # the test-support suites (T1)
+```
+
+## Layout
+
+```
+┌ space · Yours/All ─ [+ the text line: capture / editor / search] ─ panes · zen · search · undo · redo · trash · settings · keys ┐
+│ Today 1 2   │ 14 – 27 Dec 2026  ‹ This week ›                            Two weeks │ ☐ Vacuum              │
+│ Inbox     3 │ Mon 14 │ Tue 15 │ Wed 16 │ Thu 17 │ Fri 18 │ Sat 19 │ Sun 20        │ ⌂ Home › Week · Tomorrow│
+│ Stash     2 │ rows…  │        │        │        │        │        │               │ description (Markdown)│
+│ ▾ Areas     │────────┼────────┼────────┼────────┼────────┼────────┼──────         │ Checklist        1/3  │
+│   🏠 Home   │ Mon 21 │ …                                                         │ ☐ Bedroom …           │
+│ ─────────── │                                                                    │ [actions]             │
+│ Overdue     │                                                                    │ Created by …          │
+│ Today …     │                                                                    │                       │
+├ bulk actions of a selection (when there is one) ─────────────────────────────────────────────────────────────┤
+└ sync status · clipboard · config notices ·                                  toast [Undo] · ? keys ─────────┘
+```
+
+- **Sources** (left, `[layout] sources_width`%): the entries (Today, Inbox, Stash, then the project tree with chevrons, icons, colours, counts and overdue counts), then the selected source's lists with their headers (a project: one list per section; done rows fold under "Done · n").
+- **Plan**: two rows of seven day columns, Monday first, or Today (one column, long labels); ‹ / This week / › and the mode button run the core's commands. Columns thin their rows out when narrow (`Density`: chips shrink to their short form, then to the title, nature and assignee); the detail pane has everything.
+- **Detail** (right, `[layout] detail_width`%, `v`): title with its checkbox and nature, home/day/stash/recurrence/assignee facts, the description through gpui-component's Markdown view (click to edit in a modal text area; Ctrl-Enter saves), the checklist (a list like any other: click, drag, `c`), the core's `actions` as buttons, and "Created by …".
+- **Overlays** replace the panes: search results (the text line is the search box), the trash (Restore / Delete forever per row), help (the core's groups with *this* keymap's keys, `Keymap::keys_for`), and Settings (a layer of its own: account and sign-in, debug server/issuer, profile name and colour, the space with members, invites and removal, spaces, agent tokens shown once with Copy, theme, sync now).
+- **Dialogs** are a modal over the window, drawn from `ViewModel.dialog` every frame (see Decisions).
+- **Rows**: a checkbox (tasks and checklist items), a template's ↻, the nature dot, the title with inline Markdown (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`), then description/stash/checklist/day markers, the home chip with the project's colour, and the assignee chip (initials on the member's colour). Focus is a tinted row with an accent edge; the selection a softer tint; a pending cut is faded.
+- **Look**: gpui-component's light and dark themes at 13 px, flat (no shadows except dialogs), radius 4/6, no animation; the caret doesn't blink in screenshot runs. The theme follows `ThemeVm.dark`: the window's appearance is sent as `AppEvent::SystemTheme` (at start and when it changes), and Settings → Appearance (`SetTheme`) overrides it. `[theme]` in `config.toml` sets the accent, muted text, danger and the two nature colours (`#rrggbb` or a terminal colour name, mapped to a GUI palette per theme). Colour presets (`red orange yellow green teal blue purple pink`) have a light and a dark shade.
+
+## Input
+
+- **Keys**: `iwilldo-config`'s keymap, every binding (sequences included) a gpui `KeyBinding` to `RunCommand { command }` in the panes' key context (`IWillDoPanes`), forwarded as `Event::Command`. Text fields are never inside that context (the line, dialogs and Settings are siblings of the panes), so typing never fires a command. The defaults include Ctrl-Z / Ctrl-Shift-Z next to `u` / Ctrl-r.
+- **The text line** is quick capture (`Event::Capture`; Enter), the open one-line editor (`EditEvent::Submit`, Escape cancels; Enter in a checklist item is `SubmitAndNext`, which chains), or the search box (`NavEvent::SearchQuery` per keystroke; Up/Down move through the hits, Enter goes to the focused one, Tab leaves the box for the results). Ctrl-a (`QuickAdd`) opens the core's capture editor there, with the live preview under the line.
+- **Dialogs**: a list dialog's filter sends `DialogEvent::Filter` per keystroke, Up/Down move the highlight, Enter picks; without a focused field (confirmations, the rule editor) Enter answers and Escape cancels; command keys still reach the core (the action menu forwards them).
+- **Mouse**: click = `Pointer::Click` (Shift: range, Ctrl/Super: toggle), double click = `Activate`, a checkbox = `ToggleDone`, a chevron = `ToggleExpanded`, "Done · n" = `ToggleExpanded` with the section's id. Buttons that run commands (toolbar, detail actions, bulk actions, Undo) send the same `Event::Command` a key would; per-row buttons (trash) click the row first, as the keyboard would focus it.
+- **Drag and drop**: every draggable row (tasks, templates, checklist items, tree projects and folders) drags itself, or the whole selection when it is part of it. Each list body has one drop handler; at the release, the target comes from the rows as painted: on a row, `Top`/`Bottom` of its middle; on a header or above the rows `DropAt::List { Top }`; below them `DropAt::List { Bottom }`. Exactly one `Pointer::Drop { rows, at }` per gesture, and none for a release outside the lists or a press under gpui's threshold. While hovering, an insertion line shows where it would land; on a tree entry a task drag highlights the whole entry (it moves the task to that source) and a tree-node drag shows the line. List-level indicators only show where `ListVm.accepts_drops`; the drop is still sent and the core decides.
+- **Window**: activation sends `Foreground`/`Background`; `Platform::CopyText` goes to gpui's clipboard; the runtime does the rest (sign-in on a loopback redirect, SSE, `xdg-open`).
+
+## Quick add (`--quick-add`)
+
+A capture-only process on the profile's replica (`Options.capture_only`): one field and the core's live preview. Every keystroke is `DialogEvent::Filter`; Enter is `EditEvent::Submit`, and the core's `Platform::CloseWindow` closes the popup once the task is written (the running main window shows it through the shared replica); Escape closes it. On Wayland it's a **wlr-layer-shell overlay** (namespace `com.idanreed.iwilldo.quickadd`, top of the output, exclusive keyboard: always on top, no window rule needed); elsewhere a `PopUp` window with app id `com.idanreed.iwilldo.quickadd`.
+
+Bind it in the compositor:
+
+```kdl
+// niri: ~/.config/niri/config.kdl
+binds {
+    Mod+Shift+A { spawn "iwilldo-desktop" "--quick-add"; }
+}
+```
+
+```
+# sway
+bindsym $mod+Shift+a exec iwilldo-desktop --quick-add
+```
+
+Without layer shell (X11 sessions), float the pop-up: sway `for_window [app_id="com.idanreed.iwilldo.quickadd"] floating enable`; niri `window-rule { match app-id="com.idanreed.iwilldo.quickadd"; open-floating true; }`. Add `--profile NAME` for another profile. (`hm-module.nix`'s quick-add helper is C1's; the snippet above went to the orchestrator for it.)
+
+## Screenshots and goldens
+
+- `--fixture FILE.json` (repeatable, `--theme light|dark`) renders fixed view models with no core; gestures go nowhere (`IWILLDO_FIXTURE_EVENTS=1` prints them). A hidden `--shots LIST` takes `<name> <light|dark> <file>` lines; with `--ready-file`, the app writes `<index> <name>` once each fixture is presented (two frames after it was drawn) and waits for the file's removal before showing the next, then quits.
+- `desktop-shots` runs the packaged app (or `$IWILLDO_DESKTOP_BIN`, e.g. a cargo build, in `nix develop .#desktop`) under a private headless sway (1280×800, pixman) on lavapipe with pinned fonts (IBM Plex, DejaVu, Noto Color Emoji), one process for the main window's fixtures and one for the `capture__` ones in the popup, and captures each with `grim`: `<fixture>.<light|dark>.png`, 112 shots.
+- `desktop-goldens` (the T2 step) compares them with `crates/desktop/goldens/`. **Tolerance**: a shot matches when at most 0.1% of its pixels differ from the golden by more than 2% of the colour range (`magick compare -metric AE -fuzz 2%`); lavapipe and the font rasteriser are deterministic on one machine (two runs: 112/112 identical), and the fuzz absorbs CPU-dependent antialiasing. Failures leave the shot and a diff image in `target/desktop-shots/failed/`.
+- **Updating**: `UPDATE_GOLDENS=1 nix run .#desktop-goldens` rewrites the goldens that differ (and writes missing ones). Only together with a viewed diff: look at the shot and its `.diff.png` in `target/desktop-shots/failed/` first (run once without `UPDATE_GOLDENS`), then update, and say which and why in the commit.
+- T5 (`nix run .#ux-shots`, step `desktop-verify-t5`) writes the same set to `target/ux-shots/gui/`.
+
+## The matrix (PLAN §5, the GUI column)
+
+Each row with the tests that prove it (`crates/desktop/tests/`; T1 runs them all, headless on gpui's test platform against the real core on a real replica holding the core's standard week; `gpui_interaction.rs` is the M2 suite, kept).
+
+- [x] **Sources: Today, Inbox, Stash, Projects tree (folders → projects → sections)** — `screens::the_panes_are_sources_plan_detail_left_to_right`, `screens::source_entries_select_their_source`, `screens::chevrons_and_double_clicks_fold_the_tree`, `screens::done_tasks_fold_under_their_section`.
+- [x] **Plan: 2 weeks (Monday start) ⇄ Today; previous/next week** — `screens::the_plan_moves_by_week_and_switches_to_today`, `screens::the_panes_are_sources_plan_detail_left_to_right`.
+- [x] **Create, edit, complete, nature, assignee, checklists** — `screens::the_line_edits_titles_and_creates_tasks`, `screens::keys_move_focus_and_the_task` (nature, done), `gpui_interaction::clicks_focus_rows_and_checkboxes_toggle`, `dialogs::assigning_in_a_shared_space`, `screens::the_detail_edits_its_task` (checklist toggle, add with chaining, description, actions).
+- [x] **Move: reorder, schedule to a day, stash, move to a section, unschedule — drag + keys** — drags: `drags::a_task_onto_an_empty_day_schedules_it_there`, `drags::a_drop_on_a_day_header_puts_it_first`, `drags::a_drag_across_days_and_within_a_day`, `drags::onto_the_stash_and_a_project_in_the_sidebar`, `drags::onto_a_section_header_in_a_project`, `drags::checklist_items_reorder_in_the_detail`, `drags::lists_without_drops_show_no_indicator_but_the_core_still_decides`, `drags::a_press_without_a_move_is_a_click_not_a_drag`; keys: `screens::keys_move_focus_and_the_task` (Ctrl-k, Ctrl-l), `screens::the_toast_offers_undo` (`r` unschedules), `dialogs::the_date_picker_schedules_by_click_grid_and_typing`, `dialogs::the_project_picker_filters_and_picks_by_keys`; real Wayland pointer: `desktop-wayland-e2e` step 2.
+- [x] **Multi-select with bulk actions; copy, cut and paste** — `screens::clicks_select_ranges_and_toggles_and_bulk_actions_apply` (Shift/Ctrl-click, `J`/`K`, the bulk bar), `drags::a_dragged_selection_moves_as_one_drop`, `screens::copy_puts_titles_on_the_clipboard`.
+- [x] **Undo/redo: Ctrl-Z / Ctrl-Shift-Z** — `screens::keys_move_focus_and_the_task` (Ctrl-Z, Ctrl-Shift-Z, `u`, Ctrl-r), `screens::the_toast_offers_undo` (the toast's Undo), `drags::a_dragged_selection_moves_as_one_drop` (one step per drop).
+- [x] **Recurring templates: create, edit the RRULE, convert task ⇄ template** — `dialogs::the_rule_editor_converts_a_task_to_a_template`, `dialogs::a_refused_rule_keeps_the_editor_open_with_the_error`, `matrix::a_template_edits_its_rule_and_converts_back`.
+- [x] **Projects and folders: create, rename, icon, colour, nest, reorder, delete** — `matrix::projects_folders_and_sections_are_created_from_the_tree`, `dialogs::the_project_form_edits_a_project`, `drags::tree_nodes_reorder_and_nest`, `dialogs::tree_nodes_move_through_move_to`, `dialogs::confirmations_answer_by_enter_click_and_escape` (delete). *Gap*: a project's default assignee can be cleared but not set to another member (contract request 2).
+- [x] **Search: `/` + box** — `overlays::search_types_in_the_box_and_goes_to_a_hit`, `screens::keys_still_reach_the_panes_after_a_toolbar_click`.
+- [x] **Yours/All, assignee chips, member colours** — `screens::yours_and_all_and_member_chips_in_a_shared_space`; chips and colours in every shared fixture (`fixtures::every_fixture_renders_in_both_themes`, goldens `app__shared*`).
+- [x] **Trash: list, restore, purge** — `overlays::the_trash_restores_and_purges`, `gpui_interaction::key_sequences_open_overlays`.
+- [x] **Settings: account, server URL, members and invites, agent tokens, spaces** — `overlays::settings_signs_in_through_the_loopback_flow`, `overlays::settings_fields_send_their_events`, `overlays::debug_builds_set_the_server_and_issuer`, `overlays::a_new_token_is_shown_once_with_copy`.
+- [x] **Sync status, offline queue, live updates** — `overlays::the_status_bar_shows_sync_and_the_offline_queue`, `matrix::another_process_s_write_shows_up` (the shared replica, as the runtime's watcher reports it); SSE hints are the runtime's (`crates/runtime` tests, testkit scenarios); real processes: `desktop-wayland-e2e` step 5.
+- [x] **Quick capture: `--quick-add` popup** — `quick_add::typing_previews_and_enter_captures_and_closes`, `quick_add::escape_closes_without_a_capture`, `quick_add::an_empty_capture_shows_the_error_and_stays_open`, `quick_add::the_capture_fixtures_render_in_the_popup`; real Wayland layer shell and keyboard: `desktop-wayland-e2e` step 5; in the window: `screens::quick_add_in_the_window_previews_the_capture`.
+- [x] **Today widget** — not in the GUI column (—).
+- [x] **Configurable keymap, layout and theme: TOML** — `gpui_interaction::the_config_keymap_is_what_gets_bound`, `overlays::help_lists_the_keymap`, `matrix::the_config_sets_pane_widths_and_colours`; dark/light: `screens::the_system_theme_and_settings_switch_dark_and_light`, `fixtures::every_fixture_renders_in_both_themes`.
+
+Every screen: `fixtures::every_fixture_renders_in_both_themes` draws all 56 view-model fixtures (the 53 window ones, light and dark) and checks every row is painted, rows don't overlap, the panes run sources | plan | detail, and each dialog and overlay has its controls; the goldens compare their pixels.
+
+## Decisions
+
+- **Dialogs are drawn by this view**, as a modal over the window, from `ViewModel.dialog` each frame, using gpui-component's controls (`Input`, `Textarea`, `Button`, `Kbd`, `Icon`) and its dialog surface's tokens. gpui-component's own dialog host keeps its own open/closed state, takes the focus and animates the entrance; the core owns whether a dialog is open and what it offers, command keys must still reach the core while one is open (the action menu forwards them), and screenshots must not catch an animation.
+- **Lists and the tree are drawn by this view**, not gpui-component's `List`/`Tree`: those own their selection and focus (the core's here), and every row must be a drag source and a drop target with recorded bounds.
+- **The date dialog's month grid is drawn here** (`dates.rs`, Monday first): gpui-component's calendar marks the system clock's today, which would tie the goldens to the day they run; this one marks the core's `today`.
+- **One-line editors live in the text line**, labelled with what is edited ("Rename", "New task", …), not inline at the row: the view model doesn't say whether a new row goes above or below its anchor (`o` vs `O`; contract request 3). The description editor is a modal text area.
+- **Icons** are gpui-component's Lucide names, served from inline SVGs (`icons.rs`, ISC licence): its asset crate's `bundled` feature pulls wasm-only TLS crates into the lockfile.
+- **Light/dark has no config key**: it is the core's in-app preference (Settings → Appearance; `iwilldo-config` says so too); the system's appearance is followed by default.
+
+## Contract requests (crates/core)
+
+1. **`ChoiceVm` with the command it runs** (`command: Option<CommandId>`): the action menu's key hints (`detail`) are the default keys, so a remapped keymap shows stale hints there. Everywhere `ActionVm` is used (help, detail and bulk actions) the GUI shows the real keymap.
+2. **The project form's members with their user ids**: `DialogVm::Project.members` are `ChoiceVm`s without the id `ProjectForm.default_assignee` needs, so the form can keep the current default assignee or clear it, but not pick another member.
+3. **`EditingVm` for a new row says where it goes** (above/below its anchor), so shells can edit new rows inline.
+4. (Known since B1b) a keyboard command to fold/unfold a section's done tasks; the GUI has the click.
+
+## Gotchas
+
+1. gpui-component's single-line `Input` emits `PressEnter` **and propagates** Enter: an ancestor `enter` binding fires too. Bind a dialog's Enter on a focusable leaf (`IWillDoModalKeys`), not around its fields.
+2. `App::open_window` returns a `Task` in gpui 0.3: whatever needs the window (fixture driving, the ready file) must await it.
+3. The test platform's window is 1536×1095 (`DEFAULT_WINDOW_SIZE`); layout assertions use shares of the viewport.
+4. `Event` isn't `Clone`; the test recorder round-trips it through serde.
+5. After a schedule or move takes the focused row out of its list, the core focuses the next row of that list: tests click the row again before the next command.
+6. Screenshots: no caret blink (`Theme.cursor_blink = CursorBlink::steady()`), `LC_ALL=C` for the fixture order, Noto Color Emoji for project icons, and the fixture text is the view model's starting text (what the user typed isn't in a view model).
+7. A headless sway supports wlr-layer-shell, and wayvnc's virtual keyboard reaches an exclusive layer surface, so the popup is tested with real input.

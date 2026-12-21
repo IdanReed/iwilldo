@@ -1,0 +1,685 @@
+//! Rows and lists: drawing a `ListVm`'s rows (checkbox, nature marker,
+//! title, chips), dragging them, and turning a release over the painted
+//! rows into one `Pointer::Drop`.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, AppContext, Bounds, ClickEvent, Context, DragMoveEvent, FontWeight, HighlightStyle,
+    Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, SharedString,
+    StatefulInteractiveElement, Styled, StyledText, Window, canvas, div, prelude::FluentBuilder,
+    px,
+};
+use gpui_component::{ActiveTheme, Icon, IconName, Sizable};
+use iwilldo_core::{
+    Event,
+    event::{DropAt, Edge, ItemRef, ListRef, Modifiers, PointerEvent, RowRef},
+    view_model::{ChipVm, ListVm, NatureVm, RowKind, RowVm},
+};
+
+use super::{DragState, MainView, sid};
+use crate::{
+    layout::{ListBox, Pane, RowBox, list_key},
+    markdown::{self, Span},
+    theme,
+};
+
+pub const ROW_HEIGHT: Pixels = px(24.);
+
+/// What a drag carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DragKind {
+    /// Tasks and templates: they land in lists, days and sources.
+    Tasks,
+    /// Projects and folders: they move in the tree.
+    Tree,
+    /// Checklist items: they reorder within their checklist.
+    Checklist,
+}
+
+/// What is being dragged: the dragged row, or the selection it belongs to.
+#[derive(Clone, Debug)]
+pub struct DraggedRows {
+    pub rows: Vec<RowRef>,
+    pub title: SharedString,
+    pub kind: DragKind,
+}
+
+/// The drag preview that follows the pointer.
+pub struct DragPreview {
+    title: SharedString,
+    count: usize,
+}
+
+impl DragPreview {
+    pub(crate) fn new(title: SharedString, count: usize) -> Self {
+        DragPreview { title, count }
+    }
+}
+
+impl Render for DragPreview {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_2()
+            .py_1()
+            .rounded(theme.radius)
+            .border_1()
+            .border_color(theme.drag_border)
+            .bg(theme.popover)
+            .text_color(theme.popover_foreground)
+            .text_size(theme::FONT_SIZE)
+            .opacity(0.92)
+            .child(self.title.clone())
+            .when(self.count > 1, |d| {
+                d.child(
+                    div()
+                        .px_1()
+                        .rounded(theme.radius)
+                        .bg(theme.primary)
+                        .text_color(theme.primary_foreground)
+                        .child(format!("{}", self.count)),
+                )
+            })
+    }
+}
+
+/// How rows of a list are drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Density {
+    /// A narrow plan day: the title, its checkbox, nature and assignee.
+    Tight,
+    /// A plan day of the two-week grid: chips shrink to their short form.
+    Compact,
+    Full,
+}
+
+impl Density {
+    /// The density for a column `width` logical pixels wide.
+    pub(crate) fn for_width(width: f32) -> Density {
+        if width < 130. {
+            Density::Tight
+        } else if width < 190. {
+            Density::Compact
+        } else {
+            Density::Full
+        }
+    }
+}
+
+/// A colour preset or `#rrggbb` for the current theme.
+pub(crate) fn chip_color(color: Option<&str>, dark: bool) -> Option<Hsla> {
+    color.and_then(|c| theme::preset(c, dark))
+}
+
+/// Inline-styled title text.
+pub(crate) fn title_text(title: &str, code_bg: Hsla) -> StyledText {
+    let (text, spans) = markdown::inline(title);
+    let highlights = spans.into_iter().map(|(range, span)| {
+        let style = match span {
+            Span::Bold => HighlightStyle {
+                font_weight: Some(FontWeight::SEMIBOLD),
+                ..Default::default()
+            },
+            Span::Italic => HighlightStyle {
+                font_style: Some(gpui::FontStyle::Italic),
+                ..Default::default()
+            },
+            Span::Code => HighlightStyle {
+                background_color: Some(code_bg),
+                ..Default::default()
+            },
+            Span::Strike => HighlightStyle {
+                strikethrough: Some(gpui::StrikethroughStyle {
+                    thickness: px(1.),
+                    color: None,
+                }),
+                ..Default::default()
+            },
+        };
+        (range, style)
+    });
+    StyledText::new(text).with_highlights(highlights)
+}
+
+/// A member's chip: initials on the member's colour.
+pub(crate) fn assignee_chip(chip: &ChipVm, dark: bool, cx: &gpui::App) -> impl IntoElement {
+    let theme = cx.theme();
+    let bg = chip_color(chip.color.as_deref(), dark).unwrap_or(theme.muted);
+    div()
+        .flex_none()
+        .size(px(16.))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(bg)
+        .text_color(gpui::white())
+        .text_size(px(9.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(chip.short.clone())
+}
+
+/// A home chip ("🏠 Home › Week" with the project's colour), or just its
+/// short form.
+pub(crate) fn home_chip(chip: &ChipVm, compact: bool, dark: bool, cx: &gpui::App) -> AnyElement {
+    let theme = cx.theme();
+    let color = chip_color(chip.color.as_deref(), dark);
+    if compact {
+        return div()
+            .flex_none()
+            .text_size(px(11.))
+            .text_color(color.unwrap_or(theme.muted_foreground))
+            .child(chip.short.clone())
+            .into_any_element();
+    }
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap_1()
+        .px_1()
+        .rounded(theme.radius)
+        .border_1()
+        .border_color(color.map_or(theme.border, |c| c.opacity(0.5)))
+        .text_size(px(11.))
+        .text_color(theme.muted_foreground)
+        .when_some(color, |d, c| {
+            d.child(div().size(px(6.)).rounded_full().bg(c))
+        })
+        .child(chip.label.clone())
+        .into_any_element()
+}
+
+impl MainView {
+    pub(crate) fn nature_color(&self, nature: NatureVm) -> Option<Hsla> {
+        match nature {
+            NatureVm::Red => Some(self.marks.must),
+            NatureVm::Green => Some(self.marks.nice),
+            NatureVm::Unknown => None,
+        }
+    }
+
+    fn new_list_slot(&self, pane: Pane, list: &ListRef, accepts: bool, rows: usize) -> usize {
+        let mut layout = self.layout.borrow_mut();
+        layout.lists.push(ListBox {
+            pane,
+            list: list.clone(),
+            bounds: Bounds::default(),
+            rows: Vec::with_capacity(rows),
+            accepts_drops: accepts,
+            scroll: None,
+        });
+        layout.lists.len() - 1
+    }
+
+    /// A list: an optional header, its rows (todo rows or the placeholder,
+    /// then `upcoming`, then done rows unless folded), the drop target of
+    /// its pane.
+    pub(crate) fn render_list(
+        &self,
+        pane: Pane,
+        list: &ListVm,
+        header: Option<AnyElement>,
+        upcoming: &[RowVm],
+        density: Density,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let theme = cx.theme().clone();
+        let rows: Vec<&RowVm> = list.rows.iter().chain(upcoming).collect();
+        let done: Vec<&RowVm> = if list.done_folded {
+            Vec::new()
+        } else {
+            list.done.iter().collect()
+        };
+        let index = self.new_list_slot(
+            pane,
+            &list.list,
+            list.accepts_drops,
+            rows.len() + done.len(),
+        );
+        let hint_top = self.list_hint(&list.list, Edge::Top) && list.accepts_drops;
+        let hint_end = self.list_hint(&list.list, Edge::Bottom) && list.accepts_drops;
+        let children: Vec<AnyElement> = rows
+            .iter()
+            .map(|row| self.render_row(index, row, density, cx))
+            .collect();
+        let fold = (!list.done.is_empty()).then(|| self.render_done_fold(list, cx));
+        let done_rows: Vec<AnyElement> = done
+            .iter()
+            .map(|row| self.render_row(index, row, density, cx))
+            .collect();
+        let layout = Rc::clone(&self.layout);
+        div()
+            .id(sid(&["list", pane.name(), &list_key(&list.list)]))
+            .relative()
+            .flex()
+            .flex_col()
+            .min_h(ROW_HEIGHT)
+            .pb_1()
+            .child(
+                canvas(
+                    move |bounds, _, _| {
+                        if let Some(slot) = layout.borrow_mut().lists.get_mut(index) {
+                            slot.bounds = bounds;
+                        }
+                    },
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+            .children(header)
+            .when(hint_top, |d| d.child(drop_line(theme.primary)))
+            .children(children)
+            .when(hint_end, |d| d.child(drop_line(theme.primary)))
+            .children(fold)
+            .children(done_rows)
+            .on_drag_move(
+                cx.listener(move |this, event: &DragMoveEvent<DraggedRows>, _, cx| {
+                    this.on_drag_move(index, event, cx);
+                }),
+            )
+            .on_drop(cx.listener(move |this, drag: &DraggedRows, window, cx| {
+                this.on_drop(index, drag, window.mouse_position(), cx);
+            }))
+    }
+
+    fn list_hint(&self, list: &ListRef, edge: Edge) -> bool {
+        matches!(&self.drag.hint, Some(DropAt::List { list: l, edge: e }) if l == list && *e == edge)
+    }
+
+    /// "Done (3)" under a section's rows: folds them (`ToggleExpanded`
+    /// with the section's id).
+    fn render_done_fold(&self, list: &ListVm, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let label = format!("Done · {}", list.done.len());
+        let ListRef::Section { id } = &list.list else {
+            return div()
+                .px_2()
+                .pt_1()
+                .text_size(px(11.))
+                .text_color(theme.muted_foreground)
+                .child(label)
+                .into_any_element();
+        };
+        let id = id.clone();
+        let name = format!("fold:{id}");
+        self.tracked(
+            false,
+            name.clone(),
+            div()
+                .id(SharedString::from(name))
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .pt_1()
+                .cursor_pointer()
+                .text_size(px(11.))
+                .text_color(theme.muted_foreground)
+                .child(
+                    Icon::new(if list.done_folded {
+                        IconName::ChevronRight
+                    } else {
+                        IconName::ChevronDown
+                    })
+                    .xsmall(),
+                )
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, _| {
+                    this.send(Event::Pointer(PointerEvent::ToggleExpanded {
+                        id: id.clone(),
+                    }));
+                })),
+        )
+        .into_any_element()
+    }
+
+    /// The rows a drag of `row` carries: the selection, if `row` is in it.
+    pub(crate) fn dragged(&self, row: &RowVm, title: &str) -> DraggedRows {
+        let kind = match &row.row.item {
+            ItemRef::Folder { .. } | ItemRef::Project { .. } => DragKind::Tree,
+            ItemRef::ChecklistItem { .. } => DragKind::Checklist,
+            _ => DragKind::Tasks,
+        };
+        let mut rows: Vec<RowRef> = Vec::new();
+        if row.selected {
+            let lists = self
+                .vm
+                .sources
+                .lists
+                .iter()
+                .chain(self.vm.plan.days.iter().map(|d| &d.list));
+            for r in lists.flat_map(|l| l.rows.iter().chain(&l.done)) {
+                if r.selected && !rows.contains(&r.row) {
+                    rows.push(r.row.clone());
+                }
+            }
+        }
+        if rows.is_empty() {
+            rows.push(row.row.clone());
+        }
+        DraggedRows {
+            rows,
+            title: title.to_owned().into(),
+            kind,
+        }
+    }
+
+    pub(crate) fn on_drag_move(
+        &mut self,
+        index: usize,
+        event: &DragMoveEvent<DraggedRows>,
+        cx: &mut Context<Self>,
+    ) {
+        let kind = event.drag(cx).kind;
+        let inside = event.bounds.contains(&event.event.position);
+        let hint = inside
+            .then(|| {
+                let layout = self.layout.borrow();
+                // A list's header or end shows an indicator only where the
+                // core accepts drops (`ListVm.accepts_drops`); the drop is
+                // sent either way, and the core decides.
+                let accepts = layout.lists.get(index).is_some_and(|l| l.accepts_drops);
+                layout
+                    .drop_at(index, event.event.position)
+                    .filter(|at| accepts || matches!(at, DropAt::Row { .. }))
+            })
+            .flatten();
+        let ours = self.drag.hint.as_ref().is_some_and(|h| {
+            let layout = self.layout.borrow();
+            layout.lists.get(index).is_some_and(|l| match h {
+                DropAt::Row { row, .. } => l.rows.iter().any(|r| &r.row == row),
+                DropAt::List { list, .. } => &l.list == list,
+                DropAt::Project { .. } => false,
+            })
+        });
+        if self.drag.kind != Some(kind) {
+            self.drag.kind = Some(kind);
+            cx.notify();
+        }
+        if hint.is_some() && self.drag.hint != hint {
+            self.drag.hint = hint;
+            cx.notify();
+        } else if hint.is_none() && ours {
+            self.drag.hint = None;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn on_drop(
+        &mut self,
+        index: usize,
+        drag: &DraggedRows,
+        at: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.drag = DragState::default();
+        let target = self.layout.borrow().drop_at(index, at);
+        if let Some(at) = target {
+            self.send(Event::Pointer(PointerEvent::Drop {
+                rows: drag.rows.clone(),
+                at,
+            }));
+        }
+        cx.notify();
+    }
+
+    /// One row of a list (`list` is its slot in the layout).
+    pub(crate) fn render_row(
+        &self,
+        list: usize,
+        row: &RowVm,
+        density: Density,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme().clone();
+        let dark = self.vm.theme.dark;
+        let slot = self.push_row(list, row);
+        let hint = match &self.drag.hint {
+            Some(DropAt::Row { row: r, edge }) if *r == row.row => Some(*edge),
+            _ => None,
+        };
+        let is_task = matches!(row.kind, RowKind::Task | RowKind::ChecklistItem);
+        let placeholder = row.kind == RowKind::Placeholder;
+        let title = if placeholder && row.title.is_empty() {
+            String::new()
+        } else {
+            row.title.clone()
+        };
+        let compact = density != Density::Full;
+        let tight = density == Density::Tight;
+        let muted = theme.muted_foreground;
+        let mut meta: Vec<AnyElement> = Vec::new();
+        // Narrow columns keep the title readable: the details are in the
+        // detail pane.
+        if row.recurring && !tight {
+            meta.push(meta_icon(IconName::RefreshCw, muted));
+        }
+        if row.has_description && !compact {
+            meta.push(meta_icon(IconName::FileText, muted));
+        }
+        if row.stashed && !compact && !matches!(row.row.list, ListRef::Stash) {
+            meta.push(meta_icon(IconName::GalleryVerticalEnd, muted));
+        }
+        if let Some(checklist) = row.checklist.as_ref().filter(|_| !tight) {
+            meta.push(meta_text(checklist.clone(), muted));
+        }
+        if let Some(day) = row.day.as_ref().filter(|_| !compact) {
+            let overdue = day.starts_with("overdue");
+            meta.push(meta_text(
+                day.clone(),
+                if overdue { self.marks.must } else { muted },
+            ));
+        }
+        if let Some(home) = row.home.as_ref().filter(|_| !tight) {
+            meta.push(home_chip(home, compact, dark, cx));
+        }
+        if let Some(chip) = &row.assignee {
+            meta.push(assignee_chip(chip, dark, cx).into_any_element());
+        }
+        let nature = self.nature_color(row.nature);
+        let click_row = row.row.clone();
+        let toggle_row = row.row.clone();
+        let layout_toggle = Rc::clone(&self.layout);
+        let layout_row = Rc::clone(&self.layout);
+        let title_color = if row.done || placeholder || row.kind == RowKind::Upcoming {
+            muted
+        } else {
+            theme.foreground
+        };
+        let element = div()
+            .id(sid(&["row", &list.to_string(), &slot.to_string()]))
+            .relative()
+            .h(ROW_HEIGHT)
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .px(px(6.))
+            .rounded(theme.radius)
+            .border_l_2()
+            .border_color(gpui::transparent_black())
+            .cursor_pointer()
+            .when(row.selected, |d| d.bg(theme.selection.opacity(0.6)))
+            .when(row.focused, |d| {
+                d.bg(theme.list_active)
+                    .border_color(theme.list_active_border)
+            })
+            .when(row.cut, |d| d.opacity(0.45))
+            .when(!row.focused && !row.selected, |d| {
+                d.hover(|s| s.bg(theme.list_hover))
+            })
+            .child(
+                canvas(
+                    move |bounds, _, _| {
+                        if let Some(r) = layout_row
+                            .borrow_mut()
+                            .lists
+                            .get_mut(list)
+                            .and_then(|l| l.rows.get_mut(slot))
+                        {
+                            r.bounds = bounds;
+                        }
+                    },
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+            .when(is_task, |d| {
+                d.child(
+                    div()
+                        .id(sid(&["toggle", &list.to_string(), &slot.to_string()]))
+                        .relative()
+                        .size(px(14.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(if row.done { theme.primary } else { muted })
+                        .when(row.done, |d| {
+                            d.bg(theme.primary).child(
+                                Icon::new(IconName::Check)
+                                    .size(px(10.))
+                                    .text_color(theme.primary_foreground),
+                            )
+                        })
+                        .child(
+                            canvas(
+                                move |bounds, _, _| {
+                                    if let Some(r) = layout_toggle
+                                        .borrow_mut()
+                                        .lists
+                                        .get_mut(list)
+                                        .and_then(|l| l.rows.get_mut(slot))
+                                    {
+                                        r.toggle = Some(bounds);
+                                    }
+                                },
+                                |_, (), _, _| {},
+                            )
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full(),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.send(Event::Pointer(PointerEvent::ToggleDone {
+                                row: toggle_row.clone(),
+                            }));
+                        })),
+                )
+            })
+            .when(row.kind == RowKind::Template, |d| {
+                d.child(
+                    Icon::new(IconName::RefreshCw)
+                        .size(px(12.))
+                        .text_color(muted),
+                )
+            })
+            .when_some(nature, |d, color| {
+                d.child(div().size(px(7.)).flex_none().rounded_full().bg(color))
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(title_color)
+                    .when(row.done, |d| d.line_through())
+                    .when(row.kind == RowKind::Upcoming, |d| d.italic())
+                    .child(title_text(&title, theme.muted)),
+            )
+            .children(meta)
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                window.focus(&this.panes_focus, cx);
+                let row = click_row.clone();
+                if event.click_count() >= 2 {
+                    this.send(Event::Pointer(PointerEvent::Activate { row }));
+                    return;
+                }
+                let m = event.modifiers();
+                this.send(Event::Pointer(PointerEvent::Click {
+                    row,
+                    modifiers: Modifiers {
+                        range: m.shift,
+                        toggle: m.control || m.platform,
+                    },
+                }));
+            }));
+        let element = if row.draggable {
+            let drag = self.dragged(row, &title);
+            element
+                .on_drag(drag, |drag, _offset, _window, cx| {
+                    cx.new(|_| DragPreview::new(drag.title.clone(), drag.rows.len()))
+                })
+                .into_any_element()
+        } else {
+            element.into_any_element()
+        };
+        div()
+            .flex()
+            .flex_col()
+            .when(hint == Some(Edge::Top), |d| {
+                d.child(drop_line(theme.primary))
+            })
+            .child(element)
+            .when(hint == Some(Edge::Bottom), |d| {
+                d.child(drop_line(theme.primary))
+            })
+            .into_any_element()
+    }
+
+    /// Records a row in its list's layout slot; returns its index there.
+    pub(crate) fn push_row(&self, list: usize, row: &RowVm) -> usize {
+        let mut layout = self.layout.borrow_mut();
+        let rows = &mut layout.lists[list].rows;
+        rows.push(RowBox {
+            row: row.row.clone(),
+            title: row.title.clone(),
+            bounds: Bounds::default(),
+            toggle: None,
+            chevron: None,
+            focused: row.focused,
+        });
+        rows.len() - 1
+    }
+
+    /// A list slot for rows drawn outside `render_list` (the tree).
+    pub(crate) fn list_slot(&self, pane: Pane, list: &ListRef, accepts: bool) -> usize {
+        self.new_list_slot(pane, list, accepts, 0)
+    }
+}
+
+fn meta_icon(icon: IconName, color: Hsla) -> AnyElement {
+    Icon::new(icon)
+        .size(px(12.))
+        .text_color(color)
+        .flex_none()
+        .into_any_element()
+}
+
+fn meta_text(text: String, color: Hsla) -> AnyElement {
+    div()
+        .flex_none()
+        .text_size(px(11.))
+        .text_color(color)
+        .child(text)
+        .into_any_element()
+}
+
+pub(crate) fn drop_line(color: Hsla) -> impl IntoElement {
+    div().h(px(2.)).mx_1().flex_none().rounded_full().bg(color)
+}

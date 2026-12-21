@@ -23,7 +23,7 @@ use iwilldo_core::{
     },
     view_model::{OverlayVm, RowKind},
 };
-use iwilldo_desktop::{CoreLink, LineMode, MainView, Pane, keymap};
+use iwilldo_desktop::{CoreLink, GuiShell, LineMode, MainView, Pane, keymap};
 use iwilldo_runtime::{InlineRuntime, Options, Profile, SessionStorage, dev::seed_local_space};
 
 /// The core behind the view, recording every event the view sends.
@@ -134,9 +134,7 @@ fn open(cx: &mut TestAppContext, captures: &[&str], config: Config) -> Harness {
     }
     // A new process on the same file: nothing focused.
     let (tx, views) = mpsc::unbounded();
-    let mut runtime = InlineRuntime::open(&options(&replica), move |vm| {
-        let _ = tx.unbounded_send(vm);
-    });
+    let mut runtime = InlineRuntime::open(&options(&replica), GuiShell::new(tx));
     runtime.start_core();
 
     let core = Rc::new(Recorder {
@@ -213,7 +211,10 @@ impl Harness {
     }
 
     fn input_bounds(&mut self) -> Bounds<Pixels> {
-        self.view.read_with(&self.cx, |v, _| v.layout()).input
+        self.view
+            .read_with(&self.cx, |v, _| v.layout())
+            .input("line")
+            .expect("the line is painted")
     }
 
     fn click(&mut self, at: Point<Pixels>) {

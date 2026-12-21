@@ -1,0 +1,376 @@
+//! The window's chrome: the top bar (the space, Yours/All, the text line
+//! with the quick-add preview, the view buttons) and the bottom (the bulk
+//! actions of a selection, the toast with Undo, the sync status and config
+//! notices).
+
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+};
+use gpui_component::{
+    ActiveTheme, Disableable, Icon, IconName, Sizable,
+    button::{Button, ButtonVariants},
+    input::Input,
+};
+use iwilldo_core::{
+    CommandId,
+    view_model::{DialogVm, EditKind, SyncState},
+};
+
+use super::{LineMode, MainView};
+
+impl MainView {
+    pub(crate) fn render_top_bar(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let vm = &self.vm;
+        let space_name = vm
+            .space
+            .as_ref()
+            .map_or_else(|| "IWillDo".to_owned(), |s| s.name.clone());
+        let (prefix, label) = match &self.line_mode {
+            LineMode::Capture => (IconName::Plus, None),
+            LineMode::Search => (IconName::Search, None),
+            LineMode::Editor(kind, _) => (IconName::Plus, Some(editor_label(*kind))),
+        };
+        let error = vm.editing.as_ref().and_then(|e| e.error.clone());
+        let preview = match &vm.dialog {
+            Some(DialogVm::Capture { preview }) => Some(preview.clone()),
+            _ => None,
+        };
+        let line = div()
+            .flex_1()
+            .min_w_0()
+            .relative()
+            .flex()
+            .items_center()
+            .gap_2()
+            .when_some(label, |d, label| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .px_2()
+                        .py(px(2.))
+                        .rounded(theme.radius)
+                        .bg(theme.secondary)
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(label),
+                )
+            })
+            .child(
+                self.tracked(
+                    true,
+                    "line",
+                    div().flex_1().child(
+                        Input::new(&self.line)
+                            .small()
+                            .prefix(Icon::new(prefix).small()),
+                    ),
+                )
+                .flex_1()
+                .min_w_0(),
+            )
+            .when_some(error, |d, e| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.))
+                        .text_color(theme.danger)
+                        .child(e),
+                )
+            })
+            .when_some(preview, |d, preview| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(32.))
+                        .left_0()
+                        .w(px(420.))
+                        .p_2()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .bg(theme.popover)
+                        .text_color(theme.popover_foreground)
+                        .border_1()
+                        .border_color(theme.border)
+                        .rounded(theme.radius_lg)
+                        .shadow_md()
+                        .children(preview.into_iter().map(|line| div().child(line))),
+                )
+            });
+        let shared = vm.space.as_ref().is_some_and(|s| s.shared);
+        let yours = vm.space.as_ref().is_some_and(|s| s.yours_only);
+        div()
+            .flex_none()
+            .h(px(40.))
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_2()
+            .border_b_1()
+            .border_color(theme.border)
+            .bg(theme.title_bar)
+            .child(self.command_button(
+                "space",
+                None,
+                Some(&space_name),
+                CommandId::OpenSettings,
+                "Spaces and settings",
+                cx,
+            ))
+            .when(shared, |d| {
+                d.child(self.command_button(
+                    "yours",
+                    Some(IconName::User),
+                    Some(if yours { "Yours" } else { "All" }),
+                    CommandId::ToggleYours,
+                    "Yours ⇄ All",
+                    cx,
+                ))
+            })
+            .child(div().w(px(8.)))
+            .child(line)
+            .child(div().w(px(8.)))
+            .child(self.command_button(
+                "toggle-sources",
+                Some(IconName::PanelLeft),
+                None,
+                CommandId::ToggleSources,
+                "Sources pane",
+                cx,
+            ))
+            .child(self.command_button(
+                "toggle-detail",
+                Some(IconName::PanelRight),
+                None,
+                CommandId::ToggleDetail,
+                "Detail pane",
+                cx,
+            ))
+            .child(self.command_button(
+                "zen",
+                Some(if vm.layout.zen {
+                    IconName::Minimize
+                } else {
+                    IconName::Maximize
+                }),
+                None,
+                CommandId::ToggleZen,
+                "Zen",
+                cx,
+            ))
+            .child(self.command_button(
+                "search",
+                Some(IconName::Search),
+                None,
+                CommandId::Search,
+                "Search",
+                cx,
+            ))
+            .child(self.command_button(
+                "undo",
+                Some(IconName::Undo2),
+                None,
+                CommandId::Undo,
+                "Undo",
+                cx,
+            ))
+            .child(self.command_button(
+                "redo",
+                Some(IconName::Redo2),
+                None,
+                CommandId::Redo,
+                "Redo",
+                cx,
+            ))
+            .child(self.command_button(
+                "trash",
+                Some(IconName::Delete),
+                None,
+                CommandId::OpenTrash,
+                "Trash",
+                cx,
+            ))
+            .child(self.command_button(
+                "settings",
+                Some(IconName::Settings),
+                None,
+                CommandId::OpenSettings,
+                "Settings",
+                cx,
+            ))
+            .child(self.command_button(
+                "help",
+                Some(IconName::Info),
+                None,
+                CommandId::Help,
+                "Keys",
+                cx,
+            ))
+            .into_any_element()
+    }
+
+    pub(crate) fn render_bottom(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let vm = &self.vm;
+        let selection = (vm.selection.count > 0 || vm.layout.select_mode).then(|| {
+            let actions: Vec<AnyElement> = vm
+                .selection
+                .actions
+                .iter()
+                .map(|a| {
+                    let command = a.command;
+                    let hint = self.config.keymap.hint(command);
+                    self.tracked(
+                        false,
+                        format!("bulk:{}", super::panes::serde_name(command)),
+                        Button::new(SharedString::from(format!(
+                            "bulk-{}",
+                            super::panes::serde_name(command)
+                        )))
+                        .ghost()
+                        .xsmall()
+                        .label(a.label.clone())
+                        .tooltip(if hint.is_empty() {
+                            a.label.clone()
+                        } else {
+                            format!("{} ({hint})", a.label)
+                        })
+                        .disabled(!a.enabled)
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                window.focus(&this.panes_focus, cx);
+                                this.command(command);
+                            },
+                        )),
+                    )
+                    .into_any_element()
+                })
+                .collect();
+            div()
+                .flex_none()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py_1()
+                .border_t_1()
+                .border_color(theme.border)
+                .bg(theme.secondary)
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .mr_2()
+                        .child(vm.selection.label.clone()),
+                )
+                .children(actions)
+                .child(div().flex_1())
+                .child(self.command_button(
+                    "clear-selection",
+                    Some(IconName::Close),
+                    None,
+                    CommandId::Escape,
+                    "Clear the selection",
+                    cx,
+                ))
+        });
+        let sync_icon = match vm.sync.state {
+            SyncState::Idle => IconName::CircleCheck,
+            SyncState::Syncing => IconName::RefreshCw,
+            SyncState::Offline | SyncState::SignedOut => IconName::CircleX,
+            SyncState::Error => IconName::TriangleAlert,
+        };
+        let sync_color = match vm.sync.state {
+            SyncState::Error => theme.danger,
+            _ => theme.muted_foreground,
+        };
+        let toast = vm.toast.clone().map(|toast| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_2()
+                .py(px(2.))
+                .rounded(theme.radius)
+                .bg(theme.foreground)
+                .text_color(theme.background)
+                .child(toast.message.clone())
+                .when(toast.undo, |d| {
+                    d.child(
+                        self.tracked(
+                            false,
+                            "toast:undo",
+                            div()
+                                .id("toast-undo")
+                                .px_1()
+                                .cursor_pointer()
+                                .font_weight(FontWeight::BOLD)
+                                .underline()
+                                .child("Undo")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    window.focus(&this.panes_focus, cx);
+                                    this.command(CommandId::Undo);
+                                })),
+                        ),
+                    )
+                })
+        });
+        let status = div()
+            .flex_none()
+            .h(px(26.))
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_2()
+            .border_t_1()
+            .border_color(theme.border)
+            .bg(theme.status_bar)
+            .text_size(px(11.))
+            .text_color(theme.muted_foreground)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .text_color(sync_color)
+                    .child(Icon::new(sync_icon).size(px(12.)))
+                    .child(vm.sync.label.clone()),
+            )
+            .when_some(vm.selection.clipboard.clone(), |d, c| d.child(c))
+            .children(
+                self.notices
+                    .iter()
+                    .map(|n| div().text_color(theme.danger).truncate().child(n.clone())),
+            )
+            .child(div().flex_1())
+            .children(toast)
+            .child(div().child(format!(
+                    "{} keys",
+                    self.config.keymap.hint(CommandId::Help).split(" / ").next().unwrap_or("?")
+                )));
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .children(selection)
+            .child(status)
+            .into_any_element()
+    }
+}
+
+fn editor_label(kind: EditKind) -> &'static str {
+    match kind {
+        EditKind::Title => "Rename",
+        EditKind::Description => "Description",
+        EditKind::NewTask => "New task",
+        EditKind::ChecklistItem => "Checklist item",
+        EditKind::NewChecklistItem => "New checklist item",
+        EditKind::TreeTitle => "Rename",
+        EditKind::NewSection => "New section",
+        EditKind::NewFolder => "New folder",
+        EditKind::NewProject => "New project",
+        EditKind::Capture => "Quick add",
+    }
+}

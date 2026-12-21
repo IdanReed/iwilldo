@@ -1,0 +1,321 @@
+//! The overlays: search (`/` and the search box), the trash (list,
+//! restore, purge), help (`?`, with this keymap's keys) and Settings (the
+//! loopback sign-in, the account, profile, space, members and invites,
+//! spaces, agent tokens shown once with Copy, theme, sync).
+
+mod support;
+
+use gpui::TestAppContext;
+use iwilldo_core::{
+    CommandId, Event,
+    effects::AuthResult,
+    event::{NavEvent, SettingsEvent, ThemeChoice},
+    view_model::{AccountVm, DialogVm, OverlayVm},
+};
+use iwilldo_desktop::{LineMode, Pane};
+use support::{fixture::FixtureView, seed::date, *};
+
+fn set_settings_field(h: &mut Harness, name: &str, text: &str) {
+    let input = h
+        .view
+        .read_with(&h.cx, |v, _| v.settings_input(name))
+        .unwrap_or_else(|| panic!("no Settings field {name}"));
+    let text = text.to_owned();
+    input.update_in(&mut h.cx, |state, window, cx| {
+        state.set_value(text, window, cx);
+    });
+    h.settle();
+}
+
+fn settings(h: &Harness) -> iwilldo_core::view_model::SettingsVm {
+    match h.vm().overlay {
+        Some(OverlayVm::Settings(s)) => s,
+        other => panic!("Settings isn't open: {other:?}"),
+    }
+}
+
+#[gpui::test]
+fn search_types_in_the_box_and_goes_to_a_hit(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.click_button("search");
+    assert!(matches!(h.vm().overlay, Some(OverlayVm::Search { .. })));
+    assert_eq!(
+        h.view.read_with(&h.cx, |v, _| v.line().clone()),
+        LineMode::Search
+    );
+    // Each keystroke is a query; the hits are painted, the first focused.
+    h.type_text("plu");
+    assert!(
+        h.events()
+            .contains(&debug(Event::Nav(NavEvent::SearchQuery {
+                query: "plu".into()
+            })))
+    );
+    assert!(h.has_row(Pane::Overlay, "Call the plumber"));
+    h.type_text("zz");
+    let Some(OverlayVm::Search { note, results, .. }) = h.vm().overlay else {
+        panic!("search");
+    };
+    assert!(results.is_empty());
+    assert_eq!(note, "No matches.");
+    // Enter goes to the focused hit: the overlay closes on the task.
+    h.keys("backspace backspace backspace backspace backspace");
+    h.type_text("paint");
+    assert!(h.has_row(Pane::Overlay, "Paint the fence"));
+    h.keys("enter");
+    assert!(h.vm().overlay.is_none());
+    assert_eq!(focused(&h.vm()).as_deref(), Some("Paint the fence"));
+    // `/` from the keymap, Down through the hits, Tab to the results, then
+    // a command on the focused hit.
+    h.keys("/");
+    h.type_text("p");
+    let first = focused(&h.vm());
+    h.keys("down");
+    let Some(OverlayVm::Search { results, .. }) = h.vm().overlay else {
+        panic!("search");
+    };
+    assert!(results.len() > 1);
+    assert_eq!(results.iter().position(|r| r.focused), Some(1), "{first:?}");
+    h.keys("tab");
+    h.keys("t");
+    let hit = results[1].title.clone();
+    assert!(day(&h.vm(), &date(0)).contains(&hit), "{hit}");
+}
+
+#[gpui::test]
+fn the_trash_restores_and_purges(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.keys("g t");
+    assert!(matches!(h.vm().overlay, Some(OverlayVm::Trash { .. })));
+    assert!(h.has_row(Pane::Overlay, "Old idea"));
+    h.click_button("trash:restore:Old idea");
+    let Some(OverlayVm::Trash { rows, note }) = h.vm().overlay else {
+        panic!("still the trash");
+    };
+    assert!(rows.is_empty(), "{rows:?}");
+    assert!(!note.is_empty());
+    h.keys("escape");
+    h.click_row(Pane::Sources, "Home");
+    assert!(source_titles(&h.vm(), "Month").contains(&"Old idea".to_owned()));
+    // Trash a task, then delete it forever (after a confirmation).
+    h.click_row(Pane::Plan, "Call the plumber");
+    h.keys("ctrl-backspace");
+    h.click_button("trash");
+    assert!(h.has_row(Pane::Overlay, "Call the plumber"));
+    h.click_button("trash:purge:Call the plumber");
+    assert!(matches!(h.vm().dialog, Some(DialogVm::Confirm { .. })));
+    h.keys("enter");
+    let Some(OverlayVm::Trash { rows, .. }) = h.vm().overlay else {
+        panic!("still the trash");
+    };
+    assert!(rows.is_empty());
+    assert!(!h.has_row(Pane::Overlay, "Call the plumber"));
+}
+
+#[gpui::test]
+fn help_lists_the_keymap(cx: &mut TestAppContext) {
+    let loaded = iwilldo_config::parse("[keymap]\nx = \"toggle_done\"\n");
+    let mut h = Harness::open(
+        cx,
+        Open {
+            config: loaded.config,
+            ..Open::default()
+        },
+    );
+    h.click_button("help");
+    let Some(OverlayVm::Help { groups }) = h.vm().overlay else {
+        panic!("help");
+    };
+    assert_eq!(groups.len(), 8);
+    // The help draws this keymap's keys (x as well as space).
+    let keys = h
+        .view
+        .read_with(&h.cx, |v, _| v.config_keys(CommandId::ToggleDone));
+    assert!(
+        keys.contains(&"x".to_owned()) && keys.contains(&"space".to_owned()),
+        "{keys:?}"
+    );
+    h.keys("?");
+    assert!(h.vm().overlay.is_none());
+}
+
+#[gpui::test]
+fn settings_signs_in_through_the_loopback_flow(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.keys("g s");
+    assert_eq!(settings(&h).account, AccountVm::SignedOut);
+    h.click_button("settings:sign-in");
+    assert!(
+        h.events()
+            .contains(&debug(Event::Settings(SettingsEvent::SignIn)))
+    );
+    assert_eq!(settings(&h).account, AccountVm::SigningIn);
+    // The runtime's loopback flow answers (held here); the core is signed in
+    // and starts syncing.
+    let session = iwilldo_core::testing::session(seed_now() + 3_600_000);
+    h.core
+        .core
+        .borrow_mut()
+        .answer_sign_in(AuthResult::Session { session });
+    h.settle();
+    assert!(matches!(settings(&h).account, AccountVm::SignedIn { .. }));
+    assert!(h.has_button("settings:sign-out"));
+    let requests = h.core.core.borrow().pending_http();
+    assert!(!requests.is_empty(), "a sync or a profile request");
+    // Sign out asks first.
+    h.click_button("settings:sign-out");
+    assert!(matches!(h.vm().dialog, Some(DialogVm::Confirm { .. })));
+    h.keys("escape");
+    assert!(matches!(settings(&h).account, AccountVm::SignedIn { .. }));
+}
+
+fn seed_now() -> i64 {
+    support::seed::noon_today()
+}
+
+#[gpui::test]
+fn settings_fields_send_their_events(cx: &mut TestAppContext) {
+    let mut h = Harness::shared(cx);
+    h.keys("g s");
+    // Signed out, Settings has the account, the space and the theme; the
+    // profile, spaces and tokens come with a session.
+    assert!(!h.has_button("settings:create-token"));
+    h.click_button("settings:sign-in");
+    let session = iwilldo_core::testing::session(seed_now() + 3_600_000);
+    h.core
+        .core
+        .borrow_mut()
+        .answer_sign_in(AuthResult::Session { session });
+    h.settle();
+    let space = settings(&h).space.expect("the space");
+    assert!(space.is_owner);
+    assert_eq!(space.members.len(), 2);
+    h.take_events();
+    // Typing in a field fires no command (Settings is outside the panes'
+    // keys): "j" stays text.
+    let field = h.input("settings:invite");
+    h.click(field.center());
+    h.type_text("jojo");
+    assert!(h.events().is_empty());
+    h.click_button("settings:invite");
+    set_settings_field(&mut h, "space_name", "Our home");
+    h.click_button("settings:rename-space");
+    set_settings_field(&mut h, "token_name", "Claude Code");
+    h.click_button("settings:create-token");
+    set_settings_field(&mut h, "new_space", "Work");
+    h.click_button("settings:create-space");
+    h.click_button("settings:color:teal");
+    set_settings_field(&mut h, "profile_name", "Idan R");
+    h.click_button("settings:save-profile");
+    h.click_button("settings:theme:light");
+    h.click_button("settings:sync-now");
+    let events = h.events();
+    for expected in [
+        Event::Settings(SettingsEvent::Invite {
+            username: "jojo".into(),
+        }),
+        Event::Settings(SettingsEvent::RenameSpace {
+            name: "Our home".into(),
+        }),
+        Event::Settings(SettingsEvent::CreateToken {
+            name: "Claude Code".into(),
+        }),
+        Event::Settings(SettingsEvent::CreateSpace {
+            name: "Work".into(),
+        }),
+        Event::Settings(SettingsEvent::SetProfile {
+            name: "Idan R".into(),
+            color: "teal".into(),
+        }),
+        Event::Settings(SettingsEvent::SetTheme {
+            theme: ThemeChoice::Light,
+        }),
+        Event::Settings(SettingsEvent::SyncNow),
+    ] {
+        let expected = debug(expected);
+        assert!(events.contains(&expected), "{expected} in {events:#?}");
+    }
+    // Removing a member asks first (a confirmation over Settings).
+    h.click_button("settings:remove:Noa");
+    assert_eq!(
+        h.events(),
+        [debug(Event::Settings(SettingsEvent::RemoveMember {
+            user: iwilldo_core::testing::partner_id().to_string(),
+        }))]
+    );
+    assert!(matches!(h.vm().dialog, Some(DialogVm::Confirm { .. })));
+    h.keys("escape");
+    assert!(h.vm().dialog.is_none());
+    // Escape in a field closes Settings.
+    let field = h.input("settings:token_name");
+    h.click(field.center());
+    h.keys("escape");
+    assert!(h.vm().overlay.is_none());
+}
+
+#[gpui::test]
+fn debug_builds_set_the_server_and_issuer(cx: &mut TestAppContext) {
+    let mut h = Harness::open(
+        cx,
+        Open {
+            debug: true,
+            ..Open::default()
+        },
+    );
+    h.keys("g s");
+    assert!(settings(&h).issuer.is_some());
+    set_settings_field(&mut h, "server", "http://127.0.0.1:8080");
+    set_settings_field(&mut h, "issuer", "http://127.0.0.1:9090");
+    h.click_button("settings:apply-server");
+    assert!(
+        h.events()
+            .contains(&debug(Event::Settings(SettingsEvent::SetServer {
+                url: "http://127.0.0.1:8080".into(),
+                issuer: "http://127.0.0.1:9090".into(),
+            })))
+    );
+    assert_eq!(settings(&h).server_url, "http://127.0.0.1:8080");
+}
+
+#[gpui::test]
+fn a_new_token_is_shown_once_with_copy(cx: &mut TestAppContext) {
+    let mut vm = support::fixture::load("overlay__settings");
+    let Some(OverlayVm::Settings(settings)) = vm.overlay.as_mut() else {
+        panic!("the settings fixture");
+    };
+    settings.new_token = Some("iwd_0123456789abcdef".into());
+    settings.tokens = vec![iwilldo_core::view_model::TokenVm {
+        agent: "agent-1".into(),
+        name: "Claude Code".into(),
+        created: "Created today".into(),
+    }];
+    let mut f = FixtureView::open(cx, vm);
+    f.click_button("settings:copy-token");
+    assert_eq!(f.clipboard().as_deref(), Some("iwd_0123456789abcdef"));
+    f.click_button("settings:dismiss-token");
+    f.click_button("settings:revoke:Claude Code");
+    assert_eq!(
+        f.events(),
+        [
+            debug(Event::Settings(SettingsEvent::DismissToken)),
+            debug(Event::Settings(SettingsEvent::RevokeToken {
+                agent: "agent-1".into()
+            })),
+        ]
+    );
+}
+
+#[gpui::test]
+fn the_status_bar_shows_sync_and_the_offline_queue(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    assert!(!h.vm().sync.label.is_empty());
+    // An edit while signed out waits in the queue.
+    h.click_row(Pane::Plan, "Call the plumber");
+    h.keys("space");
+    assert!(h.vm().sync.pending > 0, "{:?}", h.vm().sync);
+    assert_eq!(
+        h.view_vm().sync,
+        h.vm().sync,
+        "the view shows the core's status"
+    );
+}

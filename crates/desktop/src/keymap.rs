@@ -1,6 +1,9 @@
 //! `iwilldo-config`'s keymap as gpui key bindings: every binding (key
 //! sequences included, which gpui supports natively) dispatches
 //! [`RunCommand`], which the view forwards as `Event::Command`.
+//!
+//! Text fields are never inside [`PANES_CONTEXT`] (they're siblings of the
+//! panes), so typing never triggers a command.
 
 use std::rc::Rc;
 
@@ -8,11 +11,18 @@ use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, actions};
 use iwilldo_config::Keymap;
 use iwilldo_core::CommandId;
 
-/// The key context of the panes. Bindings apply only there, so typing in
-/// the text line never triggers a command.
-pub const LISTS_CONTEXT: &str = "IWillDoPanes";
-/// The key context around the text line.
+/// The panes' key context: the keymap applies here.
+pub const PANES_CONTEXT: &str = "IWillDoPanes";
+/// Kept for the M2 name of the panes' context.
+pub const LISTS_CONTEXT: &str = PANES_CONTEXT;
+/// The text line (capture, the one-line editor, the search box).
 pub const LINE_CONTEXT: &str = "IWillDoLine";
+/// Dialogs and Settings: Escape cancels.
+pub const FORM_CONTEXT: &str = "IWillDoForm";
+/// A dialog with no field in focus: Enter answers it.
+pub const MODAL_KEYS_CONTEXT: &str = "IWillDoModalKeys";
+/// The quick-add popup.
+pub const QUICK_ADD_CONTEXT: &str = "IWillDoQuickAdd";
 
 /// A core command, from a key binding.
 #[derive(Clone, PartialEq, Debug, Action)]
@@ -26,18 +36,25 @@ actions!(
     [
         /// Escape in the text line: cancel the editor, close search, or
         /// clear the capture.
-        CancelInput
+        CancelInput,
+        /// Escape in a dialog or Settings.
+        CancelForm,
+        /// Enter in a dialog without a focused field.
+        SubmitForm,
+        /// Escape in the quick-add popup: close it.
+        CloseQuickAdd
     ]
 );
 
-/// Binds `keymap` in the panes' context, and Escape on the text line.
-/// Returns the bindings gpui refused (as messages to show).
+/// Binds `keymap` in the panes' context, and the fixed keys of the line,
+/// dialogs and the quick-add popup. Returns the bindings gpui refused (as
+/// messages to show).
 ///
 /// # Panics
 /// Never: the context predicates are constants.
 pub fn bind(keymap: &Keymap, cx: &mut App) -> Vec<String> {
     let context = Rc::new(
-        KeyBindingContextPredicate::parse(LISTS_CONTEXT).expect("a plain context name parses"),
+        KeyBindingContextPredicate::parse(PANES_CONTEXT).expect("a plain context name parses"),
     );
     let mut bindings = Vec::new();
     let mut problems = Vec::new();
@@ -56,7 +73,12 @@ pub fn bind(keymap: &Keymap, cx: &mut App) -> Vec<String> {
             Err(e) => problems.push(format!("keymap: gpui can't bind {keys:?}: {e}")),
         }
     }
-    bindings.push(KeyBinding::new("escape", CancelInput, Some(LINE_CONTEXT)));
+    bindings.extend([
+        KeyBinding::new("escape", CancelInput, Some(LINE_CONTEXT)),
+        KeyBinding::new("escape", CancelForm, Some(FORM_CONTEXT)),
+        KeyBinding::new("enter", SubmitForm, Some(MODAL_KEYS_CONTEXT)),
+        KeyBinding::new("escape", CloseQuickAdd, Some(QUICK_ADD_CONTEXT)),
+    ]);
     cx.bind_keys(bindings);
     problems
 }

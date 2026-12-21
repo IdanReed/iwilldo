@@ -1,7 +1,7 @@
 use std::{path::PathBuf, process::ExitCode};
 
-use clap::Parser;
-use iwilldo_desktop::Launch;
+use clap::{Parser, ValueEnum};
+use iwilldo_desktop::{Launch, Mode, Shot};
 use iwilldo_runtime::Profile;
 
 #[derive(Parser, Debug)]
@@ -16,10 +16,69 @@ struct Cli {
     /// Config file (default: ~/.config/iwilldo/config.toml).
     #[arg(long, value_name = "PATH")]
     config: Option<PathBuf>,
+    /// The quick-add popup: type a task (title @today #project !r +stash),
+    /// Enter adds it and closes, Esc closes. Bind it to a key in your
+    /// compositor (docs/desktop.md).
+    #[arg(long)]
+    quick_add: bool,
+    /// Render a fixed view model (a `fixtures/viewmodels` file) without a
+    /// core, for screenshots and debugging. Repeat it to show several in
+    /// turn (with --ready-file).
+    #[arg(long, value_name = "FILE.json")]
+    fixture: Vec<PathBuf>,
+    /// With --fixture: render in this theme (default: the fixture's own).
+    #[arg(long, value_enum)]
+    theme: Option<ThemeArg>,
+    /// With --fixture: a file listing `<name> <light|dark> <FILE.json>` per
+    /// line, shown in turn (the screenshot tool's batch).
+    #[arg(long, value_name = "PATH", hide = true)]
+    shots: Option<PathBuf>,
     /// Write the painted layout here once the loaded panes are on screen
-    /// (for screenshot and pointer-driving tools).
+    /// (for screenshot and pointer-driving tools); with fixtures, the index
+    /// of the fixture on screen, then wait for the file's removal.
     #[arg(long, value_name = "PATH", hide = true)]
     ready_file: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum ThemeArg {
+    Light,
+    Dark,
+}
+
+fn shots(cli: &Cli) -> Result<Vec<Shot>, String> {
+    let dark = cli.theme.map(|t| matches!(t, ThemeArg::Dark));
+    let mut shots = Vec::new();
+    for path in &cli.fixture {
+        let name = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        shots.push(Shot {
+            name,
+            vm: iwilldo_desktop::load_fixture(path, dark)?,
+        });
+    }
+    if let Some(list) = &cli.shots {
+        let text = std::fs::read_to_string(list).map_err(|e| format!("{}: {e}", list.display()))?;
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            let mut parts = line.split_whitespace();
+            let (Some(name), Some(theme), Some(path)) = (parts.next(), parts.next(), parts.next())
+            else {
+                return Err(format!("{}: bad line {line:?}", list.display()));
+            };
+            let dark = match theme {
+                "dark" => true,
+                "light" => false,
+                other => return Err(format!("{}: bad theme {other:?}", list.display())),
+            };
+            shots.push(Shot {
+                name: name.to_owned(),
+                vm: iwilldo_desktop::load_fixture(std::path::Path::new(path), Some(dark))?,
+            });
+        }
+    }
+    Ok(shots)
 }
 
 fn main() -> ExitCode {
@@ -32,11 +91,30 @@ fn main() -> ExitCode {
         }
     };
     let (config, notices) = iwilldo_config::load_or_default(cli.config.as_deref());
+    let mode = if cli.fixture.is_empty() && cli.shots.is_none() {
+        if cli.quick_add {
+            Mode::QuickAdd
+        } else {
+            Mode::App
+        }
+    } else {
+        match shots(&cli) {
+            Ok(shots) => Mode::Fixtures {
+                shots,
+                quick_add: cli.quick_add,
+            },
+            Err(e) => {
+                eprintln!("iwilldo-desktop: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    };
     match iwilldo_desktop::run(Launch {
         profile,
         config,
         notices,
         ready_file: cli.ready_file,
+        mode,
     }) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
