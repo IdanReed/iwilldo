@@ -68,6 +68,16 @@ impl TestEnv {
     /// # Panics
     /// If either can't start.
     pub fn start() -> TestEnv {
+        TestEnv::start_with(|_| {})
+    }
+
+    /// [`TestEnv::start`] with the server's configuration adjusted first
+    /// (e.g. no JWT leeway, so short-lived tokens expire on the server as
+    /// soon as on the device).
+    ///
+    /// # Panics
+    /// If either can't start.
+    pub fn start_with(tweak: impl FnOnce(&mut Config)) -> TestEnv {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(4)
             .thread_name("testkit")
@@ -81,7 +91,7 @@ impl TestEnv {
         let issuer = oidc.url().to_owned();
         let audience = oidc.issuer.audience().to_owned();
         let data = dir.path().join("server-0").to_string_lossy().into_owned();
-        let config = Config::from_lookup(|k| match k {
+        let mut config = Config::from_lookup(|k| match k {
             "IWILLDO_OIDC_ISSUER" => Some(issuer.clone()),
             "IWILLDO_OIDC_AUDIENCE" => Some(audience.clone()),
             "IWILLDO_LISTEN" => Some("127.0.0.1:0".into()),
@@ -91,6 +101,7 @@ impl TestEnv {
             _ => None,
         })
         .expect("server config");
+        tweak(&mut config);
         let server = rt
             .block_on(start_server(config.clone()))
             .expect("server starts");
@@ -139,6 +150,7 @@ impl TestEnv {
             SessionStorage::memory(None),
             Arc::new(()),
             Some(self.oidc.url()),
+            false,
         );
         device.wait_until("signed in with a space", |vm| {
             vm.phase == Phase::Ready && vm.space.is_some() && vm.sync.state == SyncState::Idle
@@ -331,6 +343,8 @@ pub struct Device {
 }
 
 impl Device {
+    // Every argument is a different part of a device.
+    #[allow(clippy::too_many_arguments)]
     fn open(
         name: &str,
         user: &str,
@@ -339,9 +353,11 @@ impl Device {
         sessions: SessionStorage,
         processes: Arc<()>,
         sign_in_at: Option<&str>,
+        capture_only: bool,
     ) -> Device {
         let mut options = Options::new(Profile::at_replica(replica), PlatformKind::Tui);
         options.debug = true;
+        options.capture_only = capture_only;
         options.timers = Timers::Manual;
         options.auth = AuthOptions::new(
             sessions.clone(),
@@ -386,7 +402,27 @@ impl Device {
             self.sessions.clone(),
             Arc::clone(&self.processes),
             None,
+            false,
         )
+    }
+
+    /// A capture-only process on this device's replica and session, as
+    /// `iwilldo add` and the quick-add popup run: it captures `text` and
+    /// exits once the capture is in the replica (never waiting for the
+    /// network: it doesn't use it).
+    pub fn capture_process(&self, text: &str) {
+        let process = Device::open(
+            "capture",
+            &self.user,
+            &self.replica,
+            Arc::clone(&self.proxy),
+            self.sessions.clone(),
+            Arc::clone(&self.processes),
+            None,
+            true,
+        );
+        process.capture(text);
+        process.runtime.flush_store();
     }
 
     /// App restart: a new process on the same replica and session.
@@ -402,7 +438,9 @@ impl Device {
         } = self;
         runtime.flush_store();
         drop(runtime);
-        Device::open(&name, &user, &replica, proxy, sessions, processes, None)
+        Device::open(
+            &name, &user, &replica, proxy, sessions, processes, None, false,
+        )
     }
 
     pub fn view(&self) -> ViewModel {
