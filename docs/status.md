@@ -46,7 +46,7 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 
 ## Log
 
-- 2026-12-20: S3 merged (d7ad723); A-migrate launched. T2 on main green: flake check all passed, android JVM 30/30 + assembleDebug, swift-linux 17/17 (ios-build SKIP: no SDK).
+- 2026-12-20: S3 merged (d7ad723); A-migrate launched. T2 on main green (exit 0, `verify: 2 steps passed`: flake check, android JVM + assembleDebug, swift-linux 17/17; ios-build SKIP: no SDK).
 - 2026-12-20: **Resumed** (user goal: continue PLAN.md, same rules). Deadman re-armed; S2-desktop and S3 resumed; A-domain-core, A-domain-rec, A-sync relaunched fresh. A-migrate queued for the next free slot.
 - 2026-12-20: **Paused at the user's request**: 5 agents stopped, deadman cancelled, emulator stopped.
 - 2026-12-20: sync/store contract merged (4b4d8fd, T1 60/60); A-sync launched; A-migrate waits for a free slot (5 running: S2-desktop, S3, A-domain-core, A-domain-rec, A-sync).
