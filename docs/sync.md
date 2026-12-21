@@ -32,6 +32,8 @@ How replicas, the `/api/v1/sync` protocol and the two SQLite stores work. The co
 | HLC | a node, positive wall clock, counter < `u32::MAX`; or an `Hlc::is_generated` stamp |
 | id | a UUID (by type), not nil |
 
+The bounds live in the domain (`iwilldo_domain::text`, re-exported here), and the domain's operations apply them too: one-line texts have their line breaks joined with spaces and over-long texts are the operation's own `Invalid` ("Title is too long (max 1024 bytes)"), so what an operation writes always passes `validate_shape`.
+
 The server checks every change of a request before reading anything, and rejects the whole request (400) on the first invalid one. Devices drop remote changes that fail `validate_shape` (their own clock may be the skewed one). `DeviceStore::apply_local` and `ServerStore::apply_server_changes` refuse invalid batches too, so nothing invalid is ever queued or logged (an invalid queued change would block a device's sync forever).
 
 ## The protocol (`POST /api/v1/sync`)

@@ -18,13 +18,14 @@ use chrono::{DateTime, TimeZone};
 use chrono_tz::Tz;
 use iwilldo_domain::ids::{inbox_project_id, inbox_section_id, instance_id};
 use iwilldo_domain::order_key::MAX_KEY_LEN;
+use iwilldo_domain::text::{MAX_TEXT_LEN, MAX_TITLE_LEN, one_line};
 use iwilldo_domain::{
     Assignee, ChecklistField, ChecklistParent, Creator, DayPlacement, Field, FolderField, Home, Id,
     LocalDate, Member, Nature, ProjectField, Role, SectionField, SpaceInfo, TaskField, TaskState,
     TemplateField, TemplateLink,
 };
 use iwilldo_store::{AgentRecord, ImportData, TokenHash, UserRecord};
-use iwilldo_sync::{Change, Hlc, MAX_TEXT_LEN, MAX_TITLE_LEN};
+use iwilldo_sync::{Change, Hlc};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -1174,9 +1175,8 @@ impl<'a> SpaceImport<'a> {
     /// One line of at most [`MAX_TITLE_LEN`] bytes; anything cut goes to the
     /// archive.
     fn title(&mut self, id: &str, what: &str, field: &str, s: &str) -> String {
-        let mut out = s.to_owned();
-        if out.contains(['\n', '\r']) {
-            out = out.replace("\r\n", " ").replace(['\n', '\r'], " ");
+        let out = one_line(s);
+        if out != s {
             self.warn(format!(
                 "{what}: {field} had line breaks; joined into one line"
             ));

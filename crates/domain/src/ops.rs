@@ -15,6 +15,12 @@
 //!   The key bounds also count the list's done and trashed rows (which keep
 //!   their keys), so a new key never ties with one of them; a move that
 //!   leaves an item where it already is writes nothing.
+//! - Texts stay within the sync bounds (`crate::text`), so what an
+//!   operation writes always passes `validate_shape`: one-line texts
+//!   (titles, checklist text, icons) have their line breaks joined with
+//!   spaces (as the importer, mig-5) and are trimmed; a title, checklist
+//!   item or icon over 1 KiB, or a description or rule over 16 KiB, is
+//!   `Invalid("Title is too long (max 1024 bytes)")` and the like.
 //! - Getting a day while having none stamps the project default assignee
 //!   onto an `Unset` assignee (`assign_project_default`), on every path.
 //! - Returned writes are compacted: one write per register (the last), and
@@ -39,6 +45,7 @@ use crate::model::{
 };
 use crate::order_key::key_between;
 use crate::space::SpaceData;
+use crate::text::{MAX_TEXT_LEN, MAX_TITLE_LEN, check_len, one_line};
 use place::{
     ANCHOR_NOT_IN_LIST, ANCHOR_NOT_IN_STASH, Batch, batch_order, checklist_keys, compact, day_keys,
     distinct, index_of, place, project_section_keys, section_keys, shows_in_day, shows_in_section,
@@ -210,14 +217,52 @@ fn require_section(space: &SpaceData, id: Id) -> DomainResult<()> {
     }
 }
 
-/// Trimmed; empty is `Invalid("title is empty")`.
+/// One line (line breaks become spaces, as the importer's mig-5), trimmed;
+/// empty is `Invalid("title is empty")`, longer than [`MAX_TITLE_LEN`]
+/// bytes `Invalid("Title is too long (max 1024 bytes)")`. Every title an
+/// operation writes passes the sync bounds (review M1 #5).
 fn title(text: &str) -> DomainResult<String> {
+    let text = one_line(text);
     let text = text.trim();
     if text.is_empty() {
-        Err(DomainError::invalid("title is empty"))
-    } else {
-        Ok(text.to_owned())
+        return Err(DomainError::invalid("title is empty"));
     }
+    check_len(text, MAX_TITLE_LEN, "Title")?;
+    Ok(text.to_owned())
+}
+
+/// A description (Markdown, any lines): at most [`MAX_TEXT_LEN`] bytes, else
+/// `Invalid("Description is too long (max 16384 bytes)")`.
+fn description(text: String) -> DomainResult<String> {
+    check_len(&text, MAX_TEXT_LEN, "Description")?;
+    Ok(text)
+}
+
+/// Checklist text: one line, trimmed, may be empty; at most
+/// [`MAX_TITLE_LEN`] bytes, else `Invalid("Checklist item is too long (max
+/// 1024 bytes)")`.
+fn checklist_text(text: &str) -> DomainResult<String> {
+    let text = one_line(text);
+    let text = text.trim();
+    check_len(text, MAX_TITLE_LEN, "Checklist item")?;
+    Ok(text.to_owned())
+}
+
+/// A project icon: one line, trimmed, may be empty; at most
+/// [`MAX_TITLE_LEN`] bytes, else `Invalid("Icon is too long (max 1024
+/// bytes)")`.
+fn icon(text: &str) -> DomainResult<String> {
+    let text = one_line(text);
+    let text = text.trim();
+    check_len(text, MAX_TITLE_LEN, "Icon")?;
+    Ok(text.to_owned())
+}
+
+/// A rule: at most [`MAX_TEXT_LEN`] bytes (`Invalid("Rule is too long (max
+/// 16384 bytes)")`) and `recurrence::validate_rule`.
+fn rule(text: &str) -> DomainResult<()> {
+    check_len(text, MAX_TEXT_LEN, "Rule")?;
+    crate::recurrence::validate_rule(text)
 }
 
 const COLOR_PRESETS: [&str; 8] = [
@@ -421,6 +466,7 @@ fn creator_w(actor: Creator) -> Option<TaskField> {
 /// section is `NotFound("section <id> not found")`.
 pub fn create_task(space: &SpaceData, ctx: &mut Ctx, new: NewTask) -> DomainResult<Created> {
     let title = title(&new.title)?;
+    let description = description(new.description)?;
     let mut batch = Batch::new(space);
     let section = match new.section {
         Some(section) => {
@@ -433,8 +479,8 @@ pub fn create_task(space: &SpaceData, ctx: &mut Ctx, new: NewTask) -> DomainResu
     let to = section_index(&batch.work, id, section, new.position)?;
     let mut fields = vec![TaskField::CreatedAt(ctx.now_ms), TaskField::Title(title)];
     fields.extend(creator_w(ctx.actor));
-    if !new.description.is_empty() {
-        fields.push(TaskField::Description(new.description));
+    if !description.is_empty() {
+        fields.push(TaskField::Description(description));
     }
     if new.nature != Nature::Unknown {
         fields.push(TaskField::Nature(new.nature));
@@ -484,7 +530,7 @@ pub fn update_tasks(
             fields.push(TaskField::Title(title(text)?));
         }
         if let Some(text) = &patch.description {
-            fields.push(TaskField::Description(text.clone()));
+            fields.push(TaskField::Description(description(text.clone())?));
         }
         if let Some(state) = patch.state
             && state != task.state
@@ -924,7 +970,7 @@ pub fn convert_to_template(
             "a recurring task can't become a template",
         ));
     }
-    crate::recurrence::validate_rule(rule)?;
+    self::rule(rule)?;
     let id = ctx.ids.next_id();
     if id == task {
         return Err(DomainError::invalid("Conversion needs a new ID"));
@@ -1024,6 +1070,7 @@ pub fn add_checklist_item(
     position: Position,
 ) -> DomainResult<Created> {
     checklist_parent_exists(space, parent)?;
+    let text = checklist_text(text)?;
     let id = ctx.ids.next_id();
     let list = checklist_keys(space, parent);
     let to = index_of(
@@ -1040,9 +1087,8 @@ pub fn add_checklist_item(
     if ctx.actor != Creator::default() {
         writes.push(checklist_w(id, ChecklistField::CreatedBy(ctx.actor)));
     }
-    let text = text.trim();
     if !text.is_empty() {
-        writes.push(checklist_w(id, ChecklistField::Text(text.to_owned())));
+        writes.push(checklist_w(id, ChecklistField::Text(text)));
     }
     // Keyed before the item exists (it would sit first with the default key).
     writes.extend(checklist_writes(space, id, parent, to));
@@ -1070,10 +1116,7 @@ pub fn edit_checklist_item(
     }
     Ok(compact(
         space,
-        vec![checklist_w(
-            id,
-            ChecklistField::Text(text.trim().to_owned()),
-        )],
+        vec![checklist_w(id, ChecklistField::Text(checklist_text(text)?))],
     ))
 }
 
@@ -1142,11 +1185,11 @@ pub fn update_template(
         fields.push(TemplateField::Title(title(text)?));
     }
     if let Some(text) = patch.description {
-        fields.push(TemplateField::Description(text));
+        fields.push(TemplateField::Description(description(text)?));
     }
-    if let Some(rule) = patch.rule {
-        crate::recurrence::validate_rule(&rule)?;
-        fields.push(TemplateField::Rule(rule));
+    if let Some(text) = patch.rule {
+        rule(&text)?;
+        fields.push(TemplateField::Rule(text));
     }
     if let Some(start) = patch.start {
         fields.push(TemplateField::Start(start));
@@ -1269,6 +1312,7 @@ fn tree_key_w(space: &SpaceData, id: Id, key: String) -> Write {
 /// trimmed and required; the colour must be a preset key or `#rrggbb`.
 pub fn create_project(space: &SpaceData, ctx: &mut Ctx, new: NewProject) -> DomainResult<Created> {
     let title = title(&new.title)?;
+    let icon = icon(&new.icon)?;
     check_color(&new.color)?;
     let tree = tree::build(space);
     let (parent, siblings, to) = new_tree_slot(&tree, new.placement)?;
@@ -1280,8 +1324,8 @@ pub fn create_project(space: &SpaceData, ctx: &mut Ctx, new: NewProject) -> Doma
     if ctx.actor != Creator::default() {
         writes.push(project_w(id, ProjectField::CreatedBy(ctx.actor)));
     }
-    if !new.icon.is_empty() {
-        writes.push(project_w(id, ProjectField::Icon(new.icon)));
+    if !icon.is_empty() {
+        writes.push(project_w(id, ProjectField::Icon(icon)));
     }
     if new.color.is_some() {
         writes.push(project_w(id, ProjectField::Color(new.color)));
@@ -1330,8 +1374,8 @@ pub fn update_project(
     if let Some(text) = &patch.title {
         writes.push(project_w(id, ProjectField::Title(title(text)?)));
     }
-    if let Some(icon) = patch.icon {
-        writes.push(project_w(id, ProjectField::Icon(icon)));
+    if let Some(text) = patch.icon {
+        writes.push(project_w(id, ProjectField::Icon(icon(&text)?)));
     }
     if let Some(color) = patch.color {
         check_color(&color)?;
