@@ -25,7 +25,7 @@ pub mod mcp;
 pub mod rest;
 pub mod space;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -154,9 +154,6 @@ pub(crate) struct Inner {
     hlc: Mutex<HlcClock>,
     /// When each space last had its throttled upkeep (generation, purge).
     upkept_at: Mutex<HashMap<SpaceId, i64>>,
-    /// Spaces seen since start (sync responses, reads, writes, creation):
-    /// the purge job's worklist (`docs/server.md` §Jobs).
-    known: Mutex<BTreeSet<SpaceId>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -193,17 +190,9 @@ impl Inner {
         }
     }
 
-    pub(crate) fn remember(&self, spaces: impl IntoIterator<Item = SpaceId>) {
-        lock(&self.known).extend(spaces);
-    }
-
+    /// A space that no longer exists: drop its upkeep throttle.
     pub(crate) fn forget(&self, space: SpaceId) {
-        lock(&self.known).remove(&space);
         lock(&self.upkept_at).remove(&space);
-    }
-
-    pub(crate) fn known(&self) -> Vec<SpaceId> {
-        lock(&self.known).iter().copied().collect()
     }
 }
 
@@ -222,7 +211,6 @@ impl AppState {
                 node,
                 hlc: Mutex::new(HlcClock::new(node)),
                 upkept_at: Mutex::new(HashMap::new()),
-                known: Mutex::new(BTreeSet::new()),
             }),
             verifier: Verifier::new(config.oidc.clone()),
             config,
@@ -470,7 +458,6 @@ pub async fn spaces_of(
     state
         .blocking(move |inner| {
             let spaces = inner.store().spaces_of(user)?;
-            inner.remember(spaces.iter().map(|s| s.id));
             Ok(spaces)
         })
         .await

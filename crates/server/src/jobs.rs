@@ -6,11 +6,19 @@
 use crate::{AppState, SharedState, space};
 
 /// Tombstones every task trashed more than 30 days ago (`ops::purge_expired`)
-/// in every space seen since start, writing through the domain with the
-/// server's node. Returns how many tasks it purged.
+/// in every space the server holds (`ServerStore::space_ids`), writing
+/// through the domain with the server's node. Returns how many tasks it
+/// purged.
 pub async fn purge_trash(state: &AppState) -> usize {
+    let spaces = match state.blocking(|inner| Ok(inner.store().space_ids()?)).await {
+        Ok(spaces) => spaces,
+        Err(e) => {
+            tracing::error!(error = %e.message, "trash purge: can't list the spaces");
+            return 0;
+        }
+    };
     let mut total = 0;
-    for id in state.inner.known() {
+    for id in spaces {
         match state.blocking(move |inner| space::purge(inner, id)).await {
             Ok((purged, seq)) => {
                 total += purged;

@@ -450,6 +450,66 @@ async fn the_purge_job_tombstones_expired_trash() {
     assert!(!phone.data(home.id).tasks.contains_key(&old));
 }
 
+/// The purge covers every space the server holds, also one nothing has
+/// touched since the server started (F2: it used to purge only the spaces
+/// seen since start, so an imported space idle after a restart kept its
+/// expired trash).
+#[tokio::test]
+async fn the_purge_job_covers_spaces_untouched_since_start() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    // A space written straight into the store, as an import (or a server
+    // that restarted) leaves it: nothing in this process has seen it.
+    let (space, old) = {
+        let mut store = env.state().store();
+        let space = store.create_space(alice.id, "Imported").unwrap().id;
+        let mut data = iwilldo_domain::SpaceData::new(space);
+        let mut writes = ops::ensure_inbox(&data, env.clock.now_ms());
+        data.apply(&writes);
+        let old = Id::v7(1, [7; 10]);
+        let mut ids = std::iter::once(old);
+        struct Once<'a>(&'a mut std::iter::Once<Id>);
+        impl iwilldo_domain::IdSource for Once<'_> {
+            fn next_id(&mut self) -> Id {
+                self.0.next().expect("one id")
+            }
+        }
+        let mut source = Once(&mut ids);
+        let mut ctx = ops::Ctx {
+            now_ms: env.clock.now_ms(),
+            today: iwilldo_server::now(env.state()).1,
+            actor: Creator::default(),
+            ids: &mut source,
+        };
+        let created = ops::create_task(
+            &data,
+            &mut ctx,
+            NewTask {
+                title: "Old".into(),
+                ..NewTask::default()
+            },
+        )
+        .unwrap();
+        data.apply(&created.writes);
+        writes.extend(created.writes);
+        writes.extend(ops::trash(&data, &mut ctx, &[old]).unwrap());
+        let hlc = Hlc {
+            wall_ms: env.clock.now_ms(),
+            counter: 0,
+            node: 5,
+        };
+        let changes: Vec<iwilldo_sync::Change> = writes
+            .into_iter()
+            .map(|w| iwilldo_sync::Change::stamp(w, hlc))
+            .collect();
+        store.apply_server_changes(space, &changes).unwrap();
+        (space, old)
+    };
+    env.clock.advance(31 * DAY);
+    assert_eq!(iwilldo_server::jobs::purge_trash(env.state()).await, 1);
+    assert!(env.server_data(space).tombstones.contains(&old));
+}
+
 /// The job runs on its own every `IWILLDO_PURGE_INTERVAL_SECS`.
 #[tokio::test]
 async fn the_purge_job_runs_on_its_interval() {

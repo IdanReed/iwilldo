@@ -124,7 +124,7 @@ Both run on a blocking thread with the store locked, so a read-modify-write is a
 
 ## Jobs
 
-- **Trash purge**, every `IWILLDO_PURGE_INTERVAL_SECS` (15 min): `ops::purge_expired` (trashed more than 30 days ago, strictly) in every space the server has seen since it started, written with the server's node; devices receive the tombstones like any change. "Seen" means named in a sync response, read or written through the seam, created, or listed by an event stream: every device syncs at start, so a space in use is seen within minutes. This mirrors the fork, whose server purges every space database loaded in the process every 15 minutes (`docs/fork/trash-search-undo.md` §1.4); `ServerStore` has no "every space" query yet. The upkeep above purges a space before MCP/REST reads too.
+- **Trash purge**, every `IWILLDO_PURGE_INTERVAL_SECS` (15 min): `ops::purge_expired` (trashed more than 30 days ago, strictly) in every space the database holds (`ServerStore::space_ids`), written with the server's node; devices receive the tombstones like any change. The upkeep above purges a space before MCP/REST reads too.
 - **Recurring generation** needs no job: devices generate on their own, and the upkeep generates before MCP/REST access.
 - **Server identity**: `begin_serving` at start (a database not stopped cleanly, or a restored copy of a running one, gets a new server id; the log says so), `end_serving` on a clean stop (SIGTERM, SIGINT).
 
@@ -137,10 +137,10 @@ Both run on a blocking thread with the store locked, so a read-modify-write is a
 | `serve` (default) | Runs the server. |
 | `healthcheck [ADDR]` | Exits 0 iff `GET /api/health` answers 200 (`ADDR` defaults to `IWILLDO_LISTEN`; a wildcard probes loopback). The image's healthcheck. |
 | `import-wbd <db-dir> --archive <dir> [--tz ZONE]` | The migration (PLAN §3, `docs/migration.md`): reads the fork's storage dump, writes the legacy archive to `<dir>` (absent or empty; if that fails nothing is imported), then replaces **everything** with the import under a new dataset id, stamped with this server's node. Prints the import report. `--tz` defaults to `IWILLDO_TZ`. Run it with the server stopped. |
-| `reset-dataset` | Empties every space under a new dataset id (users, spaces, members and agents stay). Devices export their unsynced edits, discard their replicas and pull again without re-sending. |
+| `reset-dataset` | Empties every space under a new dataset id (users, spaces, members and agents stay) and writes each space's inbox again at once. Devices export their unsynced edits, discard their replicas and pull again without re-sending. |
 | `rotate-server-id` | A new server id: devices re-send their whole state. After restoring the database from a copy taken while the server was stopped. |
-| `agent create --user <user-id> <name>` | A new agent token for a user, printed once. The user id is in `GET /api/v1/me` (`profile.user`). |
-| `agent list --user <user-id>` | `id`, name, created (Unix ms), `live`/`revoked`. |
+| `agent create --user <username> <name>` | A new agent token for a user (their Authentik username, or their id from `GET /api/v1/me`), printed once. |
+| `agent list --user <username>` | `id`, name, created (Unix ms), `live`/`revoked`. |
 | `agent revoke <agent-id>` | Its tokens stop working at once. |
 
 In the container the arguments go to the entrypoint: `docker compose run --rm iwilldo agent list --user …` (stop the service first for `import-wbd`, `reset-dataset` and `rotate-server-id`). There is no shell.

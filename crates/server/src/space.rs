@@ -228,7 +228,6 @@ fn prepare(
 ) -> Result<Upkept<'_>, ApiFailure> {
     let mut store = inner.store();
     require_member(&store, space, user)?;
-    inner.remember([space]);
     let info = info(&store, space, user)?;
     let mut replica = store.space_replica(space)?;
     let data = materialize(&store, &replica, &info, user)?;
@@ -305,7 +304,6 @@ pub(crate) fn create(
     let (now_ms, _) = inner.now();
     let mut store = inner.store();
     let info = store.create_space(owner, name)?;
-    inner.remember([info.id]);
     let mut replica = SpaceReplica::new(info.id);
     let writes = ops::ensure_inbox(&SpaceData::new(info.id), now_ms);
     let seq = apply(inner, &mut store, &mut replica, Vec::new(), writes, now_ms)?;

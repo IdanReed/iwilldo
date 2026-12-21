@@ -276,7 +276,6 @@ async fn sync(
                     ),
                     SyncError::Store(e) => e.into(),
                 })?;
-            inner.remember(resp.memberships.iter().map(|s| s.id));
             Ok(resp)
         })
         .await
@@ -351,7 +350,6 @@ async fn heads(state: &AppState, user: UserId) -> Result<Vec<EventHint>, ApiFail
                     seq,
                 });
             }
-            inner.remember(out.iter().map(|h| h.space));
             Ok(out)
         })
         .await

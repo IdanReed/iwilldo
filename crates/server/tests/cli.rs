@@ -146,7 +146,13 @@ fn reset_dataset_empties_the_spaces_but_keeps_the_rest() {
     let after = store.dataset_id().unwrap();
     assert_ne!(before, after);
     assert!(out.contains(&after), "{out}");
-    assert!(store.space_replica(space).unwrap().is_empty());
+    // Emptied, then the inbox written again at once (F2): a device pulling
+    // the new dataset gets it.
+    let data = store.space_replica(space).unwrap().materialize();
+    assert!(data.inbox().is_some());
+    assert_eq!(data.projects.len(), 1);
+    assert_eq!(data.sections.len(), 1);
+    assert!(data.tasks.is_empty());
     assert_eq!(store.spaces_of(user).unwrap().len(), 1);
 }
 
@@ -189,12 +195,18 @@ fn agents_are_created_listed_and_revoked() {
             .code(),
         Some(1)
     );
+    // Not a UUID: a username, and there is no "nope".
     assert_eq!(
         run(dir.path(), &["agent", "create", "--user", "nope", "x"])
             .status
             .code(),
-        Some(2)
+        Some(1)
     );
+    // By username (F2).
+    let out = ok(dir.path(), &["agent", "create", "--user", "alice", "Agent"]);
+    assert!(out.contains(&format!("for user {user}")), "{out}");
+    let listed = ok(dir.path(), &["agent", "list", "--user", "alice"]);
+    assert!(listed.contains("Agent\t"), "{listed}");
     assert_eq!(
         run(dir.path(), &["agent", "create", "--user", &user, " "])
             .status
