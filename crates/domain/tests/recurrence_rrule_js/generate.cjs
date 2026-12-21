@@ -3,8 +3,11 @@
 // (`apps/slices/src/space/taskTemplates.ts` buildRecurrencePolicy): DTSTART
 // is the start date's UTC midnight, the range is [from, to] at UTC
 // midnight, inclusive, and an occurrence's date is its UTC date.
+// With `texts`, regenerates `texts.json` instead: each rule's `toText()`, as
+// the fork's `taskTemplateRuleText` shows it.
 //
 //   node generate.cjs <path to the fork's rrule package> > cases.json
+//   node generate.cjs <path to the fork's rrule package> texts > texts.json
 //
 // e.g. ~/local/projects/Ido/node_modules/.pnpm/rrule@2.8.1/node_modules/rrule
 // (read-only; the fork is never modified).
@@ -82,6 +85,40 @@ const wide = ["2026-01-01", "2030-12-31"];
 
 const utc = (s) => new Date(`${s}T00:00:00Z`);
 const day = (d) => d.toISOString().slice(0, 10);
+
+// Rules IWillDo rejects (rec-4) or that only exercise toText's branches;
+// rule_text still describes them.
+const textOnly = [
+  "FREQ=HOURLY",
+  "FREQ=HOURLY;INTERVAL=1",
+  "FREQ=MINUTELY;INTERVAL=10",
+  "FREQ=SECONDLY",
+  "FREQ=DAILY;BYHOUR=9,17",
+  "FREQ=DAILY;COUNT=1",
+  "FREQ=DAILY;INTERVAL=101",
+  "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR",
+  "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR,SA,SU",
+  "FREQ=WEEKLY;BYMONTH=1,2;BYDAY=MO",
+  "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR",
+  "FREQ=MONTHLY;INTERVAL=2;BYMONTH=1,7;BYMONTHDAY=1",
+  "FREQ=MONTHLY;BYDAY=MO,1TU",
+  "FREQ=MONTHLY;BYMONTHDAY=-2,3,-1,1",
+  "FREQ=YEARLY;INTERVAL=3;BYMONTH=12;BYMONTHDAY=25",
+  "FREQ=YEARLY;BYYEARDAY=1,100;BYWEEKNO=20",
+  "FREQ=DAILY;UNTIL=20261224T220000Z;COUNT=3",
+  "BYSETPOS=-1;FREQ=MONTHLY;BYDAY=MO",
+  "WKST=SU;BYSETPOS=-1;FREQ=MONTHLY;BYDAY=MO",
+  "FREQ=DAILY;COUNT=0",
+];
+
+if (process.argv[3] === "texts") {
+  const texts = [...rules, ...textOnly].map((rule) => ({
+    rule,
+    text: RRule.fromString(rule.trim()).toText(),
+  }));
+  process.stdout.write(`[\n${texts.map((c) => JSON.stringify(c)).join(",\n")}\n]\n`);
+  process.exit(0);
+}
 
 const cases = [];
 for (const rule of rules) {

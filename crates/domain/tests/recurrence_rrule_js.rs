@@ -54,3 +54,27 @@ fn expands_like_rrule_js() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[derive(Deserialize)]
+struct Text {
+    rule: String,
+    text: String,
+}
+
+/// `rule_text` is rrule.js's `toText()` (the fork's `taskTemplateRuleText`),
+/// including rules IWillDo rejects, which it still describes.
+#[test]
+fn describes_rules_like_rrule_js() {
+    let texts: Vec<Text> =
+        serde_json::from_str(include_str!("recurrence_rrule_js/texts.json")).unwrap();
+    assert!(texts.len() > 60, "{}", texts.len());
+    let failures: Vec<String> = texts
+        .iter()
+        .filter_map(|t| {
+            let ours = iwilldo_domain::recurrence::rule_text(&t.rule);
+            (ours != t.text)
+                .then(|| format!("{:?}: rrule.js {:?}, ours {:?}", t.rule, t.text, ours))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
