@@ -36,7 +36,7 @@ OIDC Authorization Code + PKCE against Authentik (PLAN §4), run by the shell.
 - `Auth::Store { session } → Done`: persist a refreshed session (the core refreshes tokens itself with `Http`).
 - `Auth::SignOut → Done`: forget the stored session.
 
-The core refreshes the access token when it expires within 60 s and after a 401 (once, then retries the request once). One refresh runs at a time and every request needing it waits for it (Authentik rotates refresh tokens). A refresh refused with 400/401 ends the session: the shell gets `Auth::SignOut`, the replica and its unsynced changes stay, and the sync status says "Session expired · sign in again". **Sign-out** (Settings → Sign out → confirm) is different: `Auth::SignOut` then `Store::Reset` (the replica and the outbox are wiped; preferences stay).
+The core refreshes the access token when it expires within 60 s and after a 401 (once, then retries the request once). One refresh runs at a time and every request needing it waits for it (Authentik rotates refresh tokens). Only the identity provider can end a session: a refresh refused with 400/401 does, and then the shell gets `Auth::SignOut`, the replica and its unsynced changes stay, and the sync status says "Session expired · sign in again". A 401 from IWillDo's server for a token the identity provider has just refreshed is the server refusing a good session (a wrong audience or issuer in its configuration, its clock far off): the session and its refresh token are kept, the sync status says "Server refused the session · retrying" (state `Error`), the round is retried with the usual backoff, and a management call shows "The server refused the session; try again later". Once the server is fixed, every device syncs again without signing in. (This corrects ADR 0003's "401 → refresh once → retry once → signed-out state"; it is not a fork behaviour.) **Sign-out** (Settings → Sign out → confirm) is different: `Auth::SignOut` then `Store::Reset` (the replica and the outbox are wiped; preferences stay).
 
 Release builds send tokens and data only over https; debug builds also allow http (dev-oidc, a local server) and accept `SettingsEvent::SetServer { url, issuer }`.
 
@@ -49,7 +49,8 @@ A round: a fresh `Time::Now` → a valid token → `Store::SyncRequest { limit: 
 | Answer | What happens | `SyncVm` |
 |---|---|---|
 | 2xx | merged, acked | `Idle`, "Synced just now" |
-| 401 | refresh, retry once; then signed out | `SignedOut`, "Session expired · sign in again" |
+| 401 | refresh, retry once; a second 401 keeps the session and retries with backoff | `Error`, "Server refused the session · retrying" |
+| refresh refused (400/401 from the token endpoint) | signed out, the replica and outbox kept | `SignedOut`, "Session expired · sign in again" |
 | 400 | that batch isn't retried until the next trigger | `Error`, "The server rejected a change" |
 | 5xx, other | retry after 30 s · 2ⁿ (max 15 min) | `Error`, "Sync failed: HTTP 503" |
 | transport error | retry with the same backoff | `Offline`, "Offline · 3 changes waiting" |

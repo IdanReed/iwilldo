@@ -9,7 +9,12 @@
 //! memory (or reload on a new dataset) → `Store::Ack` → again while the
 //! batch was full.
 //!
-//! - 401: refresh once, retry the same batch once, then signed out.
+//! - 401: refresh once and retry the same batch once. A second 401 means
+//!   the server refuses a token the identity provider just issued (a
+//!   misconfigured audience or issuer, a server clock off by more than the
+//!   token's lifetime): the session stays, the status says "Server refused
+//!   the session", and the round is retried with backoff. Only the identity
+//!   provider refusing the refresh token signs out (`account`).
 //! - 400 (an invalid change): an error; that batch isn't retried until the
 //!   next trigger.
 //! - Transport errors and other statuses: offline/error, retried with
@@ -90,6 +95,9 @@ pub(crate) enum Problem {
     Rejected,
     /// The refresh token was refused: sign in again.
     SessionExpired,
+    /// The server answered 401 to a token the identity provider had just
+    /// refreshed: the session is kept and the round retried.
+    ServerRefused,
 }
 
 #[derive(Debug, Default)]
@@ -310,7 +318,9 @@ pub(crate) fn on_response(
         HttpOutcome::Status { code: 401, .. } => {
             let retried = model.data.sync.round.as_ref().is_some_and(|r| r.retried);
             if retried {
-                account::expire(model)
+                // The refresh worked, so the session is fine: the server is
+                // the one refusing it. Keep the refresh token; retry later.
+                fail(Problem::ServerRefused, model)
             } else {
                 if let Some(round) = &mut model.data.sync.round {
                     round.retried = true;

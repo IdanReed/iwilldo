@@ -246,8 +246,13 @@ fn a_401_refreshes_once_and_retries_the_same_batch() {
     );
 }
 
+/// The identity provider accepted the refresh, so the session is good: a
+/// second 401 is the sync server refusing it (a misconfigured audience or
+/// issuer, a server clock far off). The refresh token is kept, the status
+/// says so, and the round is retried; fixing the server needs no sign-in
+/// on any device (review M2 #6).
 #[test]
-fn a_401_after_the_refresh_signs_out_and_keeps_the_data() {
+fn a_401_after_the_refresh_keeps_the_session_and_retries() {
     let (mut shell, mut server) = setup();
     shell.serve(&mut server);
     let task = shell.create_task("Keep me");
@@ -256,17 +261,48 @@ fn a_401_after_the_refresh_signs_out_and_keeps_the_data() {
     shell.serve(&mut server);
     assert_eq!(token_posts(&shell), 1, "one refresh, one retry");
     let sync = data::sync_vm(&shell.model);
-    assert_eq!(sync.state, SyncState::SignedOut);
-    assert!(sync.label.starts_with("Session expired · sign in again"));
+    assert_eq!(sync.state, SyncState::Error);
     assert!(
-        shell.stored_session.is_none(),
-        "the dead session is forgotten"
+        sync.label.starts_with("Server refused the session"),
+        "{}",
+        sync.label
     );
-    assert!(shell.platform_log.contains(&PlatformOperation::StopEvents));
-    // The data and its outbox stay for the next sign-in.
+    let kept = shell.stored_session.as_ref().expect("the session is kept");
+    assert_eq!(kept.refresh_token, "refresh-2", "the refreshed one");
+    assert!(!shell.auth_log.contains(&AuthOperation::SignOut));
+    assert!(!shell.platform_log.contains(&PlatformOperation::StopEvents));
     assert!(shell.space().tasks.contains_key(&task));
     assert!(!shell.store.outbox.is_empty());
     assert_eq!(data::phase(&shell.model), Phase::Ready);
+
+    // The server is fixed; the backoff's retry syncs without a sign-in.
+    server.tokens.insert("access-1".to_owned(), me_id());
+    assert!(shell.timer_millis().contains(&30_000), "a retry is armed");
+    shell.fire_timers_of(30_000);
+    shell.serve(&mut server);
+    assert_eq!(data::sync_vm(&shell.model).state, SyncState::Idle);
+    assert!(shell.store.outbox.is_empty());
+    assert!(server.data(personal()).tasks.contains_key(&task));
+}
+
+/// The same for a management call: an error, not a sign-out.
+#[test]
+fn a_401_after_the_refresh_on_a_settings_call_keeps_the_session() {
+    let (mut shell, mut server) = setup();
+    shell.serve(&mut server);
+    server.tokens.clear();
+    shell.send(Event::Settings(SettingsEvent::CreateToken {
+        name: "Claude".to_owned(),
+    }));
+    shell.serve(&mut server);
+    assert!(shell.stored_session.is_some());
+    assert!(!shell.auth_log.contains(&AuthOperation::SignOut));
+    let settings = data::settings_vm(&shell.model);
+    assert_eq!(
+        settings.error.as_deref(),
+        Some("The server refused the session; try again later")
+    );
+    assert_ne!(data::sync_vm(&shell.model).state, SyncState::SignedOut);
 }
 
 #[test]

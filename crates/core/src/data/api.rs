@@ -16,6 +16,9 @@ use super::prefs::keys;
 use super::sync::{self, Problem};
 use crate::{Cmd, Model};
 
+/// A 401 for a freshly refreshed token.
+const SERVER_REFUSED: &str = "The server refused the session; try again later";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApiCall {
     Me,
@@ -205,6 +208,7 @@ pub(crate) fn failed(tag: ApiTag, problem: &Problem, model: &mut Model) -> Cmd {
     let message = match problem {
         Problem::Offline => "You're offline".to_owned(),
         Problem::Failed(m) => m.clone(),
+        Problem::ServerRefused => SERVER_REFUSED.to_owned(),
         Problem::Rejected | Problem::SessionExpired => "Sign in again".to_owned(),
     };
     error(model, message)
@@ -235,8 +239,9 @@ pub(crate) fn on_answer(tag: ApiTag, outcome: HttpOutcome<Vec<u8>>, model: &mut 
         }
         HttpOutcome::Status { code: 401, .. } => {
             if tag.retried {
-                let _ = done(model);
-                account::expire(model)
+                // A token the identity provider just refreshed: the server
+                // refuses the session, which stays (see `sync`).
+                error(model, SERVER_REFUSED.to_owned())
             } else {
                 account::refresh_for(
                     model,

@@ -363,6 +363,10 @@ pub(crate) fn sync(model: &Model) -> SyncVm {
             SyncState::SignedOut,
             format!("Session expired · sign in again{waiting}"),
         ),
+        Some(Problem::ServerRefused) => vm(
+            SyncState::Error,
+            format!("Server refused the session · retrying{waiting}"),
+        ),
         None => {
             let mut label = match sync::last_synced(model) {
                 Some(at) => format!(
