@@ -223,6 +223,81 @@ impl Generator {
         });
     }
 
+    /// REST calls that fail: missing rows, bad bodies, no token.
+    fn rest_error(&mut self) {
+        let task = self
+            .pick_task(false)
+            .map_or("${gone_task}".to_owned(), |i| {
+                format!("${{{}}}", self.tasks[i].var)
+            });
+        let move_path = |task: &str| format!("/spaces/${{space}}/tasks/{task}/move");
+        let schedule_path = |task: &str| format!("/spaces/${{space}}/tasks/{task}/schedule");
+        let (method, path, body) = match self.rng.below(10) {
+            0 => (
+                "POST",
+                move_path("${gone_task}"),
+                Some(json!({"projectSectionId": "${inbox_s}", "placement": {"kind": "last"}})),
+            ),
+            1 => (
+                "POST",
+                move_path(&task),
+                Some(
+                    json!({"projectSectionId": "${gone_section}", "placement": {"kind": "first"}}),
+                ),
+            ),
+            2 => (
+                "POST",
+                move_path(&task),
+                Some(json!({"projectSectionId": "", "placement": {"kind": "middle"}, "extra": 1})),
+            ),
+            3 => (
+                "POST",
+                schedule_path("${gone_task}"),
+                Some(json!({"date": "${today}"})),
+            ),
+            4 => (
+                "POST",
+                schedule_path(&task),
+                Some(json!({"date": "2026-02-30", "time": "9:00"})),
+            ),
+            5 => (
+                "POST",
+                schedule_path(&task),
+                Some(
+                    json!({"date": "${today+1}", "placement": {"kind": "after", "anchorId": "${gone_task}"}}),
+                ),
+            ),
+            6 => ("POST", schedule_path(&task), None),
+            7 => (
+                "GET",
+                "/spaces/${space}/daily-lists/2026-13-01/items".to_owned(),
+                None,
+            ),
+            8 => (
+                "GET",
+                "/spaces/${space}/daily-lists/${today}/items?state=maybe".to_owned(),
+                None,
+            ),
+            _ => (
+                "GET",
+                "/spaces/${space}/sections/${gone_section}/items".to_owned(),
+                None,
+            ),
+        };
+        let who = if self.rng.chance(20) {
+            Who::Nobody
+        } else {
+            self.who()
+        };
+        self.steps.push(Step::Rest {
+            method: method.into(),
+            path,
+            who,
+            body,
+            capture: Default::default(),
+        });
+    }
+
     fn rest(&mut self, method: &str, path: String, body: Option<Value>) {
         let who = self.who();
         self.steps.push(Step::Rest {
@@ -968,6 +1043,9 @@ impl Generator {
     }
 
     fn error_call(&mut self) {
+        if self.rng.chance(40) {
+            return self.rest_error();
+        }
         match self.rng.below(12) {
             0 => self.mcp("create_tasks", json!({"tasks": []}), Vec::new()),
             1 => self.mcp("create_tasks", json!({"tasks": [{"title": "  "}]}), Vec::new()),
