@@ -32,8 +32,8 @@ use crate::archive::{self, Archive};
 use crate::dump::{SpaceDb, WbdDump};
 use crate::model::{self, SpaceRole, TrashSnapshot};
 use crate::report::{
-    Overflow, Rehomed, Report, RuleChange, SkippedInvite, SkippedSpace, SpaceReport, StaleTrash,
-    UserTokens,
+    Overflow, Rehomed, Report, RuleChange, SkippedInvite, SkippedSpace, SpaceCounts, SpaceReport,
+    StaleTrash, UserTokens,
 };
 
 /// The import stamp's node when the caller has none of its own: `"ido-wbd"`
@@ -905,9 +905,6 @@ fn role_name(role: SpaceRole) -> &'static str {
         SpaceRole::Viewer => "viewer",
     }
 }
-
-/// Per-space counts of what was imported.
-pub use crate::report::SpaceCounts;
 
 /// One space's entities → changes.
 struct SpaceImport<'a> {
