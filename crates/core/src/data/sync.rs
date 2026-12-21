@@ -599,6 +599,7 @@ fn merge_response(response: SyncResponse, outcome: &ResponseOutcome, model: &mut
         }
         replica.outbox_len += outcome.requeued;
         model.data.sync.again = true;
+        model.data.widget.touch();
     }
     if !server_id.is_empty() {
         replica.server_id = server_id;
@@ -635,6 +636,8 @@ pub(crate) fn on_acked(tag: RoundTag, result: StoreResult, model: &mut Model) ->
     }
     let sent = model.data.sync.round.as_ref().map_or(0, |r| r.sent);
     model.data.replica.outbox_len = model.data.replica.outbox_len.saturating_sub(sent);
+    // Count what is left (the feed carries the store's count).
+    let count = lifecycle::replica_changed(model);
     if sent >= BATCH_LIMIT {
         // More in the outbox: the next batch, same round.
         if let Some(round) = &mut model.data.sync.round {
@@ -644,9 +647,9 @@ pub(crate) fn on_acked(tag: RoundTag, result: StoreResult, model: &mut Model) ->
             round.retried = false;
             round.restamped = false;
         }
-        return read_request(tag);
+        return count.and(read_request(tag));
     }
-    finish(model)
+    count.and(finish(model))
 }
 
 fn end_round(model: &mut Model) {

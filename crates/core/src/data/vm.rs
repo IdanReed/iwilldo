@@ -320,7 +320,7 @@ pub(crate) fn member_chip(model: &Model, user: UserId) -> ChipVm {
 
 pub(crate) fn sync(model: &Model) -> SyncVm {
     let data = &model.data;
-    let pending = data.replica.outbox_len;
+    let pending = data.replica.outbox_items;
     let waiting = if pending > 0 {
         format!(" · {} waiting", format::changes(pending))
     } else {

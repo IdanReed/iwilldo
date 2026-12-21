@@ -31,14 +31,11 @@ fn two_processes_refreshing_one_session_stay_signed_in() {
         "a rotated refresh token was presented"
     );
     for process in [&gui, &tui] {
-        let vm = process.view();
-        assert_eq!(
-            vm.sync.state,
-            SyncState::Idle,
-            "{}: {:?}",
-            process.name,
-            vm.sync
-        );
+        // Signed in and synced (a hint from the other process's round may
+        // have started one here meanwhile).
+        process.wait_until("synced and signed in", |vm| {
+            vm.sync.state == SyncState::Idle
+        });
     }
     let stored = gui.session().expect("the shared session is kept");
     assert_eq!(env.oidc.issuer.active_refresh_tokens(), 1, "one live grant");

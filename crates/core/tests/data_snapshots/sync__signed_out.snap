@@ -3,6 +3,6 @@ source: crates/core/tests/data_vm.rs
 ---
 {
   "state": "signed_out",
-  "label": "Sign in to sync · 8 changes waiting",
-  "pending": 8
+  "label": "Sign in to sync · 2 changes waiting",
+  "pending": 2
 }

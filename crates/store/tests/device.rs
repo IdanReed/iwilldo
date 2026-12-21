@@ -384,6 +384,9 @@ fn two_stores_on_one_file_see_each_others_writes() {
         add.changes_since(seq2).unwrap(),
         LocalFeed {
             local_seq: seq2,
+            // One task waits in the shared outbox (F2: the count of
+            // entities, for the pending label of every process).
+            outbox_items: 1,
             ..LocalFeed::default()
         }
     );

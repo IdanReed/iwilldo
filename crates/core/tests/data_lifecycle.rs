@@ -38,7 +38,8 @@ fn a_device_with_data_is_ready_and_gets_its_inbox() {
     assert!(shell.store.outbox.len() >= 8);
     assert_eq!(
         data::sync_vm(&shell.model).pending as usize,
-        shell.store.outbox.len()
+        // The entities waiting, not their registers (the inbox: two entities).
+        shell.store.outbox_items()
     );
     // A second start changes nothing.
     let before = shell.store.outbox.len();

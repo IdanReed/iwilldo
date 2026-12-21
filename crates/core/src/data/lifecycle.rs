@@ -358,8 +358,12 @@ pub(crate) fn background(model: &mut Model) -> Cmd {
 
 // ───────────────────────────── the shared replica ─────────────────────────────
 
-/// Another process wrote the shared desktop replica: read what changed.
+/// Another process wrote the shared desktop replica, or this one changed the
+/// outbox: read what changed (and the outbox's count).
 pub(crate) fn replica_changed(model: &mut Model) -> Cmd {
+    if !model.data.replica.persisted {
+        return Command::done();
+    }
     let epoch = model.data.replica.epoch;
     cmd::store(
         StoreOperation::ChangesSince {
@@ -373,9 +377,10 @@ pub(crate) fn on_feed(epoch: u64, result: StoreResult, model: &mut Model) -> Cmd
     if epoch != model.data.replica.epoch {
         return Command::done();
     }
-    let StoreResult::Feed(local_seq, changes, reload_needed) = result else {
+    let StoreResult::Feed(local_seq, changes, reload_needed, outbox_items) = result else {
         return Command::done();
     };
+    model.data.replica.outbox_items = outbox_items;
     // A space this process doesn't hold came with server-owned data the
     // feed doesn't carry (name, members): read everything.
     let unknown = changes

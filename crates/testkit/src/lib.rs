@@ -296,11 +296,9 @@ impl TestEnv {
                 }
             }
             let vm = d.view();
-            // The core counts the outbox from its own writes and acks, so
-            // with two processes on one replica each one's count misses the
-            // other's (a contract request in B4's report); the file's
-            // outbox, checked above, is the truth there.
-            if d.sole_process() && vm.sync.pending != 0 {
+            // The pending count is the store's, carried by the local feed
+            // (F2), so it is right with several processes on one replica.
+            if vm.sync.pending != 0 {
                 return Some(format!(
                     "{name}: the core counts {} pending",
                     vm.sync.pending

@@ -240,6 +240,17 @@ pub(crate) fn outbox_len(conn: &Connection) -> StoreResult<usize> {
     Ok(n as usize)
 }
 
+/// How many entities the outbox holds changes for (what a user calls
+/// "changes waiting": one capture is one, not one per register).
+pub(crate) fn outbox_items(conn: &Connection) -> StoreResult<usize> {
+    let n: i64 = conn.query_row(
+        "SELECT count(*) FROM (SELECT DISTINCT space, json_extract(change, '$.id') FROM outbox)",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(n as usize)
+}
+
 /// Queues every register of every space (a full re-send after a new server
 /// id); returns how many changes it queued.
 pub(crate) fn enqueue_full_state(conn: &Connection) -> StoreResult<usize> {

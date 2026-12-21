@@ -311,7 +311,7 @@ impl FakeStore {
                     v.sort_by_key(|(seq, _, _)| *seq);
                     v.into_iter().map(|(_, s, c)| (s, c)).collect()
                 };
-                StoreResult::Feed(self.local_seq, changes, reload)
+                StoreResult::Feed(self.local_seq, changes, reload, self.outbox_items())
             }
             StoreOperation::SetPref { key, value } => {
                 self.prefs.insert(key.clone(), value.clone());
@@ -356,6 +356,7 @@ impl FakeStore {
             profiles: self.profiles.clone(),
             agents: self.agents.clone(),
             outbox_len: self.outbox.len(),
+            outbox_items: self.outbox_items(),
             local_seq: self.local_seq,
             prefs: self.prefs.clone(),
         }
@@ -414,6 +415,15 @@ impl FakeStore {
         }
         self.last_hlc = clock.last();
         self.mark_reload();
+    }
+
+    /// `DeviceStore`'s count of entities with changes in the outbox.
+    pub fn outbox_items(&self) -> usize {
+        self.outbox
+            .iter()
+            .map(|(_, space, change)| (*space, change.id))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
     }
 
     fn mark_reload(&mut self) {

@@ -79,7 +79,10 @@ pub struct DeviceSnapshot {
     pub memberships: Vec<SpaceInfo>,
     pub profiles: Vec<MemberProfile>,
     pub agents: Vec<AgentProfile>,
+    /// Outbox entries (registers).
     pub outbox_len: usize,
+    /// Entities the outbox holds changes for (the pending count users see).
+    pub outbox_items: usize,
     pub local_seq: u64,
     pub prefs: BTreeMap<String, String>,
 }
@@ -112,6 +115,9 @@ pub struct LocalFeed {
     pub changes: Vec<(SpaceId, Change)>,
     /// The replica was reset, replaced or had spaces dropped: reload fully.
     pub reload: bool,
+    /// Entities the outbox holds changes for now, written by any process
+    /// (F2: the pending count is right with several processes).
+    pub outbox_items: usize,
 }
 
 pub struct DeviceStore {
@@ -154,6 +160,7 @@ impl DeviceStore {
             profiles: owned.profiles,
             agents: owned.agents,
             outbox_len: device::outbox_len(&tx)?,
+            outbox_items: device::outbox_items(&tx)?,
             local_seq: m.local_seq as u64,
             prefs: device::prefs(&tx)?,
         };
@@ -291,6 +298,7 @@ impl DeviceStore {
             local_seq: m.local_seq as u64,
             changes: Vec::new(),
             reload: m.reload_seq > since,
+            outbox_items: device::outbox_items(&tx)?,
         };
         if !feed.reload {
             let mut stmt = tx.prepare_cached(

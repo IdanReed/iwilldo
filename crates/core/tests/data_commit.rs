@@ -191,7 +191,8 @@ fn a_batch_is_one_tick_persisted_and_queued() {
     assert_eq!(shell.space().tasks[&task].title, "Buy milk");
     assert_eq!(
         data::sync_vm(&shell.model).pending as usize,
-        shell.store.outbox.len()
+        // The entities waiting, not their registers (one task).
+        shell.store.outbox_items()
     );
     assert_consistent(&shell);
 }

@@ -157,14 +157,16 @@ impl AuthHandler {
             AuthOperation::Store { session } => {
                 let lock = self.lock().await;
                 let result = blocking(move || {
-                    // Another process may have stored a newer session of
-                    // this user meanwhile (it refreshed after this one):
-                    // keep that one.
+                    // The core stores what a refresh answered, and every
+                    // refresh went through `refresh`, which stored it first
+                    // under this lock. Another refresh token of the same
+                    // user stored now is therefore newer (another process
+                    // rotated it since): keep it. Writing this one back
+                    // would hand out a revoked token.
                     if let Ok(Some(stored)) = storage.load()
                         && stored.subject == session.subject
                         && stored.issuer == session.issuer
                         && stored.refresh_token != session.refresh_token
-                        && stored.expires_at > session.expires_at
                     {
                         return Ok(());
                     }

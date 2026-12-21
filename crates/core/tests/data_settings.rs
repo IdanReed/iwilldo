@@ -132,7 +132,8 @@ fn sign_out_asks_first_then_wipes_the_replica_and_keeps_preferences() {
         panic!("a confirmation")
     };
     assert_eq!(title, "Sign out?");
-    assert!(message.contains("haven't synced yet"), "{message}");
+    // One task waits (F2: items, not registers).
+    assert!(message.contains("1 change hasn't synced yet"), "{message}");
     assert_eq!(confirm, "Sign out");
     assert!(destructive);
     // Cancel: nothing happens.

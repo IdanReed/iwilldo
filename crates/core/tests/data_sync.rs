@@ -162,6 +162,10 @@ fn two_devices_converge_through_the_server() {
     // converges on one value.
     b.now_ms += 1_000;
     a.now_ms += 2_000;
+    // The cores read their clocks (their minute tick): a's edit is the
+    // later one by the clock, not by a tie-break between node ids.
+    a.fire_timers_of(60_000);
+    b.fire_timers_of(60_000);
     rename(&mut a, task, "Plan the trip");
     b.commit(None, |d, c| {
         ops::toggle_done(d, c, &[task]).map(|w| ((), w))
@@ -645,6 +649,51 @@ fn another_process_writes_reach_this_one() {
         .count();
     assert_eq!(loads_after, loads + 1);
     assert!(shell.space().tasks.contains_key(&task));
+}
+
+/// The pending count is what a user calls changes (F2, C1's request): one
+/// capture is one, however many registers it wrote; it comes from the
+/// store, so changes another process of the replica queued count too, and
+/// it drops to 0 once the round acked them.
+#[test]
+fn pending_counts_items_across_processes() {
+    let (mut shell, mut server) = setup();
+    shell.serve(&mut server);
+    assert_eq!(data::sync_vm(&shell.model).pending, 0);
+    let task = shell.create_task("One capture");
+    assert!(shell.store.outbox.len() > 1, "several registers");
+    let sync = data::sync_vm(&shell.model);
+    assert_eq!(sync.pending, 1);
+    assert!(sync.label.ends_with("· 1 change waiting"), "{}", sync.label);
+    // Another process of the replica queues an edit of another task.
+    let other = fixture_id(0x6061);
+    let space = personal();
+    let changes = stamp(
+        vec![
+            Write {
+                id: other,
+                field: Field::Task(TaskField::Title("From the CLI".into())),
+            },
+            Write {
+                id: other,
+                field: Field::Task(TaskField::CreatedAt(shell.now_ms)),
+            },
+        ],
+        shell.now_ms + 5,
+    );
+    shell.store.handle(&StoreOperation::ApplyLocal {
+        space,
+        changes: changes.clone(),
+        last_hlc: changes[0].hlc,
+    });
+    shell.send(Event::App(AppEvent::ReplicaChanged));
+    assert_eq!(data::sync_vm(&shell.model).pending, 2);
+    // Renaming the first again is still one item.
+    rename(&mut shell, task, "One capture, renamed");
+    assert_eq!(data::sync_vm(&shell.model).pending, 2);
+    shell.fire_timers_of(2_000);
+    shell.serve(&mut server);
+    assert_eq!(data::sync_vm(&shell.model).pending, 0);
 }
 
 #[test]

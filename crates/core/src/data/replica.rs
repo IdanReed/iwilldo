@@ -128,6 +128,9 @@ pub(crate) struct Replica {
     pub profiles: Vec<MemberProfile>,
     pub agents: Vec<AgentProfile>,
     pub outbox_len: usize,
+    /// Entities with changes in the outbox, as the store last counted them
+    /// (the pending count users see: one capture is one).
+    pub outbox_items: usize,
     pub local_seq: u64,
     pub ids: IdState,
     /// Bumped by every change to the data (view caches compare it).
@@ -154,6 +157,7 @@ impl Default for Replica {
             profiles: Vec::new(),
             agents: Vec::new(),
             outbox_len: 0,
+            outbox_items: 0,
             local_seq: 0,
             ids: IdState::default(),
             version: 0,
@@ -217,6 +221,7 @@ impl Replica {
             profiles: snapshot.profiles,
             agents: snapshot.agents,
             outbox_len: snapshot.outbox_len,
+            outbox_items: snapshot.outbox_items,
             local_seq: snapshot.local_seq,
             ids: std::mem::take(&mut self.ids),
             version: self.version + 1,
@@ -426,6 +431,10 @@ pub(crate) fn local_batch(
     let (changes, last_hlc) = replica.stamp(writes, now_ms)?;
     let touched = replica.apply_changes(space, &changes);
     replica.outbox_len += touched.queued;
+    // At most this many more items wait; the store's count (the feed after
+    // the save) corrects it.
+    let ids: BTreeSet<Id> = changes.iter().map(|c| c.id).collect();
+    replica.outbox_items += ids.len();
     let cmd = save(model, space, changes, last_hlc);
     Ok((cmd, touched))
 }
@@ -451,8 +460,10 @@ pub(crate) fn on_saved(result: StoreResult, model: &mut Model) -> Cmd {
             .data
             .toasts
             .show(strings::SAVE_FAILED.to_owned(), false);
+        return Command::done();
     }
-    Command::done()
+    // The outbox grew: count it again (the feed carries the count).
+    super::lifecycle::replica_changed(model)
 }
 
 /// The undoable edit batch behind [`super::commit`].
