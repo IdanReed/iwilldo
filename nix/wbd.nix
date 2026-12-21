@@ -8,6 +8,8 @@
 #   nix run .#old-ido -- fixture SCRIPT DIR all of the above into a fixture directory
 #   nix run .#wbd-diff                      T4; at M0 the stub below
 #   nix run .#wbd-inspect -- DIR            the HyperDB reader over a dump
+#   nix run .#wbd-import -- DIR [--archive D] the importer's dry run (docs/migration.md)
+#   nix run .#wbd-fixtures -- [CASE...]     regenerate fixtures/wbd/<case> from its script
 #
 # Docker is the host's daemon; the CLI comes from here. State lives in
 # ~/.cache/iwilldo/old-ido/<instance>/, one instance per worktree by default.
@@ -54,6 +56,56 @@ let
       meta.mainProgram = "wbd-inspect";
     }
   );
+
+  # The importer's dry run (docs/migration.md): report, normalised
+  # ImportData and legacy archive of a dump, writing no IWillDo database.
+  wbd-import = craneLib.buildPackage (
+    rust.commonArgs
+    // {
+      inherit (rust) cargoArtifacts;
+      pname = "wbd-import";
+      cargoExtraArgs = "-p iwilldo-migrate --bin wbd-import";
+      doCheck = false;
+      meta.mainProgram = "wbd-import";
+    }
+  );
+
+  # Regenerates fixtures/wbd/<case> from tools/old-ido/scripts/<case>.json
+  # in the current checkout (every case, or the ones named), each on its
+  # own throwaway container. The importer goldens then need
+  # `UPDATE_GOLDENS=1 cargo nextest run -p iwilldo-migrate` and a reviewed
+  # diff (docs/migration.md §Goldens).
+  wbd-fixtures = pkgs.writeShellApplication {
+    name = "wbd-fixtures";
+    runtimeInputs = [
+      old-ido
+      wbd-inspect
+      pkgs.coreutils
+      pkgs.git
+    ];
+    text = ''
+      top=$(git rev-parse --show-toplevel)
+      cd "$top"
+      cases=("$@")
+      if [ "''${#cases[@]}" -eq 0 ]; then
+        for s in tools/old-ido/scripts/*.json; do
+          cases+=("$(basename "$s" .json)")
+        done
+      fi
+      for case in "''${cases[@]}"; do
+        script="tools/old-ido/scripts/$case.json"
+        if [ ! -f "$script" ]; then
+          echo "wbd-fixtures: no script $script" >&2
+          exit 2
+        fi
+        echo "::: wbd-fixtures: $case"
+        old-ido --instance "fixtures-$case-$$" fixture "$script" "fixtures/wbd/$case"
+        wbd-inspect "fixtures/wbd/$case" >/dev/null
+        echo "  the reader decodes fixtures/wbd/$case"
+      done
+      echo "::: wbd-fixtures: ''${#cases[@]} cases regenerated; now run UPDATE_GOLDENS=1 cargo nextest run -p iwilldo-migrate and review the diff"
+    '';
+  };
 
   # T4 at M0: the fork answers the first script exactly as when the fixture
   # was recorded (after normalisation), and the reader decodes a fresh dump.
@@ -122,7 +174,12 @@ let
 in
 {
   packages = {
-    inherit old-ido wbd-inspect;
+    inherit
+      old-ido
+      wbd-inspect
+      wbd-import
+      wbd-fixtures
+      ;
   };
 
   checks = {
@@ -132,6 +189,8 @@ in
   apps = {
     old-ido = app old-ido;
     wbd-inspect = app wbd-inspect;
+    wbd-import = app wbd-import;
+    wbd-fixtures = app wbd-fixtures;
   };
 
   shellPackages = [ old-ido ];
