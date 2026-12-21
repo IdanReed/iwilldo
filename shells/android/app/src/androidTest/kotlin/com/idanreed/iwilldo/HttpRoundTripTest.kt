@@ -36,6 +36,8 @@ import org.junit.runner.RunWith
 class HttpRoundTripTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val failures = FailureShots()
+
     @Before fun fresh() = freshDevice()
 
     @After fun clean() = freshDevice()
@@ -125,7 +127,7 @@ class HttpRoundTripTest {
             compose.waitUntil(TIMEOUT_MS) { vm().space?.name == "Device test" }
             compose.waitUntil(TIMEOUT_MS) { vm().sync.label == "Synced just now" }
             val before = server.requests.count { it.method == "POST" && it.path == "/api/v1/sync" }
-            val result = kotlinx.coroutines.runBlocking { TestListenableWorkerBuilder<SyncWorker>(context()).build().doWork() }
+            val result = kotlinx.coroutines.runBlocking { TestListenableWorkerBuilder<SyncWorker>(app).build().doWork() }
             assertEquals(ListenableWorker.Result.success(), result)
             val after = server.requests.count { it.method == "POST" && it.path == "/api/v1/sync" }
             assertTrue("the worker's round reached the server ($before → $after)", after > before)

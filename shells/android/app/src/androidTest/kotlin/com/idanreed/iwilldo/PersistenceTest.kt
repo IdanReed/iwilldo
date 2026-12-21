@@ -24,6 +24,8 @@ import org.junit.runner.RunWith
 class PersistenceTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val failures = FailureShots()
+
     @After fun clean() = freshDevice()
 
     @Test

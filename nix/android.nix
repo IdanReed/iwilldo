@@ -386,7 +386,8 @@ let
         # ANDROID_SERIAL keeps AGP off any other attached device.
         export ANDROID_SERIAL="$serial"
         results="$repo/shells/android/app/build/outputs/androidTest-results/connected/debug"
-        rm -rf "$results"
+        rm -rf "$results" "$logs/failures"
+        adb -s "$serial" shell rm -rf /data/local/tmp/iwilldo-failures
         echo "::: gradle connectedDebugAndroidTest on $serial"
         status=0
         gradle_run connectedDebugAndroidTest \
@@ -395,6 +396,12 @@ let
           "-Pandroid.testInstrumentationRunnerArguments.notClass=com.idanreed.iwilldo.UxShotsTest" \
           "$@" || status=$?
         echo "::: reports: $repo/shells/android/app/build/reports/androidTests/connected/"
+        # Screens captured where a wait timed out (FailureShots).
+        if adb -s "$serial" shell ls /data/local/tmp/iwilldo-failures/ 2>/dev/null | grep -q png; then
+          mkdir -p "$logs/failures"
+          adb -s "$serial" pull /data/local/tmp/iwilldo-failures/. "$logs/failures/" >/dev/null
+          echo "::: failure screens: $logs/failures/"
+        fi
         test_counts "android-test-e2e (instrumented, $serial)" "$results"
         [ "$status" -eq 0 ] || exit "$status"
 

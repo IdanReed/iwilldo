@@ -37,6 +37,8 @@ import org.junit.runner.RunWith
 class MobileFlowsTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val failures = FailureShots()
+
     private lateinit var scenario: ActivityScenario<MainActivity>
     private lateinit var monday: String
 
@@ -134,9 +136,17 @@ class MobileFlowsTest {
         compose.tap("rule-day:0")
         compose.tap("dialog-save")
         compose.waitUntil(TIMEOUT_MS) { !compose.exists("dialog:rule") }
-        // The template lives in the Inbox's section, with its rule in words.
+        compose.awaitCore { it.detail?.kind == RowKind.TEMPLATE && it.detail?.recurrence != null }
+        compose.tap("detail-back")
+        // The template lives in the Inbox's section.
         compose.showInbox()
         compose.awaitCore { v -> v.sources.lists.flatMap { it.rows }.any { it.title == "Water plants" && it.kind == RowKind.TEMPLATE } }
+        // And back to a task, from the template's action menu.
+        compose.tap("task:Water plants")
+        compose.awaitTag("detail")
+        compose.tap("detail-menu")
+        choose("Convert to task")
+        compose.awaitCore { v -> v.sources.lists.flatMap { it.rows }.any { it.title == "Water plants" && it.kind == RowKind.TASK } }
     }
 
     @Test
@@ -158,8 +168,8 @@ class MobileFlowsTest {
         compose.onNodeWithTag("action:Move to trash", useUnmergedTree = true).performScrollTo()
         compose.tap("action:Move to trash")
         compose.awaitCore { day(it) == listOf("Keep") }
-        compose.awaitCore { !it.layout.detailVisible || it.detail == null }
-        if (compose.exists("detail-back")) compose.tap("detail-back")
+        compose.tap("detail-back")
+        compose.awaitCore { !it.layout.detailVisible }
         compose.tap("menu")
         compose.tap("menu:trash")
         compose.awaitTag("restore:Old idea")
@@ -183,27 +193,60 @@ class MobileFlowsTest {
         compose.tap("choice:$label")
     }
 
+    private fun entry(title: String) = vm().sources.entries.firstOrNull { it.title == title }
+
+    private fun type(text: String, clear: Boolean = false) {
+        compose.awaitTag("editor-field")
+        if (clear) compose.onNodeWithTag("editor-field").performTextClearance()
+        compose.onNodeWithTag("editor-field").performTextInput(text)
+        compose.tap("editor-save")
+    }
+
+    /** Create, rename, icon and colour, a folder, nest, reorder, delete. */
     @Test
-    fun projectsAreCreatedEditedAndDeleted() {
+    fun projectsAndFoldersAreManagedFromTheTree() {
         compose.tap("tab:sources")
         entryMenu("Inbox")
-        choose("New project below")
-        compose.awaitTag("editor-field")
-        compose.onNodeWithTag("editor-field").performTextInput("Garden")
-        compose.tap("editor-save")
-        compose.awaitCore { v -> v.sources.entries.any { it.title == "Garden" } }
+        choose("New project")
+        type("Garden")
+        compose.awaitCore { entry("Garden") != null }
 
         entryMenu("Garden")
+        choose("Rename")
+        type("Garden plot", clear = true)
+        compose.awaitCore { entry("Garden plot") != null && entry("Garden") == null }
+
+        entryMenu("Garden plot")
         choose("Edit project…")
         compose.awaitTag("dialog:project")
+        compose.onNodeWithTag("project-icon").performTextInput("🌱")
         compose.tap("color:green")
         compose.tap("dialog-save")
-        compose.awaitCore { v -> v.sources.entries.any { it.title == "Garden" && it.color == "green" } }
+        compose.awaitCore { entry("Garden plot")?.let { it.color == "green" && it.icon == "🌱" } == true }
 
-        entryMenu("Garden")
+        entryMenu("Inbox")
+        choose("New folder")
+        type("Areas")
+        compose.awaitCore { entry("Areas")?.isFolder == true }
+
+        entryMenu("Garden plot")
+        choose("Move to…")
+        choose("Areas")
+        compose.awaitCore { entry("Garden plot")?.depth == 1u }
+
+        entryMenu("Inbox")
+        choose("New project")
+        type("Work")
+        compose.awaitCore { entry("Work") != null }
+        val before = vm().sources.entries.map { it.title }
+        entryMenu("Work")
+        choose("Move up")
+        compose.awaitCore { it.sources.entries.map { e -> e.title } != before }
+
+        entryMenu("Garden plot")
         choose("Delete project")
         compose.tap("dialog-confirm")
-        compose.awaitCore { v -> v.sources.entries.none { it.title == "Garden" } }
+        compose.awaitCore { entry("Garden plot") == null }
     }
 
     @Test

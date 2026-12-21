@@ -17,6 +17,7 @@ import com.idanreed.iwilldo.widget.WidgetStore
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -30,6 +31,8 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class WidgetToggleTest {
+    @get:Rule val failures = FailureShots()
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val manager = AppWidgetManager.getInstance(context)
@@ -73,6 +76,7 @@ class WidgetToggleTest {
             hostView.measure(exactly(900), exactly(700))
             hostView.layout(0, 0, 900, 700)
         }
+        drawn = hostView
 
         // The provider's composition reaches the host as RemoteViews.
         val box = waitFor("the task's checkbox in the widget") { find(hostView) { it.contentDescription == "task:Call mum" } }
@@ -109,13 +113,23 @@ class WidgetToggleTest {
         return null
     }
 
+    private var drawn: View? = null
+
     private fun <T : Any> waitFor(what: String, timeoutMs: Long = 20_000, probe: () -> T?): T {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         while (SystemClock.uptimeMillis() < deadline) {
             probe()?.let { return it }
             SystemClock.sleep(100)
         }
+        drawn?.let { root -> instrumentation.runOnMainSync { dump(root, 0) } }
         throw AssertionError("timed out waiting for $what")
+    }
+
+    /** The host view's tree in the log, for a failed wait. */
+    private fun dump(view: View, depth: Int) {
+        val text = (view as? android.widget.TextView)?.text
+        android.util.Log.e("WidgetToggleTest", "  ".repeat(depth) + "${view.javaClass.simpleName} desc=${view.contentDescription} text=$text clickable=${view.isClickable}")
+        if (view is ViewGroup) for (i in 0 until view.childCount) dump(view.getChildAt(i), depth + 1)
     }
 
     private companion object {

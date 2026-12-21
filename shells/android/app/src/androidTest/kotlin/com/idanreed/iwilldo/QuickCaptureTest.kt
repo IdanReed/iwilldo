@@ -32,6 +32,8 @@ import org.junit.runner.RunWith
 class QuickCaptureTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val failures = FailureShots()
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     @Before fun fresh() = freshDevice(seed = true)
@@ -99,6 +101,9 @@ class QuickCaptureTest {
         val tile = ComponentName(context(), CaptureTileService::class.java).flattenToString()
         shell("cmd statusbar add-tile $tile")
         try {
+            // The tile binds once it is in the panel; then a click reaches the service.
+            shell("cmd statusbar expand-settings")
+            Thread.sleep(1_500)
             shell("cmd statusbar click-tile $tile")
             compose.awaitTag("editor-field", timeout = 20_000)
             compose.onNodeWithTag("editor-field").performTextInput("From the tile @today")

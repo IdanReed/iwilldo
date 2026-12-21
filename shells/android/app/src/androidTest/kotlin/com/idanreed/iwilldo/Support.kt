@@ -65,9 +65,19 @@ fun freshDevice(seed: Boolean = false, whileClosed: () -> Unit = {}) {
 /** Closes the core (flushing its writes) and opens a new one on the same files: a relaunched process. */
 fun relaunchProcess(whileClosed: () -> Unit = {}) = onMain { app.restartCore(whileClosed) }
 
+/** [waitUntil], with a screen capture ([FailureShots]) when it times out. */
+fun ComposeTestRule.waitOrShot(what: String, timeout: Long = TIMEOUT_MS, condition: () -> Boolean) {
+    try {
+        waitUntil(timeout, condition)
+    } catch (e: Throwable) {
+        FailureShots.shot(what)
+        throw AssertionError("timed out waiting for $what", e)
+    }
+}
+
 /** Waits until [condition] holds for the core's view model. */
 fun ComposeTestRule.awaitCore(timeout: Long = TIMEOUT_MS, condition: (ViewModel) -> Boolean) {
-    waitUntil(timeout) { condition(vm()) }
+    waitOrShot("the core's view model", timeout) { condition(vm()) }
 }
 
 /** Waits until the task row titled [title] exists and its checkbox is (not) ticked. */
@@ -93,7 +103,7 @@ fun ComposeTestRule.awaitText(tag: String, text: String) {
 
 fun ComposeTestRule.exists(tag: String): Boolean = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-fun ComposeTestRule.awaitTag(tag: String, timeout: Long = TIMEOUT_MS) = waitUntil(timeout) { exists(tag) }
+fun ComposeTestRule.awaitTag(tag: String, timeout: Long = TIMEOUT_MS) = waitOrShot("a node tagged $tag", timeout) { exists(tag) }
 
 fun ComposeTestRule.tap(tag: String) {
     awaitTag(tag)

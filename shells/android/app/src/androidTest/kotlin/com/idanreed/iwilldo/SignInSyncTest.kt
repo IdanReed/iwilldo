@@ -38,6 +38,8 @@ import org.junit.runner.RunWith
 class SignInSyncTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val failures = FailureShots()
+
     private val args = InstrumentationRegistry.getArguments()
     private val issuer: String? = args.getString("devOidcIssuer")
     private val server: String? = args.getString("syncServer")
