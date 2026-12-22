@@ -149,15 +149,15 @@ class ShellEventsTest {
     @Test
     fun sourcesPickASourceFoldAFolderAndOpenTheNodesMenu() {
         val vm = show("mobile__sources")
-        tap("open-sources")
         val home = vm.sources.entries.first { it.title == "Home" }
         tap("entry:Home")
         assertEquals(listOf(Event.Pointer(PointerEvent.Click(home.row, Modifiers(range = false, toggle = false)))), takeSent())
+        // Back to the sources (the list's back arrow).
         tap("open-sources")
         val areas = vm.sources.entries.first { it.title == "Areas" }
         tap("entry:Areas")
         assertEquals(listOf(Event.Pointer(PointerEvent.Activate(areas.row))), takeSent())
-        // A folder folds in place: the drawer stays open.
+        // A folder folds in place: the sources stay.
         tap("entry-menu:Home")
         assertEquals(
             listOf(Event.Pointer(PointerEvent.Click(home.row, Modifiers(range = false, toggle = false))), command(CommandId.ACTIONMENU)),
@@ -169,6 +169,8 @@ class ShellEventsTest {
     @Test
     fun aSectionsDoneTasksFoldAndUnfold() {
         val vm = show("app__project") { it.copy(layout = it.layout.copy(mobileTab = MobileTab.SOURCES)) }
+        tap("entry:Home")
+        takeSent()
         val week = vm.sources.lists.first { it.done.isNotEmpty() }
         val id = (week.list as com.idanreed.iwilldo.shared.ListRef.Section).id
         val key = com.idanreed.iwilldo.plan.listKey(week.list)
@@ -188,6 +190,8 @@ class ShellEventsTest {
                     sources = v.sources.copy(lists = v.sources.lists.map { if (it.done.isNotEmpty()) it.copy(doneFolded = true) else it }),
                 )
             }
+        tap("entry:Home")
+        takeSent()
         val week = vm.sources.lists.first { it.done.isNotEmpty() }
         val key = com.idanreed.iwilldo.plan.listKey(week.list)
         compose.onNodeWithTag("sources-list").performScrollToKey("fold:$key")
@@ -196,9 +200,52 @@ class ShellEventsTest {
         assertEquals(listOf(Event.Pointer(PointerEvent.ToggleExpanded((week.list as com.idanreed.iwilldo.shared.ListRef.Section).id))), takeSent())
     }
 
+    /**
+     * The Sources tab opens on the sources (T5 D2): a tap selects one and shows
+     * its lists; the back arrow, system back and the tab go back to the sources
+     * without an event (the core has nothing to unwind).
+     */
+    @Test
+    fun theSourcesTabOpensOnTheSources() {
+        val vm = show("mobile__sources")
+        compose.onNodeWithTag("sources-home", useUnmergedTree = true).assertIsDisplayed()
+        for (entry in vm.sources.entries) compose.onNodeWithTag("entry:${entry.title}", useUnmergedTree = true).assertExists()
+        assertTrue(compose.onAllNodesWithTag("sources-list", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        val inbox = vm.sources.entries.first { it.title == "Inbox" }
+        tap("entry:Inbox")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Click(inbox.row, Modifiers(range = false, toggle = false)))), takeSent())
+        compose.onNodeWithTag("sources-list", useUnmergedTree = true).assertIsDisplayed()
+        tap("open-sources")
+        compose.onNodeWithTag("sources-home", useUnmergedTree = true).assertIsDisplayed()
+        // System back from a source's lists.
+        tap("entry:Inbox")
+        takeSent()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("sources-home", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(emptyList<Event>(), takeSent())
+        // The tab itself.
+        tap("entry:Inbox")
+        takeSent()
+        tap("tab:sources")
+        compose.onNodeWithTag("sources-home", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(listOf(Event.Nav(NavEvent.SetMobileTab(MobileTab.SOURCES))), takeSent())
+    }
+
+    /** "New project" at the end of the sources makes one at the top of the tree (T5 D3). */
+    @Test
+    fun theSourcesOfferANewProject() {
+        val vm = show("mobile__sources")
+        val inbox = vm.sources.entries.first { it.source is com.idanreed.iwilldo.shared.Source.Inbox }
+        tap("new-project")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Run(inbox.row, CommandId.NEWBELOW))), takeSent())
+    }
+
     @Test
     fun theOverdueGroupRollsToToday() {
         show("mobile__sources")
+        tap("entry:Today")
+        takeSent()
         tap("header-action:overdue")
         assertEquals(listOf(command(CommandId.ROLLOVERDUE)), takeSent())
     }

@@ -36,7 +36,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import com.idanreed.iwilldo.plan.LocalPaneDrag
 import com.idanreed.iwilldo.plan.PaneDrag
@@ -83,6 +91,16 @@ fun entriesColumn(vm: ViewModel, width: androidx.compose.ui.unit.Dp): Boolean {
  */
 @Composable
 fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    // The phone's Sources tab: here, so it outlives overlays, the detail and rotations.
+    val selected = vm.sources.selected.toString()
+    val nav = rememberSaveable(saver = SourcesNav.Saver) { SourcesNav(listShown = false, seen = selected) }
+    // The core selected another source (a tap, a new project, search's "go to"): show its lists.
+    LaunchedEffect(selected) {
+        if (selected != nav.seen) {
+            nav.seen = selected
+            nav.listShown = true
+        }
+    }
     IWillDoTheme(vm.theme) {
         BackHandler(enabled = canGoBack(vm)) { send(Event.Nav(NavEvent.Back)) }
         BoxWithConstraints(modifier.fillMaxSize()) {
@@ -92,7 +110,7 @@ fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifi
                 overlay != null -> OverlayScreen(overlay, vm, send, Modifier.safeDrawingPadding())
                 vm.phase == Phase.LOADING -> Loading()
                 vm.phase == Phase.WELCOME -> Welcome(vm, send)
-                else -> Ready(vm, send)
+                else -> Ready(vm, send, nav)
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 ToastBar(vm.toast, send, Modifier.navigationBarsPadding().padding(bottom = toastLift))
@@ -170,7 +188,7 @@ private fun Welcome(vm: ViewModel, send: (Event) -> Unit) {
 }
 
 @Composable
-private fun Ready(vm: ViewModel, send: (Event) -> Unit) {
+private fun Ready(vm: ViewModel, send: (Event) -> Unit, nav: SourcesNav) {
     if (vm.space == null) {
         // Signed in; the first sync hasn't brought a space yet.
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -186,56 +204,77 @@ private fun Ready(vm: ViewModel, send: (Event) -> Unit) {
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= WideLayout) Wide(vm, send, entries = entriesColumn(vm, maxWidth)) else Phone(vm, send)
+        if (maxWidth >= WideLayout) Wide(vm, send, entries = entriesColumn(vm, maxWidth)) else Phone(vm, send, nav)
+    }
+}
+
+/**
+ * The phone's Sources tab opens on the sources themselves (PLAN §5: "Sources
+ * lists each source"); a tap shows that source's lists, with a way back
+ * (T5 D2). Which of the two shows is the screen's navigation (as a drawer's
+ * open state would be); the selected source is the core's. [seen] is the
+ * core's selected source last noticed: a new one shows its lists.
+ */
+@Stable
+class SourcesNav(listShown: Boolean, seen: String) {
+    var listShown by mutableStateOf(listShown)
+    var seen by mutableStateOf(seen)
+
+    companion object {
+        val Saver: Saver<SourcesNav, Any> =
+            listSaver(save = { listOf(it.listShown, it.seen) }, restore = { SourcesNav(it[0] as Boolean, it[1] as String) })
     }
 }
 
 /** A phone in portrait: Plan or Sources, the detail as its own screen. */
 @Composable
-private fun Phone(vm: ViewModel, send: (Event) -> Unit) {
+private fun Phone(vm: ViewModel, send: (Event) -> Unit, nav: SourcesNav) {
+    var listShown by nav::listShown
+    val sources = vm.layout.mobileTab == MobileTab.SOURCES
+    // System back from a source's lists goes back to the sources, once the core has nothing to unwind.
+    BackHandler(enabled = sources && listShown && !canGoBack(vm)) { listShown = false }
     val detail = vm.detail
     if (vm.layout.detailVisible && detail != null) {
         DetailPane(detail, vm.space?.shared == true, send, Modifier.safeDrawingPadding())
         return
     }
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
-    val sources = vm.layout.mobileTab == MobileTab.SOURCES
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        gesturesEnabled = sources && !vm.layout.selectMode,
-        drawerContent = {
-            ModalDrawerSheet(Modifier.width(300.dp)) {
-                Text("Sources", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp))
-                SourceEntries(vm, send, onPicked = { scope.launch { drawer.close() } }, Modifier.fillMaxHeight())
-            }
-        },
-    ) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (vm.layout.selectMode) SelectTopBar(vm.selection, send) else MainTopBar(vm, send)
-            ClipboardBanner(vm.selection, send)
-            Box(Modifier.weight(1f)) {
-                if (sources) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        if (vm.layout.selectMode) SelectTopBar(vm.selection, send) else MainTopBar(vm, send)
+        ClipboardBanner(vm.selection, send)
+        Box(Modifier.weight(1f)) {
+            when {
+                sources && listShown ->
                     SourceLists(
                         vm,
                         send,
                         Modifier.fillMaxSize(),
                         navigation = {
-                            IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("open-sources")) {
-                                Icon(Icons.Menu, contentDescription = "Sources")
+                            IconButton(onClick = { listShown = false }, modifier = Modifier.testTag("open-sources")) {
+                                Icon(Icons.Back, contentDescription = "Sources")
                             }
                         },
                     )
-                } else {
-                    PlanPane(vm, send, Modifier.fillMaxSize())
-                }
-            }
-            if (vm.layout.selectMode) {
-                SelectActions(vm.selection, send)
-            } else {
-                Tabs(vm.layout.mobileTab, send, add = vm.editing == null)
+                sources -> SourcesHome(vm, send, onPicked = { listShown = true }, Modifier.fillMaxSize())
+                else -> PlanPane(vm, send, Modifier.fillMaxSize())
             }
         }
+        if (vm.layout.selectMode) {
+            SelectActions(vm.selection, send)
+        } else {
+            // The Sources tab always opens on the sources.
+            Tabs(vm.layout.mobileTab, send, add = vm.editing == null, onSources = { listShown = false })
+        }
+    }
+}
+
+/** The phone's Sources tab: Today, Inbox, Stash and the project tree, and a new project. */
+@Composable
+private fun SourcesHome(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.testTag("sources-home")) {
+        PaneHeader {
+            Text("Sources", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 12.dp).testTag("sources-title"))
+        }
+        SourceEntries(vm, send, onPicked = onPicked, Modifier.weight(1f))
     }
 }
 
@@ -245,7 +284,7 @@ private fun Phone(vm: ViewModel, send: (Event) -> Unit) {
  * calendar button or grip (T5 D7).
  */
 @Composable
-private fun Tabs(tab: MobileTab, send: (Event) -> Unit, add: Boolean) {
+private fun Tabs(tab: MobileTab, send: (Event) -> Unit, add: Boolean, onSources: () -> Unit) {
     NavigationBar(Modifier.height(BottomBarHeight).testTag("tabs")) {
         NavigationBarItem(
             selected = tab == MobileTab.PLAN,
@@ -256,7 +295,10 @@ private fun Tabs(tab: MobileTab, send: (Event) -> Unit, add: Boolean) {
         )
         NavigationBarItem(
             selected = tab == MobileTab.SOURCES,
-            onClick = { send(Event.Nav(NavEvent.SetMobileTab(MobileTab.SOURCES))) },
+            onClick = {
+                onSources()
+                send(Event.Nav(NavEvent.SetMobileTab(MobileTab.SOURCES)))
+            },
             icon = { Icon(Icons.Project, null) },
             label = { Text("Sources") },
             modifier = Modifier.testTag("tab:sources"),

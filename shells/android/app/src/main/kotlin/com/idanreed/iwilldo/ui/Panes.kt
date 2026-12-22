@@ -204,6 +204,9 @@ fun SourceEntries(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, mo
             onDispose { panes.unregister("entries", target) }
         }
     }
+    // A new project goes at the top of the tree: `NewBelow` on the Inbox's entry
+    // (the core's "New project"), run on it without selecting it (T5 D3).
+    val inbox = vm.sources.entries.firstOrNull { it.source is Source.Inbox }
     LazyColumn(modifier.then(bounds.modifier).testTag("entries"), state = state) {
         items(vm.sources.entries, key = { itemKeyOf(it) }) { entry ->
             Row(
@@ -259,6 +262,22 @@ fun SourceEntries(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, mo
                     }
                 } else {
                     Spacer(Modifier.width(32.dp))
+                }
+            }
+        }
+        if (inbox != null) {
+            item(key = "new-project") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .height(44.dp)
+                            .clickable { send(Event.Pointer(PointerEvent.Run(inbox.row, CommandId.NEWBELOW))) }
+                            .padding(start = 8.dp + 28.dp, end = 4.dp)
+                            .testTag("new-project"),
+                ) {
+                    Icon(Icons.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Text("New project", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }

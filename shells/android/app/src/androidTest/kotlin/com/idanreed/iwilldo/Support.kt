@@ -123,10 +123,9 @@ fun ComposeTestRule.awaitDrawerClosed() {
     }
 }
 
-/** Shows the Inbox source on the Sources tab (where plain captures land). */
+/** Shows the Inbox source on the Sources tab (where plain captures land): the tab opens on the sources. */
 fun ComposeTestRule.showInbox() {
     tap("tab:sources")
-    tap("open-sources")
     tap("entry:Inbox")
     awaitText("source-title", "Inbox")
     awaitDrawerClosed()
