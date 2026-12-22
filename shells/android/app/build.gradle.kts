@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -7,6 +9,39 @@ plugins {
 // The core's view model fixtures (PLAN §6, the fixture contract): the
 // screenshot tests render every one of them.
 val viewModelFixtures: File = rootDir.resolve("../../fixtures/viewmodels")
+
+// Release signing (docs/android.md "Releases", Idid's). The keystore and its
+// passwords live outside the repo, in the properties file named by
+// IWILLDO_RELEASE_PROPERTIES, with storeFile (relative to the properties
+// file, or absolute), storePassword, keyAlias and keyPassword. There is no
+// default location. Without a complete file, packaging a release fails
+// (checkReleaseSigning): it never falls back to the debug key or writes an
+// unsigned APK. Debug builds, release compiles and unit tests don't need it.
+// `nix run .#android-release` also checks the key's certificate against the
+// pinned fingerprint (nix/android.nix).
+val releasePropertiesFile: File? =
+    providers.environmentVariable("IWILLDO_RELEASE_PROPERTIES").orNull?.takeIf { it.isNotBlank() }?.let(::File)
+val releaseSigningKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val releaseSigning: Properties? =
+    releasePropertiesFile?.takeIf { it.isFile }?.let { file ->
+        Properties().apply { file.inputStream().use(::load) }
+    }
+val releaseStoreFile: File? =
+    releaseSigning?.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let { path ->
+        File(path).let { if (it.isAbsolute) it else releasePropertiesFile!!.absoluteFile.parentFile.resolve(path) }
+    }
+val releaseSigningProblem: String? =
+    when {
+        releasePropertiesFile == null ->
+            "IWILLDO_RELEASE_PROPERTIES is not set (docs/android.md \"Releases\")"
+        releaseSigning == null ->
+            "no release signing properties at $releasePropertiesFile (IWILLDO_RELEASE_PROPERTIES)"
+        releaseSigningKeys.any { releaseSigning.getProperty(it).isNullOrBlank() } ->
+            "$releasePropertiesFile must set " +
+                releaseSigningKeys.filter { releaseSigning.getProperty(it).isNullOrBlank() }.joinToString()
+        releaseStoreFile?.isFile != true -> "the release keystore $releaseStoreFile does not exist"
+        else -> null
+    }
 
 android {
     namespace = "com.idanreed.iwilldo"
@@ -38,11 +73,25 @@ android {
         manifestPlaceholders["appAuthRedirectScheme"] = "com.idanreed.iwilldo"
     }
 
+    signingConfigs {
+        create("release") {
+            if (releaseSigningProblem == null && releaseSigning != null) {
+                storeFile = releaseStoreFile
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             // R8 stays off: the BoltFFI JNI bindings and the generated types
             // would need keep rules first.
             isMinifyEnabled = false
+            if (releaseSigningProblem == null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -80,6 +129,21 @@ roborazzi {
     // rewrites them, a plain `testDebugUnitTest` (T2) verifies them.
     outputDir.set(file("src/test/screenshots"))
 }
+
+// Packaging a release APK or bundle needs the release key (see the top of
+// this file). Only packaging depends on it, so release compiles, lint and
+// unit tests still run without the keystore.
+val checkReleaseSigning =
+    tasks.register("checkReleaseSigning") {
+        description = "Fails unless the release signing properties and keystore are present."
+        val problem = releaseSigningProblem
+        doLast {
+            if (problem != null) throw GradleException("Release signing: $problem")
+        }
+    }
+tasks
+    .matching { it.name in setOf("packageRelease", "packageReleaseBundle", "signReleaseBundle") }
+    .configureEach { dependsOn(checkReleaseSigning) }
 
 dependencies {
     implementation(project(":shared"))

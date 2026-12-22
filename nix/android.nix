@@ -137,9 +137,10 @@ let
   # Rust → arm64-v8a + x86_64 .so (boltffi drives cargo with the NDK clang,
   # then links its generated JNI glue in) + BoltFFI Kotlin bindings, then the
   # facet-generated Kotlin types (Event, ViewModel, Effect, Requests).
-  generate = ''
-    echo "::: boltffi pack android"
-    (cd "$repo/crates/ffi" && boltffi pack android)
+  # `packFlags`: "--release" builds the .so with cargo's release profile.
+  generateWith = packFlags: ''
+    echo "::: boltffi pack android ${packFlags}"
+    (cd "$repo/crates/ffi" && boltffi pack android ${packFlags})
     echo "::: codegen kotlin"
     rm -rf "$repo/shells/android/generated/types"
     cargo run --locked --quiet --manifest-path "$repo/Cargo.toml" \
@@ -149,6 +150,7 @@ let
     # sources inside :shared instead, and a stray .kts there breaks kotlinc.
     rm -f "$repo/shells/android/generated/types/build.gradle.kts"
   '';
+  generate = generateWith "";
 
   gradleRun = ''
     gradle_run() {
@@ -187,6 +189,292 @@ let
     gradle_run assembleDebug "$@"
     ls -l "$repo"/shells/android/app/build/outputs/apk/debug/*.apk
   '';
+
+  # The release key's certificate: SHA-256, lowercase hex without colons
+  # (docs/android.md "Releases"). [CONFIRM] null until the user has created
+  # the release keystore and pinned its fingerprint here. Pinned,
+  # android-release refuses a keystore or an APK signed by anything else:
+  # phones only update an app signed by the key they installed it with.
+  # Unpinned, it accepts any key but the Android debug key and says so, and
+  # the release workflow (IWILLDO_RELEASE_REQUIRE_PIN=1) refuses.
+  releaseCertSha256 = null;
+  buildToolsDir = "${sdkRoot}/build-tools/${pins.buildTools}";
+
+  # The pre-build check of the signing properties (android-release, and the
+  # android-release-signing check below). java.util.Properties and
+  # java.security.KeyStore read them as Gradle and AGP do. It fails with one
+  # line saying what is wrong, or prints the key's certificate SHA-256.
+  releaseSigning =
+    let
+      source = pkgs.writeText "ReleaseSigning.java" ''
+        import java.io.File;
+        import java.io.FileInputStream;
+        import java.io.IOException;
+        import java.io.InputStream;
+        import java.security.KeyStore;
+        import java.security.MessageDigest;
+        import java.security.cert.X509Certificate;
+        import java.util.ArrayList;
+        import java.util.Collections;
+        import java.util.HexFormat;
+        import java.util.List;
+        import java.util.Locale;
+        import java.util.Properties;
+
+        /**
+         * release-signing <properties file> [[<source>=]<SHA-256>...]
+         *
+         * Checks the release signing properties (docs/android.md "Releases"):
+         * storeFile (relative to the properties file, or absolute),
+         * storePassword, keyAlias and keyPassword are set; the keystore opens
+         * with storePassword; keyAlias is a private key that keyPassword
+         * unlocks; it isn't the Android debug key; its certificate's SHA-256
+         * equals every expected one (colons and case don't matter). Prints
+         * that SHA-256 (lowercase hex) on stdout, the key's details on
+         * stderr; otherwise exits 1 with the reason on stderr.
+         */
+        public final class ReleaseSigning {
+          private static final String[] KEYS = {"storeFile", "storePassword", "keyAlias", "keyPassword"};
+
+          private static final class Refused extends Exception {
+            private static final long serialVersionUID = 1L;
+
+            Refused(String message) {
+              super(message);
+            }
+          }
+
+          public static void main(String[] args) {
+            if (args.length < 1) {
+              System.err.println("usage: release-signing <properties file> [[<source>=]<SHA-256>...]");
+              System.exit(2);
+            }
+            try {
+              System.out.println(check(new File(args[0]), List.of(args).subList(1, args.length)));
+            } catch (Refused e) {
+              System.err.println("release signing: " + e.getMessage());
+              System.exit(1);
+            }
+          }
+
+          private static String normalize(String sha256) {
+            return sha256.replace(":", "").strip().toLowerCase(Locale.ROOT);
+          }
+
+          private static String check(File propertiesFile, List<String> expected) throws Refused {
+            if (!propertiesFile.isFile()) {
+              throw new Refused("no release signing properties at " + propertiesFile);
+            }
+            Properties properties = new Properties();
+            try (InputStream in = new FileInputStream(propertiesFile)) {
+              properties.load(in);
+            } catch (IOException | IllegalArgumentException e) {
+              throw new Refused("cannot read " + propertiesFile + ": " + e.getMessage());
+            }
+            List<String> missing = new ArrayList<>();
+            for (String key : KEYS) {
+              String value = properties.getProperty(key);
+              if (value == null || value.isBlank()) {
+                missing.add(key);
+              }
+            }
+            if (!missing.isEmpty()) {
+              throw new Refused(propertiesFile + " must set " + String.join(", ", missing));
+            }
+
+            File store = new File(properties.getProperty("storeFile"));
+            if (!store.isAbsolute()) {
+              store = new File(propertiesFile.getAbsoluteFile().getParentFile(), store.getPath());
+            }
+            if (!store.isFile()) {
+              throw new Refused("the release keystore " + store + " does not exist");
+            }
+            KeyStore keyStore;
+            try {
+              keyStore = KeyStore.getInstance(store, properties.getProperty("storePassword").toCharArray());
+            } catch (Exception e) {
+              throw new Refused("cannot open the keystore " + store + " with storePassword: " + e.getMessage());
+            }
+
+            String alias = properties.getProperty("keyAlias");
+            KeyStore.Entry entry;
+            try {
+              if (!keyStore.containsAlias(alias)) {
+                throw new Refused("the keystore " + store + " has no key '" + alias + "' (its aliases: "
+                    + String.join(", ", Collections.list(keyStore.aliases())) + ")");
+              }
+              if (!keyStore.isKeyEntry(alias)) {
+                throw new Refused("'" + alias + "' in " + store + " is a certificate, not a private key");
+              }
+              entry = keyStore.getEntry(alias,
+                  new KeyStore.PasswordProtection(properties.getProperty("keyPassword").toCharArray()));
+            } catch (Refused e) {
+              throw e;
+            } catch (Exception e) {
+              throw new Refused("cannot unlock the key '" + alias + "' in " + store + " with keyPassword: " + e);
+            }
+            if (!(entry instanceof KeyStore.PrivateKeyEntry key)
+                || !(key.getCertificate() instanceof X509Certificate certificate)) {
+              throw new Refused("'" + alias + "' in " + store + " is not a private key with an X.509 certificate");
+            }
+
+            String subject = certificate.getSubjectX500Principal().getName();
+            String sha256;
+            try {
+              sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded()));
+            } catch (Exception e) {
+              throw new Refused("cannot hash the certificate of '" + alias + "': " + e);
+            }
+            System.err.println("release key '" + alias + "' in " + store + ": " + subject
+                + ", valid until " + certificate.getNotAfter().toInstant() + ", certificate SHA-256 " + sha256);
+            if (subject.matches("(?i)(.*,)?\\s*CN=Android Debug\\s*(,.*)?")) {
+              throw new Refused("'" + alias + "' in " + store + " is the Android debug key (" + subject + ")");
+            }
+
+            for (String argument : expected) {
+              int split = argument.lastIndexOf('=');
+              String source = split < 0 ? "the expected certificate" : argument.substring(0, split);
+              String pin = normalize(split < 0 ? argument : argument.substring(split + 1));
+              if (!pin.matches("[0-9a-f]{64}")) {
+                throw new Refused(source + " is not a SHA-256 fingerprint: '" + argument.substring(split + 1) + "'");
+              }
+              if (!pin.equals(sha256)) {
+                throw new Refused("the key '" + alias + "' in " + store + " has the certificate SHA-256 " + sha256
+                    + ", but " + source + " pins " + pin);
+              }
+            }
+            return sha256;
+          }
+        }
+      '';
+      classes = pkgs.runCommand "iwilldo-release-signing-classes" { nativeBuildInputs = [ jdk ]; } ''
+        cp ${source} ReleaseSigning.java
+        mkdir -p $out
+        javac -Xlint:all -Werror -d $out ReleaseSigning.java
+      '';
+    in
+    pkgs.writeShellApplication {
+      name = "release-signing";
+      text = ''
+        exec ${jdk}/bin/java -cp ${classes} ReleaseSigning "$@"
+      '';
+    };
+
+  # The signed release APK (Idid's android-release): the signing properties
+  # from $IWILLDO_RELEASE_PROPERTIES checked first (release-signing, against
+  # the pin), then release .so's (cargo's release profile), assembleRelease
+  # (app/build.gradle.kts signs it), and the APK checked: the package, not
+  # debuggable, exactly the core's ABIs, signed by that key alone. Then
+  # shells/android/out/iwilldo-<versionName>.apk with a .sha256 beside it.
+  # IWILLDO_RELEASE_CERT_SHA256 adds an expected certificate (it can't
+  # replace the pin); IWILLDO_RELEASE_REQUIRE_PIN=1 refuses to run unpinned.
+  # Extra arguments go to Gradle.
+  androidRelease =
+    mkScript "android-release"
+      (
+        buildInputs
+        ++ [
+          releaseSigning
+          pkgs.gnused
+          pkgs.unzip
+        ]
+      )
+      ''
+        refuse() {
+          echo "android-release: $*" >&2
+          exit 1
+        }
+
+        props="''${IWILLDO_RELEASE_PROPERTIES:-}"
+        if [ -z "$props" ]; then
+          refuse "IWILLDO_RELEASE_PROPERTIES is not set: it names the release signing properties (docs/android.md \"Releases\")"
+        fi
+        if [ ! -f "$props" ]; then
+          refuse "no release signing properties at $props (IWILLDO_RELEASE_PROPERTIES)"
+        fi
+        # Gradle runs in shells/android: hand it an absolute path.
+        props="$(realpath "$props")"
+        export IWILLDO_RELEASE_PROPERTIES="$props"
+
+        expected=()
+        pinned=${lib.escapeShellArg (toString releaseCertSha256)}
+        if [ -n "$pinned" ]; then
+          expected+=("the pin in nix/android.nix=$pinned")
+        fi
+        if [ -n "''${IWILLDO_RELEASE_CERT_SHA256:-}" ]; then
+          expected+=("IWILLDO_RELEASE_CERT_SHA256=$IWILLDO_RELEASE_CERT_SHA256")
+        fi
+        if [ -z "$pinned" ]; then
+          if [ "''${IWILLDO_RELEASE_REQUIRE_PIN:-0}" = 1 ]; then
+            refuse "no release certificate is pinned (releaseCertSha256 in nix/android.nix), and IWILLDO_RELEASE_REQUIRE_PIN=1"
+          fi
+          echo "android-release: WARNING: no release certificate is pinned (releaseCertSha256 in nix/android.nix, [CONFIRM]); any key but the debug key passes" >&2
+        fi
+
+        echo "::: release key"
+        if ! cert="$(release-signing "$props" "''${expected[@]}")"; then
+          refuse "the release key was refused (above); nothing was built"
+        fi
+
+        ${generateWith "--release"}
+        ${gradleRun}
+        apk="$repo/shells/android/app/build/outputs/apk/release/app-release.apk"
+        rm -f "$apk"
+        echo "::: gradle assembleRelease"
+        gradle_run assembleRelease "$@"
+        if [ ! -f "$apk" ]; then
+          refuse "no signed APK at $apk"
+        fi
+
+        echo "::: the APK"
+        badging="$(${buildToolsDir}/aapt2 dump badging "$apk")"
+        badge() { printf '%s\n' "$badging" | sed -n "s/^package: .* $1='\([^']*\)'.*/\1/p"; }
+        package="$(printf '%s\n' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+        version="$(badge versionName)"
+        code="$(badge versionCode)"
+        abis="$(printf '%s\n' "$badging" | sed -n 's/^native-code: //p')"
+        if [ "$package" != com.idanreed.iwilldo ]; then
+          refuse "$apk is the package '$package', not com.idanreed.iwilldo"
+        fi
+        if [ -z "$version" ] || [ -z "$code" ]; then
+          refuse "no versionName or versionCode in $apk"
+        fi
+        if printf '%s\n' "$badging" | grep -q '^application-debuggable'; then
+          refuse "$apk is debuggable"
+        fi
+        # The ABIs the core is built for (crates/ffi/boltffi.toml, abiFilters).
+        if [ "$abis" != "'arm64-v8a' 'x86_64'" ]; then
+          refuse "$apk has the native code $abis, not exactly 'arm64-v8a' 'x86_64'"
+        fi
+        entries="$(unzip -Z1 "$apk")"
+        for abi in arm64-v8a x86_64; do
+          if ! printf '%s\n' "$entries" | grep -qx "lib/$abi/libiwilldo_ffi.so"; then
+            refuse "$apk lacks lib/$abi/libiwilldo_ffi.so"
+          fi
+        done
+
+        echo "::: apksigner verify --print-certs"
+        if ! certs="$(${buildToolsDir}/apksigner verify --verbose --print-certs "$apk")"; then
+          printf '%s\n' "$certs" >&2
+          refuse "$apk does not verify"
+        fi
+        printf '%s\n' "$certs" | grep -E '^(Verified using|Number of signers|Signer #[0-9]+ certificate (DN|SHA-256))'
+        # Every signer line names one certificate.
+        signers="$(printf '%s\n' "$certs" | sed -n 's/.*[Ss]igner.*certificate SHA-256 digest: //p' | sort -u)"
+        if [ "$signers" != "$cert" ]; then
+          refuse "$apk is not signed by the release key ($cert) alone: $(printf '%s' "$signers" | tr '\n' ' ')"
+        fi
+
+        out="$repo/shells/android/out"
+        mkdir -p "$out"
+        name="iwilldo-$version"
+        cp "$apk" "$out/$name.apk.part"
+        mv "$out/$name.apk.part" "$out/$name.apk"
+        (cd "$out" && sha256sum "$name.apk" >"$name.sha256")
+        echo "::: $out/$name.apk: com.idanreed.iwilldo $version (versionCode $code), $abis, $(stat -c %s "$out/$name.apk") bytes"
+        echo "::: signed by $cert''${pinned:+ (pinned)}"
+        echo "::: sha256 $(cut -d' ' -f1 "$out/$name.sha256")"
+      '';
 
   androidEmulator = mkScript "android-emulator" [ sdk pkgs.procps ] ''
     ${emulatorPrelude}
@@ -529,9 +817,126 @@ in
   packages = {
     inherit boltffi;
     android-sdk = sdk;
+    release-signing = releaseSigning;
   };
 
   checks = {
+    # release-signing's refusals and acceptances, on throwaway keystores
+    # generated here (never a real key). android-release runs it before
+    # building, so these are its pre-build refusal paths.
+    android-release-signing =
+      pkgs.runCommand "android-release-signing"
+        {
+          nativeBuildInputs = [
+            jdk
+            releaseSigning
+          ];
+        }
+        ''
+          export HOME="$TMPDIR"
+          cd "$TMPDIR"
+          mkdir keys
+          # gen <keystore> <alias> <dname> [<store type> [<key password>]]
+          gen() {
+            keytool -genkeypair -keystore "$1" -storetype "''${4:-PKCS12}" \
+              -storepass storepw -keypass "''${5:-storepw}" -alias "$2" \
+              -keyalg RSA -keysize 2048 -validity 2 -dname "$3" >/dev/null
+          }
+          # sha <keystore> <alias>: keytool's DER export, hashed
+          sha() {
+            keytool -exportcert -keystore "$1" -storepass storepw -alias "$2" | sha256sum | cut -d' ' -f1
+          }
+          # props <file> <key=value>...
+          props() {
+            local file=$1
+            shift
+            printf '%s\n' "$@" >"$file"
+          }
+          gen keys/release.jks iwilldo "CN=IWillDo throwaway, O=test"
+          gen keys/other.jks iwilldo "CN=Someone else, O=test"
+          gen keys/debug.jks androiddebugkey "CN=Android Debug, O=Android, C=US"
+          gen keys/legacy.jks iwilldo "CN=IWillDo throwaway JKS, O=test" JKS keypass1
+          keytool -exportcert -keystore keys/other.jks -storepass storepw -alias iwilldo -file other.der
+          keytool -importcert -noprompt -keystore keys/release.jks -storepass storepw -alias trusted \
+            -file other.der >/dev/null
+          good=$(sha keys/release.jks iwilldo)
+          other=$(sha keys/other.jks iwilldo)
+          legacy=$(sha keys/legacy.jks iwilldo)
+          colons=$(printf '%s' "$good" | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+
+          # A relative storeFile is the properties file's sibling, wherever
+          # the checker runs from.
+          props keys/good.properties storeFile=release.jks storePassword=storepw keyAlias=iwilldo keyPassword=storepw
+          props keys/absolute.properties "storeFile=$TMPDIR/keys/release.jks" storePassword=storepw keyAlias=iwilldo \
+            keyPassword=storepw
+          props keys/missing.properties storeFile=release.jks keyAlias=iwilldo
+          props keys/nostore.properties storeFile=nope.jks storePassword=storepw keyAlias=iwilldo keyPassword=storepw
+          props keys/storepw.properties storeFile=release.jks storePassword=wrong keyAlias=iwilldo keyPassword=storepw
+          props keys/alias.properties storeFile=release.jks storePassword=storepw keyAlias=other keyPassword=storepw
+          props keys/cert.properties storeFile=release.jks storePassword=storepw keyAlias=trusted keyPassword=storepw
+          props keys/keypw.properties storeFile=release.jks storePassword=storepw keyAlias=iwilldo keyPassword=wrong
+          props keys/legacy.properties storeFile=legacy.jks storePassword=storepw keyAlias=iwilldo keyPassword=keypass1
+          props keys/legacy-keypw.properties storeFile=legacy.jks storePassword=storepw keyAlias=iwilldo \
+            keyPassword=storepw
+          props keys/debug.properties storeFile=debug.jks storePassword=storepw keyAlias=androiddebugkey \
+            keyPassword=storepw
+
+          cases=0
+          # accepted <name> <expected stdout> <args...>
+          accepted() {
+            local name=$1 want=$2 got
+            shift 2
+            if ! got=$(release-signing "$@" 2>err); then
+              echo "FAIL $name: refused:" >&2
+              cat err >&2
+              exit 1
+            fi
+            if [ "$got" != "$want" ]; then
+              echo "FAIL $name: printed '$got', want '$want'" >&2
+              exit 1
+            fi
+            echo "accepted, as it should be ($name)"
+            cases=$((cases + 1))
+          }
+          # refused <name> <message> <args...>
+          refused() {
+            local name=$1 message=$2
+            shift 2
+            if release-signing "$@" >out 2>err; then
+              echo "FAIL $name: accepted, printed $(cat out)" >&2
+              exit 1
+            fi
+            if ! grep -qF -- "$message" err; then
+              echo "FAIL $name: no '$message' in:" >&2
+              cat err >&2
+              exit 1
+            fi
+            echo "refused, as it should be ($name): $(tail -n 1 err)"
+            cases=$((cases + 1))
+          }
+
+          accepted "relative storeFile, nothing pinned" "$good" keys/good.properties
+          accepted "absolute storeFile" "$good" keys/absolute.properties
+          accepted "the pin" "$good" keys/good.properties "pin=$good"
+          accepted "the pin, upper case with colons" "$good" keys/good.properties "pin=$colons"
+          accepted "the pin and an equal extra" "$good" keys/good.properties "pin=$good" "extra=$colons"
+          accepted "JKS with its own key password" "$legacy" keys/legacy.properties "pin=$legacy"
+          refused "no properties file" "no release signing properties at" keys/absent.properties
+          refused "missing keys" "must set storePassword, keyPassword" keys/missing.properties
+          refused "no keystore" "keys/nope.jks does not exist" keys/nostore.properties
+          refused "wrong storePassword" "cannot open the keystore" keys/storepw.properties
+          refused "no such alias" "has no key 'other' (its aliases:" keys/alias.properties
+          refused "a certificate entry" "is a certificate, not a private key" keys/cert.properties
+          refused "wrong keyPassword" "cannot unlock the key 'iwilldo'" keys/keypw.properties
+          refused "wrong keyPassword (JKS)" "cannot unlock the key 'iwilldo'" keys/legacy-keypw.properties
+          refused "the Android debug key" "is the Android debug key" keys/debug.properties
+          refused "another key than the pin" "but pin pins $other" keys/good.properties "pin=$other"
+          refused "an extra that differs from the pin" "but extra pins $other" keys/good.properties "pin=$good" \
+            "extra=$other"
+          refused "a malformed pin" "pin is not a SHA-256 fingerprint" keys/good.properties "pin=abc"
+          echo "android-release-signing: $cases/$cases cases passed"
+          touch $out
+        '';
     boltffi-cli = boltffi;
     boltffi-version-pin = pkgs.runCommand "boltffi-version-pin" { } ''
       if [ "${toString lockedBoltffi}" != "${boltffi.version}" ]; then
@@ -549,6 +954,7 @@ in
     android-test-e2e = app "Instrumented tests on the emulator against the real Rust core (T3)" androidTestE2e;
     android-screenshots = app "Roborazzi goldens: verify (default), record or compare" androidScreenshots;
     android-ux-shots = app "T5: the Roborazzi set and emulator captures under target/ux-shots/android" androidUxShots;
+    android-release = app "Signed release APK and its .sha256 in shells/android/out (IWILLDO_RELEASE_PROPERTIES)" androidRelease;
   };
 
   devShells.android = pkgs.mkShell (
