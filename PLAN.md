@@ -192,7 +192,12 @@ Rules for the core:
 
 \* iOS: interactive widgets need App Intents and a share extension may need Xcode; both wait for the Mac if xtool can't build them (§7 of Idid's PLAN).
 
-**Layout (TUI and GUI).** Left pane: the **sources** (Today, Inbox, Stash, then the Projects tree). Selecting one lists its tasks under it, with a project's sections as headers. Right pane: the **plan**, either 2 weeks (two rows of seven day columns, Monday first) or Today (one column), toggled with one key. A detail pane for the focused task (`v`) holds the description, checklist, nature, assignee, home, day, stash and recurrence. **Today** in the sources is today's list plus overdue unfinished tasks, with "roll overdue to today" as one action.
+**Layout (TUI and GUI)** (user decision, 2026-12-22; the full spec is `docs/layout.md`). Tasks move in one direction, from the left side to the right side.
+- **Left: where tasks live.** Projects, Inbox and Stash. Selecting one lists its tasks, with a project's sections as headers. The stash can also be open beside another source.
+- **Right: the plan.** Today, 1 week, 2 weeks or a month. Weeks run downwards: Monday top left, Sunday bottom left, and in 2 weeks the next Monday top right. Overdue tasks sit above today, with "roll overdue to today" as one action.
+- **The divider** is adjustable, with a default per plan mode (narrow for Today, wider for the rest), remembered per mode.
+- **The split** is side by side or stacked (sources above, plan below), for projects with many sections or tasks.
+- A detail pane for the focused task (`v`) holds the description, checklist, nature, assignee, home, day, stash and recurrence.
 
 **Keyboard (TUI and GUI).** The default keymap is the fork's shortcut set, so muscle memory carries over:
 - `j`/`k` and `h`/`l` move the focus; `Ctrl-hjkl` moves the task (reorder, or to the previous/next day or column).
@@ -200,6 +205,7 @@ Rules for the core:
 - Space toggles done; `1`/`2`/`3` set nature.
 - `s` picks a date, `t` schedules today, `r` unschedules, `S` stashes, `m` moves to a project, `T` converts to a template.
 - `d`/`x` trash; `/` search; `\` toggles the stash; `v` the detail pane; `z` zen mode.
+- `g d`/`g w`/`g 2`/`g m` show today, a week, 2 weeks or a month; `|` switches the split; `<`/`>` move the divider and `=` resets it.
 - `u` undo; `?` help.
 
 Every binding is remappable in `config.toml`. Bindings map to core commands, so the GUI and the TUI share them.

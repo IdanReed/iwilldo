@@ -6,9 +6,14 @@ The orchestrator keeps this file up to date. It's the resume point after compact
 
 Execute M0 through M4 (PLAN.md §8–9), fanning tracks out to worktree subagents (≤5 at once, workflows allowed). Done = the M4 gate green with evidence here. **Pause and ask the user for:** any M0 fallback (Crux 0.18, the replica daemon, egui), pulling the copy of live Ido data (M4), every M5 outward step.
 
-Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; cancel with `~/.claude/skills/deadman/deadman.sh cancel 23bf0aca-2681-433e-b969-1d049cc957f5` when the goal is done or on another pause).
+**Takeover (2026-12-22):** the orchestrator is now session `b4347e58-ac9e-422a-847a-bd7fdf5aca68`. The previous one (`23bf0aca`) is idle and its watchdog is gone. P2, P3, P4, F3 and H1 were finished by their agents and are merged on the branches below.
 
-## Current milestone: M3 closing (C1 TUI, P2/P3 polish, T5 TUI round, K1) + M4 F3/H1 running (tags m0, m1, m2)
+## Current milestone: M5 step 1 (server + desktop) and the new layout, ahead of the rest of M3/M4
+
+The user asked for the server, the GUI and the TUI in their hands first; mobile follows. Branches:
+
+- `integrate` = m2 + F3 + P3 + H1: becomes main once T2 is green; the server is released from it.
+- `layout` = `integrate` + P2 + P4 + the layout contract (`docs/layout.md`, brief `docs/briefs/layout.md`). Tracks `layout-core`, `layout-tui`, `layout-gui` branch from it. It reaches main when Android and iOS build against the new contract.
 
 | Track | Owner | Branch/worktree | State | Notes |
 |---|---|---|---|---|
@@ -37,11 +42,14 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M4 S1 server security review | agent | merged | done | docs/reviews/m4-security.md: 0 critical/high, 1 medium (unauthenticated 16 MiB JSON parsed before auth → memory blow-up), 5 low (cursor-past-end server-id rotation by any user; no timeouts; no rate limit / stream cap; server clock shared across spaces; world-readable DB/archive), 2 info. Fix round F3 (brief docs/briefs/m4-f3-security-fixes.md) after F2 merges. M5 deployment checks listed in the review |
 | M5-prep D1 deploy drafts (repo-only) | agent | merged | done | deploy/ + .github/workflows/release.yml + docs/deploy.md (M5 runbook, 28 [CONFIRM] items in its table) + docs/install.md. Checked locally: compose up healthy (uid 1000, ro root, cap_drop), Caddy validate + 20/20 checks through it (413 at 1 MiB MCP/REST, header stripping, SSE), blueprint vs Authentik 2026.8.5 schema 0 problems, actionlint/yamllint clean. Gaps: no android-release app/signing yet (Idid's to copy); F3 compose vars commented out |
 | M3 T5 UX review | agent | merged | done (all 3 Linux shells) | b4894ca + 5444d03 docs/reviews/m3-ux.md. 0 blockers. GUI 3 major/10 minor/10 polish; Android 1/10/9; TUI 1 major (plan titles cut to 6–9 cells with a side pane) /4/9 (tui-shots 117 images); cross-shell 0/5/8 (X1–X13, core text → K1). Fix rounds: P2 GUI, P3 Android, P4 TUI, K1 core text |
-| M3 P4 TUI polish | agent | worktree | running (agent a68032d6a14381466) | brief docs/briefs/m3-p4-tui-polish.md |
-| M3 P3 Android polish | agent | worktree | running (agent ae316bb7b727bdef7) | brief docs/briefs/m3-p3-android-polish.md |
-| M3 P2 GUI polish | agent | worktree | running (agent afe9ad439a58aab8d) | brief docs/briefs/m3-p2-gui-polish.md |
-| M4 F3 security fix round | agent | worktree | running (agent a089e722160870317) | brief docs/briefs/m4-f3-security-fixes.md; owns server, store/server.rs, migrate, nix/server.nix |
-| M4 H1 hardening (T3 e2e, time, flapping) | agent | worktree | running (agent a97d6c99e8ae0a2ba) | briefs m4-h1-hardening.md + m4-h1-ownership.md; emulator 5586 |
+| M3 P4 TUI polish | agent | merged | done, on `layout` (D3–D14 still open) | brief docs/briefs/m3-p4-tui-polish.md |
+| M3 P3 Android polish | agent | merged | done, on `integrate` | brief docs/briefs/m3-p3-android-polish.md |
+| M3 P2 GUI polish | agent | merged | done, on `layout` | brief docs/briefs/m3-p2-gui-polish.md |
+| M4 F3 security fix round | agent | merged | done, on `integrate` | brief docs/briefs/m4-f3-security-fixes.md; owns server, store/server.rs, migrate, nix/server.nix |
+| M4 H1 hardening (T3 e2e, time, flapping) | agent | merged | done, on `integrate` | briefs m4-h1-hardening.md + m4-h1-ownership.md; emulator 5586 |
+| Layout: core | agent | worktree `layout-core` | running | brief docs/briefs/layout.md |
+| Layout: TUI | agent | worktree `layout-tui` | running | brief docs/briefs/layout.md |
+| Layout: GUI | agent | worktree `layout-gui` | running | brief docs/briefs/layout.md |
 | K1 core text batch | — | — | queued (after P2/P3/P4, to avoid golden churn) | brief docs/briefs/m3-k1-core-text.md: X1–X13, ViewModel.account, ViewModel.commands, hint out of ChoiceVm.detail, shells' core requests |
 | M4 P1 performance | — | — | queued (core overlaps H1/K1) | brief docs/briefs/m4-p1-performance.md; nix/bench.nix listed in trackModules |
 | M5-prep D2 Android release build (local only) | agent | merged | done | f34542a: `nix run .#android-release` (signed APK from IWILLDO_RELEASE_PROPERTIES, refusals before build, debuggable/ABI/signer checks after), T1 check android-release-signing 18/18, T2 android-release-selftest 4/4; throwaway-signed release APK installed and ran on the emulator. Pin `releaseCertSha256` is [CONFIRM] until the user creates the real key |
@@ -80,7 +88,9 @@ PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake che
 
 ## User decisions
 
-(none yet beyond PLAN.md)
+- **2026-12-22, layout:** tasks only ever move from projects to today or another day. Left: Projects, Stash, Inbox. Right: a planning window for Today, week, 2 weeks or month, with vertical weeks. Adjustable divider, and a horizontal split. The stash can still open beside a project. Spec: docs/layout.md.
+- **2026-12-22, order:** deploy the server and the desktop app and TUI first, mobile after.
+- **2026-12-22, approvals:** pushing to the private Forgejo repo and the public GitHub repo; deploying the server and the desktop apps beside Ido. **Not** covered: copying live Ido data, migrating, or changing or stopping Ido (PLAN M5 steps 3–4).
 
 ## Blocked on user
 
@@ -97,6 +107,7 @@ PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake che
 
 ## Log
 
+- 2026-12-22: takeover; F3/P3/H1 merged on `integrate`, P2/P4 on `layout`; layout contract written; core, TUI and GUI tracks launched; BBS change prepared in a clean checkout.
 - 2026-12-21 evening: F2 merged (752b34d); T3 on main green; **tagged m2**. Launched F3, H1, P2 (5 agents with C1, P3).
 - 2026-12-21 ~19:00: C1 (TUI) found stalled (no change since 12:40); stopped and resumed by message with its 3 uncommitted files to commit first. Stopped a leftover iOS shell. F2 in its final T4. P3 progressing.
 - 2026-12-21: D1 merged (deploy drafts, runbook, install guide; repo-only). Two user-facing items recorded under Blocked on user (identity binding at migration; iPhone app slots).
