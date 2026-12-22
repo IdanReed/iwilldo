@@ -82,7 +82,9 @@ pub struct Config {
 
 /// `[layout]`: pane sizes (percentages of the window's width), the panes
 /// and plan mode to start with, and when the TUI shows one pane at a time.
-/// The week always starts on Monday (PLAN §5).
+/// A size the user dragged (`LayoutVm::sizes`) wins over the width here;
+/// which way the lists and days run is set in the app, for every split and
+/// plan mode. The week always starts on Monday (PLAN §5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
     /// The tree (Inbox, Stash, folders and projects).
@@ -220,9 +222,10 @@ impl Color {
     }
 }
 
-/// `[theme]`: colours for the shells' chrome. Every role defaults to the
-/// terminal palette (the TUI) or the GUI's theme; the light/dark choice is
-/// an in-app setting (the core's), not a config value.
+/// `[theme]`: colours for the shells' chrome. A role set here wins over the
+/// colour theme's (`ThemeVm::palette`), and one left out keeps it. Which
+/// theme a device uses, and light or dark, are in-app settings (the core's),
+/// not config values.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Theme {
     /// Headings, today, links.

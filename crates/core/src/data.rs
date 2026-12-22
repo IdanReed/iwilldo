@@ -120,6 +120,22 @@ use crate::effects;
 
 // ───────────────────────────── update ─────────────────────────────
 
+/// Whether `event` is something the user did, on a replica that is ready:
+/// it waits for a clock reading of its own ([`hold`]). Everything else is
+/// handled at once.
+pub(crate) fn holds(event: &Event, model: &Model) -> bool {
+    !matches!(event, Event::App(_) | Event::Internal(_)) && is_ready(model)
+}
+
+/// Keeps `event` until the clock is read, and asks for that reading, so an
+/// edit carries the time it was made and not the last reading's (which can
+/// be a minute old). Held events run in the order they came, one per
+/// reading.
+pub(crate) fn hold(event: Event, model: &mut Model) -> Cmd {
+    model.data.life.held.push_back(event);
+    cmd::now(lifecycle::Pending::Held)
+}
+
 /// `App`, `Settings`, `Widget` and internal events.
 pub fn update(event: Event, model: &mut Model) -> Cmd {
     match event {

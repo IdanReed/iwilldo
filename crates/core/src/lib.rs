@@ -66,6 +66,21 @@ impl Event {
     }
 }
 
+/// Routes an event to the half that handles it.
+pub(crate) fn dispatch(event: Event, model: &mut Model) -> Cmd {
+    match event {
+        Event::App(_) | Event::Settings(_) | Event::Widget(_) | Event::Internal(_) => {
+            data::update(event, model)
+        }
+        Event::Command { .. }
+        | Event::Pointer(_)
+        | Event::Edit(_)
+        | Event::Nav(_)
+        | Event::Dialog(_)
+        | Event::Capture { .. } => ui::update(event, model),
+    }
+}
+
 impl App for IWillDo {
     type Event = Event;
     type Model = Model;
@@ -73,18 +88,13 @@ impl App for IWillDo {
     type Effect = Effect;
 
     fn update(&self, event: Event, model: &mut Model) -> Cmd {
-        let command = match event {
-            Event::App(_) | Event::Settings(_) | Event::Widget(_) | Event::Internal(_) => {
-                data::update(event, model)
-            }
-            Event::Command { .. }
-            | Event::Pointer(_)
-            | Event::Edit(_)
-            | Event::Nav(_)
-            | Event::Dialog(_)
-            | Event::Capture { .. } => ui::update(event, model),
-        };
-        command.and(data::after_update(model)).and(render())
+        if data::holds(&event, model) {
+            // Nothing changed yet: the event runs on the clock's answer.
+            return data::hold(event, model);
+        }
+        dispatch(event, model)
+            .and(data::after_update(model))
+            .and(render())
     }
 
     fn view(&self, model: &Model) -> ViewModel {
