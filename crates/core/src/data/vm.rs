@@ -251,13 +251,17 @@ pub(crate) fn theme_choice(model: &Model) -> ThemeChoice {
 
 pub(crate) fn theme(model: &Model) -> ThemeVm {
     let choice = theme_choice(model);
+    let dark = match choice {
+        ThemeChoice::System => model.data.life.system_dark,
+        ThemeChoice::Light => false,
+        ThemeChoice::Dark => true,
+    };
+    let name = crate::palette::default_name(dark);
     ThemeVm {
         choice,
-        dark: match choice {
-            ThemeChoice::System => model.data.life.system_dark,
-            ThemeChoice::Light => false,
-            ThemeChoice::Dark => true,
-        },
+        dark,
+        name,
+        palette: crate::palette::palette(name),
     }
 }
 

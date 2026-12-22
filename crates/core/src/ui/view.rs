@@ -44,6 +44,9 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
         sources_visible: prefs.sources_pane && !zen && !screen.capture_only,
         split: prefs.split,
         plan_share: prefs.plan_share,
+        sources_flow: crate::event::Flow::Across,
+        plan_flow: crate::event::Flow::Down,
+        sizes: crate::view_model::PaneSizesVm::default(),
         detail_visible: prefs.detail_pane && !zen && !screen.capture_only,
         zen,
         mobile_tab: prefs.mobile_tab,
@@ -69,6 +72,7 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
         detail: None,
         editing: editing_vm(h),
         dialog: None,
+        placing: None,
         overlay: None,
         layout,
         selection: SelectionVm {
@@ -362,6 +366,7 @@ fn list_vm(c: &Ctx, list: &ListModel, pane: Pane) -> ListVm {
             list.key,
             ListKey::Section(_) | ListKey::Day(_) | ListKey::Stash | ListKey::Checklist(_)
         ),
+        target: false,
     }
 }
 
@@ -443,6 +448,7 @@ fn entry_vm(c: &Ctx, entry: &Entry, counts: &Counts) -> SourceEntryVm {
             Row::Project(id) => space.projects.get(&id).is_some_and(|p| !p.inbox),
             _ => true,
         },
+        target: false,
     }
 }
 
@@ -540,6 +546,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
         done: Vec::new(),
         done_folded: false,
         accepts_drops: false,
+        target: false,
     };
     let _ = h;
     Some(match rows::parse(&row)? {

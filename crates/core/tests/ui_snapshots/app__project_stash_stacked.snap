@@ -5,7 +5,27 @@ source: crates/core/tests/ui_fixtures.rs
   "phase": "ready",
   "theme": {
     "choice": "system",
-    "dark": false
+    "dark": false,
+    "name": "claude_light",
+    "palette": {
+      "window": "#e8e6dc",
+      "tree": "#f0eee6",
+      "lists": "#f7f5ee",
+      "plan": "#ebe8dd",
+      "detail": "#f0eee6",
+      "popup": "#ffffff",
+      "card": "#ffffff",
+      "card_hover": "#fbf3ee",
+      "card_selected": "#f8e0d5",
+      "border": "#cfcbbd",
+      "text": "#1a1a18",
+      "muted": "#55534c",
+      "accent": "#a84a28",
+      "on_accent": "#ffffff",
+      "danger": "#b3261e",
+      "must": "#b3261e",
+      "nice": "#2f6f2d"
+    }
   },
   "space": {
     "id": "01900000-0000-7000-8000-000000050001",
@@ -37,7 +57,8 @@ source: crates/core/tests/ui_fixtures.rs
         "overdue": "",
         "selected": false,
         "focused": false,
-        "draggable": false
+        "draggable": false,
+        "target": false
       },
       {
         "row": {
@@ -60,7 +81,8 @@ source: crates/core/tests/ui_fixtures.rs
         "overdue": "",
         "selected": false,
         "focused": false,
-        "draggable": false
+        "draggable": false,
+        "target": false
       },
       {
         "row": {
@@ -83,7 +105,8 @@ source: crates/core/tests/ui_fixtures.rs
         "overdue": "1",
         "selected": false,
         "focused": false,
-        "draggable": true
+        "draggable": true,
+        "target": false
       },
       {
         "row": {
@@ -110,7 +133,8 @@ source: crates/core/tests/ui_fixtures.rs
         "overdue": "1",
         "selected": true,
         "focused": false,
-        "draggable": true
+        "draggable": true,
+        "target": false
       },
       {
         "row": {
@@ -137,7 +161,8 @@ source: crates/core/tests/ui_fixtures.rs
         "overdue": "",
         "selected": false,
         "focused": false,
-        "draggable": true
+        "draggable": true,
+        "target": false
       },
       {
         "row": {
@@ -164,7 +189,8 @@ source: crates/core/tests/ui_fixtures.rs
         "overdue": "",
         "selected": false,
         "focused": false,
-        "draggable": true
+        "draggable": true,
+        "target": false
       },
       {
         "row": {
@@ -191,7 +217,8 @@ source: crates/core/tests/ui_fixtures.rs
         "overdue": "",
         "selected": false,
         "focused": false,
-        "draggable": true
+        "draggable": true,
+        "target": false
       }
     ],
     "selected": {
@@ -329,7 +356,8 @@ source: crates/core/tests/ui_fixtures.rs
           }
         ],
         "done_folded": false,
-        "accepts_drops": true
+        "accepts_drops": true,
+        "target": false
       },
       {
         "list": {
@@ -372,7 +400,8 @@ source: crates/core/tests/ui_fixtures.rs
         ],
         "done": [],
         "done_folded": false,
-        "accepts_drops": true
+        "accepts_drops": true,
+        "target": false
       },
       {
         "list": {
@@ -411,7 +440,8 @@ source: crates/core/tests/ui_fixtures.rs
         ],
         "done": [],
         "done_folded": false,
-        "accepts_drops": true
+        "accepts_drops": true,
+        "target": false
       }
     ],
     "stash": {
@@ -480,7 +510,8 @@ source: crates/core/tests/ui_fixtures.rs
       ],
       "done": [],
       "done_folded": false,
-      "accepts_drops": true
+      "accepts_drops": true,
+      "target": false
     }
   },
   "plan": {
@@ -541,7 +572,8 @@ source: crates/core/tests/ui_fixtures.rs
           ],
           "done": [],
           "done_folded": false,
-          "accepts_drops": true
+          "accepts_drops": true,
+          "target": false
         },
         "upcoming": []
       },
@@ -589,7 +621,8 @@ source: crates/core/tests/ui_fixtures.rs
           ],
           "done": [],
           "done_folded": false,
-          "accepts_drops": true
+          "accepts_drops": true,
+          "target": false
         },
         "upcoming": []
       },
@@ -745,7 +778,8 @@ source: crates/core/tests/ui_fixtures.rs
             }
           ],
           "done_folded": false,
-          "accepts_drops": true
+          "accepts_drops": true,
+          "target": false
         },
         "upcoming": []
       },
@@ -801,7 +835,8 @@ source: crates/core/tests/ui_fixtures.rs
           ],
           "done": [],
           "done_folded": false,
-          "accepts_drops": true
+          "accepts_drops": true,
+          "target": false
         },
         "upcoming": [
           {
@@ -892,7 +927,8 @@ source: crates/core/tests/ui_fixtures.rs
           ],
           "done": [],
           "done_folded": false,
-          "accepts_drops": true
+          "accepts_drops": true,
+          "target": false
         },
         "upcoming": []
       },
@@ -940,7 +976,8 @@ source: crates/core/tests/ui_fixtures.rs
           ],
           "done": [],
           "done_folded": false,
-          "accepts_drops": true
+          "accepts_drops": true,
+          "target": false
         },
         "upcoming": []
       },
@@ -988,7 +1025,8 @@ source: crates/core/tests/ui_fixtures.rs
           ],
           "done": [],
           "done_folded": false,
-          "accepts_drops": true
+          "accepts_drops": true,
+          "target": false
         },
         "upcoming": []
       }
@@ -997,11 +1035,20 @@ source: crates/core/tests/ui_fixtures.rs
   "detail": null,
   "editing": null,
   "dialog": null,
+  "placing": null,
   "overlay": null,
   "layout": {
     "sources_visible": true,
     "split": "stacked",
     "plan_share": 55,
+    "sources_flow": "across",
+    "plan_flow": "down",
+    "sizes": {
+      "tree": null,
+      "section": null,
+      "stash": null,
+      "detail": null
+    },
     "detail_visible": false,
     "zen": false,
     "mobile_tab": "plan",

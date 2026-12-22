@@ -204,6 +204,7 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
             set_plan_share(h, Some(share - SHARE_STEP));
         }
         ResetSplit => set_plan_share(h, None),
+        RotateSources | RotatePlan => {}
         PrevWeek => step_period(h, -1),
         NextWeek => step_period(h, 1),
         ThisWeek => h.ui_mut().period = None,

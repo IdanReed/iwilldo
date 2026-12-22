@@ -13,7 +13,8 @@ use facet::Facet;
 use serde::{Deserialize, Serialize};
 
 use crate::event::{
-    CommandId, ListRef, MobileTab, PlanMode, RowRef, Source, SplitDirection, ThemeChoice,
+    CommandId, Flow, ListRef, MobileTab, PaletteName, PlanMode, RowRef, Source, SplitDirection,
+    ThemeChoice,
 };
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -30,6 +31,9 @@ pub struct ViewModel {
     /// multi-line) seeded with `text` and answers `EditEvent::Submit`.
     pub editing: Option<EditingVm>,
     pub dialog: Option<DialogVm>,
+    /// A named new task looking for its section (docs/layout.md §Quick
+    /// add): the panes stay live and one list or entry is the `target`.
+    pub placing: Option<PlacingVm>,
     /// A full-screen view over the panes (search, trash, settings, help).
     pub overlay: Option<OverlayVm>,
     pub layout: LayoutVm,
@@ -59,6 +63,44 @@ pub struct ThemeVm {
     pub choice: ThemeChoice,
     /// The effective theme (`System` resolved with the platform's setting).
     pub dark: bool,
+    pub name: PaletteName,
+    pub palette: PaletteVm,
+}
+
+/// A theme's colours, `#rrggbb`.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PaletteVm {
+    /// The bars around the panes.
+    pub window: String,
+    /// The panes, each its own shade.
+    pub tree: String,
+    pub lists: String,
+    pub plan: String,
+    pub detail: String,
+    /// Dialogs, menus and popups.
+    pub popup: String,
+    /// A task's block, on any pane.
+    pub card: String,
+    pub card_hover: String,
+    pub card_selected: String,
+    pub border: String,
+    pub text: String,
+    pub muted: String,
+    /// The focus ring, the current choice, the main button, today.
+    pub accent: String,
+    pub on_accent: String,
+    pub danger: String,
+    /// "Must do" and "nice to do".
+    pub must: String,
+    pub nice: String,
+}
+
+/// The task being placed by quick add.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PlacingVm {
+    pub title: String,
+    /// Where Enter puts it: "Home › Week".
+    pub destination: String,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -152,6 +194,8 @@ pub struct ListVm {
     /// Whether a drop on this list's header is accepted for the current
     /// drag source kinds (shells still send every drop; the core decides).
     pub accepts_drops: bool,
+    /// Where the task being placed would go.
+    pub target: bool,
 }
 
 // ───────────────────────────── panes ─────────────────────────────
@@ -189,6 +233,8 @@ pub struct SourceEntryVm {
     /// Whether the entry can be dragged (tree reorders): false for the
     /// Stash and the Inbox.
     pub draggable: bool,
+    /// The placing cursor is on this entry.
+    pub target: bool,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -417,9 +463,38 @@ pub struct SettingsVm {
     /// A just-minted token, shown once with a copy button.
     pub new_token: Option<String>,
     pub theme: ThemeChoice,
+    /// The colour themes, dark ones first.
+    pub palettes: Vec<PaletteChoiceVm>,
+    /// Both splits with every plan mode, side by side first.
+    pub arrangements: Vec<ArrangementVm>,
     pub about: String,
     /// The last settings request's error.
     pub error: Option<String>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PaletteChoiceVm {
+    pub name: PaletteName,
+    pub label: String,
+    pub dark: bool,
+    /// The one on screen.
+    pub selected: bool,
+    pub palette: PaletteVm,
+}
+
+/// How one split and plan mode is laid out (docs/layout.md §Arrangements).
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ArrangementVm {
+    pub split: SplitDirection,
+    pub mode: PlanMode,
+    /// "Side by side · Week".
+    pub label: String,
+    pub sources: Flow,
+    /// `None` where the plan can't turn (a month is always a calendar).
+    pub plan: Option<Flow>,
+    pub plan_share: u32,
+    /// The one on screen.
+    pub current: bool,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -468,10 +543,24 @@ pub struct LayoutVm {
     /// The plan's share of the split, in percent: of the width side by side,
     /// of the height stacked. The detail pane is outside the split.
     pub plan_share: u32,
+    /// How the source's lists and the plan's days run now.
+    pub sources_flow: Flow,
+    pub plan_flow: Flow,
+    pub sizes: PaneSizesVm,
     pub detail_visible: bool,
     pub zen: bool,
     pub mobile_tab: MobileTab,
     pub select_mode: bool,
+}
+
+/// The widths the user dragged, in thousandths of the window; `None` where
+/// the shell's own default applies.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct PaneSizesVm {
+    pub tree: Option<u32>,
+    pub section: Option<u32>,
+    pub stash: Option<u32>,
+    pub detail: Option<u32>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

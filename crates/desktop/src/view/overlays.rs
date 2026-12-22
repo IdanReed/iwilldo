@@ -50,6 +50,7 @@ impl MainView {
                     done: Vec::new(),
                     done_folded: false,
                     accepts_drops: false,
+                    target: false,
                 };
                 let header = self.list_header("Search", note, cx);
                 // A readable measure: the chips stay near their titles on a

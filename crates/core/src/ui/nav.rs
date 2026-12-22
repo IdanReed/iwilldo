@@ -73,6 +73,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: NavEvent) -> Cmd {
             }
         }
         NavEvent::SetMobileTab { tab } => set_mobile_tab(h, tab),
+        NavEvent::SetPaneSize { .. } | NavEvent::PlaceIn { .. } => {}
     }
     Cmd::done()
 }

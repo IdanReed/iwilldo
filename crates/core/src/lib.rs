@@ -23,6 +23,7 @@
 pub mod data;
 pub mod effects;
 pub mod event;
+pub mod palette;
 pub mod ui;
 pub mod view_model;
 

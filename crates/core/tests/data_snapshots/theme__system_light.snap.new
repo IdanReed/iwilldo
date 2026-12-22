@@ -1,0 +1,28 @@
+---
+source: crates/core/tests/data_vm.rs
+assertion_line: 167
+---
+{
+  "choice": "system",
+  "dark": false,
+  "name": "claude_light",
+  "palette": {
+    "window": "#e8e6dc",
+    "tree": "#f0eee6",
+    "lists": "#f7f5ee",
+    "plan": "#ebe8dd",
+    "detail": "#f0eee6",
+    "popup": "#ffffff",
+    "card": "#ffffff",
+    "card_hover": "#fbf3ee",
+    "card_selected": "#f8e0d5",
+    "border": "#cfcbbd",
+    "text": "#1a1a18",
+    "muted": "#55534c",
+    "accent": "#a84a28",
+    "on_accent": "#ffffff",
+    "danger": "#b3261e",
+    "must": "#b3261e",
+    "nice": "#2f6f2d"
+  }
+}

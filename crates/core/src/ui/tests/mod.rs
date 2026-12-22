@@ -547,6 +547,8 @@ impl Host for Fake {
         ThemeVm {
             choice: ThemeChoiceAlias::System,
             dark: false,
+            name: crate::event::PaletteName::ClaudeLight,
+            palette: crate::palette::palette(crate::event::PaletteName::ClaudeLight),
         }
     }
 
@@ -582,6 +584,8 @@ impl Host for Fake {
             tokens: Vec::new(),
             new_token: None,
             theme: ThemeChoiceAlias::System,
+            palettes: Vec::new(),
+            arrangements: Vec::new(),
             about: "IWillDo 0.1.0".to_owned(),
             error: None,
         }

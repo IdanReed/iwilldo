@@ -67,6 +67,8 @@ pub fn doc(command: CommandId) -> &'static str {
         GrowPlan => "Give the plan more of the window.",
         ShrinkPlan => "Give the plan less of the window.",
         ResetSplit => "Give the plan its default size again.",
+        RotateSources => "Turn the source's lists: under each other or side by side.",
+        RotatePlan => "Turn the plan's days: under each other or side by side.",
         PrevWeek => "Show the previous week (or month).",
         NextWeek => "Show the next week (or month).",
         ThisWeek => "Show the current week (or month).",

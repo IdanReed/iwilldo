@@ -141,8 +141,32 @@ pub enum PlanMode {
 pub enum SplitDirection {
     /// The sources on the left, the plan on the right.
     SideBySide,
-    /// The sources above, the plan below; a project's sections are columns.
+    /// The sources above, the plan below.
     Stacked,
+}
+
+/// Which way lists run inside a side of the split (docs/layout.md
+/// §Arrangements).
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum Flow {
+    /// One under the other.
+    Down,
+    /// One beside the other.
+    Across,
+}
+
+/// The panes with a width of their own (docs/layout.md §Pane sizes).
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum PaneId {
+    Tree,
+    /// Every section column of the selected source.
+    Section,
+    Stash,
+    Detail,
 }
 
 // ───────────────────────────── the command set ─────────────────────────────
@@ -232,6 +256,11 @@ pub enum CommandId {
     ShrinkPlan,
     /// The mode's default share again.
     ResetSplit,
+    /// Turn the selected source's lists: under each other or side by side,
+    /// for the current split and plan mode.
+    RotateSources,
+    /// Turn the plan's days likewise.
+    RotatePlan,
     PrevWeek,
     NextWeek,
     ThisWeek,
@@ -302,6 +331,8 @@ impl CommandId {
         CommandId::GrowPlan,
         CommandId::ShrinkPlan,
         CommandId::ResetSplit,
+        CommandId::RotateSources,
+        CommandId::RotatePlan,
         CommandId::PrevWeek,
         CommandId::NextWeek,
         CommandId::ThisWeek,
@@ -374,6 +405,8 @@ impl CommandId {
             GrowPlan => &["<"],
             ShrinkPlan => &[">"],
             ResetSplit => &["="],
+            RotateSources => &["g l"],
+            RotatePlan => &["g p"],
             PrevWeek => &["["],
             NextWeek => &["]"],
             ThisWeek => &["."],
@@ -554,6 +587,17 @@ pub enum NavEvent {
     SetMobileTab {
         tab: MobileTab,
     },
+    /// A pane's edge was dragged: its width in thousandths of the window's
+    /// (clamped; kept on this device). `None` forgets it (a double click).
+    SetPaneSize {
+        pane: PaneId,
+        permille: Option<u32>,
+    },
+    /// While a new task is being placed (`ViewModel::placing`): put it in
+    /// `list` (a click on a section, a day or a tree entry's list).
+    PlaceIn {
+        list: ListRef,
+    },
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -687,6 +731,22 @@ pub enum SettingsEvent {
     /// Put the just-minted token (`SettingsVm.new_token`) on the clipboard
     /// (`Platform::CopyText`).
     CopyToken,
+    /// Use a colour theme. It becomes the device's dark or light one, and
+    /// `ThemeChoice` follows it; `SetTheme { System }` goes back to
+    /// switching between the two.
+    SetPalette {
+        name: PaletteName,
+    },
+    /// One split and plan mode's arrangement; `None` leaves a value alone.
+    SetArrangement {
+        split: SplitDirection,
+        mode: PlanMode,
+        sources: Option<Flow>,
+        plan: Option<Flow>,
+        plan_share: Option<u32>,
+    },
+    /// Every arrangement and pane size back to the defaults.
+    ResetArrangements,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -696,6 +756,21 @@ pub enum ThemeChoice {
     System,
     Light,
     Dark,
+}
+
+/// The colour themes, dark ones first (`palette::is_dark`).
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum PaletteName {
+    ClaudeDark,
+    GruvboxDark,
+    VsCodeDark,
+    TokyoNight,
+    CatppuccinMocha,
+    ClaudeLight,
+    GruvboxLight,
+    GithubLight,
 }
 
 /// Actions from a home-screen widget (the Android Glance Today widget).

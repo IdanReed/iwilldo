@@ -65,6 +65,7 @@ pub fn list(list: ListRef, title: &str, rows: Vec<RowVm>) -> ListVm {
         done: Vec::new(),
         done_folded: false,
         accepts_drops: true,
+        target: false,
     }
 }
 
@@ -87,6 +88,7 @@ fn entry(source: Source, id: &str, title: &str, count: &str) -> SourceEntryVm {
         selected: false,
         focused: false,
         draggable: true,
+        target: false,
     }
 }
 

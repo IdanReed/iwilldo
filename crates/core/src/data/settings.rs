@@ -226,6 +226,9 @@ pub(crate) fn update(event: SettingsEvent, model: &mut Model) -> Cmd {
             }
             None => Command::done(),
         },
+        SettingsEvent::SetPalette { .. }
+        | SettingsEvent::SetArrangement { .. }
+        | SettingsEvent::ResetArrangements => Cmd::done(),
         SettingsEvent::SetTheme { theme } => {
             let value = match theme {
                 ThemeChoice::System => "system",
@@ -427,6 +430,8 @@ pub(crate) fn view(model: &Model) -> SettingsVm {
         tokens,
         new_token: data.settings.new_token.clone(),
         theme: vm::theme_choice(model),
+        palettes: Vec::new(),
+        arrangements: Vec::new(),
         about: if version.is_empty() {
             "IWillDo".to_owned()
         } else {

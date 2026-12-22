@@ -764,10 +764,10 @@ fn store_worker(mut store: store::StoreHandler, rx: &Receiver<StoreJob>, core: &
 /// everything empty), for shells to start from.
 pub fn loading_view() -> ViewModel {
     use iwilldo_core::{
-        event::{MobileTab, PlanMode, Source, SplitDirection, ThemeChoice},
+        event::{Flow, MobileTab, PaletteName, PlanMode, Source, SplitDirection, ThemeChoice},
         view_model::{
-            LayoutVm, Phase, PlanVm, SelectionVm, SourcesVm, SyncState, SyncVm, ThemeVm,
-            TodayWidgetVm,
+            LayoutVm, PaneSizesVm, Phase, PlanVm, SelectionVm, SourcesVm, SyncState, SyncVm,
+            ThemeVm, TodayWidgetVm,
         },
     };
     ViewModel {
@@ -775,6 +775,8 @@ pub fn loading_view() -> ViewModel {
         theme: ThemeVm {
             choice: ThemeChoice::System,
             dark: false,
+            name: PaletteName::ClaudeLight,
+            palette: iwilldo_core::palette::palette(PaletteName::ClaudeLight),
         },
         space: None,
         sources: SourcesVm {
@@ -793,11 +795,15 @@ pub fn loading_view() -> ViewModel {
         detail: None,
         editing: None,
         dialog: None,
+        placing: None,
         overlay: None,
         layout: LayoutVm {
             sources_visible: true,
             split: SplitDirection::SideBySide,
             plan_share: 30,
+            sources_flow: Flow::Across,
+            plan_flow: Flow::Down,
+            sizes: PaneSizesVm::default(),
             detail_visible: false,
             zen: false,
             mobile_tab: MobileTab::Plan,

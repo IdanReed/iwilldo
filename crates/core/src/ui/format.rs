@@ -284,6 +284,8 @@ pub(crate) fn label(command: CommandId) -> &'static str {
         GrowPlan => "Grow the plan",
         ShrinkPlan => "Shrink the plan",
         ResetSplit => "Reset the split",
+        RotateSources => "Turn the lists",
+        RotatePlan => "Turn the plan",
         PrevWeek => "Previous week",
         NextWeek => "Next week",
         ThisWeek => "This week",
