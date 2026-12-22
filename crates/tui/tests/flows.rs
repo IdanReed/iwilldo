@@ -17,7 +17,7 @@ use support::Tui;
 fn sources_are_picked_from_the_tree_by_keys() {
     let mut t = Tui::open(&["Buy milk", "Water the plants @today", "Read +stash"], "");
     // The first move focuses today's plan column; h enters the sources.
-    t.to_sources();
+    t.enter_sources();
     // Up through the selected source's lists to its entries.
     t.focus_by("k", "Inbox");
     t.keys("enter");
@@ -71,7 +71,7 @@ fn the_plan_toggles_today_and_pages_weeks() {
 fn create_edit_complete_and_nature() {
     let mut t = Tui::open(&["First"], "");
     t.select(Source::Inbox);
-    t.to_sources();
+    t.enter_sources();
     t.focus_by("j", "First");
     t.keys("o");
     assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::NewTask));
@@ -118,7 +118,7 @@ fn create_edit_complete_and_nature() {
 fn checklist_items_from_the_keys() {
     let mut t = Tui::open(&["Pack"], "");
     t.select(Source::Inbox);
-    t.to_sources();
+    t.enter_sources();
     t.focus_by("j", "Pack");
     t.keys("c");
     assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::NewChecklistItem));
@@ -162,7 +162,7 @@ fn checklist_items_from_the_keys() {
 fn descriptions_are_edited_externally() {
     let mut t = Tui::open(&["Plan trip"], "");
     t.select(Source::Inbox);
-    t.to_sources();
+    t.enter_sources();
     t.focus_by("j", "Plan trip");
     t.editor_answer = Some("# Plan\n- book **flights**".into());
     t.keys("e");
@@ -217,7 +217,7 @@ fn today(t: &Tui) -> String {
 fn moves_by_keys() {
     let mut t = Tui::open(&["Alpha", "Bravo", "Charlie"], "");
     t.add_project("Errands");
-    t.to_sources();
+    t.enter_sources();
     t.focus("Alpha");
     t.keys("ctrl-j");
     assert_eq!(t.list_titles("Inbox"), ["Bravo", "Alpha", "Charlie"]);
@@ -271,7 +271,7 @@ fn moves_by_keys() {
     t.keys("r");
     assert_eq!(day_of(&t, "Alpha"), None);
     assert!(t.row("Alpha").is_some(), "still in the Inbox");
-    t.to_sources();
+    t.enter_sources();
     t.focus("Alpha");
     t.keys("shift-s");
     assert!(t.row("Alpha").unwrap().stashed || t.vm().toast.is_some());
@@ -307,7 +307,7 @@ fn moves_by_keys() {
 fn selection_clipboard_and_undo() {
     let mut t = Tui::open(&["One", "Two", "Three", "Four"], "");
     t.select(Source::Inbox);
-    t.to_sources();
+    t.enter_sources();
     t.focus("One");
     t.keys("shift-j");
     assert_eq!(t.vm().selection.label, "2 selected");
@@ -342,7 +342,7 @@ fn selection_clipboard_and_undo() {
 
     // Cut Two, paste after Four: it moves.
     t.keys("esc esc esc");
-    t.to_sources();
+    t.enter_sources();
     t.focus("Two");
     t.keys("ctrl-x");
     assert!(t.row("Two").unwrap().cut);
@@ -358,7 +358,7 @@ fn selection_clipboard_and_undo() {
 fn templates_convert_edit_and_convert_back() {
     let mut t = Tui::open(&["Water plants"], "");
     t.select(Source::Inbox);
-    t.to_sources();
+    t.enter_sources();
     t.focus_by("j", "Water plants");
     t.keys("shift-t");
     assert!(matches!(&t.vm().dialog, Some(DialogVm::Rule { .. })));
@@ -424,7 +424,7 @@ fn templates_convert_edit_and_convert_back() {
 fn the_rule_editor_shows_the_cores_error() {
     let mut t = Tui::open(&["Pay rent"], "");
     t.select(Source::Inbox);
-    t.to_sources();
+    t.enter_sources();
     t.focus_by("j", "Pay rent");
     t.keys("shift-t right right down down");
     // Monthly, on day 40.
@@ -446,7 +446,7 @@ fn projects_and_folders() {
     let mut t = Tui::open(&[], "");
     t.add_project("Home");
     t.add_project("Work");
-    t.to_sources();
+    t.enter_sources();
     t.focus_by("k", "Home");
     t.keys("o");
     assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::NewProject));
@@ -594,7 +594,7 @@ fn search_from_the_keys() {
 fn trash_list_restore_and_purge() {
     let mut t = Tui::open(&["Keep", "Toss"], "");
     t.select(Source::Inbox);
-    t.to_sources();
+    t.enter_sources();
     t.focus_by("j", "Toss");
     t.keys("ctrl-backspace");
     assert!(t.row("Toss").is_none());

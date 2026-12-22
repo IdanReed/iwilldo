@@ -286,7 +286,7 @@ fn settings_sharing_and_live_updates_against_the_server() {
     });
 
     // Assign it to bob (`@`, the member list), then Yours/All (`Y`).
-    tui.to_sources();
+    tui.enter_sources();
     for _ in 0..10 {
         if focused_title(tui.vm()).as_deref() == Some("From bob") {
             break;
@@ -333,7 +333,7 @@ fn settings_sharing_and_live_updates_against_the_server() {
     // A project whose default assignee is bob (the project form's member
     // list), set from the keys.
     tui.keys("esc esc esc");
-    tui.to_sources();
+    tui.enter_sources();
     for _ in 0..20 {
         if tui
             .vm()
@@ -450,7 +450,7 @@ impl Live {
     /// Into the sources pane by keys (`j` focuses today's plan column when
     /// nothing is focused, then `h` until there), whichever weekday today
     /// is.
-    fn to_sources(&mut self) {
+    fn enter_sources(&mut self) {
         let in_sources = |vm: &ViewModel| {
             vm.sources.entries.iter().any(|e| e.focused)
                 || vm

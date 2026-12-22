@@ -280,7 +280,7 @@ impl Tui {
     /// Into the sources pane by keys: `j` (with nothing focused, the first
     /// move focuses today's plan column), then `h` until there, whichever
     /// weekday today is.
-    pub fn to_sources(&mut self) {
+    pub fn enter_sources(&mut self) {
         if self.focused().is_none() {
             self.keys("j");
         }
@@ -319,7 +319,7 @@ impl Tui {
     /// back to the Inbox source with nothing focused.
     pub fn add_project(&mut self, name: &str) {
         self.keys("esc esc esc");
-        self.to_sources();
+        self.enter_sources();
         self.focus_by("k", "Inbox");
         self.keys("o");
         self.type_text(name);
