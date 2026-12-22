@@ -20,6 +20,7 @@ pub mod cli;
 pub mod config;
 pub mod http;
 pub mod jobs;
+mod limits;
 pub mod logging;
 pub mod mcp;
 pub mod rest;
@@ -142,6 +143,10 @@ pub struct AppState {
     pub(crate) config: Config,
     pub(crate) events: broadcast::Sender<EventHint>,
     pub(crate) shutdown: watch::Sender<bool>,
+    /// `None` when `IWILLDO_RATE_LIMIT=off`.
+    pub(crate) limiter: Option<limits::RateLimiter>,
+    /// Each user's open event streams.
+    pub(crate) streams: Arc<limits::Streams>,
 }
 
 pub type SharedState = Arc<AppState>;
@@ -227,6 +232,11 @@ impl AppState {
                 upkept_at: Mutex::new(HashMap::new()),
             }),
             verifier: Verifier::new(config.oidc.clone()),
+            limiter: config
+                .limits
+                .rate_limit
+                .map(|max| limits::RateLimiter::new(max, config.limits.rate_window)),
+            streams: limits::Streams::new(config.limits.max_event_streams),
             config,
             events,
             shutdown,
@@ -414,6 +424,18 @@ pub async fn authenticate(
     headers: &HeaderMap,
     accept: Accept,
 ) -> Result<Caller, ApiFailure> {
+    let caller = identify(state, headers, accept).await?;
+    // The caller's own rate limit (429 over it; review S1 #4).
+    limits::admit(state, &caller)?;
+    Ok(caller)
+}
+
+/// [`authenticate`] without the rate limit.
+async fn identify(
+    state: &AppState,
+    headers: &HeaderMap,
+    accept: Accept,
+) -> Result<Caller, ApiFailure> {
     let token = bearer_token(headers)?;
     if !auth::is_jwt(&token) {
         let hash = auth::token_hash(&token);
@@ -545,15 +567,24 @@ pub fn router(state: SharedState) -> Router {
     let limit = state.config.max_body_bytes;
     http::routes(state.clone())
         .nest("/api/mcp", mcp::router(state.clone()))
-        .nest("/api/v1", rest::router(state))
+        .nest("/api/v1", rest::router(state.clone()))
         .layer(DefaultBodyLimit::max(limit))
+        .layer(axum::middleware::from_fn_with_state(
+            state,
+            limits::middleware,
+        ))
 }
 
 /// B2's routes alone: health, sync, events and the management API, without
 /// MCP and the REST subset.
 pub fn api_router(state: SharedState) -> Router {
     let limit = state.config.max_body_bytes;
-    http::routes(state).layer(DefaultBodyLimit::max(limit))
+    http::routes(state.clone())
+        .layer(DefaultBodyLimit::max(limit))
+        .layer(axum::middleware::from_fn_with_state(
+            state,
+            limits::middleware,
+        ))
 }
 
 // ─────────────────────────────── running ───────────────────────────────

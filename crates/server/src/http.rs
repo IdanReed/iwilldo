@@ -339,6 +339,12 @@ async fn events(State(state): State<SharedState>, headers: HeaderMap) -> Answer<
         return Err(ApiFailure::unauthorized("not a user token").into());
     }
     let (user, identity) = authenticate_user(&state, &token).await?;
+    crate::limits::admit(&state, &Caller::User { user })?;
+    // At most `IWILLDO_MAX_EVENT_STREAMS` at once per user (review S1 #4).
+    let slot = match state.streams.open(user) {
+        Ok(slot) => slot,
+        Err(too_many) => return Ok(too_many),
+    };
     let leeway = state.config.oidc.leeway;
     let now_s = crate::system_ms() / 1000;
     let left = Duration::from_secs(identity.expires_at.saturating_sub(now_s).max(0) as u64);
@@ -349,6 +355,7 @@ async fn events(State(state): State<SharedState>, headers: HeaderMap) -> Answer<
         user,
         queue: heads(&state, user).await?.into(),
         state: state.clone(),
+        _slot: slot,
     };
     let keepalive = state.config.sse_keepalive;
     Ok(Sse::new(stream(listener))
@@ -363,6 +370,8 @@ struct Listener {
     user: UserId,
     queue: VecDeque<EventHint>,
     state: SharedState,
+    /// This stream's place among its user's; freed when the stream goes.
+    _slot: crate::limits::StreamSlot,
 }
 
 /// Each of `user`'s spaces at its current `seq`.
