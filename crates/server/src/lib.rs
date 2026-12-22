@@ -23,6 +23,7 @@ pub mod jobs;
 pub mod logging;
 pub mod mcp;
 pub mod rest;
+mod serve;
 pub mod space;
 
 use std::collections::HashMap;
@@ -678,14 +679,9 @@ pub async fn start_with(
     let addr = listener.local_addr()?;
     let state = Arc::new(AppState::new(config, store, options.clock)?);
     let app = (options.router)(state.clone());
-    let mut stop = state.shutdown.subscribe();
-    let server = tokio::spawn(async move {
-        axum::serve(listener, app)
-            .with_graceful_shutdown(async move {
-                stopped(&mut stop).await;
-            })
-            .await
-    });
+    let stop = state.shutdown.subscribe();
+    let limits = state.config.limits.clone();
+    let server = tokio::spawn(async move { serve::run(listener, app, &limits, stop).await });
     let jobs = tokio::spawn(jobs::run(state.clone()));
     Ok(Running {
         addr,

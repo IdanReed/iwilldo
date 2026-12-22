@@ -4348,6 +4348,9 @@ dependencies = [
  "clap",
  "futures-util",
  "getrandom 0.4.4",
+ "http-body",
+ "hyper",
+ "hyper-util",
  "iwilldo-dev-oidc",
  "iwilldo-domain",
  "iwilldo-migrate",
@@ -4361,6 +4364,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tower",
  "tracing",
  "tracing-subscriber",
 ]
