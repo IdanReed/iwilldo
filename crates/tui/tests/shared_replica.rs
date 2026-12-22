@@ -8,6 +8,7 @@
 //! TUI in a pseudo-terminal as A.
 
 use std::{
+    cell::RefCell,
     collections::BTreeSet,
     io::Write,
     path::Path,
@@ -199,12 +200,25 @@ fn concurrent_writers_lose_nothing() {
         writer.join().unwrap();
         expected.extend((0..A_WRITES).map(|i| format!("a-{round}-{i}")));
 
-        let seen = wait_for(&rx, all_b_done + DEADLINE, |vm| all_titles(vm) == expected);
-        let vm = a.view();
+        let last = RefCell::new(BTreeSet::new());
+        let seen = wait_for(&rx, all_b_done + DEADLINE, |vm| {
+            let mut last = last.borrow_mut();
+            *last = all_titles(vm);
+            *last == expected
+        });
         let seen = seen.unwrap_or_else(|| {
+            // Late or lost? It fails either way; the message says which.
+            let late = wait_for(&rx, all_b_done + 10 * DEADLINE, |vm| {
+                all_titles(vm) == expected
+            });
             panic!(
-                "round {round}: A's view did not converge within {DEADLINE:?}; missing {:?}",
-                expected.difference(&all_titles(&vm)).collect::<Vec<_>>(),
+                "round {round}: A's view did not converge within {DEADLINE:?}; missing then {:?}, \
+                 at last {:?}, converged after {:?}",
+                expected.difference(&last.borrow()).collect::<Vec<_>>(),
+                expected
+                    .difference(&all_titles(&a.view()))
+                    .collect::<Vec<_>>(),
+                late.map(|at| at - all_b_done),
             )
         });
         worst = worst.max(seen - all_b_done);
