@@ -8,8 +8,8 @@ mod support;
 
 use gpui::TestAppContext;
 use iwilldo_core::{
-    Event,
-    event::{DialogEvent, Source},
+    CommandId, Event,
+    event::{DialogEvent, PointerEvent, Source},
     view_model::{DialogVm, RowKind},
 };
 use iwilldo_desktop::Pane;
@@ -162,6 +162,77 @@ fn the_action_menu_by_click_and_by_keys(cx: &mut TestAppContext) {
     assert!(day(&h.vm(), &date(0)).contains(&"Vacuum".to_owned()));
 }
 
+/// The review's D3: a mouse path to the action menu. A right-click on a
+/// row focuses it and opens the core's menu for it; on a row of the
+/// selection, the selection's menu.
+#[gpui::test]
+fn a_right_click_opens_the_action_menu(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.click_row(Pane::Plan, "Prepare slides");
+    h.take_events();
+    h.right_click_row(Pane::Plan, "Vacuum");
+    let (vacuum, _) = h.row(Pane::Plan, "Vacuum");
+    assert_eq!(
+        h.events(),
+        [
+            debug(Event::Pointer(PointerEvent::Click {
+                row: vacuum,
+                modifiers: Default::default(),
+            })),
+            debug(Event::Command {
+                command: CommandId::ActionMenu
+            }),
+        ]
+    );
+    let Some(DialogVm::Choose { title, .. }) = dialog(&h) else {
+        panic!("the action menu");
+    };
+    assert_eq!(title, "Vacuum");
+    // Its entries run on the row it was opened for.
+    h.click_button("choice:Schedule today");
+    assert!(dialog(&h).is_none());
+    assert!(day(&h.vm(), &date(0)).contains(&"Vacuum".to_owned()));
+    // A row of the selection: the selection's menu, the selection kept.
+    h.click_row(Pane::Plan, "Call the plumber");
+    let (_, slides) = h.row(Pane::Plan, "Prepare slides");
+    h.click_with(slides.center(), gpui::Modifiers::control());
+    assert_eq!(h.vm().selection.count, 2);
+    h.take_events();
+    h.right_click_row(Pane::Plan, "Prepare slides");
+    assert_eq!(
+        h.events(),
+        [debug(Event::Command {
+            command: CommandId::ActionMenu
+        })]
+    );
+    let Some(DialogVm::Choose { title, .. }) = dialog(&h) else {
+        panic!("the selection's menu");
+    };
+    assert_ne!(title, "Prepare slides");
+    assert_eq!(h.vm().selection.count, 2);
+    h.keys("escape");
+    // The trash's rows report the same gesture (the core decides: today it
+    // keeps the trash to its own commands, so the rows' Restore and Delete
+    // forever buttons are the mouse path there).
+    h.keys("escape");
+    h.keys("g t");
+    h.take_events();
+    h.right_click_row(Pane::Overlay, "Old idea");
+    let (old, _) = h.row(Pane::Overlay, "Old idea");
+    assert_eq!(
+        h.events(),
+        [
+            debug(Event::Pointer(PointerEvent::Click {
+                row: old,
+                modifiers: Default::default(),
+            })),
+            debug(Event::Command {
+                command: CommandId::ActionMenu
+            }),
+        ]
+    );
+}
+
 #[gpui::test]
 fn assigning_in_a_shared_space(cx: &mut TestAppContext) {
     let mut h = Harness::shared(cx);
@@ -267,6 +338,51 @@ fn the_project_form_edits_a_project(cx: &mut TestAppContext) {
         .expect("renamed");
     assert_eq!(house.color.as_deref(), Some("blue"));
     assert_eq!(house.icon, "🏠");
+}
+
+/// docs/desktop.md's contract request 2, now `ChoiceVm.id`: a project's
+/// default assignee is any member, and unset is "Anyone" (review X3).
+#[gpui::test]
+fn the_project_form_picks_any_member(cx: &mut TestAppContext) {
+    let mut h = Harness::shared(cx);
+    let form = |h: &mut Harness| {
+        h.right_click_row(Pane::Sources, "Home");
+        h.click_button("choice:Edit project…");
+        match dialog(h) {
+            Some(DialogVm::Project { form, .. }) => form,
+            other => panic!("the project form: {other:?}"),
+        }
+    };
+    assert_eq!(form(&mut h).default_assignee, "");
+    assert!(h.has_button("project:assignee:Anyone"));
+    h.click_button("project:assignee:Noa");
+    h.click_button("dialog:ok");
+    assert!(dialog(&h).is_none(), "{:?}", dialog(&h));
+    let partner = iwilldo_core::testing::partner_id().to_string();
+    assert_eq!(form(&mut h).default_assignee, partner);
+    // Back to Anyone.
+    h.click_button("project:assignee:Anyone");
+    h.click_button("dialog:ok");
+    assert_eq!(form(&mut h).default_assignee, "");
+}
+
+/// The date picker shows the core's error for a typed date it couldn't
+/// read, and stays open.
+#[gpui::test]
+fn a_typed_date_that_does_not_read_shows_the_error(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.click_row(Pane::Plan, "Vacuum");
+    h.keys("s");
+    assert!(!h.has_button("date:error"));
+    set_field(&mut h, "date", "2026-13-01");
+    let at = h.input("date").center();
+    h.click(at);
+    h.keys("enter");
+    let Some(DialogVm::Date { error, .. }) = dialog(&h) else {
+        panic!("the date picker stays open: {:?}", dialog(&h));
+    };
+    assert!(error.is_some());
+    assert!(h.has_button("date:error"));
 }
 
 #[gpui::test]

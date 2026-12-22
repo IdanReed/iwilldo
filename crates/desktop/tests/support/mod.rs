@@ -276,6 +276,30 @@ impl Harness {
         self.settle();
     }
 
+    /// A right-button press and release at `at`.
+    pub fn right_click(&mut self, at: Point<Pixels>) {
+        let none = Modifiers::none();
+        self.cx.simulate_event(gpui::MouseDownEvent {
+            position: at,
+            button: MouseButton::Right,
+            modifiers: none,
+            click_count: 1,
+            first_mouse: false,
+        });
+        self.cx.simulate_event(gpui::MouseUpEvent {
+            position: at,
+            button: MouseButton::Right,
+            modifiers: none,
+            click_count: 1,
+        });
+        self.settle();
+    }
+
+    pub fn right_click_row(&mut self, pane: Pane, title: &str) {
+        let (_, bounds) = self.row(pane, title);
+        self.right_click(bounds.center());
+    }
+
     pub fn click_button(&mut self, name: &str) {
         let at = self.button(name).center();
         self.click(at);

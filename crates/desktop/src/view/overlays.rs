@@ -49,7 +49,18 @@ impl MainView {
                     accepts_drops: false,
                 };
                 let header = self.list_header("Search", note, cx);
-                self.render_list(Pane::Overlay, &list, Some(header), &[], Density::Full, cx)
+                // A readable measure: the chips stay near their titles on a
+                // wide window (review D21).
+                div()
+                    .max_w(px(760.))
+                    .child(self.render_list(
+                        Pane::Overlay,
+                        &list,
+                        Some(header),
+                        &[],
+                        Density::Full,
+                        cx,
+                    ))
                     .into_any_element()
             }
             OverlayVm::Trash { rows, note } => self.render_trash(rows, note, cx),
@@ -155,6 +166,8 @@ impl MainView {
                 let slot = self.push_row(index, &as_row);
                 let layout = Rc::clone(&self.layout);
                 let click = r.row.clone();
+                let menu = r.row.clone();
+                let menu_selected = r.selected;
                 let restore = r.row.clone();
                 let purge = r.row.clone();
                 div()
@@ -246,6 +259,14 @@ impl MainView {
                             },
                         }));
                     }))
+                    .on_mouse_down(
+                        gpui::MouseButton::Right,
+                        cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            window.focus(&this.panes_focus, cx);
+                            this.context_menu(&menu, menu_selected);
+                        }),
+                    )
                     .into_any_element()
             })
             .collect();
@@ -255,6 +276,7 @@ impl MainView {
             .flex()
             .flex_col()
             .gap(px(2.))
+            .max_w(px(760.))
             .child(
                 canvas(
                     move |bounds, _, _| {
@@ -457,8 +479,10 @@ impl MainView {
             .on_click(cx.listener(move |this, _, _, _| {
                 this.send(Event::Settings(event.clone()));
             }));
+        // Settings' destructive buttons ask first (a confirmation with a
+        // solid danger button), so here they are a calm red outline.
         let button = if danger {
-            button.danger()
+            button.danger().outline()
         } else {
             button.outline()
         };
@@ -594,25 +618,48 @@ impl MainView {
         self.section("Account", rows, cx)
     }
 
+    /// The profile's name and colour: the colour is a preset swatch (the
+    /// current one ringed) or a custom `#rrggbb` in the field beside them
+    /// (review D12).
     fn profile_section(&self, form: &SettingsForm, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
         let dark = self.vm.theme.dark;
+        let custom = !form.profile_color.read(cx).value().trim().is_empty();
         let swatches: Vec<AnyElement> = theme::PRESETS
             .iter()
             .map(|preset| {
                 let color = form.profile_color.clone();
                 let key = (*preset).to_owned();
+                let on = !custom && form.profile_preset.as_deref() == Some(*preset);
                 self.tracked(
                     false,
                     format!("settings:color:{preset}"),
                     div()
                         .id(SharedString::from(format!("swatch-{preset}")))
-                        .size(px(18.))
+                        .size(px(22.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
                         .rounded_full()
                         .cursor_pointer()
-                        .bg(theme::preset(preset, dark).unwrap_or(gpui::black()))
-                        .on_click(cx.listener(move |_, _, window, cx| {
-                            let key = key.clone();
-                            color.update(cx, |input, cx| input.set_value(key, window, cx));
+                        .border_2()
+                        .border_color(if on {
+                            theme.foreground
+                        } else {
+                            gpui::transparent_black()
+                        })
+                        .child(
+                            div()
+                                .size(px(14.))
+                                .rounded_full()
+                                .bg(theme::preset(preset, dark).unwrap_or(gpui::black())),
+                        )
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if let Some(settings) = &mut this.settings {
+                                settings.profile_preset = Some(key.clone());
+                            }
+                            color.update(cx, |input, cx| input.set_value("", window, cx));
+                            cx.notify();
                         })),
                 )
                 .into_any_element()
@@ -625,7 +672,6 @@ impl MainView {
                 .flex()
                 .gap_2()
                 .child(self.settings_field("profile_name", &form.profile_name))
-                .child(self.settings_field("profile_color", &form.profile_color))
                 .child(
                     self.tracked(
                         false,
@@ -636,7 +682,15 @@ impl MainView {
                             .label("Save")
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let name = name.read(cx).value().trim().to_owned();
-                                let color = color.read(cx).value().trim().to_owned();
+                                let typed = color.read(cx).value().trim().to_owned();
+                                let color = if typed.is_empty() {
+                                    this.settings
+                                        .as_ref()
+                                        .and_then(|s| s.profile_preset.clone())
+                                        .unwrap_or_default()
+                                } else {
+                                    typed
+                                };
                                 this.send(Event::Settings(SettingsEvent::SetProfile {
                                     name,
                                     color,
@@ -645,7 +699,22 @@ impl MainView {
                     ),
                 )
                 .into_any_element(),
-            div().flex().gap_2().children(swatches).into_any_element(),
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .children(swatches)
+                .child(
+                    self.tracked(
+                        true,
+                        "settings:profile_color",
+                        div()
+                            .w(px(110.))
+                            .ml_2()
+                            .child(Input::new(&form.profile_color).small()),
+                    ),
+                )
+                .into_any_element(),
         ];
         self.section("Your profile", rows, cx)
     }

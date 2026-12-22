@@ -171,6 +171,19 @@ fn done_tasks_fold_under_their_section(cx: &mut TestAppContext) {
     assert!(h.has_row(Pane::Sources, "Water the plants"), "unfolded");
 }
 
+/// docs/desktop.md's contract request 4, now `CommandId::ToggleDoneFold`:
+/// the keyboard folds a section's done tasks too (`D`, from the keymap).
+#[gpui::test]
+fn a_key_folds_the_focused_section_s_done_tasks(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.click_row(Pane::Sources, "Home");
+    h.click_row(Pane::Sources, "Vacuum");
+    h.keys("D");
+    assert!(!h.has_row(Pane::Sources, "Water the plants"), "folded");
+    h.keys("D");
+    assert!(h.has_row(Pane::Sources, "Water the plants"), "unfolded");
+}
+
 #[gpui::test]
 fn the_plan_moves_by_week_and_switches_to_today(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);
@@ -185,7 +198,7 @@ fn the_plan_moves_by_week_and_switches_to_today(cx: &mut TestAppContext) {
     h.keys(".");
     assert_eq!(h.vm().plan.title, "14 – 27 Dec 2026");
     // Today mode: one column, wider rows with whole chips.
-    h.click_button("plan-mode");
+    h.click_button("plan-mode:today");
     assert_eq!(h.vm().plan.mode, PlanMode::Today);
     let days = h
         .layout()
@@ -304,6 +317,71 @@ fn clicks_select_ranges_and_toggles_and_bulk_actions_apply(cx: &mut TestAppConte
     assert!(selected(&h.vm()).is_empty());
 }
 
+/// The review's D5: the detail sets the nature with a click (Must do, Nice
+/// to do, none), as `1`/`2`/`3` would.
+#[gpui::test]
+fn the_detail_sets_the_nature(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.click_row(Pane::Plan, "Vacuum");
+    h.keys("v");
+    let nature = |h: &Harness| h.vm().detail.map(|d| d.nature);
+    use iwilldo_core::view_model::NatureVm;
+    assert_eq!(nature(&h), Some(NatureVm::Unknown));
+    h.click_button("detail:nature:red");
+    assert_eq!(nature(&h), Some(NatureVm::Red));
+    h.click_button("detail:nature:green");
+    assert_eq!(nature(&h), Some(NatureVm::Green));
+    h.click_button("detail:nature:none");
+    assert_eq!(nature(&h), Some(NatureVm::Unknown));
+    assert_eq!(focused(&h.vm()).as_deref(), Some("Vacuum"));
+}
+
+/// The review's D6: "roll overdue to today" is one click, on the Overdue
+/// group's header.
+#[gpui::test]
+fn the_overdue_header_rolls_overdue_to_today(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    assert_eq!(source_titles(&h.vm(), "Overdue"), ["Fix the sink"]);
+    h.take_events();
+    h.click_button("roll-overdue");
+    assert_eq!(
+        h.events(),
+        [debug(Event::Command {
+            command: CommandId::RollOverdue
+        })]
+    );
+    assert!(source_titles(&h.vm(), "Overdue").is_empty());
+    assert!(day(&h.vm(), &support::seed::date(0)).contains(&"Fix the sink".to_owned()));
+    assert!(!h.has_button("roll-overdue"), "no overdue group, no button");
+}
+
+/// The review's D16: the plan's mode is a two-way switch, and the week
+/// navigation shows only in the two-week grid.
+#[gpui::test]
+fn the_plan_mode_is_a_switch_and_today_has_no_weeks(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    for name in [
+        "plan-mode:two-weeks",
+        "plan-mode:today",
+        "prev-week",
+        "this-week",
+        "next-week",
+    ] {
+        assert!(h.has_button(name), "{name}");
+    }
+    // The pressed half does nothing.
+    h.take_events();
+    h.click_button("plan-mode:two-weeks");
+    assert!(h.events().is_empty());
+    h.click_button("plan-mode:today");
+    assert_eq!(h.vm().plan.mode, PlanMode::Today);
+    for name in ["prev-week", "this-week", "next-week"] {
+        assert!(!h.has_button(name), "{name} in Today mode");
+    }
+    h.click_button("plan-mode:two-weeks");
+    assert_eq!(h.vm().plan.mode, PlanMode::TwoWeeks);
+}
+
 #[gpui::test]
 fn the_toast_offers_undo(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);
@@ -377,6 +455,52 @@ fn the_line_edits_titles_and_creates_tasks(cx: &mut TestAppContext) {
     }))));
 }
 
+/// The review's D4: the editor is the top line, so a new row's place is
+/// marked where it goes: a ghost row right below its anchor (`o`) or above
+/// it (`O`, `EditingVm.above`), once, in the pane the anchor is focused in.
+#[gpui::test]
+fn a_new_row_s_place_is_marked_where_it_goes(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    let ghosts = |h: &mut Harness| {
+        h.layout()
+            .buttons
+            .iter()
+            .filter(|b| b.name == "edit:ghost")
+            .map(|b| b.bounds)
+            .collect::<Vec<_>>()
+    };
+    assert!(ghosts(&mut h).is_empty());
+    h.click_row(Pane::Plan, "Call the plumber");
+    h.keys("o");
+    let ghost = ghosts(&mut h);
+    assert_eq!(ghost.len(), 1, "one mark, though the row shows twice");
+    let (_, anchor) = h.row(Pane::Plan, "Call the plumber");
+    let (_, next) = h.row(Pane::Plan, "Prepare slides");
+    assert!(
+        above(anchor, ghost[0]) && above(ghost[0], next),
+        "{ghost:?}"
+    );
+    assert!(ghost[0].top() - anchor.bottom() < gpui::px(4.));
+    h.keys("escape");
+    assert!(ghosts(&mut h).is_empty());
+    // `O`: above its anchor, and the task lands there.
+    h.click_row(Pane::Plan, "Prepare slides");
+    h.keys("O");
+    let ghost = ghosts(&mut h);
+    let (_, anchor) = h.row(Pane::Plan, "Prepare slides");
+    let (_, before) = h.row(Pane::Plan, "Call the plumber");
+    assert!(
+        above(before, ghost[0]) && above(ghost[0], anchor),
+        "{ghost:?}"
+    );
+    h.type_text("Water the ferns");
+    h.keys("enter");
+    assert_eq!(
+        day(&h.vm(), &support::seed::date(0)),
+        ["Call the plumber", "Water the ferns", "Prepare slides"]
+    );
+}
+
 #[gpui::test]
 fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);
@@ -390,6 +514,21 @@ fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
         panic!("a preview");
     };
     assert!(preview.iter().any(|l| l == "On: Tomorrow"), "{preview:?}");
+    // The review's D2: the preview hung under the panes, which covered
+    // it. It is on top: it lies over the sources pane, and a click on it
+    // doesn't reach the source entry under it.
+    let preview = h.button("capture-preview");
+    let (_, inbox) = h.row(Pane::Sources, "Inbox");
+    let over = gpui::point(inbox.center().x, inbox.center().y);
+    assert!(preview.contains(&over), "{preview:?} covers {inbox:?}");
+    h.take_events();
+    h.click(over);
+    assert_eq!(
+        h.events(),
+        Vec::<String>::new(),
+        "the click stays on the preview"
+    );
+    assert_ne!(h.vm().sources.selected, Source::Inbox);
     h.keys("enter");
     assert!(day(&h.vm(), &support::seed::date(1)).contains(&"Call mum".to_owned()));
 }
@@ -471,6 +610,40 @@ fn yours_and_all_and_member_chips_in_a_shared_space(cx: &mut TestAppContext) {
     assert!(today.contains(&"Prepare slides".to_owned()));
     h.keys("Y");
     assert!(!h.vm().space.unwrap().yours_only);
+}
+
+/// The review's D1: plan titles were cut to a few characters (chips on the
+/// same line, a fixed row height). In the two-week grid a title wraps over
+/// its column and the chips go on a line under it; elsewhere a row stays
+/// one line.
+#[gpui::test]
+fn plan_titles_wrap_and_their_chips_go_under_them(cx: &mut TestAppContext) {
+    let mut h = Harness::shared(cx);
+    let one_line = h.row(Pane::Sources, "Call the plumber").1.size.height;
+    assert_eq!(one_line, gpui::px(24.), "a sources row is one line");
+    let (_, plan) = h.row(Pane::Plan, "Call the plumber");
+    let column = h.day_column(0).bounds;
+    // The title over the column's width, the assignee chip under it.
+    assert!(plan.size.height > one_line, "{plan:?}");
+    assert!(
+        plan.size.width > column.size.width - gpui::px(16.),
+        "{plan:?} in {column:?}"
+    );
+    // The detail narrows the columns: the markers and chips then take a
+    // line of their own and the title the whole width under them.
+    h.click_row(Pane::Plan, "Prepare slides");
+    h.keys("v");
+    assert!(h.vm().layout.detail_visible);
+    let column = h.day_column(0).bounds;
+    assert!(column.size.width < gpui::px(130.), "{column:?}");
+    for title in ["Prepare slides", "Call the plumber"] {
+        let (_, row) = h.row(Pane::Plan, title);
+        assert!(row.size.height >= gpui::px(2. * 18.), "{title}: {row:?}");
+        assert!(
+            row.size.width > column.size.width - gpui::px(8.),
+            "{title}: {row:?} in {column:?}"
+        );
+    }
 }
 
 #[gpui::test]

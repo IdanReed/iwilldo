@@ -17,7 +17,8 @@
 #   nix run .#desktop-wayland-e2e
 #       the real app driven with real Wayland input (wayvnc's virtual pointer
 #       and keyboard, scripted with vncdotool): a source click, a drag onto
-#       today's column, typing a capture, a key binding, the quick-add popup
+#       today's column, typing a capture, a key binding, the quick-add popup,
+#       a right-click's action menu
 #   nix develop .#desktop
 #       the headless tools; IWILLDO_DESKTOP_BIN=target/debug/iwilldo-desktop
 #       makes the scripts above run a cargo-built binary instead
@@ -143,11 +144,14 @@ let
     export VK_DRIVER_FILES=${lavapipe} VK_ICD_FILENAMES=${lavapipe}
     export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 
+    # No pointer image in the captures (review D14): hidden at once until a
+    # (virtual) pointer moves.
     cat > "$work/sway.conf" <<'EOF'
     output HEADLESS-1 resolution 1280x800 scale 1 bg #000000 solid_color
     default_border none
     default_floating_border none
     xwayland disable
+    seat * hide_cursor 1
     EOF
     sway -c "$work/sway.conf" > "$work/sway.log" 2>&1 &
     sway_pid=$!
@@ -281,7 +285,20 @@ let
         mkdir -p "$out"
         ${sway}
 
-        # Lists for the two windows: `<name> <theme> <file>` per line.
+        # What the user had typed in the field when the core made the
+        # fixture (a view model holds only the editor's starting text;
+        # review D18): `text <typed>`, or `text` for an emptied field.
+        typed() {
+          case "$1" in
+            app__editing_error) echo " text" ;;
+            capture__preview) echo " text Call mum @tomorrow" ;;
+            dialog__capture) echo " text Buy paint @fri #home/month !r +stash #nowhere" ;;
+            *) echo "" ;;
+          esac
+        }
+
+        # Lists for the two windows: `<name> <theme> <file>[ <extra>]` per
+        # line.
         : > "$work/main.list"
         : > "$work/quick.list"
         for file in "$fixtures"/*.json; do
@@ -292,9 +309,21 @@ let
               capture__*) list="$work/quick.list" ;;
               *) list="$work/main.list" ;;
             esac
-            echo "$base.$theme $theme $file" >> "$list"
+            echo "$base.$theme $theme $file$(typed "$base")" >> "$list"
           done
         done
+        # Drags held in flight (review D13): the app's own list,
+        # `<scene> <fixture> <from> -> <to>/<top|bottom|middle|header>`
+        # (iwilldo_desktop::DRAG_SCENES), each shot as
+        # `<fixture>.<scene>.<theme>.png`.
+        "$desktop_bin" --drag-scenes > "$work/drags"
+        while read -r scene base spec; do
+          name="$base.$scene"
+          if [ -n "$only" ] && ! printf '%s\n' "$name" | grep -Eq -- "$only"; then continue; fi
+          for theme in light dark; do
+            echo "$name.$theme $theme $fixtures/$base.json drag $spec" >> "$work/main.list"
+          done
+        done < "$work/drags"
 
         taken=0
         # shoot <list> [--quick-add]: the app shows each fixture in turn and
@@ -544,9 +573,26 @@ let
       alive
       echo "PASS the quick-add popup captures, closes, and the window shows it"
       passed=$((passed + 1))
+
+      # 6. A right-click (button 3) on a row opens the core's action menu
+      #    for it; a click on an entry runs it on that row.
+      read -r rx ry < <(center "row plan alpha")
+      vnc move "$rx" "$ry" pause 0.1 click 3 pause 0.3
+      await_layout "button choice:Reset schedule"
+      alive
+      read -r mx my < <(center "button choice:Reset schedule")
+      vnc move "$mx" "$my" pause 0.1 click 1 pause 0.3
+      for _ in $(seq 50); do
+        if [ -z "$(field alpha 2)" ]; then break; fi
+        sleep 0.1
+      done
+      alive
+      [ -z "$(field alpha 2)" ] || fail "right-click: alpha is still on '$(field alpha 2)'"
+      echo "PASS a right-click opens the row's action menu, whose entry runs on it"
+      passed=$((passed + 1))
       kill "$vnc_pid" 2>/dev/null || true
 
-      echo "desktop-wayland-e2e: $passed/5 passed"
+      echo "desktop-wayland-e2e: $passed/6 passed"
     '';
   };
 

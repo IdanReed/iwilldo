@@ -10,7 +10,7 @@ use gpui::{
     div, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, IconName, Sizable,
+    ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
     text::TextView,
 };
@@ -100,12 +100,8 @@ impl MainView {
                         })),
                 ),
             )
-            .child(
-                div()
-                    .text_color(theme.muted_foreground)
-                    .text_size(px(11.))
-                    .child(self.vm.sync.label.clone()),
-            )
+            // The sync label ("Sign in to sync") is in the status bar; under
+            // the button it said the subtitle a third time (review D20).
             .into_any_element()
     }
 
@@ -123,7 +119,31 @@ impl MainView {
             .lists
             .iter()
             .map(|l| {
-                let header = self.list_header(&l.title, &l.subtitle, cx);
+                // The overdue group's one action: roll it all to today
+                // (PLAN §5 "roll overdue to today" as one action).
+                let action = (l.list == ListRef::Overdue).then(|| {
+                    let hint = self.config.keymap.hint(CommandId::RollOverdue);
+                    self.tracked(
+                        false,
+                        "roll-overdue",
+                        Button::new("cmd-roll-overdue")
+                            .outline()
+                            .xsmall()
+                            .label("Roll to today")
+                            .tooltip(if hint.is_empty() {
+                                "Roll overdue to today".to_owned()
+                            } else {
+                                format!("Roll overdue to today ({hint})")
+                            })
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                window.focus(&this.panes_focus, cx);
+                                this.command(CommandId::RollOverdue);
+                            })),
+                    )
+                    .flex_none()
+                    .into_any_element()
+                });
+                let header = self.list_header_with(&l.title, &l.subtitle, action, cx);
                 self.render_list(
                     Pane::Sources,
                     l,
@@ -177,17 +197,30 @@ impl MainView {
         subtitle: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.list_header_with(title, subtitle, None, cx)
+    }
+
+    /// A list's header: its title, its subtitle, and an optional button
+    /// after them.
+    pub(crate) fn list_header_with(
+        &self,
+        title: &str,
+        subtitle: &str,
+        action: Option<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme().clone();
         div()
             .flex()
             .items_baseline()
-            .justify_between()
             .gap_2()
             .px(px(6.))
             .pt_1()
             .h(ROW_HEIGHT)
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
                     .font_weight(FontWeight::SEMIBOLD)
                     .truncate()
                     .child(title.to_owned()),
@@ -199,6 +232,7 @@ impl MainView {
                     .text_color(theme.muted_foreground)
                     .child(subtitle.to_owned()),
             )
+            .children(action)
             .into_any_element()
     }
 
@@ -242,6 +276,7 @@ impl MainView {
             )
             .children(children)
             .when(hint_end, |d| d.child(drop_line(theme.primary)))
+            .children(self.tree_footer(&entries, cx))
             .on_drag_move(
                 cx.listener(move |this, event: &DragMoveEvent<DraggedRows>, _, cx| {
                     this.on_drag_move(index, event, cx);
@@ -251,6 +286,74 @@ impl MainView {
                 this.on_drop(index, drag, window.mouse_position(), cx);
             }))
             .into_any_element()
+    }
+
+    /// Under the tree: "+ New project" (the core's `NewBelow` on the Inbox
+    /// entry, which makes a top-level project, as `o` there does), and on a
+    /// first run a line saying there are none yet. Folders and the rest are
+    /// in each entry's menu (a right-click).
+    fn tree_footer(&self, entries: &[SourceEntryVm], cx: &mut Context<Self>) -> Option<AnyElement> {
+        let theme = cx.theme().clone();
+        let inbox = entries
+            .iter()
+            .find(|e| e.source == Some(Source::Inbox))?
+            .row
+            .clone();
+        let empty = !entries
+            .iter()
+            .any(|e| matches!(e.source, None | Some(Source::Project { .. })));
+        let button = self.tracked(
+            false,
+            "tree:new-project",
+            div()
+                .id("tree-new-project")
+                .h(ROW_HEIGHT)
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                // The icon and title line up with the entries' (a top-level
+                // entry: its padding, then a chevron's width).
+                .pl(px(4. + 14. + 6.))
+                .pr(px(6.))
+                .rounded(theme.radius)
+                .cursor_pointer()
+                .text_color(theme.muted_foreground)
+                .hover(|s| s.bg(theme.list_hover).text_color(theme.foreground))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(16.))
+                        .flex()
+                        .justify_center()
+                        .child(Icon::new(IconName::Plus).size(px(14.))),
+                )
+                .child("New project")
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    window.focus(&this.panes_focus, cx);
+                    this.send(Event::Pointer(PointerEvent::Run {
+                        row: inbox.clone(),
+                        command: CommandId::NewBelow,
+                    }));
+                })),
+        );
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .when(empty, |d| {
+                    d.child(
+                        div()
+                            .pl(px(4. + 14. + 6. + 16. + 6.))
+                            .pt_2()
+                            .pb_1()
+                            .text_size(px(11.))
+                            .text_color(theme.muted_foreground)
+                            .child("No projects yet"),
+                    )
+                })
+                .child(button)
+                .into_any_element(),
+        )
     }
 
     fn render_entry(
@@ -280,6 +383,15 @@ impl MainView {
             draggable: false,
         };
         let slot = self.push_row(list, &as_row);
+        let mark = self.edit_mark(&entry.row, entry.focused);
+        // A ghost lines its icon up with the entry's.
+        let indent = px(14. * entry.depth as f32 + 14. + 4.);
+        let editing = mark == Some(super::rows::EditMark::Editing);
+        let title = if editing {
+            self.typed(cx)
+        } else {
+            entry.title.clone()
+        };
         let hint = match &self.drag.hint {
             Some(DropAt::Row { row, edge }) if *row == entry.row => Some(*edge),
             _ => None,
@@ -287,7 +399,6 @@ impl MainView {
         // Tasks land on the entry as a whole; tree nodes go between rows.
         let target = hint.is_some() && self.drag.kind == Some(DragKind::Tasks);
         let line = hint.filter(|_| self.drag.kind == Some(DragKind::Tree));
-        let tree_node = matches!(entry.source, None | Some(Source::Project { .. }));
         let color = chip_color(entry.color.as_deref(), dark);
         let icon: AnyElement = match (&entry.source, entry.icon.as_str()) {
             (_, icon) if !icon.is_empty() => div()
@@ -333,6 +444,7 @@ impl MainView {
         let layout_row = Rc::clone(&self.layout);
         let layout_chevron = Rc::clone(&self.layout);
         let click_row = entry.row.clone();
+        let menu_row = entry.row.clone();
         let element = div()
             .id(sid(&["entry", &slot.to_string()]))
             .relative()
@@ -351,6 +463,10 @@ impl MainView {
                     .text_color(theme.sidebar_accent_foreground)
             })
             .when(entry.focused, |d| d.border_color(theme.list_active_border))
+            .when(editing, |d| {
+                d.bg(theme.primary.opacity(0.08))
+                    .border_color(theme.primary)
+            })
             .when(target, |d| {
                 d.bg(theme.drop_target).border_color(theme.drag_border)
             })
@@ -423,13 +539,7 @@ impl MainView {
                 None => div().flex_none().w(px(14.)).into_any_element(),
             })
             .child(icon)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(entry.title.clone()),
-            )
+            .child(div().flex_1().min_w_0().truncate().child(title))
             .when(!entry.overdue.is_empty(), |d| {
                 d.child(
                     div()
@@ -463,8 +573,18 @@ impl MainView {
                         toggle: m.control || m.platform,
                     },
                 }));
-            }));
-        let element = if tree_node {
+            }))
+            // The entry's menu (a project's or folder's: edit, new project,
+            // sub-project, folder, section, move, delete).
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    window.focus(&this.panes_focus, cx);
+                    this.context_menu(&menu_row, false);
+                }),
+            );
+        let element = if entry.draggable {
             let drag = self.dragged(&as_row, &entry.title);
             element
                 .on_drag(drag, |drag, _, _, cx| {
@@ -480,7 +600,13 @@ impl MainView {
             .when(line == Some(Edge::Top), |d| {
                 d.child(drop_line(theme.primary))
             })
+            .when(mark == Some(super::rows::EditMark::NewAbove), |d| {
+                d.child(self.ghost_row(indent, cx))
+            })
             .child(element)
+            .when(mark == Some(super::rows::EditMark::NewBelow), |d| {
+                d.child(self.ghost_row(indent, cx))
+            })
             .when(line == Some(Edge::Bottom), |d| {
                 d.child(drop_line(theme.primary))
             })
@@ -507,6 +633,43 @@ impl MainView {
     fn render_plan(&self, columns: super::rows::Density, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let plan = self.vm.plan.clone();
+        let two_weeks = plan.mode == PlanMode::TwoWeeks;
+        // The mode is a two-way switch with the current mode pressed; the
+        // week navigation only where there are weeks (review D16).
+        let hint = self.config.keymap.hint(CommandId::TogglePlanMode);
+        let segment = |name: &str, label: &str, on: bool, cx: &mut Context<Self>| {
+            self.tracked(
+                false,
+                format!("plan-mode:{name}"),
+                Button::new(SharedString::from(format!("plan-mode-{name}")))
+                    .ghost()
+                    .small()
+                    .selected(on)
+                    .label(label.to_owned())
+                    .tooltip(if hint.is_empty() {
+                        "Two weeks ⇄ Today".to_owned()
+                    } else {
+                        format!("Two weeks ⇄ Today ({hint})")
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        window.focus(&this.panes_focus, cx);
+                        if !on {
+                            this.command(CommandId::TogglePlanMode);
+                        }
+                    })),
+            )
+            .into_any_element()
+        };
+        let modes = div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .p(px(1.))
+            .rounded(theme.radius)
+            .border_1()
+            .border_color(theme.border)
+            .child(segment("two-weeks", "Two weeks", two_weeks, cx))
+            .child(segment("today", "Today", !two_weeks, cx));
         let header = div()
             .flex()
             .items_center()
@@ -522,42 +685,34 @@ impl MainView {
                     .mr_2()
                     .child(plan.title.clone()),
             )
-            .child(self.command_button(
-                "prev-week",
-                Some(IconName::ChevronLeft),
-                None,
-                CommandId::PrevWeek,
-                "Previous week",
-                cx,
-            ))
-            .child(self.command_button(
-                "this-week",
-                None,
-                Some("This week"),
-                CommandId::ThisWeek,
-                "This week",
-                cx,
-            ))
-            .child(self.command_button(
-                "next-week",
-                Some(IconName::ChevronRight),
-                None,
-                CommandId::NextWeek,
-                "Next week",
-                cx,
-            ))
+            .when(two_weeks, |d| {
+                d.child(self.command_button(
+                    "prev-week",
+                    Some(IconName::ChevronLeft),
+                    None,
+                    CommandId::PrevWeek,
+                    "Previous week",
+                    cx,
+                ))
+                .child(self.command_button(
+                    "this-week",
+                    None,
+                    Some("This week"),
+                    CommandId::ThisWeek,
+                    "This week",
+                    cx,
+                ))
+                .child(self.command_button(
+                    "next-week",
+                    Some(IconName::ChevronRight),
+                    None,
+                    CommandId::NextWeek,
+                    "Next week",
+                    cx,
+                ))
+            })
             .child(div().flex_1())
-            .child(self.command_button(
-                "plan-mode",
-                Some(IconName::LayoutDashboard),
-                Some(match plan.mode {
-                    PlanMode::TwoWeeks => "Two weeks",
-                    PlanMode::Today => "Today",
-                }),
-                CommandId::TogglePlanMode,
-                "Two weeks ⇄ Today",
-                cx,
-            ));
+            .child(modes);
         let body: AnyElement = match plan.mode {
             PlanMode::Today => {
                 let columns: Vec<AnyElement> = plan
@@ -721,6 +876,11 @@ impl MainView {
                     .into_any_element(),
             );
         }
+        // The nature, set with a click (review D5): a task's or template's
+        // three-way switch, the current one ringed.
+        if matches!(detail.kind, RowKind::Task | RowKind::Template) {
+            facts.push(self.nature_switch(&row, detail.nature, cx));
+        }
         let description: AnyElement = if detail.description.trim().is_empty() {
             div()
                 .text_color(theme.muted_foreground)
@@ -756,13 +916,17 @@ impl MainView {
                     this.on_detail_row(&edit_row, CommandId::EditDescription);
                 })),
         );
-        let checklist_header =
-            self.list_header(&detail.checklist.title, &detail.checklist.subtitle, cx);
+        // A checklist with no rows at all (not even the "No items" slot to
+        // add one) is read-only and empty, as an upcoming occurrence's:
+        // no heading over nothing (review D9).
+        let checklist_header = (!detail.checklist.rows.is_empty()
+            || !detail.checklist.done.is_empty())
+        .then(|| self.list_header(&detail.checklist.title, &detail.checklist.subtitle, cx));
         let start = self.lists_painted();
         let checklist = self.render_list(
             Pane::Detail,
             &detail.checklist,
-            Some(checklist_header),
+            checklist_header,
             &[],
             super::rows::Density::Full,
             cx,
@@ -779,7 +943,7 @@ impl MainView {
                     false,
                     format!("detail:{}", serde_name(command)),
                     Button::new(sid(&["detail-action", &serde_name(command)]))
-                        .ghost()
+                        .outline()
                         .xsmall()
                         .label(a.label.clone())
                         .tooltip(if hint.is_empty() {
@@ -894,6 +1058,87 @@ impl MainView {
         )
     }
 
+    /// Must do | Nice to do | none, as three dots (the current one ringed):
+    /// a click runs the nature command on the detail's row, as `1`/`2`/`3`.
+    fn nature_switch(
+        &self,
+        row: &iwilldo_core::event::RowRef,
+        current: iwilldo_core::view_model::NatureVm,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use iwilldo_core::view_model::NatureVm;
+        let theme = cx.theme().clone();
+        let dots: Vec<AnyElement> = [
+            (NatureVm::Red, "red", CommandId::NatureRed, "Must do"),
+            (
+                NatureVm::Green,
+                "green",
+                CommandId::NatureGreen,
+                "Nice to do",
+            ),
+            (
+                NatureVm::Unknown,
+                "none",
+                CommandId::NatureUnknown,
+                "Clear nature",
+            ),
+        ]
+        .into_iter()
+        .map(|(nature, name, command, label)| {
+            let on = nature == current;
+            let hint = self.config.keymap.hint(command);
+            let tip = if hint.is_empty() {
+                label.to_owned()
+            } else {
+                format!("{label} ({hint})")
+            };
+            let fill = self.nature_color(nature);
+            let row = row.clone();
+            self.tracked(
+                false,
+                format!("detail:nature:{name}"),
+                div()
+                    .id(SharedString::from(format!("detail-nature-{name}")))
+                    .size(px(18.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .border_2()
+                    .border_color(if on {
+                        theme.foreground
+                    } else {
+                        gpui::transparent_black()
+                    })
+                    .hover(|s| s.bg(theme.list_hover))
+                    .child(match fill {
+                        Some(c) => div().size(px(9.)).rounded_full().bg(c),
+                        None => div()
+                            .size(px(9.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(theme.muted_foreground),
+                    })
+                    .tooltip(move |window, cx| {
+                        gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        window.focus(&this.panes_focus, cx);
+                        this.on_detail_row(&row, command);
+                    })),
+            )
+            .into_any_element()
+        })
+        .collect();
+        div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .children(dots)
+            .into_any_element()
+    }
+
     /// A detail button: the detail's task is the row the command acts on
     /// (a click on it, then the command, as with the keyboard).
     fn on_detail_row(&self, row: &iwilldo_core::event::RowRef, command: CommandId) {
@@ -916,6 +1161,30 @@ impl MainView {
         tooltip: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.toggle_button(
+            name,
+            icon.map(Icon::new),
+            label,
+            command,
+            tooltip,
+            false,
+            cx,
+        )
+    }
+
+    /// A toolbar button that runs a core command, drawn pressed (`on`)
+    /// when what it toggles is on (a pane shown, zen, the plan's mode).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn toggle_button(
+        &self,
+        name: &str,
+        icon: Option<Icon>,
+        label: Option<&str>,
+        command: CommandId,
+        tooltip: &str,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let hint = self.config.keymap.hint(command);
         let tooltip = if hint.is_empty() {
             tooltip.to_owned()
@@ -925,6 +1194,7 @@ impl MainView {
         let mut button = Button::new(SharedString::from(format!("cmd-{name}")))
             .ghost()
             .small()
+            .selected(on)
             .tooltip(tooltip)
             .on_click(cx.listener(move |this, _, window, cx| {
                 window.focus(&this.panes_focus, cx);

@@ -5,19 +5,18 @@
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, deferred, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, IconName, Sizable,
-    button::{Button, ButtonVariants},
-    input::Input,
+    ActiveTheme, Disableable, Icon, IconName, Sizable, button::Button, input::Input,
 };
 use iwilldo_core::{
     CommandId,
-    view_model::{DialogVm, EditKind, SyncState},
+    view_model::{DialogVm, EditKind, OverlayVm, Phase, RowKind, SyncState},
 };
 
 use super::{LineMode, MainView};
+use crate::icons;
 
 impl MainView {
     pub(crate) fn render_top_bar(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -32,6 +31,9 @@ impl MainView {
             LineMode::Search => (IconName::Search, None),
             LineMode::Editor(kind, _) => (IconName::Plus, Some(editor_label(*kind))),
         };
+        // Where a new row goes, echoed after the label (its ghost is drawn
+        // there too): "after “Call the plumber”", "in Tue 15".
+        let target = self.edit_target();
         let error = vm.editing.as_ref().and_then(|e| e.error.clone());
         let preview = match &vm.dialog {
             Some(DialogVm::Capture { preview }) => Some(preview.clone()),
@@ -48,13 +50,25 @@ impl MainView {
                 d.child(
                     div()
                         .flex_none()
+                        .flex()
+                        .items_baseline()
+                        .whitespace_nowrap()
                         .px_2()
                         .py(px(2.))
                         .rounded(theme.radius)
                         .bg(theme.secondary)
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(label),
+                        .child(label)
+                        .when_some(target, |d, target| {
+                            d.child(
+                                div()
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(theme.muted_foreground)
+                                    .ml_1()
+                                    .child(format!("· {target}")),
+                            )
+                        }),
                 )
             })
             .child(
@@ -80,23 +94,43 @@ impl MainView {
                 )
             })
             .when_some(preview, |d, preview| {
+                // Painted after everything else (the panes come later in
+                // the tree and would cover it), on an opaque surface that
+                // takes the pointer.
+                let mut lines = preview.into_iter();
+                let first = lines.next();
                 d.child(
-                    div()
+                    deferred(
+                        self.tracked(
+                            false,
+                            "capture-preview",
+                            div()
+                                .id("capture-preview")
+                                .occlude()
+                                .w(px(460.))
+                                .p_2()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .bg(theme.popover)
+                                .text_color(theme.popover_foreground)
+                                .border_1()
+                                .border_color(theme.border)
+                                .rounded(theme.radius_lg)
+                                .shadow_md()
+                                .children(
+                                    first.map(|l| div().font_weight(FontWeight::SEMIBOLD).child(l)),
+                                )
+                                .children(
+                                    lines
+                                        .map(|l| div().text_color(theme.muted_foreground).child(l)),
+                                ),
+                        )
                         .absolute()
                         .top(px(32.))
-                        .left_0()
-                        .w(px(420.))
-                        .p_2()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .bg(theme.popover)
-                        .text_color(theme.popover_foreground)
-                        .border_1()
-                        .border_color(theme.border)
-                        .rounded(theme.radius_lg)
-                        .shadow_md()
-                        .children(preview.into_iter().map(|line| div().child(line))),
+                        .left_0(),
+                    )
+                    .with_priority(1),
                 )
             });
         let shared = vm.space.as_ref().is_some_and(|s| s.shared);
@@ -132,32 +166,33 @@ impl MainView {
             .child(div().w(px(8.)))
             .child(line)
             .child(div().w(px(8.)))
-            .child(self.command_button(
+            // The pane toggles are drawn pressed while what they toggle is
+            // on (review D15).
+            .child(self.toggle_button(
                 "toggle-sources",
-                Some(IconName::PanelLeft),
+                Some(Icon::new(IconName::PanelLeft)),
                 None,
                 CommandId::ToggleSources,
                 "Sources pane",
+                vm.layout.sources_visible && !vm.layout.zen,
                 cx,
             ))
-            .child(self.command_button(
+            .child(self.toggle_button(
                 "toggle-detail",
-                Some(IconName::PanelRight),
+                Some(Icon::new(IconName::PanelRight)),
                 None,
                 CommandId::ToggleDetail,
                 "Detail pane",
+                vm.layout.detail_visible && !vm.layout.zen,
                 cx,
             ))
-            .child(self.command_button(
+            .child(self.toggle_button(
                 "zen",
-                Some(if vm.layout.zen {
-                    IconName::Minimize
-                } else {
-                    IconName::Maximize
-                }),
+                Some(Icon::new(IconName::Maximize)),
                 None,
                 CommandId::ToggleZen,
                 "Zen",
+                vm.layout.zen,
                 cx,
             ))
             .child(self.command_button(
@@ -184,28 +219,31 @@ impl MainView {
                 "Redo",
                 cx,
             ))
-            .child(self.command_button(
+            .child(self.toggle_button(
                 "trash",
-                Some(IconName::Delete),
+                Some(icons::named(icons::TRASH)),
                 None,
                 CommandId::OpenTrash,
                 "Trash",
+                matches!(vm.overlay, Some(OverlayVm::Trash { .. })),
                 cx,
             ))
-            .child(self.command_button(
+            .child(self.toggle_button(
                 "settings",
-                Some(IconName::Settings),
+                Some(Icon::new(IconName::Settings)),
                 None,
                 CommandId::OpenSettings,
                 "Settings",
+                matches!(vm.overlay, Some(OverlayVm::Settings(_))),
                 cx,
             ))
-            .child(self.command_button(
+            .child(self.toggle_button(
                 "help",
-                Some(IconName::Info),
+                Some(icons::named(icons::KEYBOARD)),
                 None,
                 CommandId::Help,
                 "Keys",
+                matches!(vm.overlay, Some(OverlayVm::Help { .. })),
                 cx,
             ))
             .into_any_element()
@@ -229,7 +267,7 @@ impl MainView {
                             "bulk-{}",
                             super::panes::serde_name(command)
                         )))
-                        .ghost()
+                        .outline()
                         .xsmall()
                         .label(a.label.clone())
                         .tooltip(if hint.is_empty() {
@@ -276,11 +314,14 @@ impl MainView {
                     cx,
                 ))
         });
+        // No state icon until the replica has loaded: "synced" next to
+        // "Starting…" says something untrue (review D19).
         let sync_icon = match vm.sync.state {
-            SyncState::Idle => IconName::CircleCheck,
-            SyncState::Syncing => IconName::RefreshCw,
-            SyncState::Offline | SyncState::SignedOut => IconName::CircleX,
-            SyncState::Error => IconName::TriangleAlert,
+            _ if vm.phase == Phase::Loading => None,
+            SyncState::Idle => Some(IconName::CircleCheck),
+            SyncState::Syncing => Some(IconName::RefreshCw),
+            SyncState::Offline | SyncState::SignedOut => Some(IconName::CircleX),
+            SyncState::Error => Some(IconName::TriangleAlert),
         };
         let sync_color = match vm.sync.state {
             SyncState::Error => theme.danger,
@@ -335,7 +376,7 @@ impl MainView {
                     .items_center()
                     .gap_1()
                     .text_color(sync_color)
-                    .child(Icon::new(sync_icon).size(px(12.)))
+                    .children(sync_icon.map(|i| Icon::new(i).size(px(12.))))
                     .child(vm.sync.label.clone()),
             )
             .when_some(vm.selection.clipboard.clone(), |d, c| d.child(c))
@@ -360,7 +401,57 @@ impl MainView {
     }
 }
 
-fn editor_label(kind: EditKind) -> &'static str {
+impl MainView {
+    /// A new row's place in words, from the editor's anchor row: "after
+    /// “Call the plumber”" (or before, `EditingVm.above`), or "in Tue 15"
+    /// for an empty list's slot.
+    fn edit_target(&self) -> Option<String> {
+        let editing = self.vm.editing.as_ref()?;
+        if !matches!(
+            editing.kind,
+            EditKind::NewTask
+                | EditKind::NewChecklistItem
+                | EditKind::NewProject
+                | EditKind::NewFolder
+                | EditKind::NewSection
+        ) {
+            return None;
+        }
+        let vm = &self.vm;
+        let lists = vm
+            .sources
+            .lists
+            .iter()
+            .chain(vm.plan.days.iter().map(|d| &d.list))
+            .chain(vm.detail.iter().map(|d| &d.checklist));
+        for list in lists {
+            if let Some(row) = list
+                .rows
+                .iter()
+                .chain(&list.done)
+                .find(|r| r.row == editing.row)
+            {
+                return Some(if row.kind == RowKind::Placeholder {
+                    format!("in {}", list.title)
+                } else {
+                    side(editing.above, &row.title)
+                });
+            }
+        }
+        vm.sources
+            .entries
+            .iter()
+            .find(|e| e.row == editing.row)
+            .map(|e| side(editing.above, &e.title))
+    }
+}
+
+fn side(above: bool, title: &str) -> String {
+    let (text, _) = crate::markdown::inline(title);
+    format!("{} “{text}”", if above { "before" } else { "after" })
+}
+
+pub(crate) fn editor_label(kind: EditKind) -> &'static str {
     match kind {
         EditKind::Title => "Rename",
         EditKind::Description => "Description",

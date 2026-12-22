@@ -277,6 +277,52 @@ fn debug_builds_set_the_server_and_issuer(cx: &mut TestAppContext) {
     assert_eq!(settings(&h).server_url, "http://127.0.0.1:8080");
 }
 
+/// The review's D12: the profile colour is a preset swatch (the current one
+/// ringed, the field empty) or a custom `#rrggbb` typed in the field.
+#[gpui::test]
+fn the_profile_colour_is_a_swatch_or_a_hex(cx: &mut TestAppContext) {
+    let vm = support::fixture::load("overlay__settings");
+    let Some(OverlayVm::Settings(settings)) = &vm.overlay else {
+        panic!("the settings fixture");
+    };
+    assert!(matches!(
+        &settings.account,
+        AccountVm::SignedIn { color: Some(c), .. } if c == "blue"
+    ));
+    let mut f = FixtureView::open(cx, vm);
+    let field = f
+        .view
+        .read_with(&f.cx, |v, _| v.settings_input("profile_color"))
+        .expect("the colour field");
+    let text = |f: &mut FixtureView| field.read_with(&f.cx, |s, _| s.value().to_string());
+    assert_eq!(text(&mut f), "", "a preset isn't typed in the field");
+    let save = |f: &mut FixtureView| {
+        f.click_button("settings:save-profile");
+        f.events()
+    };
+    let profile = |color: &str| {
+        debug(Event::Settings(SettingsEvent::SetProfile {
+            name: "Idan".into(),
+            color: color.into(),
+        }))
+    };
+    // The current preset is kept.
+    assert_eq!(save(&mut f), [profile("blue")]);
+    // Another swatch.
+    f.click_button("settings:color:teal");
+    assert_eq!(save(&mut f), [profile("teal")]);
+    // A typed colour wins over the swatch.
+    field.update_in(&mut f.cx, |s, window, cx| {
+        s.set_value("#123456", window, cx)
+    });
+    f.settle();
+    assert_eq!(save(&mut f), [profile("#123456")]);
+    // A swatch clears the field.
+    f.click_button("settings:color:pink");
+    assert_eq!(text(&mut f), "");
+    assert_eq!(save(&mut f), [profile("pink")]);
+}
+
 #[gpui::test]
 fn a_new_token_is_shown_once_with_copy(cx: &mut TestAppContext) {
     let mut vm = support::fixture::load("overlay__settings");

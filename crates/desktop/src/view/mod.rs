@@ -178,7 +178,10 @@ pub(crate) struct SettingsForm {
     pub(crate) new_space: Entity<InputState>,
     pub(crate) invite: Entity<InputState>,
     pub(crate) profile_name: Entity<InputState>,
+    /// A custom profile colour (`#rrggbb`); empty when a preset is picked.
     pub(crate) profile_color: Entity<InputState>,
+    /// The picked preset swatch (`blue`), when the field is empty.
+    pub(crate) profile_preset: Option<String>,
     pub(crate) token_name: Entity<InputState>,
 }
 
@@ -208,6 +211,11 @@ pub struct MainView {
     /// The core moved the focus: bring it into view after the next paint.
     reveal_focus: bool,
     pub(crate) drag: DragState,
+    /// The open editor's row is focused in some pane (its mark goes on
+    /// that copy; else on the first copy painted).
+    pub(crate) edit_anchor_focused: bool,
+    /// This frame painted the open editor's mark already.
+    pub(crate) edit_mark_drawn: std::cell::Cell<bool>,
     pub(crate) notices: Vec<String>,
     /// Where to report the painted layout once the loaded panes are on
     /// screen.
@@ -288,6 +296,8 @@ impl MainView {
             scrolls: Rc::default(),
             reveal_focus: false,
             drag: DragState::default(),
+            edit_anchor_focused: false,
+            edit_mark_drawn: std::cell::Cell::new(false),
             notices,
             ready_file: None,
             layout_written: Rc::default(),
@@ -488,6 +498,11 @@ impl MainView {
             self.reveal_focus = true;
         }
         self.vm = vm;
+        self.edit_anchor_focused = self
+            .vm
+            .editing
+            .as_ref()
+            .is_some_and(|e| rows::focused_anywhere(&self.vm, &e.row));
         let signature = self.focus_signature();
         if line_changed || signature != self.focus_signature {
             self.focus_signature = signature;
@@ -733,6 +748,13 @@ impl MainView {
             }
             _ => (String::new(), String::new()),
         };
+        // A preset shows as its ringed swatch; the field holds only a
+        // custom `#rrggbb` (review D12).
+        let (profile_preset, custom) = if theme::PRESETS.contains(&color.as_str()) {
+            (Some(color), String::new())
+        } else {
+            (None, color)
+        };
         let space = settings
             .space
             .as_ref()
@@ -750,7 +772,8 @@ impl MainView {
             new_space: self.field("", "New space name", window, cx),
             invite: self.field("", "Authentik username", window, cx),
             profile_name: self.field(&name, "Your name", window, cx),
-            profile_color: self.field(&color, "Colour (preset or #rrggbb)", window, cx),
+            profile_color: self.field(&custom, "#rrggbb", window, cx),
+            profile_preset,
             token_name: self.field("", "Token name (e.g. Claude Code)", window, cx),
         }
     }
@@ -791,7 +814,9 @@ impl MainView {
             LineMode::Editor(EditKind::Capture, _) => {
                 self.send(Event::Dialog(DialogEvent::Filter { text }));
             }
-            LineMode::Editor(..) | LineMode::Capture => {}
+            // The editor's mark at its row shows what is typed.
+            LineMode::Editor(..) => cx.notify(),
+            LineMode::Capture => {}
         }
     }
 
@@ -1047,6 +1072,7 @@ impl Render for MainView {
         self.reveal_focused(window);
         // Rebuilt by this render's elements.
         *self.layout.borrow_mut() = Layout::default();
+        self.edit_mark_drawn.set(false);
         let theme = cx.theme().clone();
         let body = self.render_body(window, cx);
         let top = self.render_top_bar(cx);

@@ -151,7 +151,27 @@ const ICONS: &[(&str, &str)] = &[
         "icons/triangle-alert.svg",
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>"#,
     ),
+    // Lucide icons outside gpui-component's `IconName` (drawn with
+    // `Icon::empty().path(..)`, see [`TRASH`] and [`KEYBOARD`]).
+    (
+        TRASH,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>"#,
+    ),
+    (
+        KEYBOARD,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ><path d="M10 8h.01" /><path d="M12 12h.01" /><path d="M14 8h.01" /><path d="M16 12h.01" /><path d="M18 8h.01" /><path d="M6 8h.01" /><path d="M7 16h10" /><path d="M8 12h.01" /><rect width="20" height="16" x="2" y="4" rx="2" /></svg>"#,
+    ),
 ];
+
+/// A trash can (the toolbar's Trash; `IconName::Delete` is a delete key).
+pub const TRASH: &str = "icons/trash.svg";
+/// A keyboard (the toolbar's keys and help).
+pub const KEYBOARD: &str = "icons/keyboard.svg";
+
+/// An icon by its path here (one of the consts above).
+pub fn named(path: &'static str) -> gpui_component::Icon {
+    gpui_component::Icon::empty().path(path)
+}
 
 /// The asset source the app registers.
 pub struct Icons;
@@ -218,6 +238,10 @@ mod tests {
         ] {
             let path = icon.path();
             let svg = Icons.load(&path).unwrap().expect("served");
+            assert!(svg.starts_with(b"<svg"), "{path}");
+        }
+        for path in [TRASH, KEYBOARD] {
+            let svg = Icons.load(path).unwrap().expect("served");
             assert!(svg.starts_with(b"<svg"), "{path}");
         }
         assert_eq!(Icons.load("icons/nope.svg").unwrap(), None);
