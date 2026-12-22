@@ -60,6 +60,8 @@ impl MainView {
             stash: self.vm.sources.stash.is_some(),
             lists: self.vm.sources.lists.len(),
             tree_percent: f32::from(self.config.layout.sources_width),
+            tree_sized: self.config.layout.sources_width
+                != iwilldo_config::Layout::default().sources_width,
             split: layout.split,
             share: self
                 .divider

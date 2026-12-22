@@ -218,6 +218,8 @@ pub struct MainView {
     scrolls: Rc<RefCell<HashMap<String, ScrollHandle>>>,
     /// The core moved the focus: bring it into view after the next paint.
     reveal_focus: bool,
+    /// A reveal waits for the next frame.
+    revealing: Rc<Cell<bool>>,
     pub(crate) drag: DragState,
     /// The divider while it is dragged.
     pub(crate) divider: Option<split::Divider>,
@@ -242,6 +244,8 @@ pub struct MainView {
     pub(crate) marks: Marks,
     /// Screenshot runs: no caret blink.
     steady: bool,
+    /// `config.toml`'s start layout has been asked for.
+    started: bool,
     /// The next view model starts from scratch (fixture mode).
     fresh: bool,
     focus_signature: String,
@@ -309,6 +313,7 @@ impl MainView {
             layout: Rc::default(),
             scrolls: Rc::default(),
             reveal_focus: false,
+            revealing: Rc::default(),
             drag: DragState::default(),
             divider: None,
             split_bounds: Rc::default(),
@@ -324,6 +329,7 @@ impl MainView {
             applied_dark: None,
             marks,
             steady: false,
+            started: false,
             fresh: false,
             focus_signature: String::new(),
             form_subscriptions: Vec::new(),
@@ -518,6 +524,10 @@ impl MainView {
             self.reveal_focus = true;
         }
         self.vm = vm;
+        if !self.started && self.vm.phase == Phase::Ready && self.vm.space.is_some() {
+            self.started = true;
+            self.start_layout();
+        }
         self.edit_anchor_focused = self
             .vm
             .editing
@@ -527,6 +537,28 @@ impl MainView {
         if line_changed || signature != self.focus_signature {
             self.focus_signature = signature;
             self.focus_for_state(window, cx);
+        }
+    }
+
+    /// `[layout]`'s start panes, plan mode and split, sent to the core as
+    /// what a user would do.
+    fn start_layout(&self) {
+        let start = &self.config.layout;
+        let now = &self.vm.layout;
+        if start
+            .sources
+            .is_some_and(|open| open != now.sources_visible)
+        {
+            self.command(CommandId::ToggleSources);
+        }
+        if start.detail.is_some_and(|open| open != now.detail_visible) {
+            self.command(CommandId::ToggleDetail);
+        }
+        if let Some(mode) = start.plan.filter(|m| *m != self.vm.plan.mode) {
+            self.send(Event::Nav(NavEvent::SetPlanMode { mode }));
+        }
+        if let Some(split) = start.split.filter(|s| *s != now.split) {
+            self.send(Event::Nav(NavEvent::SetSplit { split }));
         }
     }
 
@@ -1020,9 +1052,15 @@ impl MainView {
         if !std::mem::take(&mut self.reveal_focus) {
             return;
         }
+        // Two in one frame would both scroll by the same painted distance.
+        if self.revealing.replace(true) {
+            return;
+        }
+        let revealing = Rc::clone(&self.revealing);
         let layout = Rc::clone(&self.layout);
         let scrolls = Rc::clone(&self.scrolls);
         window.on_next_frame(move |window, _| {
+            revealing.set(false);
             let target = {
                 let layout = layout.borrow();
                 layout.lists.iter().find_map(|list| {

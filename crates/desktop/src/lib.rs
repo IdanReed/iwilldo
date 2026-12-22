@@ -100,22 +100,33 @@ impl Shot {
 }
 
 /// The screenshot set's drags held in flight (review D13), as `(scene,
-/// fixture, spec)`: the insertion line between two day rows, a task over a
-/// tree entry (the whole entry lights up), a tree node between entries, a
-/// section header that takes drops, and the Overdue header, which doesn't
-/// (no indicator; the core still decides). `desktop-shots` renders each as
+/// fixture, spec)`: a project's task onto a day (the insertion line between
+/// two of its rows), onto the empty part of a week's day and of a month's
+/// cell, a task over a tree entry (the whole entry lights up), a tree node
+/// between entries, a section header that takes drops, and the Overdue
+/// header, which doesn't (no indicator; the core still decides). `desktop-shots` renders each as
 /// `<fixture>.<scene>.<theme>.png` (`iwilldo-desktop --drag-scenes` lists
 /// them); `tests/fixtures.rs` checks what each one hovers.
 pub const DRAG_SCENES: &[(&str, &str, &str)] = &[
     (
         "drag-day",
-        "app__loaded",
-        "plan/Review PR #42 -> plan/Vacuum/bottom",
+        "app__plan_week",
+        "sources/Paint the fence -> plan/Call the plumber/bottom",
+    ),
+    (
+        "drag-day-empty",
+        "app__plan_two_weeks",
+        "sources/Paint the fence -> plan/Review PR #42/end",
+    ),
+    (
+        "drag-month",
+        "app__plan_month",
+        "sources/Paint the fence -> plan/Review PR #42/end",
     ),
     (
         "drag-entry",
         "app__loaded",
-        "plan/Vacuum -> sources/Work/middle",
+        "plan/Prepare slides -> sources/Work/middle",
     ),
     (
         "drag-tree",
@@ -125,12 +136,12 @@ pub const DRAG_SCENES: &[(&str, &str, &str)] = &[
     (
         "drag-header",
         "app__project",
-        "plan/Review PR #42 -> sources/Paint the fence/header",
+        "sources/Vacuum -> sources/Paint the fence/header",
     ),
     (
         "drag-refused",
         "app__loaded",
-        "plan/Vacuum -> sources/Fix the sink/header",
+        "plan/Prepare slides -> plan/Fix the sink/header",
     ),
 ];
 
@@ -145,11 +156,13 @@ pub enum DragOver {
     Middle,
     /// The header of the list the row is in.
     Header,
+    /// The empty part of the list the row is in, below its rows.
+    End,
 }
 
 /// A drag in flight for a screenshot: press on one painted row, move onto
 /// another, hold. `<pane>/<title> -> <pane>/<title>/<top|bottom|middle|
-/// header>`, e.g. `plan/Review PR #42 -> plan/Vacuum/bottom`.
+/// header|end>`, e.g. `plan/Review PR #42 -> plan/Vacuum/bottom`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DragSpec {
     pub from: (Pane, String),
@@ -181,6 +194,7 @@ impl DragSpec {
             "bottom" => DragOver::Bottom,
             "middle" => DragOver::Middle,
             "header" => DragOver::Header,
+            "end" => DragOver::End,
             _ => return Err(bad()),
         };
         Ok(DragSpec {
@@ -198,17 +212,17 @@ impl DragSpec {
         let from = layout.row(self.from.0, &self.from.1)?.bounds.center();
         let row = layout.row(self.to.0, &self.to.1)?;
         let b = row.bounds;
+        let list = layout
+            .lists
+            .iter()
+            .find(|l| l.pane == self.to.0 && l.rows.iter().any(|r| r.row == row.row))?
+            .bounds;
         let to = match self.over {
             DragOver::Top => gpui::point(b.center().x, b.top() + px(4.)),
             DragOver::Bottom => gpui::point(b.center().x, b.bottom() - px(4.)),
             DragOver::Middle => b.center(),
-            DragOver::Header => {
-                let list = layout
-                    .lists
-                    .iter()
-                    .find(|l| l.pane == self.to.0 && l.rows.iter().any(|r| r.row == row.row))?;
-                gpui::point(b.center().x, list.bounds.top() + px(14.))
-            }
+            DragOver::Header => gpui::point(b.center().x, list.top() + px(12.)),
+            DragOver::End => gpui::point(b.center().x, list.bottom() - px(8.)),
         };
         Some((from, to))
     }

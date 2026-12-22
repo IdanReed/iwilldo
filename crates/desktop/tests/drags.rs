@@ -9,7 +9,7 @@ mod support;
 use gpui::{Modifiers, TestAppContext, point, px};
 use iwilldo_core::{
     Event,
-    event::{DropAt, Edge, ItemRef, ListRef, PointerEvent, RowRef, Source},
+    event::{DropAt, Edge, ItemRef, ListRef, PlanMode, PointerEvent, RowRef},
 };
 use iwilldo_desktop::Pane;
 use support::{seed::date, *};
@@ -30,7 +30,7 @@ fn the_drop(h: &Harness) -> (Vec<RowRef>, DropAt) {
 
 #[gpui::test]
 fn a_task_onto_an_empty_day_schedules_it_there(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_row(Pane::Sources, "Inbox");
     h.take_events();
     let (milk, from) = h.row(Pane::Sources, "Buy milk");
@@ -54,7 +54,7 @@ fn a_task_onto_an_empty_day_schedules_it_there(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_drop_on_a_day_header_puts_it_first(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_row(Pane::Sources, "Inbox");
     h.take_events();
     let (milk, from) = h.row(Pane::Sources, "Buy milk");
@@ -73,7 +73,7 @@ fn a_drop_on_a_day_header_puts_it_first(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_drag_across_days_and_within_a_day(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     // Within today: slides above the plumber.
     let (slides, from) = h.row(Pane::Plan, "Prepare slides");
     let (plumber, to) = h.row(Pane::Plan, "Call the plumber");
@@ -188,7 +188,7 @@ fn onto_a_section_header_in_a_project(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_dragged_selection_moves_as_one_drop(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_row(Pane::Sources, "Inbox");
     h.click_row(Pane::Sources, "Buy milk");
     let (_, dune) = h.row(Pane::Sources, "Read *Dune*");
@@ -241,10 +241,10 @@ fn tree_nodes_reorder_and_nest(cx: &mut TestAppContext) {
     let at = entries.iter().position(|e| e.0 == "Website").unwrap();
     assert_eq!(entries[at], ("Website".to_owned(), 0));
     assert_eq!(entries[at + 1].0, "Areas");
-    // Today, Inbox and Stash aren't draggable.
-    let (_, today) = h.row(Pane::Sources, "Today");
+    // Inbox and Stash aren't draggable.
+    let (_, inbox) = h.row(Pane::Sources, "Inbox");
     let (_, work) = h.row(Pane::Sources, "Work");
-    h.drag(today.center(), lower(work));
+    h.drag(inbox.center(), lower(work));
     assert!(
         h.take_events()
             .iter()
@@ -254,7 +254,7 @@ fn tree_nodes_reorder_and_nest(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn checklist_items_reorder_in_the_detail(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_row(Pane::Plan, "Vacuum");
     h.keys("v");
     let before: Vec<String> = h
@@ -296,8 +296,7 @@ fn checklist_items_reorder_in_the_detail(cx: &mut TestAppContext) {
 #[gpui::test]
 fn lists_without_drops_show_no_indicator_but_the_core_still_decides(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);
-    assert_eq!(h.vm().sources.selected, Source::Today);
-    let overdue = h.list(Pane::Sources, &ListRef::Overdue);
+    let overdue = h.list(Pane::Plan, &ListRef::Overdue);
     assert!(!overdue.accepts_drops);
     let (plumber, from) = h.row(Pane::Plan, "Call the plumber");
     let header = point(overdue.bounds.center().x, overdue.bounds.top() + px(8.));

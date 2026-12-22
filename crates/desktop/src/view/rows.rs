@@ -338,6 +338,11 @@ impl MainView {
             list.done.iter().collect()
         };
         let cell = matches!(density, Density::Cell { .. });
+        if cell && rows.len() > 1 {
+            // "Nothing planned" over an upcoming occurrence would cost a
+            // cell one of its few lines.
+            rows.retain(|r| r.kind != RowKind::Placeholder || r.focused);
+        }
         let mut hidden: Vec<&RowVm> = Vec::new();
         if let Body::Limit(limit) = body
             && rows.len() + done.len() > limit
@@ -560,7 +565,7 @@ impl MainView {
         let label = format!("Done · {}", list.done.len());
         let ListRef::Section { id } = &list.list else {
             return div()
-                .px_2()
+                .px(px(8.))
                 .pt_1()
                 .text_size(px(11.))
                 .text_color(theme.muted_foreground)
@@ -707,12 +712,12 @@ impl MainView {
         let title_str = if editing {
             // A rename shows what is typed, in place.
             self.typed(cx)
-        } else if placeholder && row.title.is_empty() {
+        } else if placeholder && matches!(density, Density::Cell { .. }) && !row.focused {
+            // Thirty empty days needn't all say so.
             String::new()
         } else {
             row.title.clone()
         };
-        let cell = matches!(density, Density::Cell { .. });
         let muted = theme.muted_foreground;
         let mut meta: Vec<AnyElement> = Vec::new();
         // A template's ↻ is its leading marker; other recurring rows (the

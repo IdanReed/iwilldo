@@ -301,7 +301,7 @@ impl MainView {
                     cx,
                 )
                 // Everything below the rows is today's, to drop on.
-                .flex_1()
+                .flex_grow_1()
                 .flex_shrink_0()
                 .into_any_element()
             })
@@ -382,7 +382,7 @@ impl MainView {
             .flex()
             .items_center()
             .gap_2()
-            .px(px(10.))
+            .px(px(8.))
             .child(self.day_label(day, label.clone(), cx))
             .child(
                 div()

@@ -8,7 +8,7 @@ mod support;
 use gpui::{Modifiers, TestAppContext};
 use iwilldo_core::{
     CommandId, Event,
-    event::{EditEvent, ListRef, PlanMode, PointerEvent, Source},
+    event::{EditEvent, ListRef, NavEvent, PlanMode, PointerEvent, Source},
     view_model::OverlayVm,
 };
 use iwilldo_desktop::{LineMode, Pane};
@@ -16,12 +16,11 @@ use support::*;
 
 #[gpui::test]
 fn the_panes_are_sources_plan_detail_left_to_right(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::TwoWeeks);
     let layout = h.layout();
-    // The sources pane: Today, Inbox, Stash, then the tree, then Today's
-    // lists (overdue + today).
+    // The tree (Today isn't in it: today is the plan's), then the selected
+    // source's list.
     for entry in [
-        "Today",
         "Inbox",
         "Stash",
         "Areas",
@@ -32,16 +31,11 @@ fn the_panes_are_sources_plan_detail_left_to_right(cx: &mut TestAppContext) {
     ] {
         assert!(h.has_row(Pane::Sources, entry), "{entry}");
     }
+    assert!(!h.has_row(Pane::Sources, "Today"));
     let tree = layout.list(Pane::Sources, &ListRef::Tree).unwrap().bounds;
-    let overdue = layout
-        .list(Pane::Sources, &ListRef::Overdue)
-        .unwrap()
-        .bounds;
-    assert!(
-        above(tree, overdue),
-        "the tree above the selected source's lists"
-    );
-    // The plan: two rows of seven days, Monday first.
+    let (_, milk) = h.row(Pane::Sources, "Buy milk");
+    assert!(left_of(tree, milk), "the tree beside the source's lists");
+    // The plan: a column a week, Monday on top, the next week beside it.
     let days: Vec<_> = layout
         .lists
         .iter()
@@ -51,17 +45,14 @@ fn the_panes_are_sources_plan_detail_left_to_right(cx: &mut TestAppContext) {
     let monday = days[0].bounds;
     let tuesday = days[1].bounds;
     let next_monday = days[7].bounds;
-    assert!(left_of(monday, tuesday));
-    assert!(above(monday, next_monday));
-    assert!(left_of(tree, monday), "sources left of the plan");
-    // Today's plan column shows today's tasks; the overdue sink in the
-    // sources pane.
+    assert!(above(monday, tuesday));
+    assert!(left_of(monday, next_monday));
+    assert_eq!(monday.top(), next_monday.top());
+    assert!(left_of(milk, monday), "the left side left of the plan");
     assert_eq!(
         day(&h.vm(), &support::seed::date(0)),
         ["Call the plumber", "Prepare slides"]
     );
-    let (_, sink) = h.row(Pane::Sources, "Fix the sink");
-    assert!(overdue.contains(&sink.center()));
     // The detail pane opens right of the plan.
     h.click_row(Pane::Plan, "Vacuum");
     h.keys("v");
@@ -80,7 +71,7 @@ fn the_panes_are_sources_plan_detail_left_to_right(cx: &mut TestAppContext) {
         .lists
         .iter()
         .filter(|l| l.pane == Pane::Plan)
-        .nth(6)
+        .nth(13)
         .unwrap()
         .bounds;
     assert!(left_of(sunday, checklist), "the detail right of the plan");
@@ -125,9 +116,17 @@ fn source_entries_select_their_source(cx: &mut TestAppContext) {
         .bounds;
     assert!(above(week, month));
     assert!(h.has_row(Pane::Sources, "Paint the fence"));
-    // The `\` key toggles the stash too (the core's command).
+    // The `\` key opens the stash beside the project, and its X closes it.
     h.keys("\\");
-    assert_eq!(h.vm().sources.selected, Source::Stash);
+    assert!(matches!(h.vm().sources.selected, Source::Project { .. }));
+    let stash = h.list(Pane::Sources, &ListRef::Stash).bounds;
+    let (_, fence) = h.row(Pane::Sources, "Paint the fence");
+    assert!(left_of(fence, stash), "a column right of the project");
+    let (_, review) = h.row(Pane::Sources, "Review PR #42");
+    assert!(stash.contains(&review.center()));
+    h.click_button("close-stash");
+    assert!(h.vm().sources.stash.is_none());
+    assert!(!h.has_row(Pane::Sources, "Review PR #42"));
 }
 
 #[gpui::test]
@@ -186,7 +185,7 @@ fn a_key_folds_the_focused_section_s_done_tasks(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_plan_moves_by_week_and_switches_to_today(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::TwoWeeks);
     assert_eq!(h.vm().plan.title, "14 – 27 Dec 2026");
     h.click_button("next-week");
     assert_eq!(h.vm().plan.title, "21 Dec 2026 – 3 Jan 2027");
@@ -197,18 +196,23 @@ fn the_plan_moves_by_week_and_switches_to_today(cx: &mut TestAppContext) {
     h.click_button("prev-week");
     h.keys(".");
     assert_eq!(h.vm().plan.title, "14 – 27 Dec 2026");
-    // Today mode: one column, wider rows with whole chips.
+    // Today mode: the overdue group, then today.
     h.click_button("plan-mode:today");
     assert_eq!(h.vm().plan.mode, PlanMode::Today);
-    let days = h
+    let lists: Vec<ListRef> = h
         .layout()
         .lists
         .iter()
         .filter(|l| l.pane == Pane::Plan)
-        .count();
-    assert_eq!(days, 1);
+        .map(|l| l.list.clone())
+        .collect();
+    let today = ListRef::Day {
+        date: support::seed::date(0),
+    };
+    assert_eq!(lists, [ListRef::Overdue, today]);
+    // `w` goes round the modes.
     h.keys("w");
-    assert_eq!(h.vm().plan.mode, PlanMode::TwoWeeks);
+    assert_eq!(h.vm().plan.mode, PlanMode::Week);
     assert_eq!(
         h.events()
             .into_iter()
@@ -220,7 +224,7 @@ fn the_plan_moves_by_week_and_switches_to_today(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn panes_toggle_from_the_toolbar_and_keys(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_button("toggle-sources");
     assert!(!h.vm().layout.sources_visible);
     assert!(!h.has_row(Pane::Sources, "Inbox"));
@@ -239,17 +243,21 @@ fn panes_toggle_from_the_toolbar_and_keys(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn keys_move_focus_and_the_task(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::TwoWeeks);
     let today = support::seed::date(0);
     let tomorrow = support::seed::date(1);
     h.keys("j");
     assert_eq!(focused(&h.vm()).as_deref(), Some("Call the plumber"));
     h.keys("j");
     assert_eq!(focused(&h.vm()).as_deref(), Some("Prepare slides"));
-    // Ctrl-k reorders within the day, Ctrl-l moves to tomorrow.
+    // Ctrl-k reorders within the day; Ctrl-l is the same day next week,
+    // Ctrl-h back; Ctrl-j past the last row goes down to tomorrow.
     h.keys("ctrl-k");
     assert_eq!(day(&h.vm(), &today), ["Prepare slides", "Call the plumber"]);
     h.keys("ctrl-l");
+    assert_eq!(day(&h.vm(), &support::seed::date(7)), ["Prepare slides"]);
+    h.keys("ctrl-h ctrl-j ctrl-j");
+    assert_eq!(day(&h.vm(), &today), ["Call the plumber"]);
     assert_eq!(day(&h.vm(), &tomorrow), ["Prepare slides", "Vacuum"]);
     // The view follows: the row is painted in tomorrow's column, focused.
     let layout = h.layout();
@@ -321,7 +329,7 @@ fn clicks_select_ranges_and_toggles_and_bulk_actions_apply(cx: &mut TestAppConte
 /// to do, none), as `1`/`2`/`3` would.
 #[gpui::test]
 fn the_detail_sets_the_nature(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_row(Pane::Plan, "Vacuum");
     h.keys("v");
     let nature = |h: &Harness| h.vm().detail.map(|d| d.nature);
@@ -341,7 +349,8 @@ fn the_detail_sets_the_nature(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_overdue_header_rolls_overdue_to_today(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);
-    assert_eq!(source_titles(&h.vm(), "Overdue"), ["Fix the sink"]);
+    let overdue = |h: &Harness| h.vm().plan.overdue.map(|l| titles(&l.rows));
+    assert_eq!(overdue(&h), Some(vec!["Fix the sink".to_owned()]));
     h.take_events();
     h.click_button("roll-overdue");
     assert_eq!(
@@ -350,36 +359,35 @@ fn the_overdue_header_rolls_overdue_to_today(cx: &mut TestAppContext) {
             command: CommandId::RollOverdue
         })]
     );
-    assert!(source_titles(&h.vm(), "Overdue").is_empty());
+    assert_eq!(overdue(&h), None);
     assert!(day(&h.vm(), &support::seed::date(0)).contains(&"Fix the sink".to_owned()));
     assert!(!h.has_button("roll-overdue"), "no overdue group, no button");
 }
 
-/// The review's D16: the plan's mode is a two-way switch, and the week
-/// navigation shows only in the two-week grid.
+/// The review's D16: the plan's mode is a switch with a segment per mode,
+/// and moving between periods shows only where there are periods.
 #[gpui::test]
 fn the_plan_mode_is_a_switch_and_today_has_no_weeks(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);
-    for name in [
-        "plan-mode:two-weeks",
-        "plan-mode:today",
-        "prev-week",
-        "this-week",
-        "next-week",
-    ] {
-        assert!(h.has_button(name), "{name}");
+    let modes = [
+        ("plan-mode:week", PlanMode::Week),
+        ("plan-mode:two-weeks", PlanMode::TwoWeeks),
+        ("plan-mode:month", PlanMode::Month),
+        ("plan-mode:today", PlanMode::Today),
+    ];
+    assert_eq!(h.vm().plan.mode, PlanMode::Today, "the first mode");
+    for (button, mode) in modes {
+        h.click_button(button);
+        assert_eq!(h.vm().plan.mode, mode);
+        assert_eq!(h.view_vm().plan.mode, mode);
+        for name in ["prev-week", "this-week", "next-week"] {
+            assert_eq!(h.has_button(name), mode != PlanMode::Today, "{name}");
+        }
+        // The pressed segment does nothing.
+        h.take_events();
+        h.click_button(button);
+        assert!(h.events().is_empty());
     }
-    // The pressed half does nothing.
-    h.take_events();
-    h.click_button("plan-mode:two-weeks");
-    assert!(h.events().is_empty());
-    h.click_button("plan-mode:today");
-    assert_eq!(h.vm().plan.mode, PlanMode::Today);
-    for name in ["prev-week", "this-week", "next-week"] {
-        assert!(!h.has_button(name), "{name} in Today mode");
-    }
-    h.click_button("plan-mode:two-weeks");
-    assert_eq!(h.vm().plan.mode, PlanMode::TwoWeeks);
 }
 
 #[gpui::test]
@@ -503,7 +511,7 @@ fn a_new_row_s_place_is_marked_where_it_goes(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.keys("ctrl-a");
     assert!(matches!(
         h.view.read_with(&h.cx, |v, _| v.line().clone()),
@@ -518,9 +526,9 @@ fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
     // it. It is on top: it lies over the sources pane, and a click on it
     // doesn't reach the source entry under it.
     let preview = h.button("capture-preview");
-    let (_, inbox) = h.row(Pane::Sources, "Inbox");
-    let over = gpui::point(inbox.center().x, inbox.center().y);
-    assert!(preview.contains(&over), "{preview:?} covers {inbox:?}");
+    let (_, stash) = h.row(Pane::Sources, "Stash");
+    let over = stash.center();
+    assert!(preview.contains(&over), "{preview:?} covers {stash:?}");
     h.take_events();
     h.click(over);
     assert_eq!(
@@ -528,14 +536,14 @@ fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
         Vec::<String>::new(),
         "the click stays on the preview"
     );
-    assert_ne!(h.vm().sources.selected, Source::Inbox);
+    assert_ne!(h.vm().sources.selected, Source::Stash);
     h.keys("enter");
     assert!(day(&h.vm(), &support::seed::date(1)).contains(&"Call mum".to_owned()));
 }
 
 #[gpui::test]
 fn the_detail_edits_its_task(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_row(Pane::Plan, "Vacuum");
     h.keys("v");
     // Its checklist: a checkbox toggles an item, `c` adds one.
@@ -613,14 +621,20 @@ fn yours_and_all_and_member_chips_in_a_shared_space(cx: &mut TestAppContext) {
 }
 
 /// The review's D1: plan titles were cut to a few characters (chips on the
-/// same line, a fixed row height). In the two-week grid a title wraps over
-/// its column and the chips go on a line under it; elsewhere a row stays
-/// one line.
+/// same line, a fixed row height). In a narrow column a title has the
+/// column's width and wraps, and the chips go on a line under it; a column
+/// with room for both keeps them on one line.
 #[gpui::test]
 fn plan_titles_wrap_and_their_chips_go_under_them(cx: &mut TestAppContext) {
-    let mut h = Harness::shared(cx);
-    let one_line = h.row(Pane::Sources, "Call the plumber").1.size.height;
-    assert_eq!(one_line, gpui::px(24.), "a sources row is one line");
+    let mut h = Harness::shared_plan(cx, PlanMode::TwoWeeks);
+    let one_line = gpui::px(24.);
+    assert_eq!(
+        h.row(Pane::Plan, "Call the plumber").1.size.height,
+        one_line,
+        "a wide column's row is one line"
+    );
+    h.cx.simulate_resize(gpui::size(gpui::px(1024.), gpui::px(700.)));
+    h.settle();
     let (_, plan) = h.row(Pane::Plan, "Call the plumber");
     let column = h.day_column(0).bounds;
     // The title over the column's width, the assignee chip under it.
@@ -629,11 +643,13 @@ fn plan_titles_wrap_and_their_chips_go_under_them(cx: &mut TestAppContext) {
         plan.size.width > column.size.width - gpui::px(16.),
         "{plan:?} in {column:?}"
     );
-    // The detail narrows the columns: the markers and chips then take a
-    // line of their own and the title the whole width under them.
-    h.click_row(Pane::Plan, "Prepare slides");
-    h.keys("v");
-    assert!(h.vm().layout.detail_visible);
+    // As narrow as the columns get: the markers and chips then take a line
+    // of their own and the title the whole width under them.
+    h.core
+        .core
+        .borrow_mut()
+        .send(Event::Nav(NavEvent::SetPlanShare { percent: 15 }));
+    h.settle();
     let column = h.day_column(0).bounds;
     assert!(column.size.width < gpui::px(130.), "{column:?}");
     for title in ["Prepare slides", "Call the plumber"] {
@@ -670,7 +686,7 @@ fn the_system_theme_and_settings_switch_dark_and_light(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn keys_still_reach_the_panes_after_a_toolbar_click(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_button("next-week");
     h.click_button("this-week");
     h.keys("j");

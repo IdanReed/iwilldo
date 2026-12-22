@@ -7,10 +7,11 @@
 
 use iwilldo_core::event::{PlanMode, SplitDirection};
 
-/// The tree is `layout.sources_width` percent of the window between these:
-/// wider only takes room from task titles.
+/// The tree is `layout.sources_width` percent of the window, at least this.
 const TREE_MIN: f32 = 140.;
-const TREE_MAX: f32 = 300.;
+/// The most a tree nobody sized takes: the default share is a lot on a wide
+/// window, and more than this only takes room from task titles.
+const TREE_DEFAULT_MAX: f32 = 300.;
 /// The selected source's lists, side by side.
 const LISTS_MIN: f32 = 200.;
 const STASH_MIN: f32 = 160.;
@@ -37,8 +38,10 @@ pub struct Input {
     pub stash: bool,
     /// How many lists the selected source has.
     pub lists: usize,
-    /// `layout.sources_width`, in percent of the window.
+    /// `layout.sources_width`, in percent of the window, and whether that
+    /// is the user's number.
     pub tree_percent: f32,
+    pub tree_sized: bool,
     pub split: SplitDirection,
     /// The plan's share of the split, 0–1 (a divider being dragged has a
     /// share of its own).
@@ -91,10 +94,15 @@ impl Geometry {
             )
         };
         let left = if stacked { width } else { width - plan_width };
+        let tree_max = if input.tree_sized {
+            f32::INFINITY
+        } else {
+            TREE_DEFAULT_MAX
+        };
         let tree = between(
             input.width * input.tree_percent / 100.,
             TREE_MIN,
-            TREE_MAX.min(left - LISTS_MIN - stash_min),
+            tree_max.min(left - LISTS_MIN - stash_min),
         );
         let rest = (left - tree).max(0.);
         let stash = if input.stash {
@@ -185,6 +193,7 @@ mod tests {
             stash: false,
             lists: 3,
             tree_percent: 25.,
+            tree_sized: false,
             split: SplitDirection::SideBySide,
             share,
         }
@@ -244,8 +253,15 @@ mod tests {
 
     #[test]
     fn the_tree_stops_growing_on_a_wide_window() {
-        let g = Geometry::new(&input(2560., 1300., 0.4));
-        assert_eq!(g.tree, TREE_MAX);
+        let wide = input(2560., 1300., 0.4);
+        assert_eq!(Geometry::new(&wide).tree, TREE_DEFAULT_MAX);
+        // Unless the config asks for it.
+        let g = Geometry::new(&Input {
+            tree_percent: 40.,
+            tree_sized: true,
+            ..wide
+        });
+        assert_eq!(g.tree, 1024.);
     }
 
     #[test]

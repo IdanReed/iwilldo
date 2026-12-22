@@ -298,26 +298,34 @@ impl MainView {
     ) -> AnyElement {
         let theme = cx.theme().clone();
         div()
+            .flex_none()
             .flex()
-            .items_baseline()
+            .items_center()
             .gap_2()
             .px(px(6.))
-            .pt_1()
             .h(ROW_HEIGHT)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .truncate()
-                    .child(title.to_owned()),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(px(11.))
-                    .text_color(theme.muted_foreground)
-                    .child(subtitle.to_owned()),
+                    .flex()
+                    .items_baseline()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .truncate()
+                            .child(title.to_owned()),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.))
+                            .text_color(theme.muted_foreground)
+                            .child(subtitle.to_owned()),
+                    ),
             )
             .children(action)
             .into_any_element()
