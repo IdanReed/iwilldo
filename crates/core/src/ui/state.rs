@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 use iwilldo_domain::ops::{Position, TreePlacement};
 use iwilldo_domain::{ChecklistParent, Id, LocalDate};
 
-use crate::event::{MobileTab, PlanMode, RowRef, Source, SplitDirection};
-use crate::view_model::EditKind;
+use crate::event::{Flow, MobileTab, PaneId, PlanMode, RowRef, Source, SplitDirection};
+use crate::view_model::{EditKind, PaneSizesVm};
 
 use super::host::Host;
 
@@ -233,8 +233,9 @@ pub(crate) struct Prefs {
     pub source: Source,
     pub plan_mode: PlanMode,
     pub split: SplitDirection,
-    /// The plan's share of the split for this mode and direction, percent.
-    pub plan_share: u32,
+    /// How this split and mode are laid out.
+    pub arrangement: Arrangement,
+    pub sizes: PaneSizesVm,
     /// The stash column beside the selected source.
     pub stash_pane: bool,
     pub sources_pane: bool,
@@ -270,10 +271,13 @@ pub(crate) fn prefs(h: &dyn Host) -> Prefs {
             .unwrap_or(Source::Inbox),
         plan_mode,
         split,
-        plan_share: h
-            .pref(&share_key(split, plan_mode))
-            .and_then(|s| s.parse().ok())
-            .map_or(default_share(split, plan_mode), clamp_share),
+        arrangement: arrangement(h, split, plan_mode),
+        sizes: PaneSizesVm {
+            tree: pane_size(h, PaneId::Tree),
+            section: pane_size(h, PaneId::Section),
+            stash: pane_size(h, PaneId::Stash),
+            detail: pane_size(h, PaneId::Detail),
+        },
         stash_pane: flag(keys::STASH_PANE, false),
         sources_pane: flag(keys::SOURCES_PANE, true),
         detail_pane: flag(keys::DETAIL_PANE, false),
@@ -349,12 +353,72 @@ pub(crate) fn set_split(h: &mut dyn Host, split: SplitDirection) {
     h.set_pref(keys::SPLIT, split_name(split).to_owned());
 }
 
-fn share_key(split: SplitDirection, mode: PlanMode) -> String {
-    format!(
-        "ui.plan_share.{}.{}",
-        split_name(split),
-        plan_mode_name(mode)
-    )
+// ── arrangements (docs/layout.md §Arrangements) ──
+
+/// How one split and plan mode is laid out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Arrangement {
+    pub sources: Flow,
+    /// A month is a calendar: its days never turn, whatever this says.
+    pub plan: Flow,
+    /// The plan's share of the split, percent.
+    pub plan_share: u32,
+}
+
+/// Every split with every plan mode, side by side first.
+pub(crate) const ARRANGEMENTS: [(SplitDirection, PlanMode); 8] = [
+    (SplitDirection::SideBySide, PlanMode::Today),
+    (SplitDirection::SideBySide, PlanMode::Week),
+    (SplitDirection::SideBySide, PlanMode::TwoWeeks),
+    (SplitDirection::SideBySide, PlanMode::Month),
+    (SplitDirection::Stacked, PlanMode::Today),
+    (SplitDirection::Stacked, PlanMode::Week),
+    (SplitDirection::Stacked, PlanMode::TwoWeeks),
+    (SplitDirection::Stacked, PlanMode::Month),
+];
+
+const PANES: [PaneId; 4] = [PaneId::Tree, PaneId::Section, PaneId::Stash, PaneId::Detail];
+
+const SOURCES_FLOW: &str = "sources_flow";
+const PLAN_FLOW: &str = "plan_flow";
+const PLAN_SHARE: &str = "plan_share";
+
+/// `ui.<what>.<split>.<mode>`.
+fn arrangement_key(what: &str, split: SplitDirection, mode: PlanMode) -> String {
+    format!("ui.{what}.{}.{}", split_name(split), plan_mode_name(mode))
+}
+
+fn size_key(pane: PaneId) -> &'static str {
+    match pane {
+        PaneId::Tree => "ui.size.tree",
+        PaneId::Section => "ui.size.section",
+        PaneId::Stash => "ui.size.stash",
+        PaneId::Detail => "ui.size.detail",
+    }
+}
+
+/// A stored `down` or `across`.
+fn flow(h: &dyn Host, key: &str) -> Option<Flow> {
+    match h.pref(key)?.as_str() {
+        "down" => Some(Flow::Down),
+        "across" => Some(Flow::Across),
+        _ => None,
+    }
+}
+
+pub(crate) fn arrangement(h: &dyn Host, split: SplitDirection, mode: PlanMode) -> Arrangement {
+    let key = |what| arrangement_key(what, split, mode);
+    Arrangement {
+        sources: flow(h, &key(SOURCES_FLOW)).unwrap_or(Flow::Across),
+        plan: flow(h, &key(PLAN_FLOW)).unwrap_or(match split {
+            SplitDirection::SideBySide => Flow::Down,
+            SplitDirection::Stacked => Flow::Across,
+        }),
+        plan_share: h
+            .pref(&key(PLAN_SHARE))
+            .and_then(|s| s.parse().ok())
+            .map_or(default_share(split, mode), clamp_share),
+    }
 }
 
 /// The plan's share until the divider is moved: narrow for today, wider the
@@ -375,12 +439,78 @@ fn clamp_share(percent: u32) -> u32 {
     percent.clamp(15, 85)
 }
 
-/// Stores the current mode and direction's share; `None` forgets it (prefs
-/// can't be deleted: an empty one reads as the default).
+/// Stores what is given of one arrangement. A month's plan has no direction
+/// to store.
+pub(crate) fn set_arrangement(
+    h: &mut dyn Host,
+    (split, mode): (SplitDirection, PlanMode),
+    sources: Option<Flow>,
+    plan: Option<Flow>,
+    plan_share: Option<u32>,
+) {
+    let name = |flow| match flow {
+        Flow::Down => "down",
+        Flow::Across => "across",
+    };
+    for (what, value) in [
+        (SOURCES_FLOW, sources.map(name).map(str::to_owned)),
+        (
+            PLAN_FLOW,
+            plan.filter(|_| mode != PlanMode::Month)
+                .map(name)
+                .map(str::to_owned),
+        ),
+        (PLAN_SHARE, plan_share.map(|p| clamp_share(p).to_string())),
+    ] {
+        if let Some(value) = value {
+            h.set_pref(&arrangement_key(what, split, mode), value);
+        }
+    }
+}
+
+/// Stores the current arrangement's share; `None` forgets it.
 pub(crate) fn set_plan_share(h: &mut dyn Host, percent: Option<u32>) {
     let p = prefs(h);
-    let value = percent.map_or_else(String::new, |p| clamp_share(p).to_string());
-    h.set_pref(&share_key(p.split, p.plan_mode), value);
+    match percent {
+        Some(_) => set_arrangement(h, (p.split, p.plan_mode), None, None, percent),
+        None => forget(h, &arrangement_key(PLAN_SHARE, p.split, p.plan_mode)),
+    }
+}
+
+/// The width the user dragged a pane to, in thousandths of the window.
+fn pane_size(h: &dyn Host, pane: PaneId) -> Option<u32> {
+    Some(clamp_size(h.pref(size_key(pane))?.parse().ok()?))
+}
+
+fn clamp_size(permille: u32) -> u32 {
+    permille.clamp(50, 600)
+}
+
+pub(crate) fn set_pane_size(h: &mut dyn Host, pane: PaneId, permille: Option<u32>) {
+    match permille {
+        Some(p) => h.set_pref(size_key(pane), clamp_size(p).to_string()),
+        None => forget(h, size_key(pane)),
+    }
+}
+
+/// Every arrangement and pane size back to the defaults.
+pub(crate) fn reset_arrangements(h: &mut dyn Host) {
+    for (split, mode) in ARRANGEMENTS {
+        for what in [SOURCES_FLOW, PLAN_FLOW, PLAN_SHARE] {
+            forget(h, &arrangement_key(what, split, mode));
+        }
+    }
+    for pane in PANES {
+        forget(h, size_key(pane));
+    }
+}
+
+/// Prefs can't be deleted: an empty one reads as the default. One that was
+/// never set isn't written.
+fn forget(h: &mut dyn Host, key: &str) {
+    if h.pref(key).is_some_and(|v| !v.is_empty()) {
+        h.set_pref(key, String::new());
+    }
 }
 
 pub(crate) fn set_mobile_tab(h: &mut dyn Host, tab: MobileTab) {

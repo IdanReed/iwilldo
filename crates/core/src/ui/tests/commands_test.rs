@@ -3,8 +3,9 @@
 //! the clipboard, views.
 
 use super::*;
-use crate::event::{CommandId::*, NavEvent, PlanMode, Source, SplitDirection};
+use crate::event::{CommandId::*, Flow, NavEvent, PaneId, PlanMode, Source, SplitDirection};
 use crate::ui::state::{Overlay, Pane};
+use crate::view_model::PaneSizesVm;
 use iwilldo_domain::TaskState;
 
 #[test]
@@ -528,6 +529,94 @@ fn the_split_has_a_direction_and_a_share_per_mode() {
     assert_eq!(layout(&fake).1, 30);
     assert_eq!(fake.prefs["ui.split"], "side_by_side");
     assert_eq!(fake.prefs["ui.plan_share.side_by_side.week"], "35");
+}
+
+fn flows(fake: &Fake) -> (Flow, Flow) {
+    let l = fake.view().layout;
+    (l.sources_flow, l.plan_flow)
+}
+
+#[test]
+fn sources_start_across_and_the_plan_down_beside_them_and_across_below() {
+    let (w, _) = standard();
+    let mut fake = w.host();
+    for mode in [PlanMode::Today, PlanMode::Week, PlanMode::TwoWeeks] {
+        fake.plan(mode);
+        assert_eq!(flows(&fake), (Flow::Across, Flow::Down));
+        fake.command(ToggleSplit);
+        assert_eq!(flows(&fake), (Flow::Across, Flow::Across));
+        fake.command(ToggleSplit);
+    }
+    fake.plan(PlanMode::Month);
+    assert_eq!(flows(&fake).0, Flow::Across);
+}
+
+#[test]
+fn turning_changes_the_shown_split_and_mode_only() {
+    let (w, _) = standard();
+    let mut fake = w.host();
+    fake.plan(PlanMode::Week);
+    fake.commands(&[RotateSources, RotatePlan]);
+    assert_eq!(flows(&fake), (Flow::Down, Flow::Across));
+    fake.command(ToggleSplit);
+    assert_eq!(flows(&fake), (Flow::Across, Flow::Across));
+    fake.command(RotatePlan);
+    assert_eq!(flows(&fake), (Flow::Across, Flow::Down));
+    fake.command(ToggleSplit);
+    fake.plan(PlanMode::TwoWeeks);
+    assert_eq!(flows(&fake), (Flow::Across, Flow::Down));
+    fake.plan(PlanMode::Week);
+    assert_eq!(flows(&fake), (Flow::Down, Flow::Across));
+    // the share's reset leaves them
+    fake.command(ResetSplit);
+    assert_eq!(flows(&fake), (Flow::Down, Flow::Across));
+    fake.commands(&[RotateSources, RotatePlan]);
+    assert_eq!(flows(&fake), (Flow::Across, Flow::Down));
+    assert_eq!(fake.prefs["ui.sources_flow.side_by_side.week"], "across");
+    assert_eq!(fake.prefs["ui.plan_flow.stacked.week"], "down");
+}
+
+#[test]
+fn a_month_doesnt_turn_but_its_sources_do() {
+    let (w, _) = standard();
+    let mut fake = w.host();
+    fake.plan(PlanMode::Month);
+    let before = fake.view().layout.plan_flow;
+    fake.commands(&[RotatePlan, RotateSources]);
+    assert_eq!(flows(&fake), (Flow::Down, before));
+}
+
+#[test]
+fn pane_sizes_are_clamped_and_kept_in_every_split_and_mode() {
+    let (w, _) = standard();
+    let mut fake = w.host();
+    let size = |fake: &mut Fake, pane, permille| {
+        fake.send(Event::Nav(NavEvent::SetPaneSize { pane, permille }));
+        fake.view().layout.sizes
+    };
+    assert_eq!(fake.view().layout.sizes, PaneSizesVm::default());
+    size(&mut fake, PaneId::Tree, Some(10));
+    size(&mut fake, PaneId::Section, Some(999));
+    size(&mut fake, PaneId::Stash, Some(180));
+    let all = size(&mut fake, PaneId::Detail, Some(300));
+    assert_eq!(
+        all,
+        PaneSizesVm {
+            tree: Some(50),
+            section: Some(600),
+            stash: Some(180),
+            detail: Some(300),
+        }
+    );
+    fake.plan(PlanMode::Month);
+    fake.command(ToggleSplit);
+    assert_eq!(fake.view().layout.sizes, all);
+    assert_eq!(fake.prefs["ui.size.tree"], "50");
+    assert_eq!(size(&mut fake, PaneId::Tree, None).tree, None);
+    // forgetting what was never set writes nothing
+    fake.prefs.remove("ui.size.tree");
+    size(&mut fake, PaneId::Tree, None);
+    assert!(!fake.prefs.contains_key("ui.size.tree"));
 }
 
 #[test]

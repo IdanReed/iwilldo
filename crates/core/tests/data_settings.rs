@@ -4,8 +4,11 @@
 
 use iwilldo_core::data::{self, keys, testing::*};
 use iwilldo_core::effects::{AuthOperation, AuthResult};
-use iwilldo_core::event::{Event, PlatformKind, SettingsEvent, ThemeChoice};
-use iwilldo_core::view_model::{AccountVm, DialogVm, Phase, SyncState};
+use iwilldo_core::event::{
+    AppEvent, CommandId, Event, Flow, NavEvent, PaletteName, PaneId, PlanMode, PlatformKind,
+    SettingsEvent, SplitDirection, ThemeChoice,
+};
+use iwilldo_core::view_model::{AccountVm, ArrangementVm, DialogVm, PaneSizesVm, Phase, SyncState};
 use iwilldo_domain::SpaceId;
 
 fn shared() -> SpaceId {
@@ -499,4 +502,234 @@ impl ClearError for iwilldo_core::Model {
         let space = data::space_id(self).unwrap().to_string();
         let _ = data::update(Event::Settings(SettingsEvent::SwitchSpace { space }), self);
     }
+}
+
+// ── arrangements and themes (docs/layout.md) ──
+
+const SPLITS: [SplitDirection; 2] = [SplitDirection::SideBySide, SplitDirection::Stacked];
+const MODES: [PlanMode; 4] = [
+    PlanMode::Today,
+    PlanMode::Week,
+    PlanMode::TwoWeeks,
+    PlanMode::Month,
+];
+
+fn arrangements(shell: &Shell) -> Vec<ArrangementVm> {
+    data::settings_vm(&shell.model).arrangements
+}
+
+fn arrange(
+    split: SplitDirection,
+    mode: PlanMode,
+    sources: Option<Flow>,
+    plan: Option<Flow>,
+    plan_share: Option<u32>,
+) -> SettingsEvent {
+    SettingsEvent::SetArrangement {
+        split,
+        mode,
+        sources,
+        plan,
+        plan_share,
+    }
+}
+
+#[test]
+fn settings_lists_every_arrangement_with_its_defaults() {
+    let mut shell = Shell::new().start();
+    let all = arrangements(&shell);
+    let shown: Vec<_> = all.iter().map(|a| (a.split, a.mode)).collect();
+    let expected: Vec<_> = SPLITS
+        .iter()
+        .flat_map(|&s| MODES.iter().map(move |&m| (s, m)))
+        .collect();
+    assert_eq!(shown, expected);
+    assert!(all.iter().all(|a| a.sources == Flow::Across));
+    let (down, across) = (Some(Flow::Down), Some(Flow::Across));
+    let plans: Vec<_> = all.iter().map(|a| (a.plan, a.plan_share)).collect();
+    assert_eq!(
+        plans,
+        [
+            (down, 30),
+            (down, 40),
+            (down, 55),
+            (None, 65),
+            (across, 40),
+            (across, 55),
+            (across, 55),
+            (None, 60),
+        ]
+    );
+    let labels: Vec<_> = all.iter().map(|a| a.label.as_str()).collect();
+    assert_eq!(labels[1], "Side by side · Week");
+    assert_eq!(labels[6], "Stacked · 2 weeks");
+    let current = |shell: &Shell| {
+        let all = arrangements(shell);
+        let mut current = all.iter().filter(|a| a.current).map(|a| a.label.clone());
+        (current.next(), current.next())
+    };
+    assert_eq!(
+        current(&shell),
+        (Some("Side by side · Today".to_owned()), None)
+    );
+    shell.send(Event::Command {
+        command: CommandId::ToggleSplit,
+    });
+    shell.send(Event::Command {
+        command: CommandId::PlanMonth,
+    });
+    assert_eq!(current(&shell), (Some("Stacked · Month".to_owned()), None));
+}
+
+#[test]
+fn an_arrangement_is_edited_on_its_own_and_the_shown_one_changes_at_once() {
+    let mut shell = Shell::new().start();
+    let before = arrangements(&shell);
+    settings(
+        &mut shell,
+        arrange(
+            SplitDirection::Stacked,
+            PlanMode::Week,
+            Some(Flow::Down),
+            None,
+            Some(99),
+        ),
+    );
+    let after = arrangements(&shell);
+    for (i, (before, after)) in before.iter().zip(&after).enumerate() {
+        if i == 5 {
+            assert_eq!(after.sources, Flow::Down);
+            assert_eq!(after.plan, before.plan, "left alone");
+            assert_eq!(after.plan_share, 85, "clamped");
+        } else {
+            assert_eq!(before, after);
+        }
+    }
+    // the one on screen
+    settings(
+        &mut shell,
+        arrange(
+            SplitDirection::SideBySide,
+            PlanMode::Today,
+            None,
+            Some(Flow::Across),
+            Some(50),
+        ),
+    );
+    let layout = shell.view().layout;
+    assert_eq!(layout.plan_flow, Flow::Across);
+    assert_eq!(layout.sources_flow, Flow::Across);
+    assert_eq!(layout.plan_share, 50);
+    // a month has no direction to set
+    settings(
+        &mut shell,
+        arrange(
+            SplitDirection::SideBySide,
+            PlanMode::Month,
+            None,
+            Some(Flow::Across),
+            None,
+        ),
+    );
+    assert_eq!(arrangements(&shell)[3], before[3]);
+    assert!(
+        !shell
+            .store
+            .prefs
+            .contains_key("ui.plan_flow.side_by_side.month")
+    );
+}
+
+#[test]
+fn arrangements_and_sizes_are_kept_and_reset_together() {
+    let mut shell = Shell::new().start();
+    let defaults = arrangements(&shell);
+    settings(&mut shell, SettingsEvent::ResetArrangements);
+    assert!(
+        !shell.store.prefs.keys().any(|k| k.starts_with("ui.")),
+        "nothing to forget"
+    );
+    for split in SPLITS {
+        for mode in MODES {
+            settings(
+                &mut shell,
+                arrange(split, mode, Some(Flow::Down), Some(Flow::Down), Some(20)),
+            );
+        }
+    }
+    shell.send(Event::Nav(NavEvent::SetPaneSize {
+        pane: PaneId::Tree,
+        permille: Some(200),
+    }));
+    // they survive a restart
+    let mut again = Shell::new();
+    again.store = shell.store;
+    let mut shell = again.start();
+    assert!(arrangements(&shell).iter().all(|a| a.plan_share == 20));
+    assert!(arrangements(&shell).iter().all(|a| a.sources == Flow::Down));
+    assert_eq!(shell.view().layout.sizes.tree, Some(200));
+    settings(&mut shell, SettingsEvent::ResetArrangements);
+    assert_eq!(arrangements(&shell), defaults);
+    assert_eq!(shell.view().layout.sizes, PaneSizesVm::default());
+}
+
+fn shown(shell: &Shell) -> (ThemeChoice, bool, PaletteName) {
+    let theme = data::theme_vm(&shell.model);
+    assert_eq!(theme.palette, iwilldo_core::palette::palette(theme.name));
+    let selected: Vec<_> = data::settings_vm(&shell.model)
+        .palettes
+        .into_iter()
+        .filter(|p| p.selected)
+        .map(|p| p.name)
+        .collect();
+    assert_eq!(selected, [theme.name]);
+    (theme.choice, theme.dark, theme.name)
+}
+
+#[test]
+fn a_picked_theme_becomes_its_sides_and_system_switches_between_them() {
+    use PaletteName::*;
+    let mut shell = Shell::new().start();
+    let names: Vec<_> = data::settings_vm(&shell.model)
+        .palettes
+        .iter()
+        .map(|p| (p.name, p.dark))
+        .collect();
+    assert_eq!(names.len(), 8);
+    assert!(names[..5].iter().all(|p| p.1) && !names[5..].iter().any(|p| p.1));
+    assert_eq!(shown(&shell), (ThemeChoice::System, false, ClaudeLight));
+
+    settings(&mut shell, SettingsEvent::SetPalette { name: TokyoNight });
+    assert_eq!(shown(&shell), (ThemeChoice::Dark, true, TokyoNight));
+    settings(&mut shell, SettingsEvent::SetPalette { name: GithubLight });
+    assert_eq!(shown(&shell), (ThemeChoice::Light, false, GithubLight));
+    assert_eq!(shell.store.prefs["ui.palette.dark"], "tokyo_night");
+    assert_eq!(shell.store.prefs["ui.palette.light"], "github_light");
+
+    settings(
+        &mut shell,
+        SettingsEvent::SetTheme {
+            theme: ThemeChoice::System,
+        },
+    );
+    assert_eq!(shown(&shell), (ThemeChoice::System, false, GithubLight));
+    shell.send(Event::App(AppEvent::SystemTheme { dark: true }));
+    assert_eq!(shown(&shell), (ThemeChoice::System, true, TokyoNight));
+}
+
+#[test]
+fn an_unknown_theme_or_one_of_the_other_side_is_the_default() {
+    let mut shell = Shell::new();
+    shell
+        .store
+        .prefs
+        .insert("ui.palette.light".into(), "tokyo_night".into());
+    shell
+        .store
+        .prefs
+        .insert("ui.palette.dark".into(), "solarized".into());
+    let mut shell = shell.start();
+    assert_eq!(shown(&shell).2, PaletteName::ClaudeLight);
+    shell.send(Event::App(AppEvent::SystemTheme { dark: true }));
+    assert_eq!(shown(&shell).2, PaletteName::ClaudeDark);
 }

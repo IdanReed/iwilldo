@@ -218,7 +218,7 @@ fn a_key_that_starts_sequences_shadows_them() {
         loaded.issues,
         [Issue::Shadowed {
             key: "g".into(),
-            dropped: ["g 2", "g d", "g m", "g s", "g t", "g w"]
+            dropped: ["g 2", "g d", "g l", "g m", "g p", "g s", "g t", "g w"]
                 .map(String::from)
                 .to_vec(),
         }]
