@@ -218,19 +218,6 @@ impl Shell {
         self.pump(Duration::from_millis(200));
     }
 
-    /// The next Http request the core makes (with no server to answer it).
-    fn next_http(&mut self) -> (EffectId, HttpRequest) {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while self.http.is_empty() {
-            assert!(
-                Instant::now() < deadline,
-                "timed out waiting for an Http request"
-            );
-            self.pump(Duration::from_millis(20));
-        }
-        self.http.remove(0)
-    }
-
     /// Fires every timer armed so far (the sync debounce among them).
     fn fire_timers(&mut self) {
         for (id, _) in std::mem::take(&mut self.timers) {
@@ -590,24 +577,25 @@ fn offline_edits_wait_and_a_replaced_dataset_exports_them_to_the_files_dir() {
     phone.fire_timers();
     // Every timer fired, the token's refresh ahead of expiry among them
     // (F2): it fails offline too; the sync round is what this test follows.
-    let (id, request) = loop {
-        let (id, request) = phone.next_http();
-        if request.url.ends_with("/api/v1/sync") {
-            break (id, request);
+    // A round already under way when the edit was made is followed by another,
+    // so every request fails until the app says it is offline.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut syncs = 0;
+    loop {
+        let vm = phone.view();
+        if syncs > 0 && vm.sync.state == SyncState::Offline && vm.sync.pending > 0 {
+            break;
         }
-        phone.resolve(
-            id,
-            &HttpResult::Err(HttpError::Io("unreachable".to_owned())),
-        );
-    };
-    assert!(request.url.ends_with("/api/v1/sync"), "{}", request.url);
-    phone.resolve(
-        id,
-        &HttpResult::Err(HttpError::Io("unreachable".to_owned())),
-    );
-    phone.wait("offline", |vm| {
-        vm.sync.state == SyncState::Offline && vm.sync.pending > 0
-    });
+        assert!(Instant::now() < deadline, "never offline: {:#?}", vm.sync);
+        for (id, request) in std::mem::take(&mut phone.http) {
+            syncs += usize::from(request.url.ends_with("/api/v1/sync"));
+            phone.resolve(
+                id,
+                &HttpResult::Err(HttpError::Io("unreachable".to_owned())),
+            );
+        }
+        phone.pump(Duration::from_millis(20));
+    }
 
     // Meanwhile the server's data was replaced (`import-wbd`).
     server.dataset_id = "dataset-2".to_owned();
@@ -637,7 +625,10 @@ fn offline_edits_wait_and_a_replaced_dataset_exports_them_to_the_files_dir() {
         "{}",
         phone.view().sync.label
     );
-    assert_eq!(day(&phone.view(), TODAY), owned(&[]));
+    // The round ends before the replica is read again from the store.
+    phone.wait("the edit is gone from the new data", |vm| {
+        day(vm, TODAY) == owned(&[])
+    });
 }
 
 #[test]
