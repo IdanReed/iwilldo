@@ -18,6 +18,10 @@ use crate::app::{App, Divider, Slot};
 const TREE_MIN: u16 = 16;
 const LIST_MIN: u16 = 22;
 const STASH_MIN: u16 = 20;
+/// The tree's width when neither the config nor the user sizes it, where the
+/// default share of the window (picked for the GUI) comes to less: a project's
+/// name still reads. The others' room goes first.
+const TREE_DEFAULT: u16 = 24;
 /// The tree shrinks (to its minimum) until the lists and the stash get
 /// these.
 const LIST_WANTS: u16 = 40;
@@ -354,7 +358,7 @@ fn left_panes(app: &App, window: u16, area: Rect, out: &mut Panes) {
     let vm = &app.vm;
     let mut widths = left_widths(
         area.width,
-        percent(window, app.config.layout.sources_width.into()),
+        tree_width(window, app.config.layout.sources_width),
         vm.sources.stash.is_some(),
         focused_left(vm),
     );
@@ -416,6 +420,16 @@ fn left_panes(app: &App, window: u16, area: Rect, out: &mut Panes) {
                 });
             }
         }
+    }
+}
+
+/// The tree's configured `share` of the window in cells, or the default one's.
+fn tree_width(window: u16, share: u16) -> u16 {
+    let width = percent(window, share.into());
+    if share == iwilldo_config::Layout::default().sources_width {
+        width.max(TREE_DEFAULT)
+    } else {
+        width
     }
 }
 
