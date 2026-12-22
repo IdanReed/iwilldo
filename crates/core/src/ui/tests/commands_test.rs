@@ -3,7 +3,7 @@
 //! the clipboard, views.
 
 use super::*;
-use crate::event::{CommandId::*, PlanMode, Source};
+use crate::event::{CommandId::*, NavEvent, PlanMode, Source, SplitDirection};
 use crate::ui::state::{Overlay, Pane};
 use iwilldo_domain::TaskState;
 
@@ -198,8 +198,8 @@ fn mixed_bulk_removal_is_one_batch() {
     let (w, s) = standard();
     let today = w.today;
     let mut fake = w.host();
-    // the Today source: an overdue row and today's rows; plus a stash row
-    fake.focus_in(row_ref(ListKey::Overdue, Item::Task(s.sink)), Pane::Sources);
+    // today's plan: an overdue row above today's rows
+    fake.focus_in(row_ref(ListKey::Overdue, Item::Task(s.sink)), Pane::Plan);
     fake.command(ExtendDown);
     assert_eq!(
         fake.ui.selection,
@@ -219,16 +219,12 @@ fn roll_overdue_schedules_today() {
     let (w, s) = standard();
     let today = w.today;
     let mut fake = w.host();
+    assert_eq!(fake.view().plan.overdue.unwrap().rows.len(), 1);
     fake.command(RollOverdue);
     assert_eq!(fake.task(s.sink).day.as_ref().unwrap().date, today);
     assert_eq!(fake.toasts.last().unwrap(), "Moved 1 task to today");
-    assert!(
-        fake.view()
-            .sources
-            .lists
-            .iter()
-            .all(|l| l.title != "Overdue")
-    );
+    assert!(fake.view().plan.overdue.is_none());
+    assert_eq!(fake.view().plan.overdue_label, "");
 }
 
 #[test]
@@ -298,9 +294,9 @@ fn open_selects_projects_and_toggles_folders() {
     );
     fake.focus_in(tree_row(Item::Folder(s.areas)), Pane::Sources);
     fake.command(Open);
-    assert!(!fake.view().sources.entries[3].expanded);
+    assert!(!fake.view().sources.entries[2].expanded);
     fake.command(Open);
-    assert!(fake.view().sources.entries[3].expanded);
+    assert!(fake.view().sources.entries[2].expanded);
     // the inbox entry selects the Inbox source
     let inbox = iwilldo_domain::ids::inbox_project_id(fake.space().id);
     fake.focus_in(tree_row(Item::Project(inbox)), Pane::Sources);
@@ -309,35 +305,95 @@ fn open_selects_projects_and_toggles_folders() {
 }
 
 #[test]
-fn toggle_stash_returns_to_the_previous_source() {
+fn toggle_stash_opens_a_column_beside_the_source() {
     let (w, s) = standard();
-    let mut fake = w.host();
-    fake.source(Source::Project {
+    let home = Source::Project {
         id: s.home.to_string(),
-    });
+    };
+    let mut fake = w.host();
+    fake.source(home.clone());
+    assert!(fake.view().sources.stash.is_none());
+    fake.command(ToggleStash);
+    let vm = fake.view();
+    assert_eq!(vm.sources.selected, home);
+    let titles: Vec<String> = vm
+        .sources
+        .stash
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|r| r.title)
+        .collect();
+    assert_eq!(titles, ["Read *Dune*", "Review PR #42"]);
+    assert_eq!(fake.prefs["ui.stash_pane"], "1");
+    // it stays open while other sources are selected, except the Stash itself
+    fake.source(Source::Stash);
+    assert!(fake.view().sources.stash.is_none());
     fake.command(ToggleStash);
     assert_eq!(fake.view().sources.selected, Source::Stash);
+    fake.source(Source::Inbox);
+    assert!(fake.view().sources.stash.is_some());
     fake.command(ToggleStash);
-    assert_eq!(
-        fake.view().sources.selected,
-        Source::Project {
-            id: s.home.to_string()
-        }
-    );
+    assert!(fake.view().sources.stash.is_none());
+    assert_eq!(fake.prefs["ui.stash_pane"], "0");
+}
+
+#[test]
+fn closing_the_stash_column_leaves_the_focus_on_its_left() {
+    let (w, s) = standard();
+    let inbox = w.inbox_section();
+    let mut fake = w.host();
+    fake.command(ToggleStash);
+    fake.focus(stash_row(s.dune));
+    fake.command(ToggleStash);
+    assert_eq!(fake.focused(), Some(section_row(inbox, s.milk)));
+    // a focus elsewhere stays
+    fake.command(ToggleStash);
+    assert_eq!(fake.focused(), Some(section_row(inbox, s.milk)));
+}
+
+#[test]
+fn the_stash_column_brings_back_hidden_sources() {
+    let (w, _) = standard();
+    let mut fake = w.host();
+    fake.commands(&[ToggleSources, ToggleStash]);
+    let vm = fake.view();
+    assert!(vm.layout.sources_visible && vm.sources.stash.is_some());
+    fake.command(ToggleStash);
+    fake.commands(&[ToggleZen, ToggleStash]);
+    let vm = fake.view();
+    assert!(!vm.layout.zen && vm.sources.stash.is_some());
 }
 
 #[test]
 fn views_toggle_and_persist_as_prefs() {
     let (w, _) = standard();
     let mut fake = w.host();
-    fake.command(TogglePlanMode);
-    let vm = fake.view();
-    assert_eq!(vm.plan.mode, PlanMode::Today);
-    assert_eq!(vm.plan.days.len(), 1);
-    assert_eq!(vm.plan.title, "Today, Wed 16 Dec");
-    assert_eq!(fake.prefs["ui.plan_mode"], "today");
-    fake.command(TogglePlanMode);
-    assert_eq!(fake.view().plan.title, "14 – 27 Dec 2026");
+    let shown = |fake: &Fake| {
+        let plan = fake.view().plan;
+        (plan.mode, plan.days.len(), plan.title)
+    };
+    let today = (PlanMode::Today, 1, "Today, Wed 16 Dec".to_owned());
+    assert_eq!(shown(&fake), today);
+    for (mode, days, title, pref) in [
+        (PlanMode::Week, 7, "14 – 20 Dec 2026", "week"),
+        (PlanMode::TwoWeeks, 14, "14 – 27 Dec 2026", "two_weeks"),
+        (PlanMode::Month, 35, "December 2026", "month"),
+        (PlanMode::Today, 1, "Today, Wed 16 Dec", "today"),
+    ] {
+        fake.command(TogglePlanMode);
+        assert_eq!(shown(&fake), (mode, days, title.to_owned()));
+        assert_eq!(fake.prefs["ui.plan_mode"], pref);
+    }
+    for (command, mode) in [
+        (PlanWeek, PlanMode::Week),
+        (PlanMonth, PlanMode::Month),
+        (PlanToday, PlanMode::Today),
+        (PlanTwoWeeks, PlanMode::TwoWeeks),
+    ] {
+        fake.command(command);
+        assert_eq!(fake.view().plan.mode, mode);
+    }
     fake.command(NextWeek);
     assert_eq!(fake.view().plan.title, "21 Dec 2026 – 3 Jan 2027");
     fake.command(PrevWeek);
@@ -354,6 +410,124 @@ fn views_toggle_and_persist_as_prefs() {
     assert!(fake.view().layout.detail_visible);
     fake.command(ToggleSources);
     assert!(!fake.view().layout.sources_visible);
+}
+
+#[test]
+fn the_period_steps_by_the_mode_and_survives_a_mode_change() {
+    let (w, _) = standard();
+    let mut fake = w.host();
+    let title = |fake: &Fake| fake.view().plan.title;
+    // today mode has one period
+    fake.commands(&[NextWeek, PrevWeek, PrevWeek]);
+    assert_eq!(title(&fake), "Today, Wed 16 Dec");
+    fake.command(PlanMonth);
+    fake.command(NextWeek);
+    assert_eq!(title(&fake), "January 2027");
+    // out of a month without today: its first week
+    fake.command(PlanWeek);
+    assert_eq!(title(&fake), "4 – 10 Jan 2027");
+    fake.command(PlanMonth);
+    assert_eq!(title(&fake), "January 2027");
+    fake.command(ThisWeek);
+    assert_eq!(title(&fake), "December 2026");
+    // out of today's month: this week
+    fake.command(PlanTwoWeeks);
+    assert_eq!(title(&fake), "14 – 27 Dec 2026");
+}
+
+#[test]
+fn phones_start_on_two_weeks_and_desktops_on_today() {
+    let (w, _) = standard();
+    let mut fake = w.host();
+    assert_eq!(fake.view().plan.mode, PlanMode::Today);
+    fake.mobile = true;
+    assert_eq!(fake.view().plan.mode, PlanMode::TwoWeeks);
+    // a stored mode wins
+    fake.plan(PlanMode::Today);
+    assert_eq!(fake.view().plan.mode, PlanMode::Today);
+}
+
+#[test]
+fn a_missing_source_or_one_that_is_gone_is_the_inbox() {
+    let (w, s) = standard();
+    let mut fake = w.host();
+    assert_eq!(fake.view().sources.selected, Source::Inbox);
+    for stored in [
+        "today".to_owned(),
+        "nonsense".to_owned(),
+        format!("project:{}", s.dune),
+    ] {
+        fake.prefs.insert("ui.source".into(), stored);
+        assert_eq!(fake.view().sources.selected, Source::Inbox);
+    }
+    fake.prefs
+        .insert("ui.source".into(), format!("project:{}", s.home));
+    let home = Source::Project {
+        id: s.home.to_string(),
+    };
+    assert_eq!(fake.view().sources.selected, home);
+}
+
+#[test]
+fn overdue_is_a_group_in_today_mode_and_a_label_in_every_mode() {
+    let (w, _) = standard();
+    let mut fake = w.host();
+    let plan = fake.view().plan;
+    assert_eq!(plan.overdue.unwrap().rows[0].title, "Fix the sink");
+    assert_eq!(plan.overdue_label, "1 overdue");
+    for mode in [PlanMode::Week, PlanMode::TwoWeeks, PlanMode::Month] {
+        fake.plan(mode);
+        let plan = fake.view().plan;
+        assert!(plan.overdue.is_none());
+        assert_eq!(plan.overdue_label, "1 overdue");
+    }
+}
+
+#[test]
+fn the_split_has_a_direction_and_a_share_per_mode() {
+    let (w, _) = standard();
+    let mut fake = w.host();
+    let layout = |fake: &Fake| {
+        let l = fake.view().layout;
+        (l.split, l.plan_share)
+    };
+    for (mode, beside, stacked) in [
+        (PlanMode::Today, 30, 40),
+        (PlanMode::Week, 40, 55),
+        (PlanMode::TwoWeeks, 55, 55),
+        (PlanMode::Month, 65, 60),
+    ] {
+        fake.plan(mode);
+        assert_eq!(layout(&fake), (SplitDirection::SideBySide, beside));
+        fake.command(ToggleSplit);
+        assert_eq!(layout(&fake), (SplitDirection::Stacked, stacked));
+        fake.command(ToggleSplit);
+    }
+    // each mode and direction keeps its own size
+    fake.plan(PlanMode::Week);
+    fake.command(GrowPlan);
+    assert_eq!(layout(&fake).1, 45);
+    fake.commands(&[ShrinkPlan, ShrinkPlan]);
+    assert_eq!(layout(&fake).1, 35);
+    fake.command(ToggleSplit);
+    assert_eq!(layout(&fake), (SplitDirection::Stacked, 55));
+    fake.send(Event::Nav(NavEvent::SetPlanShare { percent: 99 }));
+    assert_eq!(layout(&fake).1, 85);
+    fake.command(GrowPlan);
+    assert_eq!(layout(&fake).1, 85);
+    fake.send(Event::Nav(NavEvent::SetPlanShare { percent: 1 }));
+    fake.command(ShrinkPlan);
+    assert_eq!(layout(&fake).1, 15);
+    fake.command(ResetSplit);
+    assert_eq!(layout(&fake).1, 55);
+    fake.send(Event::Nav(NavEvent::SetSplit {
+        split: SplitDirection::SideBySide,
+    }));
+    assert_eq!(layout(&fake), (SplitDirection::SideBySide, 35));
+    fake.plan(PlanMode::Today);
+    assert_eq!(layout(&fake).1, 30);
+    assert_eq!(fake.prefs["ui.split"], "side_by_side");
+    assert_eq!(fake.prefs["ui.plan_share.side_by_side.week"], "35");
 }
 
 #[test]
@@ -393,6 +567,7 @@ fn copy_writes_the_titles_and_paste_duplicates_after_the_row() {
     let (w, s) = standard();
     let today = w.today;
     let mut fake = w.host();
+    fake.plan(PlanMode::Week);
     fake.focus(day_row(today, s.plumber));
     fake.command(ExtendDown);
     let ops = fake.command(Copy);
@@ -428,6 +603,7 @@ fn cut_and_paste_moves_and_escape_cancels_a_cut() {
     let (w, s) = standard();
     let today = w.today;
     let mut fake = w.host();
+    fake.plan(PlanMode::Week);
     fake.focus(day_row(today, s.plumber));
     fake.command(Cut);
     assert!(fake.view().plan.days[2].list.rows[0].cut);
@@ -543,6 +719,7 @@ fn convert_to_template_and_back() {
     let (w, s) = standard();
     let inbox = w.inbox_section();
     let mut fake = w.host();
+    fake.plan(PlanMode::Week);
     fake.source(Source::Inbox);
     fake.focus_in(section_row(inbox, s.milk), Pane::Sources);
     fake.command(ConvertToTemplate);

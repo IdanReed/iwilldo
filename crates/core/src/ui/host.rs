@@ -62,6 +62,8 @@ pub(crate) trait Host {
     fn answer_confirm(&mut self, confirmed: bool) -> Cmd;
     /// The quick-add popup: only the capture editor (ADR 0003 §Quick capture).
     fn capture_only(&self) -> bool;
+    /// An Android or iOS shell.
+    fn mobile(&self) -> bool;
 
     // view-model parts `data` owns
     fn phase(&self) -> Phase;
@@ -190,6 +192,10 @@ impl Host for Model {
 
     fn capture_only(&self) -> bool {
         data::platform(self).is_some_and(|p| p.capture_only)
+    }
+
+    fn mobile(&self) -> bool {
+        data::mobile(self)
     }
 
     fn phase(&self) -> Phase {

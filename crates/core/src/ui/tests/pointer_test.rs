@@ -259,6 +259,7 @@ fn nav_selects_sources_weeks_and_plan_modes() {
         lists,
         [("Week", "2 left"), ("Month", "1 left"), ("Ideas", "")]
     );
+    fake.plan(crate::event::PlanMode::TwoWeeks);
     fake.send(Event::Nav(NavEvent::ShowWeek {
         date: "2027-01-07".to_owned(),
     }));
@@ -267,13 +268,13 @@ fn nav_selects_sources_weeks_and_plan_modes() {
         mode: crate::event::PlanMode::Today,
     }));
     assert_eq!(fake.view().plan.days.len(), 1);
-    // an unknown project source falls back to Today
+    // an unknown project source falls back to the Inbox
     fake.send(Event::Nav(NavEvent::SelectSource {
         source: Source::Project {
             id: Id::NIL.to_string(),
         },
     }));
-    assert_eq!(fake.view().sources.selected, Source::Today);
+    assert_eq!(fake.view().sources.selected, Source::Inbox);
 }
 
 #[test]

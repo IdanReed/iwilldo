@@ -11,7 +11,7 @@ use iwilldo_core::data::{self, keys};
 use iwilldo_core::effects::{PlatformOperation, StoreOperation};
 use iwilldo_core::event::{
     CommandId::*, DialogEvent, DropAt, Edge, EditEvent, Event, ItemRef, ListRef, NavEvent,
-    PointerEvent, RowRef, SettingsEvent, Source,
+    PlanMode, PointerEvent, RowRef, SettingsEvent, Source,
 };
 use iwilldo_core::testing::*;
 use iwilldo_core::view_model::{DialogVm, OverlayVm};
@@ -113,7 +113,7 @@ fn redo_of_a_creation_follows_the_new_id() {
     assert_ne!(now, created);
     assert_eq!(shell.space().tasks[&now].title, "Pay the bill");
     assert_eq!(shell.view().selection.focus, Some(day_row(today(), now)));
-    let row = &shell.view().plan.days[2].list.rows[1];
+    let row = &shell.view().plan.days[0].list.rows[1];
     assert_eq!(row.title, "Pay the bill");
     assert!(row.focused);
 }
@@ -152,7 +152,10 @@ fn drops_are_one_step_and_follow_the_forks_rules() {
         },
     }));
     assert_eq!(applied(&shell), before);
-    // Ctrl-l: the next day, same index
+    // Ctrl-l in a month: the next day, same index
+    shell.nav(NavEvent::SetPlanMode {
+        mode: PlanMode::Month,
+    });
     shell.click(day_row(today(), w.plumber));
     shell.command(MoveRight);
     assert_eq!(
@@ -370,7 +373,7 @@ fn ui_prefs_persist_through_the_store() {
             .store_log
             .contains(&set("ui.source", &format!("project:{}", w.work)))
     );
-    assert!(shell.store_log.contains(&set("ui.plan_mode", "today")));
+    assert!(shell.store_log.contains(&set("ui.plan_mode", "week")));
     assert!(shell.store_log.contains(&set("ui.detail_pane", "1")));
 }
 

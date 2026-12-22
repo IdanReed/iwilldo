@@ -26,11 +26,12 @@ use std::fs;
 use std::path::PathBuf;
 
 use iwilldo_core::event::{
-    CommandId::*, DialogEvent, EditEvent, Event, ItemRef, ListRef, MobileTab, NavEvent,
+    CommandId::*, DialogEvent, EditEvent, Event, ItemRef, ListRef, MobileTab, NavEvent, PlanMode,
     PlatformKind, PointerEvent, RowRef, RuleEnd, RuleFreq, RuleSpec, Source,
 };
 use iwilldo_core::testing::*;
 use iwilldo_core::view_model::DialogVm;
+use iwilldo_domain::ops::{self, Position};
 use ui_support::*;
 
 /// File-name prefixes this module owns in `fixtures/viewmodels/`.
@@ -52,12 +53,115 @@ fn loaded() -> (Shell, Week) {
     (shell, w)
 }
 
+/// The local week on a phone.
+fn mobile() -> (Shell, Week) {
+    launched(false, |s| s.platform.kind = PlatformKind::Android)
+}
+
 /// The shared week with the focus on the user's task today.
 fn shared_loaded() -> (Shell, Week) {
     let (mut shell, w) = shared();
     shell.click(day_row(today(), w.slides));
     (shell, w)
 }
+
+/// [`loaded`] with the plan in `mode`.
+fn planning(mode: PlanMode) -> (Shell, Week) {
+    let (mut shell, w) = loaded();
+    shell.nav(NavEvent::SetPlanMode { mode });
+    (shell, w)
+}
+
+/// The Home project selected beside a plan in `mode`.
+fn home_beside(mode: PlanMode) -> (Shell, Week) {
+    let (mut shell, w) = planning(mode);
+    shell.source(Source::Project {
+        id: w.home.to_string(),
+    });
+    (shell, w)
+}
+
+/// A renovation with more sections and tasks than fit, a week planned out
+/// of it, and the focus on its first task.
+fn renovation() -> Shell {
+    let mut project = None;
+    let mut first = None;
+    let (mut shell, _) = launched_with(
+        false,
+        |seed, w| {
+            let id = seed.project("Renovation", "🔨", Some("orange"), Some(w.areas));
+            let made_with_it = seed.sections(id);
+            for (i, (title, tasks)) in ROOMS.iter().enumerate() {
+                let section = match made_with_it.get(i) {
+                    Some(&section) => {
+                        seed.apply(|s, c| ops::rename_section(s, c, section, title));
+                        section
+                    }
+                    None => {
+                        seed.create(|s, c| ops::create_section(s, c, id, title, Position::Last))
+                    }
+                };
+                for (j, title) in tasks.iter().enumerate() {
+                    let task = seed.task(title, Some(section));
+                    first.get_or_insert((section, task));
+                    if j < 2 {
+                        seed.schedule(task, today().monday().add_days((i * 2 + j) as i32));
+                    }
+                }
+            }
+            project = Some(id);
+        },
+        |_| {},
+    );
+    shell.source(Source::Project {
+        id: project.unwrap().to_string(),
+    });
+    let (section, task) = first.unwrap();
+    shell.click(section_row(section, task));
+    shell
+}
+
+const ROOMS: [(&str, &[&str]); 7] = [
+    (
+        "Kitchen",
+        &[
+            "Order the cabinets",
+            "Pick a countertop",
+            "Move the gas line",
+            "Tile the backsplash",
+            "Replace the extractor fan, and vent it outside instead of into the attic",
+            "Hang the shelves",
+            "Paint the ceiling",
+            "Seal the sink",
+        ],
+    ),
+    (
+        "Bathroom",
+        &["Fix the leak", "Regrout the shower", "Swap the mirror"],
+    ),
+    (
+        "Bedroom",
+        &[
+            "Sand the floor",
+            "Paint the walls",
+            "Fit blackout blinds",
+            "Rehang the door",
+        ],
+    ),
+    ("Hallway", &["Rewire the lights", "Add a coat rack"]),
+    (
+        "Garden",
+        &[
+            "Level the patio",
+            "Plant the hedge",
+            "Fix the gate",
+            "Build a raised bed",
+            "Clear the gutters",
+        ],
+    ),
+    ("Garage", &["Insulate the door", "Mount the bikes"]),
+    ("Someday", &[]),
+];
 
 fn choose(shell: &mut Shell, label: &str) {
     let Some(DialogVm::Choose { choices, .. }) = shell.view().dialog else {
@@ -123,12 +227,44 @@ fn cases() -> Vec<(String, String)> {
     c.add("app__tree_collapsed", &shell);
 
     let (mut shell, _) = loaded();
-    shell.command(TogglePlanMode);
+    shell.command(ToggleStash);
+    c.add("app__stash_column", &shell);
+
+    // ── app: the plan's modes, a project beside them ──
+    let (shell, _) = home_beside(PlanMode::Today);
     c.add("app__plan_today", &shell);
 
-    let (mut shell, _) = loaded();
+    let (shell, _) = home_beside(PlanMode::Week);
+    c.add("app__plan_week", &shell);
+
+    let (shell, _) = home_beside(PlanMode::TwoWeeks);
+    c.add("app__plan_two_weeks", &shell);
+
+    let (mut shell, _) = planning(PlanMode::TwoWeeks);
     shell.command(NextWeek);
     c.add("app__plan_next_week", &shell);
+
+    let (shell, _) = home_beside(PlanMode::Month);
+    c.add("app__plan_month", &shell);
+
+    let (mut shell, _) = home_beside(PlanMode::Month);
+    shell.command(NextWeek);
+    c.add("app__plan_next_month", &shell);
+
+    // ── app: the left side of the split ──
+    let (mut shell, _) = home_beside(PlanMode::Week);
+    shell.command(ToggleStash);
+    c.add("app__project_stash", &shell);
+    shell.command(ToggleSplit);
+    c.add("app__project_stash_stacked", &shell);
+
+    let mut shell = renovation();
+    c.add("app__project_many_sections", &shell);
+    shell.nav(NavEvent::SetPlanMode {
+        mode: PlanMode::Week,
+    });
+    shell.commands(&[ToggleStash, ToggleSplit]);
+    c.add("app__project_many_sections_stacked", &shell);
 
     let (mut shell, _) = loaded();
     shell.command(ToggleZen);
@@ -154,7 +290,7 @@ fn cases() -> Vec<(String, String)> {
     c.add("app__shared_yours", &shell);
 
     // ── app: the detail pane ──
-    let (mut shell, _) = loaded();
+    let (mut shell, _) = planning(PlanMode::TwoWeeks);
     shell.command(ToggleDetail);
     shell.click(day_row(today.add_days(1), w.vacuum));
     c.add("app__detail_task", &shell);
@@ -171,7 +307,7 @@ fn cases() -> Vec<(String, String)> {
     shell.click(template_row(w.home_week, w.trash_template));
     c.add("app__detail_template", &shell);
 
-    let (mut shell, _) = loaded();
+    let (mut shell, _) = planning(PlanMode::TwoWeeks);
     shell.command(ToggleDetail);
     shell.click(RowRef {
         list: day_list(today.add_days(1)),
@@ -200,7 +336,7 @@ fn cases() -> Vec<(String, String)> {
     shell.command(EditDescription);
     c.add("app__editing_description", &shell);
 
-    let (mut shell, _) = loaded();
+    let (mut shell, _) = planning(PlanMode::TwoWeeks);
     shell.click(day_row(today.add_days(1), w.vacuum));
     shell.command(AddChecklistItem);
     c.add("app__editing_checklist", &shell);
@@ -324,26 +460,26 @@ fn cases() -> Vec<(String, String)> {
     c.add("overlay__settings", &shell);
 
     // ── mobile ──
-    let (mut shell, _) = launched(false, |s| s.platform.kind = PlatformKind::Android);
+    let (mut shell, _) = mobile();
     c.add("mobile__plan", &shell);
     shell.nav(NavEvent::SetMobileTab {
         tab: MobileTab::Sources,
     });
     c.add("mobile__sources", &shell);
 
-    let (mut shell, _) = launched(false, |s| s.platform.kind = PlatformKind::Android);
+    let (mut shell, _) = mobile();
     shell.nav(NavEvent::SelectMode { on: true });
     shell.click(day_row(today, w.plumber));
     shell.click(day_row(today, w.slides));
     c.add("mobile__select_mode", &shell);
 
-    let (mut shell, _) = launched(false, |s| s.platform.kind = PlatformKind::Android);
+    let (mut shell, _) = mobile();
     shell.nav(NavEvent::OpenDetail {
         row: day_row(today.add_days(1), w.vacuum),
     });
     c.add("mobile__detail", &shell);
 
-    let (mut shell, _) = launched(false, |s| s.platform.kind = PlatformKind::Android);
+    let (mut shell, _) = mobile();
     shell.send(Event::Pointer(PointerEvent::Swipe {
         row: RowRef {
             list: ListRef::Stash,
