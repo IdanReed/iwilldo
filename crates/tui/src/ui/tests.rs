@@ -294,6 +294,201 @@ fn narrow_terminals_show_one_pane() {
     assert!(screen(&render(&app, 80, 30)).contains(&vm.plan.title));
 }
 
+/// The plan pane's text (inside its border), as the text of each of its
+/// columns (split at the day rules), whitespace collapsed, so a title
+/// wrapped over lines reads as one.
+fn plan_columns(terminal: &Terminal<TestBackend>, plan_title: &str) -> Vec<String> {
+    let buffer = terminal.backend().buffer();
+    let (tx, ty) = *find(terminal, plan_title)
+        .first()
+        .unwrap_or_else(|| panic!("no plan titled {plan_title}"));
+    let left = tx - 2;
+    let right = (tx..buffer.area.width)
+        .find(|&x| buffer[(x, ty)].symbol() == "┐")
+        .expect("the plan's right border");
+    let bottom = (ty + 1..buffer.area.height)
+        .find(|&y| buffer[(left, y)].symbol() == "└")
+        .expect("the plan's bottom border");
+    let mut columns: Vec<Vec<String>> = Vec::new();
+    for y in ty + 1..bottom {
+        let row: String = (left + 1..right).map(|x| buffer[(x, y)].symbol()).collect();
+        for (i, part) in row.split(['│', '┼']).enumerate() {
+            if columns.len() <= i {
+                columns.push(Vec::new());
+            }
+            columns[i].push(part.to_owned());
+        }
+    }
+    columns
+        .into_iter()
+        .map(|c| c.join(" ").split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+/// The titles the plan shows (todo, upcoming and unfolded done rows).
+fn plan_titles(vm: &ViewModel) -> Vec<String> {
+    vm.plan
+        .days
+        .iter()
+        .flat_map(|d| {
+            let done = if d.list.done_folded {
+                &[][..]
+            } else {
+                &d.list.done[..]
+            };
+            d.list.rows.iter().chain(&d.upcoming).chain(done)
+        })
+        .filter(|r| r.kind != iwilldo_core::view_model::RowKind::Placeholder)
+        .map(|r| r.title.clone())
+        .collect()
+}
+
+/// T5 review D1: the plan's titles are whole beside either side pane, both
+/// or neither at 160 × 45 (wrapped in their day columns), and on an 80 × 30
+/// terminal (where the plan lists the days).
+#[test]
+fn plan_titles_stay_whole_beside_the_side_panes() {
+    let base = fixture("app__detail_task");
+    assert!(base.detail.is_some());
+    for (sources, detail) in [(true, false), (false, true), (true, true), (false, false)] {
+        let mut vm = base.clone();
+        vm.layout.sources_visible = sources;
+        vm.layout.detail_visible = detail;
+        let t = render(&app_with(vm.clone()), 160, 45);
+        let columns = plan_columns(&t, &vm.plan.title);
+        let all = columns.join("\n");
+        let case = format!("sources {sources}, detail {detail}");
+        assert!(!all.contains('…'), "{case}: a cut title\n{all}");
+        for title in plan_titles(&vm) {
+            assert!(
+                columns.iter().any(|c| c.contains(&title)),
+                "{case}: {title}\n{all}"
+            );
+        }
+        // Seven columns a row: the grid, not the days list.
+        assert_eq!(columns.len(), 7, "{case}\n{all}");
+    }
+    // 80 × 30: one pane at a time; the plan lists the days, whole.
+    let vm = fixture("app__loaded");
+    let t = render(&app_with(vm.clone()), 80, 30);
+    let columns = plan_columns(&t, &vm.plan.title);
+    assert_eq!(columns.len(), 1, "{columns:?}");
+    assert!(!columns[0].contains('…'), "{}", columns[0]);
+    let focused = vm
+        .plan
+        .days
+        .iter()
+        .flat_map(|d| d.list.rows.iter())
+        .find(|r| r.focused)
+        .expect("app__loaded focuses a plan row");
+    assert!(columns[0].contains(&focused.title), "{}", columns[0]);
+}
+
+/// A title wraps in a day column under its first letter, up to three lines
+/// (the last one cut), with the chips that fit after it.
+#[test]
+fn day_columns_wrap_titles() {
+    use iwilldo_core::event::ListRef;
+    let p = theme::Palette::of(&Config::default());
+    let text = |lines: &[Line]| -> Vec<String> {
+        lines
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect()
+    };
+    let mut row = sample::task_row(ListRef::Stash, "t", "Call the plumber");
+    row.checklist = Some("1/3".into());
+    let lines = rows::row_lines(&p, &row, 12, rows::Fit::Compact, false);
+    assert_eq!(text(&lines), [" ○ Call the ", "   plumber  "]);
+    let lines = rows::row_lines(&p, &row, 14, rows::Fit::Compact, false);
+    assert_eq!(text(&lines), [" ○ Call the   ", "   plumber 1/3"]);
+    row.title = "Write the long quarterly report for the board".into();
+    let lines = rows::row_lines(&p, &row, 12, rows::Fit::Compact, false);
+    assert_eq!(
+        text(&lines),
+        [" ○ Write the", "   long     ", "   quarterl…"]
+    );
+    // Wide lists keep one line.
+    let lines = rows::row_lines(&p, &row, 20, rows::Fit::Wide, false);
+    assert_eq!(lines.len(), 1);
+}
+
+/// The first line (index) of `text` that contains `needle` at or after
+/// column `x`.
+fn line_of(text: &str, needle: &str, x: usize) -> usize {
+    text.lines()
+        .position(|l| l.chars().skip(x).collect::<String>().contains(needle))
+        .unwrap_or_else(|| panic!("no {needle:?} past column {x}\n{text}"))
+}
+
+/// T5 review D2: a new row's editor draws a ghost line ("✎ New task") on
+/// the side the new row goes, next to the focused copy of its row only; ✎
+/// on a row itself means it is being renamed.
+#[test]
+fn the_editor_shows_where_its_text_goes() {
+    // `o` on "Call the plumber" (focused in the plan, also in Today's
+    // list): the ghost line under the plan's copy only.
+    let vm = fixture("app__editing_new_task");
+    let text = screen(&render(&app_with(vm.clone()), 160, 45));
+    assert_eq!(text.matches('✎').count(), 1, "{text}");
+    let plan_x = 40;
+    let ghost = line_of(&text, "✎ New task", plan_x);
+    assert_eq!(ghost, line_of(&text, "plumber", plan_x) + 1, "{text}");
+    assert!(text.lines().nth(ghost).unwrap().contains(" ✎ New task"));
+    // `O`: above it.
+    let mut above = vm.clone();
+    above.editing.as_mut().unwrap().above = true;
+    let text = screen(&render(&app_with(above), 160, 45));
+    assert_eq!(
+        line_of(&text, "✎ New task", plan_x) + 1,
+        line_of(&text, "Call the", plan_x),
+        "{text}"
+    );
+    // Renaming marks the row itself, once.
+    let text = screen(&render(&app_with(fixture("app__editing_title")), 160, 45));
+    assert_eq!(text.matches('✎').count(), 1, "{text}");
+    assert!(text.contains("○ ✎ Call the"), "{text}");
+    // `c`: a new checklist item after the last one (not a rename of it).
+    let text = screen(&render(&app_with(fixture("app__editing_checklist")), 160, 45));
+    let detail_x = 120;
+    let ghost = line_of(&text, "✎ Checklist item", detail_x);
+    assert_eq!(ghost, line_of(&text, "Living room", detail_x) + 1, "{text}");
+    assert_eq!(text.matches('✎').count(), 1, "{text}");
+    // On an empty list, the ghost takes the placeholder's place.
+    let mut vm = fixture("app__editing_checklist");
+    let detail = vm.detail.as_mut().unwrap();
+    let placeholder = iwilldo_core::view_model::RowVm {
+        row: iwilldo_core::event::RowRef {
+            list: detail.checklist.list.clone(),
+            item: iwilldo_core::event::ItemRef::Placeholder,
+        },
+        kind: iwilldo_core::view_model::RowKind::Placeholder,
+        title: "No items".into(),
+        ..detail.checklist.rows[0].clone()
+    };
+    detail.checklist.rows = vec![placeholder.clone()];
+    vm.editing.as_mut().unwrap().row = placeholder.row;
+    let text = screen(&render(&app_with(vm), 160, 45));
+    let ghost = line_of(&text, "✎ Checklist item", detail_x);
+    assert_eq!(ghost, line_of(&text, "Checklist", detail_x) + 1, "{text}");
+    assert!(!text.contains("No items"), "{text}");
+    // `o` on a folder in the tree: the new project's ghost after it and its
+    // subtree, at its depth.
+    let vm = fixture("app__editing_new_project");
+    let text = screen(&render(&app_with(vm), 160, 45));
+    let entry = line_of(&text, "Side project", 0);
+    let ghost = line_of(&text, "✎ Project name", 0);
+    assert_eq!(line_of(&text, "Website", 0), entry + 1, "{text}");
+    assert_eq!(ghost, entry + 2, "{text}");
+    assert!(text.lines().nth(ghost).unwrap().starts_with("│  ✎ Project name"));
+    // Renaming a tree entry marks it.
+    let mut vm = fixture("app__editing_new_project");
+    vm.editing.as_mut().unwrap().kind = iwilldo_core::view_model::EditKind::TreeTitle;
+    let text = screen(&render(&app_with(vm), 160, 45));
+    assert!(text.contains("▾ ● ✎ Side project"), "{text}");
+    assert_eq!(text.matches('✎').count(), 1, "{text}");
+}
+
 /// Cells whose text starts with `needle`, as (x, y).
 fn find(terminal: &Terminal<TestBackend>, needle: &str) -> Vec<(u16, u16)> {
     let buffer = terminal.backend().buffer();

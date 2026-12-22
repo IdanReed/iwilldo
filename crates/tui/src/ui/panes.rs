@@ -17,7 +17,7 @@ use ratatui::{
 
 use super::{
     Pane, focused_pane, narrow,
-    rows::{Drawn, Fit, entry_line, list_lines, row_line},
+    rows::{Drawn, EditSpot, Fit, entry_line, list_lines, row_line},
     text::{self, inline, left_right},
     theme::Palette,
 };
@@ -92,7 +92,7 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
 
 /// What the plan wants: seven readable day columns, their rules and its
 /// border.
-const PLAN_WANTS: u16 = 7 * 12 + 6 + 2;
+const PLAN_WANTS: u16 = 7 * MIN_DAY_WIDTH + 6 + 2;
 /// The side panes don't shrink below these.
 const SOURCES_MIN: u16 = 24;
 const DETAIL_MIN: u16 = 32;
@@ -163,13 +163,40 @@ fn draw_sources(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     frame.render_widget(block, area);
     let width = inner.width as usize;
     let mut drawn = Drawn::new();
+    let edit = EditSpot::of(vm);
+    // A new entry after its anchor goes after the anchor's subtree.
+    let mut after: Option<(u32, Line<'static>)> = None;
     for e in &vm.sources.entries {
-        drawn.push(entry_line(p, e, width), e.focused);
+        if after.as_ref().is_some_and(|(depth, _)| e.depth <= *depth)
+            && let Some((_, ghost)) = after.take()
+        {
+            drawn.push(ghost, false);
+        }
+        if let Some((s, depth)) = edit.as_ref().and_then(|s| Some((s, s.new_beside_entry(e)?))) {
+            let ghost = s.ghost(p, &"  ".repeat(depth as usize + 1), width);
+            if s.above {
+                drawn.push(ghost, false);
+            } else {
+                after = Some((e.depth, ghost));
+            }
+        }
+        let renames = edit.as_ref().is_some_and(|s| s.renames_entry(e));
+        drawn.push(entry_line(p, e, width, renames), e.focused);
     }
-    let editing = vm.editing.as_ref().map(|e| &e.row);
+    if let Some((_, ghost)) = after {
+        drawn.push(ghost, false);
+    }
     for list in &vm.sources.lists {
         drawn.push(Line::from(""), false);
-        drawn.extend(list_lines(p, list, &[], width, true, Fit::Wide, editing));
+        drawn.extend(list_lines(
+            p,
+            list,
+            &[],
+            width,
+            true,
+            Fit::Wide,
+            edit.as_ref(),
+        ));
     }
     frame.render_widget(
         Paragraph::new(scrolled(drawn, inner.height as usize, p.muted())),
@@ -177,8 +204,11 @@ fn draw_sources(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     );
 }
 
-/// The smallest day column the grid draws; narrower plans list the days.
-const MIN_DAY_WIDTH: u16 = 9;
+/// The smallest day column the grid draws: nine columns of title after the
+/// marker and done mark, so a title wraps a word or two per line (two
+/// lines for most). Narrower plans list the days instead (`docs/tui.md`,
+/// "The screen").
+pub const MIN_DAY_WIDTH: u16 = 12;
 
 fn draw_plan(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     let plan = &app.vm.plan;
@@ -283,8 +313,16 @@ fn draw_day(frame: &mut Frame, app: &App, p: &Palette, day: &DayVm, area: Rect, 
         Line::from(text::fit(vec![Span::styled(label, header)], width))
     };
     drawn.push(header_line, false);
-    let editing = app.vm.editing.as_ref().map(|e| &e.row);
-    let list = list_lines(p, &day.list, &day.upcoming, width, false, fit, editing);
+    let edit = EditSpot::of(&app.vm);
+    let list = list_lines(
+        p,
+        &day.list,
+        &day.upcoming,
+        width,
+        false,
+        fit,
+        edit.as_ref(),
+    );
     drawn.extend(list);
     frame.render_widget(
         Paragraph::new(scrolled(drawn, area.height as usize, p.muted())),
@@ -295,7 +333,7 @@ fn draw_day(frame: &mut Frame, app: &App, p: &Palette, day: &DayVm, area: Rect, 
 /// Two weeks as one list of days (a plan too narrow for columns).
 fn draw_agenda(frame: &mut Frame, app: &App, p: &Palette, days: &[DayVm], area: Rect) {
     let width = area.width as usize;
-    let editing = app.vm.editing.as_ref().map(|e| &e.row);
+    let edit = EditSpot::of(&app.vm);
     let mut drawn = Drawn::new();
     for (i, day) in days.iter().enumerate() {
         if i > 0 {
@@ -324,7 +362,7 @@ fn draw_agenda(frame: &mut Frame, app: &App, p: &Palette, days: &[DayVm], area: 
             width,
             false,
             Fit::Wide,
-            editing,
+            edit.as_ref(),
         ));
     }
     frame.render_widget(
@@ -431,8 +469,8 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
         }
     }
 
-    // The checklist.
-    let editing = app.vm.editing.as_ref().map(|e| &e.row);
+    // The checklist (with a new item's ghost line, even when it is empty).
+    let edit = EditSpot::of(&app.vm);
     let items = d
         .checklist
         .rows
@@ -441,6 +479,7 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     if items.clone().next().is_some()
         || list_has_focus(&d.checklist)
         || !d.checklist.done.is_empty()
+        || edit.as_ref().is_some_and(|e| e.row.list == d.checklist.list)
     {
         drawn.push(Line::from(""), false);
         drawn.extend(list_lines(
@@ -450,7 +489,7 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
             width,
             true,
             Fit::Wide,
-            editing,
+            edit.as_ref(),
         ));
     }
 

@@ -4,20 +4,20 @@ expression: terminal.backend()
 ---
 "┌ Personal ──────────────────┐┌ 14 – 27 Dec 2026 ────────────────────────────────────────────────────────────────────────┐┌ Details ───────────────────────────┐"
 "│  Today                 2 !1││Mon 14      │Tue 15      │Wed 16 •    │Thu 17      │Fri 18      │Sat 19      │Sun 20      ││▍○ Prepare slides                   │"
-"│  Inbox                    3││▍○ Fix the …│ ·          │ ○ Call the…│ ○ Vacuum   │ ○ Review P…│ ·          │ ·          ││Work › Week · Today · nice to do    │"
-"│  Stash                    2││            │            │▍○ ✎ Prepar…│ ↻ Take out…│            │            │            ││                                    │"
-"│▾ Areas                 5 !1││            │            │ ✓ Expense …│            │            │            │            ││Editing the description…            │"
-"│    🏠 Home             3 !1││            │            │ ✓ Water th…│            │            │            │            ││                                    │" Hidden by multi-width symbols: [(6, " ")]
-"│    💼 Work                2││            │            │            │            │            │            │            ││Created by Idan · 15 Dec            │" Hidden by multi-width symbols: [(6, " ")]
-"│▾ ● Side project            ││            │            │            │            │            │            │            ││                                    │"
-"│    🌐 Website             1││            │            │            │            │            │            │            ││Space Mark as done  s Schedule date │" Hidden by multi-width symbols: [(6, " ")]
-"│                            ││            │            │            │            │            │            │            ││t Schedule today  r Reset schedule  │"
+"│  Inbox                    3││▍○ Fix the  │ ·          │ ○ Call the │ ○ Vacuum   │ ○ Review PR│ ·          │ ·          ││Work › Week · Today · nice to do    │"
+"│  Stash                    2││   sink     │            │   plumber  │ ↻ Take out │   #42      │            │            ││                                    │"
+"│▾ Areas                 5 !1││            │            │▍○ Prepare  │   the trash│            │            │            ││Editing the description…            │"
+"│    🏠 Home             3 !1││            │            │   slides  ≡│            │            │            │            ││                                    │" Hidden by multi-width symbols: [(6, " ")]
+"│    💼 Work                2││            │            │ ✓ Expense  │            │            │            │            ││Created by Idan · 15 Dec            │" Hidden by multi-width symbols: [(6, " ")]
+"│▾ ● Side project            ││            │            │   report   │            │            │            │            ││                                    │"
+"│    🌐 Website             1││            │            │ ✓ Water the│            │            │            │            ││Space Mark as done  s Schedule date │" Hidden by multi-width symbols: [(6, " ")]
+"│                            ││            │            │   plants   │            │            │            │            ││t Schedule today  r Reset schedule  │"
 "│Overdue               1 task││            │            │            │            │            │            │            ││S Stash  m Move to project          │"
 "│▍○ Fix the sink   overdue 2d││            │            │            │            │            │            │            ││e Edit description                  │"
 "│                            ││            │            │            │            │            │            │            ││c Add checklist item                │"
 "│Today             Wed 16 Dec││            │            │            │            │            │            │            ││T Convert to template               │"
 "│ ○ Call the plumber    Inbox││            │            │            │            │            │            │            ││Ctrl-Backspace Move to trash        │"
-"│▍○ ✎ Prepare slides         ││            │            │            │            │            │            │            ││                                    │"
+"│▍○ Prepare slides           ││            │            │            │            │            │            │            ││                                    │"
 "│ ✓ Expense report           ││            │            │            │            │            │            │            ││                                    │"
 "│ ✓ Water the plants         ││            │            │            │            │            │            │            ││                                    │"
 "│                            ││            │            │            │            │            │            │            ││                                    │"
@@ -26,8 +26,8 @@ expression: terminal.backend()
 "│                            ││────────────┼────────────┼────────────┼────────────┼────────────┼────────────┼────────────││                                    │"
 "│                            ││Mon 21      │Tue 22      │Wed 23      │Thu 24      │Fri 25      │Sat 26      │Sun 27      ││                                    │"
 "│                            ││ ·          │ ·          │ ·          │ ·          │ ·          │ ·          │ ·          ││                                    │"
-"│                            ││ ↻ Take out…│            │            │ ↻ Take out…│            │            │            ││                                    │"
-"│                            ││            │            │            │            │            │            │            ││                                    │"
+"│                            ││ ↻ Take out │            │            │ ↻ Take out │            │            │            ││                                    │"
+"│                            ││   the trash│            │            │   the trash│            │            │            ││                                    │"
 "│                            ││            │            │            │            │            │            │            ││                                    │"
 "│                            ││            │            │            │            │            │            │            ││                                    │"
 "│                            ││            │            │            │            │            │            │            ││                                    │"

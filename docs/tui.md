@@ -11,22 +11,26 @@ Contents: [The screen](#the-screen) · [Keys](#keys) · [Dialogs and forms](#dia
 ```
 ┌ Home ───────────── All ┐┌ 14 – 27 Dec 2026 ───────────────────────────────────────┐┌ Details ─────────┐
 │  Today            2 !1 ││Mon 14  1 left│Tue 15      │Wed 16 • 2 left│…             ││○ Vacuum          │
-│  Inbox               3 ││▍○ Fix the s… │ Nothing p… │ ○ Call the p… │              ││Home › Week · Tom…│
-│  Stash               2 ││              │            │▍○ Prepare sl… │              ││                  │
-│▾ Areas            5 !1 ││──────────────┼────────────┼───────────────┼──            ││Checklist      1/3│
-│    🏠 Home        3 !1 ││Mon 21        │Tue 22      │Wed 23         │              ││ ○ Bedroom        │
+│  Inbox               3 ││▍○ Fix the    │ ·          │ ○ Call the    │              ││Home › Week · Tom…│
+│  Stash               2 ││   sink       │            │   plumber    N│              ││                  │
+│▾ Areas            5 !1 ││              │            │▍○ Prepare     │              ││Checklist      1/3│
+│    🏠 Home        3 !1 ││              │            │   slides     ≡│              ││ ○ Bedroom        │
 │ …the selected source's lists (Today: overdue, then today) …                          ││ ✓ Living room    │
 └────────────────────────┘└──────────────────────────────────────────────────────────┘└──────────────────┘
 Unscheduled 1 task  u: undo                                     Synced just now · All · ? help · q quit
 ```
 
 - **Sources pane** (left): Today, Inbox, Stash, then the project tree (folders ▾/▸, projects with their icon or colour dot), each with its open count and overdue count (`!1`). Under the entries, the selected source's lists: Today is the overdue group and today's list; a project is one list per section. The pane's title is the space, with **All** or **Yours** in a shared space.
-- **Plan** (middle): two rows of seven day columns, Monday first, separated by rules; today's label is bold with a dot, past days are muted. `w` switches to Today (one column). A plan too narrow for seven readable columns lists the two weeks as days instead.
+- **Plan** (middle): two rows of seven day columns, Monday first, separated by rules; today's label is bold with a dot, past days are muted. `w` switches to Today (one column).
+  - **Titles wrap in their day column**, under the title's first letter, up to three lines (the third is cut with "…" if needed); the chips that fit follow the last line. A day column is at least 12 cells, which leaves 9 for the title, so most titles take two lines.
+  - **A plan narrower than seven 12-cell columns lists the two weeks as days** (one wide list with "Monday, 14 December" headers, scrolled to the focus): an 80-column terminal, or 100 columns with the sources pane.
+  - Why wrap rather than switch to the days list sooner (T5 review D1): the fortnight at a glance is the plan's point (PLAN §5), and the week rows are more than half empty at 45 rows, so wrapping spends those empty lines on whole titles. The days list needs a screen per week, and with 18-cell columns as its threshold it would replace the grid at 160 columns whenever a side pane is open.
 - **Detail** (right, `v`): the focused task, template or occurrence: title, home, day, stash, rule in words, nature, assignee, the description (Markdown, lightly styled), the checklist, who created it, and the keys of its actions in this keymap.
 - **Rows**: a nature marker (`▍` in the must or nice colour), `○` todo / `✓` done / `↻` template or upcoming occurrence, the title (inline Markdown: bold, italic, code, strike, links), then chips as room allows: the assignee's initial in the member's colour, the checklist count, the day ("overdue 2d" in red), "stash", the home ("💼 Work › Week" in the project's colour), `≡` for a description, `↻` for a recurring instance. Done rows are muted and struck through; a pending cut is dim and italic; selected rows are bold and underlined; the focused row is reversed. Only the focused pane's copy of a row shown twice is highlighted.
-- **Panes are sized to the terminal**: the sources and detail panes take `[layout]`'s percentages, shrunk (down to 24 and 32 columns) while the plan would be too narrow; each pane scrolls to keep its focused row in view ("↓ 3 more" when rows are cut).
+- **Panes are sized to the terminal**: the sources and detail panes take `[layout]`'s percentages, shrunk (down to 24 and 32 columns) while the plan would have less than seven 12-cell day columns; each pane scrolls to keep its focused row in view ("↓ 3 more" when rows are cut).
 - **Narrow terminals** (below `layout.narrow_below`, 100 columns by default) show one pane at a time: the one holding the focus (`h`/`l` move between them), with the detail pane below when it is open and there are 24 rows. The status line names the pane.
 - **Zen** (`z`) hides the sources and detail panes; `P` toggles the sources pane.
+- **The open editor** types on the bottom line, and the panes show where the text goes: ✎ on the row, tree entry or section header being renamed; for a new task, checklist item, project, folder or section, a ghost line with ✎ and the core's placeholder ("✎ New task") where it will appear: after its row, or before it for `O` (`EditingVm.above`); in place of an empty list's placeholder; after a tree entry's subtree. A row shown twice is marked only in the focused pane.
 - **Overlays** cover the panes: search (`/`), the trash (`g t`), the keys (`?`), settings (`g s`). **Dialogs** sit over everything.
 - **The bottom lines**: config problems and notices (red), the toast with its undo key, then either the open text field or the status line (pending key sequence, selection, clipboard, the sync label coloured by state, All/Yours, the help and quit keys).
 - **Look**: no backgrounds; every default colour is the terminal's own palette, so the terminal's light or dark theme carries over. `[theme]` overrides any role.
@@ -187,7 +191,7 @@ let iwilldo = inputs.iwilldo.packages.${pkgs.stdenv.hostPlatform.system}; in
 Every row of the TUI column, and the tests that prove it (`crates/tui/tests/*.rs`, `crates/tui/src/**/tests`). `flows` drives the TUI's `App` by keys on the real core and store (`InlineRuntime`) and checks the core and the drawn screen; `live` does the same on the threaded runtime against testkit's server and dev-oidc; `cli` runs the real binary against them.
 
 - [x] **Sources: Today, Inbox, Stash, Projects tree** — `flows::sources_are_picked_from_the_tree_by_keys`; snapshots `std__app__{inbox,stash,project,tree_collapsed,loaded}`.
-- [x] **Plan: 2 weeks (Monday start) ⇄ Today; previous/next week** — `flows::the_plan_toggles_today_and_pages_weeks`; `std__app__{plan_today,plan_next_week}`; `ui::tests::narrow_terminals_show_one_pane` (the days as a list when narrow).
+- [x] **Plan: 2 weeks (Monday start) ⇄ Today; previous/next week** — `flows::the_plan_toggles_today_and_pages_weeks`; `std__app__{plan_today,plan_next_week}`; `ui::tests::narrow_terminals_show_one_pane` (the days as a list when narrow); `ui::tests::plan_titles_stay_whole_beside_the_side_panes` (whole titles at 160×45 beside either side pane, both or neither, and at 80×30), `ui::tests::day_columns_wrap_titles`.
 - [x] **Create, edit, complete, nature, assignee, checklists** — `flows::create_edit_complete_and_nature`, `flows::checklist_items_from_the_keys`, `flows::descriptions_are_edited_externally`, `external::tests`, `live::settings_sharing_and_live_updates_against_the_server` (assign from the member list); `std__app__editing_*`, `std__dialog__assignee`.
 - [x] **Move by keys: reorder, schedule to a day, stash, move to a section, unschedule** — `flows::moves_by_keys` (Ctrl-j/k, `t`, `s` by shortcut and typed date, Ctrl-h/l across days, `r`, `S`, `m` with the filter); `std__dialog__{date,projects,projects_filtered}`.
 - [x] **Multi-select with bulk actions; copy, cut and paste** — `flows::selection_clipboard_and_undo`; `std__app__{selection,clipboard_cut}`, `std__dialog__actions_bulk`.

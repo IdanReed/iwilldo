@@ -1,7 +1,11 @@
 //! Rows, lists and source entries as lines: the nature marker, the done
 //! mark, the title (light Markdown) and the chips, cut to the column.
 
-use iwilldo_core::view_model::{ChipVm, ListVm, RowKind, RowVm, SourceEntryVm};
+use iwilldo_core::{
+    ViewModel,
+    event::{ListRef, RowRef},
+    view_model::{ChipVm, EditKind, ListVm, RowKind, RowVm, SourceEntryVm},
+};
 use ratatui::{
     style::{Modifier, Style},
     text::{Line, Span},
@@ -108,8 +112,112 @@ fn extras(p: &Palette, row: &RowVm, fit: Fit) -> Vec<Vec<Span<'static>>> {
     out
 }
 
-/// One row, `width` columns wide. `editing` marks the row the open editor
-/// belongs to.
+/// The most lines a title wraps to in a day column; the last one is cut.
+pub const WRAP_LINES: usize = 3;
+
+/// Removes trailing spaces from the end of `spans` (a wrapped line keeps
+/// the space after its last word).
+fn trim_end(spans: &mut Vec<Span<'static>>) {
+    while let Some(last) = spans.last_mut() {
+        let trimmed = last.content.trim_end();
+        if trimmed.is_empty() {
+            spans.pop();
+            continue;
+        }
+        if trimmed.len() != last.content.len() {
+            last.content = trimmed.to_owned().into();
+        }
+        break;
+    }
+}
+
+/// One row as lines, `width` columns wide. Wide lists cut the title to one
+/// line; day columns (`Fit::Compact`) wrap it, up to [`WRAP_LINES`] lines
+/// under the title's first column, so a narrow column still shows whole
+/// titles, with the chips that fit after its last line. `editing` marks
+/// the row the open editor renames.
+pub fn row_lines(
+    p: &Palette,
+    row: &RowVm,
+    width: usize,
+    fit: Fit,
+    editing: bool,
+) -> Vec<Line<'static>> {
+    if fit == Fit::Wide || row.kind == RowKind::Placeholder {
+        return vec![row_line(p, row, width, fit, editing)];
+    }
+    let mut left = prefix(p, row);
+    if editing {
+        left.push(Span::styled("✎ ", p.accent()));
+    }
+    let indent = spans_width(&left);
+    let room = width.saturating_sub(indent);
+    if room < 3 {
+        return vec![row_line(p, row, width, fit, editing)];
+    }
+    let mut lines: Vec<Vec<Span<'static>>> =
+        text::wrap(inline(&row.title, title_style(p, row)), room, "")
+            .into_iter()
+            .map(|l| l.spans)
+            .collect();
+    if lines.len() > WRAP_LINES {
+        let mut rest: Vec<Span<'static>> = lines
+            .split_off(WRAP_LINES - 1)
+            .into_iter()
+            .flatten()
+            .collect();
+        trim_end(&mut rest);
+        lines.push(text::fit(rest, room));
+    }
+    for line in &mut lines {
+        trim_end(line);
+    }
+    // The chips that fit after the last line, most important first.
+    let last_w = lines.last().map_or(0, |l| spans_width(l));
+    let mut chips = extras(p, row, fit);
+    let chips_w =
+        |chips: &[Vec<Span<'static>>]| -> usize { chips.iter().map(|c| spans_width(c) + 1).sum() };
+    while !chips.is_empty() && last_w + chips_w(&chips) > room {
+        chips.pop();
+    }
+    let mut right: Vec<Span<'static>> = Vec::new();
+    for (i, chip) in chips.into_iter().enumerate() {
+        if i > 0 {
+            right.push(Span::raw(" "));
+        }
+        right.extend(chip);
+    }
+    let count = lines.len();
+    lines
+        .into_iter()
+        .enumerate()
+        .map(|(i, title)| {
+            let mut spans = if i == 0 {
+                left.clone()
+            } else {
+                vec![Span::raw(" ".repeat(indent))]
+            };
+            spans.extend(title);
+            let mut line = if i + 1 == count && !right.is_empty() {
+                text::left_right(spans, std::mem::take(&mut right), width, Style::new())
+            } else {
+                let mut spans = text::fit(spans, width);
+                text::pad(&mut spans, width, Style::new());
+                Line::from(spans)
+            };
+            if row.selected {
+                line = restyle(line, |s| p.selected(s));
+            }
+            if row.focused {
+                line = restyle(line, |s| p.focused(s));
+            }
+            line
+        })
+        .collect()
+}
+
+/// One row on one line, `width` columns wide. `editing` marks the row the
+/// open editor renames.
 pub fn row_line(p: &Palette, row: &RowVm, width: usize, fit: Fit, editing: bool) -> Line<'static> {
     let mut left = prefix(p, row);
     if editing {
@@ -187,6 +295,14 @@ impl Drawn {
         self.lines.push(line);
     }
 
+    /// A row drawn on several lines; scrolling keeps its last one in view.
+    pub fn push_lines(&mut self, lines: Vec<Line<'static>>, focused: bool) {
+        let last = lines.len().saturating_sub(1);
+        for (i, line) in lines.into_iter().enumerate() {
+            self.push(line, focused && i == last);
+        }
+    }
+
     pub fn extend(&mut self, other: Drawn) {
         if let Some(f) = other.focus {
             self.focus = Some(self.lines.len() + f);
@@ -195,8 +311,116 @@ impl Drawn {
     }
 }
 
+/// Where the open editor (`ViewModel::editing`) shows in the panes: a ✎ on
+/// the row, tree entry or section it renames, or a ghost line ("✎ New
+/// task", the core's placeholder) where a new one will go, after its row or
+/// before it (`EditingVm::above`). A row shown twice is marked only where
+/// it is focused.
+#[derive(Clone, Debug)]
+pub struct EditSpot {
+    pub row: RowRef,
+    pub kind: EditKind,
+    pub above: bool,
+    pub label: String,
+    /// Some copy of the row is focused: only that copy is marked.
+    focused_copy: bool,
+}
+
+impl EditSpot {
+    pub fn of(vm: &ViewModel) -> Option<EditSpot> {
+        let e = vm.editing.as_ref()?;
+        let lists = vm
+            .sources
+            .lists
+            .iter()
+            .chain(vm.plan.days.iter().map(|d| &d.list))
+            .chain(vm.detail.iter().map(|d| &d.checklist));
+        let focused_copy = lists
+            .flat_map(|l| l.rows.iter().chain(&l.done))
+            .chain(vm.plan.days.iter().flat_map(|d| &d.upcoming))
+            .any(|r| r.row == e.row && r.focused)
+            || vm
+                .sources
+                .entries
+                .iter()
+                .any(|x| x.row == e.row && x.focused);
+        Some(EditSpot {
+            row: e.row.clone(),
+            kind: e.kind,
+            above: e.above,
+            label: e.placeholder.trim_end_matches('…').to_owned(),
+            focused_copy,
+        })
+    }
+
+    /// This copy of the row is the editor's.
+    fn at(&self, row: &RowRef, focused: bool) -> bool {
+        *row == self.row && (focused || !self.focused_copy)
+    }
+
+    /// The editor renames this row in place.
+    fn renames(&self, row: &RowVm) -> bool {
+        matches!(self.kind, EditKind::Title | EditKind::ChecklistItem)
+            && self.at(&row.row, row.focused)
+    }
+
+    /// A new task or checklist item goes next to this row.
+    fn new_beside(&self, row: &RowVm) -> bool {
+        matches!(self.kind, EditKind::NewTask | EditKind::NewChecklistItem)
+            && self.at(&row.row, row.focused)
+    }
+
+    /// The editor renames this list's section.
+    fn renames_list(&self, list: &ListVm) -> bool {
+        self.kind == EditKind::TreeTitle
+            && self.row.list == list.list
+            && list.list != ListRef::Tree
+    }
+
+    /// A new section goes after this list.
+    fn new_after_list(&self, list: &ListVm) -> bool {
+        self.kind == EditKind::NewSection
+            && self.row.list == list.list
+            && list.list != ListRef::Tree
+    }
+
+    /// The editor renames this tree entry.
+    pub fn renames_entry(&self, e: &SourceEntryVm) -> bool {
+        self.kind == EditKind::TreeTitle && self.at(&e.row, e.focused)
+    }
+
+    /// A new project or folder (beside it), or a task (from the Today or
+    /// Stash entry, under it), goes next to this entry: the ghost's depth.
+    pub fn new_beside_entry(&self, e: &SourceEntryVm) -> Option<u32> {
+        if !self.at(&e.row, e.focused) {
+            return None;
+        }
+        match self.kind {
+            EditKind::NewProject | EditKind::NewFolder => Some(e.depth),
+            EditKind::NewTask => Some(e.depth + 1),
+            _ => None,
+        }
+    }
+
+    /// The ghost line: `indent`, then ✎ and the placeholder.
+    pub fn ghost(&self, p: &Palette, indent: &str, width: usize) -> Line<'static> {
+        let spans = vec![
+            Span::raw(indent.to_owned()),
+            Span::styled("✎ ", p.accent()),
+            Span::styled(
+                self.label.clone(),
+                p.muted().add_modifier(Modifier::ITALIC),
+            ),
+        ];
+        let mut spans = text::fit(spans, width);
+        text::pad(&mut spans, width, Style::new());
+        Line::from(spans)
+    }
+}
+
 /// A list: optionally its header, then its todo rows (or placeholder), its
-/// upcoming occurrences, and its done rows (or the fold that hides them).
+/// upcoming occurrences, and its done rows (or the fold that hides them);
+/// with the open editor's mark or ghost line (`edit`).
 pub fn list_lines(
     p: &Palette,
     list: &ListVm,
@@ -204,13 +428,18 @@ pub fn list_lines(
     width: usize,
     header: bool,
     fit: Fit,
-    editing: Option<&iwilldo_core::event::RowRef>,
+    edit: Option<&EditSpot>,
 ) -> Drawn {
     let mut out = Drawn::new();
     if header {
+        let mut title = Vec::new();
+        if edit.is_some_and(|e| e.renames_list(list)) {
+            title.push(Span::styled("✎ ", p.accent()));
+        }
+        title.extend(inline(&list.title, p.bold()));
         out.push(
             text::left_right(
-                inline(&list.title, p.bold()),
+                title,
                 vec![Span::styled(list.subtitle.clone(), p.muted())],
                 width,
                 Style::new(),
@@ -218,9 +447,25 @@ pub fn list_lines(
             false,
         );
     }
-    let is_editing = |r: &RowVm| editing.is_some_and(|e| *e == r.row);
-    for row in list.rows.iter().chain(upcoming) {
-        out.push(row_line(p, row, width, fit, is_editing(row)), row.focused);
+    let renames = |r: &RowVm| edit.is_some_and(|e| e.renames(r));
+    let ghost = |e: &EditSpot| e.ghost(p, " ", width);
+    for row in &list.rows {
+        let beside = edit.filter(|e| e.new_beside(row));
+        // A new row in an empty list takes its placeholder's place.
+        if let Some(e) = beside.filter(|_| row.kind == RowKind::Placeholder) {
+            out.push(ghost(e), false);
+            continue;
+        }
+        if let Some(e) = beside.filter(|e| e.above) {
+            out.push(ghost(e), false);
+        }
+        out.push_lines(row_lines(p, row, width, fit, renames(row)), row.focused);
+        if let Some(e) = beside.filter(|e| !e.above) {
+            out.push(ghost(e), false);
+        }
+    }
+    for row in upcoming {
+        out.push_lines(row_lines(p, row, width, fit, false), row.focused);
     }
     if list.done_folded {
         if !list.done.is_empty() {
@@ -231,15 +476,19 @@ pub fn list_lines(
         }
     } else {
         for row in &list.done {
-            out.push(row_line(p, row, width, fit, is_editing(row)), row.focused);
+            out.push_lines(row_lines(p, row, width, fit, renames(row)), row.focused);
         }
+    }
+    if let Some(e) = edit.filter(|e| e.new_after_list(list)) {
+        out.push(Line::from(""), false);
+        out.push(e.ghost(p, "", width), false);
     }
     out
 }
 
 /// A sources entry: the tree's indent and fold, the icon (or colour dot),
-/// the title, then the counts.
-pub fn entry_line(p: &Palette, e: &SourceEntryVm, width: usize) -> Line<'static> {
+/// the title, then the counts. `editing` marks the entry being renamed.
+pub fn entry_line(p: &Palette, e: &SourceEntryVm, width: usize, editing: bool) -> Line<'static> {
     let mut left = vec![Span::raw("  ".repeat(e.depth as usize))];
     let fold = match (e.is_folder || e.has_children, e.expanded) {
         (true, true) => "▾ ",
@@ -256,6 +505,9 @@ pub fn entry_line(p: &Palette, e: &SourceEntryVm, width: usize) -> Line<'static>
     let mut title = Style::new();
     if e.selected {
         title = p.accent();
+    }
+    if editing {
+        left.push(Span::styled("✎ ", p.accent()));
     }
     left.push(Span::styled(e.title.clone(), title));
     let mut right = Vec::new();
