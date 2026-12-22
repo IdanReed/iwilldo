@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -487,6 +488,26 @@ class ShellEventsTest {
         assertEquals(listOf(focus, command(CommandId.RESTOREFROMTRASH)), takeSent())
         tap("purge:${row.title}")
         assertEquals(listOf(focus, command(CommandId.REMOVEFROMLIST)), takeSent())
+    }
+
+    /** An empty trash says so where the list would be, clear of the toast (T5 D11). */
+    @Test
+    fun theEmptyTrashSaysSoAtTheTop() {
+        val vm = show("overlay__trash_empty")
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val note = compose.onNodeWithTag("trash-note", useUnmergedTree = true).assertTextEquals((vm.overlay as OverlayVm.Trash).note)
+        val bounds = note.fetchSemanticsNode().boundsInRoot
+        assertTrue("the note $bounds is in the top half of $root", bounds.bottom < root.height / 2)
+        val toast = compose.onNodeWithTag("toast", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertFalse("the toast $toast covers the note $bounds", toast.overlaps(bounds))
+    }
+
+    /** A trash row's purge button says what it does, as the GUI's and the confirmation do (T5 X8). */
+    @Test
+    fun theTrashPurgeButtonSaysDeleteForever() {
+        val vm = show("overlay__trash")
+        val row = (vm.overlay as OverlayVm.Trash).rows.first()
+        compose.onNodeWithTag("purge:${row.title}").assertTextEquals("Delete forever")
     }
 
     @Test

@@ -2,6 +2,8 @@ package com.idanreed.iwilldo.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -130,6 +132,21 @@ private fun TrashScreen(trash: OverlayVm.Trash, vm: ViewModel, send: (Event) -> 
     }
     Column(modifier.fillMaxSize().testTag("overlay:trash")) {
         OverlayTopBar("Trash", send)
+        if (trash.rows.isEmpty()) {
+            // Nothing to list: the core's note where the list would be, not under an empty screen (T5 D11).
+            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 96.dp), contentAlignment = Alignment.TopCenter) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Delete, contentDescription = null, tint = LocalExtraColors.current.muted, modifier = Modifier.size(40.dp))
+                    Text(
+                        trash.note,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = LocalExtraColors.current.muted,
+                        modifier = Modifier.padding(16.dp).testTag("trash-note"),
+                    )
+                }
+            }
+            return@Column
+        }
         LazyColumn(Modifier.weight(1f)) {
             items(trash.rows, key = { it.row.item.toString() }) { row ->
                 Row(
@@ -154,7 +171,8 @@ private fun TrashScreen(trash: OverlayVm.Trash, vm: ViewModel, send: (Event) -> 
                     }
                     TextButton(onClick = { on(row, CommandId.RESTOREFROMTRASH) }, modifier = Modifier.testTag("restore:${row.title}")) { Text("Restore") }
                     TextButton(onClick = { on(row, CommandId.REMOVEFROMLIST) }, modifier = Modifier.testTag("purge:${row.title}")) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                        // The confirmation's word, and the GUI's (T5 X8).
+                        Text("Delete forever", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
