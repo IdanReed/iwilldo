@@ -20,14 +20,14 @@
 mod commands;
 mod dialogs;
 mod edit;
-mod format;
+pub(crate) mod format;
 mod host;
 mod nav;
 mod period;
 mod pointer;
 mod rows;
 mod screen;
-mod state;
+pub(crate) mod state;
 mod view;
 
 #[cfg(test)]

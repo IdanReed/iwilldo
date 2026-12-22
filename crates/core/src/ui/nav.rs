@@ -10,7 +10,8 @@ use super::host::Host;
 use super::period;
 use super::screen;
 use super::state::{
-    Focus, Overlay, Pane, keys, prefs, set_flag, set_mobile_tab, set_plan_share, set_split,
+    Focus, Overlay, Pane, keys, prefs, set_flag, set_mobile_tab, set_pane_size, set_plan_share,
+    set_split,
 };
 
 /// Search results shown (one more is fetched to know there are more).
@@ -73,7 +74,8 @@ pub(crate) fn handle(h: &mut dyn Host, event: NavEvent) -> Cmd {
             }
         }
         NavEvent::SetMobileTab { tab } => set_mobile_tab(h, tab),
-        NavEvent::SetPaneSize { .. } | NavEvent::PlaceIn { .. } => {}
+        NavEvent::SetPaneSize { pane, permille } => set_pane_size(h, pane, permille),
+        NavEvent::PlaceIn { .. } => {}
     }
     Cmd::done()
 }

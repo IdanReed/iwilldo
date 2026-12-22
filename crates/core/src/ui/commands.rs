@@ -12,7 +12,7 @@ use iwilldo_domain::{Id, Nature, SpaceData, TaskState, Write};
 
 use crate::effects::PlatformOperation;
 use crate::event::{
-    CommandId, DropAt, ListRef, PlanMode, RowRef, SettingsEvent, Source, SplitDirection,
+    CommandId, DropAt, Flow, ListRef, PlanMode, RowRef, SettingsEvent, Source, SplitDirection,
 };
 use crate::{Cmd, Event};
 
@@ -24,12 +24,19 @@ use super::period;
 use super::rows::{self, Item, ListKey, Row, TaskList, row_ref};
 use super::screen::{self, Dir, MoveTo, Pos, Screen};
 use super::state::{
-    ClipMode, Clipboard, Dialog, Focus, Overlay, Pane, RuleTarget, keys, prefs, set_flag,
-    set_plan_mode, set_plan_share, set_source, set_split,
+    ClipMode, Clipboard, Dialog, Focus, Overlay, Pane, RuleTarget, keys, prefs, set_arrangement,
+    set_flag, set_plan_mode, set_plan_share, set_source, set_split,
 };
 
 /// What `GrowPlan` and `ShrinkPlan` change the plan's share by, in percent.
 const SHARE_STEP: u32 = 5;
+
+fn turned(flow: Flow) -> Flow {
+    match flow {
+        Flow::Down => Flow::Across,
+        Flow::Across => Flow::Down,
+    }
+}
 
 pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     use CommandId::*;
@@ -196,15 +203,25 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
             set_split(h, split);
         }
         GrowPlan => {
-            let share = prefs(h).plan_share;
+            let share = prefs(h).arrangement.plan_share;
             set_plan_share(h, Some(share + SHARE_STEP));
         }
         ShrinkPlan => {
-            let share = prefs(h).plan_share;
+            let share = prefs(h).arrangement.plan_share;
             set_plan_share(h, Some(share - SHARE_STEP));
         }
         ResetSplit => set_plan_share(h, None),
-        RotateSources | RotatePlan => {}
+        RotateSources => {
+            let p = prefs(h);
+            let flow = turned(p.arrangement.sources);
+            set_arrangement(h, (p.split, p.plan_mode), Some(flow), None, None);
+        }
+        // A month stays a calendar.
+        RotatePlan => {
+            let p = prefs(h);
+            let flow = turned(p.arrangement.plan);
+            set_arrangement(h, (p.split, p.plan_mode), None, Some(flow), None);
+        }
         PrevWeek => step_period(h, -1),
         NextWeek => step_period(h, 1),
         ThisWeek => h.ui_mut().period = None,

@@ -1836,7 +1836,7 @@ source: crates/core/tests/ui_fixtures.rs
     "split": "stacked",
     "plan_share": 55,
     "sources_flow": "across",
-    "plan_flow": "down",
+    "plan_flow": "across",
     "sizes": {
       "tree": null,
       "section": null,

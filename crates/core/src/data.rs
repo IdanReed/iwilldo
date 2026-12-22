@@ -125,7 +125,11 @@ pub fn update(event: Event, model: &mut Model) -> Cmd {
     match event {
         Event::App(event) => app_event(event, model),
         Event::Settings(event) => {
-            if !is_ready(model) && !matches!(event, SettingsEvent::SetTheme { .. }) {
+            let look = matches!(
+                event,
+                SettingsEvent::SetTheme { .. } | SettingsEvent::SetPalette { .. }
+            );
+            if !is_ready(model) && !look {
                 defer(model, Event::Settings(event));
                 return Command::done();
             }
