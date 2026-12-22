@@ -79,6 +79,8 @@ impl Render for DragPreview {
             .bg(theme.popover)
             .text_color(theme.popover_foreground)
             .text_size(theme.font_size)
+            // Drawn outside the root, which sets the font for everything else.
+            .font_family(theme.font_family.clone())
             .opacity(0.92)
             .child(self.title.clone())
             .when(self.count > 1, |d| {

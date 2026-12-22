@@ -307,6 +307,10 @@ fn the_drag_scenes_hover_what_they_show(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, point};
     use iwilldo_core::event::{DropAt, Edge};
     let mut f = FixtureView::open(cx, fixture::load("app__loaded"));
+    // The size the screenshots are taken at: what is out of sight there
+    // can't be grabbed.
+    f.cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
+    f.settle();
     for (scene, name, spec) in iwilldo_desktop::DRAG_SCENES {
         let spec = iwilldo_desktop::DragSpec::parse(spec).expect("a drag");
         f.show(fixture::load(name));

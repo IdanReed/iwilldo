@@ -334,6 +334,14 @@ let
             echo "$base.$theme $theme $file$(typed "$base")" >> "$list"
           done
         done
+        # The other colour themes (docs/layout.md §Themes; light and dark
+        # above are Claude's), one full screen each.
+        for theme in gruvbox_dark vs_code_dark tokyo_night catppuccin_mocha \
+          gruvbox_light github_light; do
+          base=app__plan_week
+          if [ -n "$only" ] && ! printf '%s\n' "$base" | grep -Eq -- "$only"; then continue; fi
+          echo "$base.$theme $theme $fixtures/$base.json" >> "$work/main.list"
+        done
         # Drags held in flight (review D13): the app's own list,
         # `<scene> <fixture> <from> -> <to>/<top|bottom|middle|header>`
         # (iwilldo_desktop::DRAG_SCENES), each shot as
@@ -530,16 +538,25 @@ let
       echo "PASS pointer drag from the sources onto today (today = $order)"
       passed=$((passed + 1))
 
-      # 3. Click the text line, type a capture, Enter.
-      read -r ix iy < <(center "input line")
-      vnc move "$ix" "$iy" pause 0.1 click 1 pause 0.3 type "Typed on Wayland" pause 0.2 key enter
+      # 3. Add a task: the button opens the name popup, Enter highlights
+      #    where it goes (the open source's first list: the Inbox), Enter
+      #    again drops it there. Nothing is added before that.
+      read -r ix iy < <(center "button quick-add")
+      vnc move "$ix" "$iy" pause 0.1 click 1 pause 0.3
+      await_layout "input line"
+      vnc pause 0.5 type "Typed on Wayland" pause 0.3 key enter
+      await_layout "button placing:drop"
+      alive
+      [ -z "$(field 'Typed on Wayland' 1)" ] || fail "adding: the task was added before its place was confirmed"
+      vnc pause 0.5 key enter
       for _ in $(seq 50); do
         if [ -n "$(field 'Typed on Wayland' 1)" ]; then break; fi
         sleep 0.1
       done
       alive
-      [ -n "$(field 'Typed on Wayland' 1)" ] || fail "typing: 'Typed on Wayland' was never captured"
-      echo "PASS typing into the line captures a task"
+      [ -n "$(field 'Typed on Wayland' 1)" ] || fail "adding: 'Typed on Wayland' was never added"
+      await_layout "row sources Typed on Wayland"
+      echo "PASS a name typed in the popup lands in the highlighted list"
       passed=$((passed + 1))
 
       # 4. A default key binding: click bravo to focus it, then space
