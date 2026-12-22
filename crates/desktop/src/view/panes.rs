@@ -863,6 +863,11 @@ impl MainView {
                     .into_any_element(),
             );
         }
+        // The nature, set with a click (review D5): a task's or template's
+        // three-way switch, the current one ringed.
+        if matches!(detail.kind, RowKind::Task | RowKind::Template) {
+            facts.push(self.nature_switch(&row, detail.nature, cx));
+        }
         let description: AnyElement = if detail.description.trim().is_empty() {
             div()
                 .text_color(theme.muted_foreground)
@@ -1038,6 +1043,87 @@ impl MainView {
                 )
                 .into_any_element(),
         )
+    }
+
+    /// Must do | Nice to do | none, as three dots (the current one ringed):
+    /// a click runs the nature command on the detail's row, as `1`/`2`/`3`.
+    fn nature_switch(
+        &self,
+        row: &iwilldo_core::event::RowRef,
+        current: iwilldo_core::view_model::NatureVm,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use iwilldo_core::view_model::NatureVm;
+        let theme = cx.theme().clone();
+        let dots: Vec<AnyElement> = [
+            (NatureVm::Red, "red", CommandId::NatureRed, "Must do"),
+            (
+                NatureVm::Green,
+                "green",
+                CommandId::NatureGreen,
+                "Nice to do",
+            ),
+            (
+                NatureVm::Unknown,
+                "none",
+                CommandId::NatureUnknown,
+                "Clear nature",
+            ),
+        ]
+        .into_iter()
+        .map(|(nature, name, command, label)| {
+            let on = nature == current;
+            let hint = self.config.keymap.hint(command);
+            let tip = if hint.is_empty() {
+                label.to_owned()
+            } else {
+                format!("{label} ({hint})")
+            };
+            let fill = self.nature_color(nature);
+            let row = row.clone();
+            self.tracked(
+                false,
+                format!("detail:nature:{name}"),
+                div()
+                    .id(SharedString::from(format!("detail-nature-{name}")))
+                    .size(px(18.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .border_2()
+                    .border_color(if on {
+                        theme.foreground
+                    } else {
+                        gpui::transparent_black()
+                    })
+                    .hover(|s| s.bg(theme.list_hover))
+                    .child(match fill {
+                        Some(c) => div().size(px(9.)).rounded_full().bg(c),
+                        None => div()
+                            .size(px(9.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(theme.muted_foreground),
+                    })
+                    .tooltip(move |window, cx| {
+                        gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        window.focus(&this.panes_focus, cx);
+                        this.on_detail_row(&row, command);
+                    })),
+            )
+            .into_any_element()
+        })
+        .collect();
+        div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .children(dots)
+            .into_any_element()
     }
 
     /// A detail button: the detail's task is the row the command acts on

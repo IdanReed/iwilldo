@@ -304,6 +304,25 @@ fn clicks_select_ranges_and_toggles_and_bulk_actions_apply(cx: &mut TestAppConte
     assert!(selected(&h.vm()).is_empty());
 }
 
+/// The review's D5: the detail sets the nature with a click (Must do, Nice
+/// to do, none), as `1`/`2`/`3` would.
+#[gpui::test]
+fn the_detail_sets_the_nature(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.click_row(Pane::Plan, "Vacuum");
+    h.keys("v");
+    let nature = |h: &Harness| h.vm().detail.map(|d| d.nature);
+    use iwilldo_core::view_model::NatureVm;
+    assert_eq!(nature(&h), Some(NatureVm::Unknown));
+    h.click_button("detail:nature:red");
+    assert_eq!(nature(&h), Some(NatureVm::Red));
+    h.click_button("detail:nature:green");
+    assert_eq!(nature(&h), Some(NatureVm::Green));
+    h.click_button("detail:nature:none");
+    assert_eq!(nature(&h), Some(NatureVm::Unknown));
+    assert_eq!(focused(&h.vm()).as_deref(), Some("Vacuum"));
+}
+
 /// The review's D6: "roll overdue to today" is one click, on the Overdue
 /// group's header.
 #[gpui::test]

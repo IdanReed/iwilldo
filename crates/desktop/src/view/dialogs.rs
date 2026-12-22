@@ -229,6 +229,7 @@ impl MainView {
     ) -> AnyElement {
         let theme = cx.theme().clone();
         let color = chip_color(c.color.as_deref(), dark);
+        let (detail, key) = choice_texts(c, &self.config.keymap);
         self.tracked(
             false,
             format!("choice:{}", c.label),
@@ -260,13 +261,26 @@ impl MainView {
                     )
                 })
                 .child(div().flex_1().min_w_0().truncate().child(c.label.clone()))
-                .child(
-                    div()
-                        .flex_none()
-                        .text_size(px(11.))
-                        .text_color(theme.muted_foreground)
-                        .child(c.detail.clone()),
-                )
+                .when(!detail.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.))
+                            .text_color(theme.muted_foreground)
+                            .child(detail),
+                    )
+                })
+                .when(!key.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .min_w(px(28.))
+                            .text_right()
+                            .text_size(px(11.))
+                            .text_color(theme.muted_foreground)
+                            .child(key),
+                    )
+                })
                 .on_click(cx.listener(move |this, _, _, _| {
                     this.send(Event::Dialog(DialogEvent::Choose { index }));
                 })),
@@ -280,7 +294,7 @@ impl MainView {
             selected,
             today,
             quick,
-            ..
+            error,
         }) = self.vm.dialog.clone()
         else {
             unreachable!()
@@ -402,6 +416,23 @@ impl MainView {
             .child(calendar)
             .when_some(input, |d, input| {
                 d.child(self.tracked(true, "date", Input::new(&input).small()))
+            })
+            // A typed date the core couldn't read; the picker stays open.
+            .when_some(error, |d, error| {
+                d.child(
+                    self.tracked(
+                        false,
+                        "date:error",
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .text_size(px(12.))
+                            .text_color(theme.danger)
+                            .child(Icon::new(IconName::CircleAlert).small())
+                            .child(error),
+                    ),
+                )
             })
             .into_any_element();
         let footer = div()
@@ -783,20 +814,21 @@ impl MainView {
                 cx,
             ));
         }
+        // Unset is "Anyone", as the assignee list names it (review X3);
+        // each member by the user id the core gives (`ChoiceVm.id`).
         let mut assignees: Vec<AnyElement> = vec![self.project_assignee(
-            "Shared".into(),
+            "Anyone".into(),
             String::new(),
             None,
             form.default_assignee.is_empty(),
             cx,
         )];
-        let ids = self.project_member_ids(&members);
-        for (member, id) in members.iter().zip(ids) {
+        for member in &members {
             assignees.push(self.project_assignee(
                 member.label.clone(),
-                id.clone(),
+                member.id.clone(),
                 chip_color(member.color.as_deref(), dark),
-                form.default_assignee == id,
+                !member.id.is_empty() && form.default_assignee == member.id,
                 cx,
             ));
         }
@@ -868,27 +900,6 @@ impl MainView {
         )
     }
 
-    /// The members' user ids, in `members` order, where known. The core
-    /// lists the project form's members without their ids (a contract
-    /// request in docs/desktop.md); only the current default assignee's id
-    /// is known (the form holds it), so only it and "Shared" can be picked.
-    fn project_member_ids(&self, members: &[ChoiceVm]) -> Vec<String> {
-        let current = match &self.vm.dialog {
-            Some(DialogVm::Project { form, .. }) => form.default_assignee.clone(),
-            _ => String::new(),
-        };
-        members
-            .iter()
-            .map(|m| {
-                if m.checked {
-                    current.clone()
-                } else {
-                    String::new()
-                }
-            })
-            .collect()
-    }
-
     fn project_swatch(
         &self,
         name: &str,
@@ -935,7 +946,7 @@ impl MainView {
     ) -> AnyElement {
         let theme = cx.theme().clone();
         let name = format!("project:assignee:{label}");
-        let unknown = id.is_empty() && label != "Shared";
+        let unknown = id.is_empty() && label != "Anyone";
         let button = Button::new(SharedString::from(name.replace(':', "-")))
             .xsmall()
             .label(label)
@@ -963,6 +974,27 @@ impl MainView {
     }
 }
 
+/// A list entry's secondary text and key: the key is this keymap's for the
+/// command the entry runs (`ChoiceVm.command`), else the core's default
+/// (`hint`); `detail` shows when it is more than that hint (a project's
+/// path, a member's email), as the core still repeats the hint there.
+pub(crate) fn choice_texts(c: &ChoiceVm, keymap: &iwilldo_config::Keymap) -> (String, String) {
+    let key = match c.command {
+        Some(command) => keymap
+            .keys_for(command)
+            .first()
+            .map(|k| iwilldo_config::display(k))
+            .unwrap_or_default(),
+        None => c.hint.clone(),
+    };
+    let detail = if !c.hint.is_empty() && c.detail == c.hint {
+        String::new()
+    } else {
+        c.detail.clone()
+    };
+    (detail, key)
+}
+
 fn step(value: u32, delta: i64, min: u32, max: u32) -> u32 {
     let next = i64::from(value) + delta;
     u32::try_from(next.clamp(i64::from(min), i64::from(max))).unwrap_or(min)
@@ -976,4 +1008,48 @@ fn labelled(label: &str, control: AnyElement) -> AnyElement {
         .child(div().w(px(110.)).flex_none().child(label.to_owned()))
         .child(control)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use iwilldo_core::{CommandId, view_model::ChoiceVm};
+
+    use super::choice_texts;
+
+    fn choice(detail: &str, command: Option<CommandId>, hint: &str) -> ChoiceVm {
+        ChoiceVm {
+            label: "x".into(),
+            detail: detail.into(),
+            icon: String::new(),
+            color: None,
+            enabled: true,
+            checked: false,
+            id: String::new(),
+            command,
+            hint: hint.into(),
+        }
+    }
+
+    /// docs/desktop.md's contract request 1, now `ChoiceVm.command`: the
+    /// action menu shows this keymap's keys, not the defaults.
+    #[test]
+    fn menu_keys_follow_this_keymap() {
+        let defaults = iwilldo_config::Keymap::default();
+        let pick = choice("s", Some(CommandId::PickDate), "s");
+        assert_eq!(choice_texts(&pick, &defaults), (String::new(), "s".into()));
+        let loaded = iwilldo_config::parse("[keymap]\nctrl-d = 'pick_date'\ns = 'none'\n");
+        assert!(loaded.issues.is_empty(), "{:?}", loaded.issues);
+        assert_eq!(choice_texts(&pick, &loaded.config.keymap).1, "Ctrl-d");
+        // No command: the core's hint. A path stays as the detail.
+        let open = choice("Enter", None, "Enter");
+        assert_eq!(
+            choice_texts(&open, &defaults),
+            (String::new(), "Enter".into())
+        );
+        let path = choice("Areas", None, "");
+        assert_eq!(
+            choice_texts(&path, &defaults),
+            ("Areas".into(), String::new())
+        );
+    }
 }

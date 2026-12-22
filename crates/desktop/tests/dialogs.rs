@@ -340,6 +340,51 @@ fn the_project_form_edits_a_project(cx: &mut TestAppContext) {
     assert_eq!(house.icon, "🏠");
 }
 
+/// docs/desktop.md's contract request 2, now `ChoiceVm.id`: a project's
+/// default assignee is any member, and unset is "Anyone" (review X3).
+#[gpui::test]
+fn the_project_form_picks_any_member(cx: &mut TestAppContext) {
+    let mut h = Harness::shared(cx);
+    let form = |h: &mut Harness| {
+        h.right_click_row(Pane::Sources, "Home");
+        h.click_button("choice:Edit project…");
+        match dialog(h) {
+            Some(DialogVm::Project { form, .. }) => form,
+            other => panic!("the project form: {other:?}"),
+        }
+    };
+    assert_eq!(form(&mut h).default_assignee, "");
+    assert!(h.has_button("project:assignee:Anyone"));
+    h.click_button("project:assignee:Noa");
+    h.click_button("dialog:ok");
+    assert!(dialog(&h).is_none(), "{:?}", dialog(&h));
+    let partner = iwilldo_core::testing::partner_id().to_string();
+    assert_eq!(form(&mut h).default_assignee, partner);
+    // Back to Anyone.
+    h.click_button("project:assignee:Anyone");
+    h.click_button("dialog:ok");
+    assert_eq!(form(&mut h).default_assignee, "");
+}
+
+/// The date picker shows the core's error for a typed date it couldn't
+/// read, and stays open.
+#[gpui::test]
+fn a_typed_date_that_does_not_read_shows_the_error(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.click_row(Pane::Plan, "Vacuum");
+    h.keys("s");
+    assert!(!h.has_button("date:error"));
+    set_field(&mut h, "date", "2026-13-01");
+    let at = h.input("date").center();
+    h.click(at);
+    h.keys("enter");
+    let Some(DialogVm::Date { error, .. }) = dialog(&h) else {
+        panic!("the date picker stays open: {:?}", dialog(&h));
+    };
+    assert!(error.is_some());
+    assert!(h.has_button("date:error"));
+}
+
 #[gpui::test]
 fn confirmations_answer_by_enter_click_and_escape(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);
