@@ -98,6 +98,9 @@ let
         ln -s ${desktopItem}/share/applications $out/share/applications
         cp ${root + "/crates/desktop/windows/iwilldo.svg"} \
           $out/share/icons/hicolor/scalable/apps/com.idanreed.iwilldo.svg
+        # The licence of the font in the binary.
+        install -Dm644 ${root + "/crates/desktop/fonts/Inconsolata-LICENSE.txt"} \
+          $out/share/licenses/iwilldo-desktop/Inconsolata-LICENSE.txt
       '';
 
   iwilldo =
