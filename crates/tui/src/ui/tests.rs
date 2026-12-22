@@ -1,13 +1,19 @@
 use iwilldo_config::Config;
 use iwilldo_core::{
     ViewModel,
-    event::PlanMode,
+    event::{PaletteName, PlanMode, ThemeChoice},
+    palette,
     view_model::{ChoiceVm, DialogVm, OverlayVm, Phase},
 };
-use ratatui::{Terminal, backend::TestBackend, style::Modifier};
+use ratatui::{
+    Terminal,
+    backend::TestBackend,
+    buffer::{Buffer, Cell},
+    style::{Color, Modifier},
+};
 
 use super::*;
-use crate::sample;
+use crate::{render::Scheme, sample};
 
 fn render(app: &App, width: u16, height: u16) -> Terminal<TestBackend> {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -811,4 +817,171 @@ fn the_rule_editor_and_project_form_draw_their_working_copies() {
     for part in ["Home", "🏠", "green", "Nobody (shared)"] {
         assert!(text.contains(part), "{part}: {text}");
     }
+}
+
+/// `vm` as a truecolor terminal shows it.
+fn themed(vm: ViewModel, width: u16, height: u16) -> Buffer {
+    crate::render::themed_buffer(vm, Config::default(), Scheme::Dark, width, height)
+}
+
+fn themed_vm(name: PaletteName) -> ViewModel {
+    let mut vm = sample::ready();
+    vm.theme.choice = ThemeChoice::Dark;
+    vm.theme.dark = palette::is_dark(name);
+    vm.theme.name = name;
+    vm.theme.palette = palette::palette(name);
+    vm
+}
+
+/// The first cell of `needle`, from column `from` on.
+fn cell_of<'a>(buffer: &'a Buffer, needle: &str, from: u16) -> (&'a Cell, u16, u16) {
+    let area = buffer.area;
+    for y in 0..area.height {
+        for x in from..area.width {
+            let text: String = (x..area.width).map(|x| buffer[(x, y)].symbol()).collect();
+            if text.starts_with(needle) {
+                return (&buffer[(x, y)], x, y);
+            }
+        }
+    }
+    panic!("no {needle}");
+}
+
+#[test]
+fn a_truecolor_terminal_shows_each_theme() {
+    for name in palette::NAMES {
+        let vm = themed_vm(name);
+        let colors = vm.theme.palette.clone();
+        let app = {
+            let mut app = app_with(vm.clone());
+            app.truecolor = true;
+            app
+        };
+        let buffer = themed(vm, 160, 24);
+        let panes = live_panes(&app, buffer.area).expect("panes");
+        // Each pane has its shade.
+        for (pane, shade) in [
+            (panes.tree, &colors.tree),
+            (panes.lists, &colors.lists),
+            (panes.plan, &colors.plan),
+        ] {
+            let pane = pane.expect("shown");
+            let last = &buffer[(pane.right() - 1, pane.bottom() - 1)];
+            assert_eq!(last.bg, theme::hex(shade), "{name:?} {pane:?}");
+        }
+        // Body text is the theme's, and nothing is left to the terminal.
+        for cell in &buffer.content {
+            assert!(matches!(cell.fg, Color::Rgb(..)), "{name:?} {cell:?}");
+            assert!(matches!(cell.bg, Color::Rgb(..)), "{name:?} {cell:?}");
+            assert!(!cell.modifier.contains(Modifier::DIM), "{name:?} {cell:?}");
+        }
+        // A task is a block from edge to edge, the focused one with the
+        // accent at both ends.
+        let plan = panes.plan.expect("shown");
+        let (cell, _, y) = cell_of(&buffer, "Call the plumber", plan.x);
+        assert_eq!(cell.bg, theme::hex(&colors.card_selected), "{name:?}");
+        let (left, right) = (&buffer[(plan.x, y)], &buffer[(plan.right() - 1, y)]);
+        assert_eq!((left.symbol(), right.symbol()), ("▌", "▐"), "{name:?}");
+        assert_eq!(left.fg, theme::hex(&colors.accent), "{name:?}");
+        // Its nature shows beside the accent.
+        assert_eq!(left.bg, theme::hex(&colors.nice), "{name:?}");
+        let (cell, _, y) = cell_of(&buffer, "Collect", plan.x);
+        assert_eq!(cell.bg, theme::hex(&colors.card), "{name:?}");
+        assert_eq!(buffer[(plan.right() - 1, y)].bg, theme::hex(&colors.card));
+    }
+}
+
+#[test]
+fn the_terminals_colours_stay_when_asked_or_without_truecolor() {
+    let vm = themed_vm(PaletteName::GruvboxDark);
+    let plain = crate::render::buffer(vm.clone(), Config::default(), 120, 24);
+    let mut config = Config::default();
+    config.theme.terminal_colors = true;
+    let kept = crate::render::themed_buffer(vm, config, Scheme::Dark, 120, 24);
+    assert_eq!(plain, kept);
+    assert!(
+        plain
+            .content
+            .iter()
+            .all(|c| !matches!(c.fg, Color::Rgb(..)) && !matches!(c.bg, Color::Rgb(..)))
+    );
+}
+
+#[test]
+fn the_configs_roles_win_over_the_theme() {
+    let config = iwilldo_config::parse(
+        "[theme]\nfocus = \"#010203\"\nnice = \"#040506\"\n[theme.colors]\ngreen = \"#070809\"\n",
+    )
+    .config;
+    let vm = themed_vm(PaletteName::ClaudeDark);
+    let buffer = crate::render::themed_buffer(vm, config.clone(), Scheme::Dark, 160, 24);
+    let (cell, x, y) = cell_of(&buffer, "Call the plumber", 60);
+    assert_eq!(cell.bg, Color::Rgb(1, 2, 3));
+    assert_eq!(buffer[(x - 3, y)].bg, Color::Rgb(4, 5, 6));
+    // A preset the config changed is the config's; the others follow the
+    // theme.
+    let mut app = app_with(themed_vm(PaletteName::ClaudeDark));
+    app.config = config;
+    app.truecolor = true;
+    let p = theme::Palette::new(&app);
+    assert_eq!(p.preset(Some("green")), Some(Color::Rgb(7, 8, 9)));
+    assert_eq!(p.preset(Some("blue")), Some(Color::Rgb(0x93, 0xc5, 0xfd)));
+    assert_eq!(
+        p.preset(Some("#123456")),
+        Some(Color::Rgb(0x12, 0x34, 0x56))
+    );
+}
+
+/// The preset colours are text (a task's project, an avatar): readable on
+/// every block of every theme.
+#[test]
+fn preset_colours_read_on_every_theme() {
+    fn luminance(c: Color) -> f64 {
+        let Color::Rgb(r, g, b) = c else {
+            panic!("{c:?}")
+        };
+        let lin = |v: u8| {
+            let v = f64::from(v) / 255.0;
+            if v <= 0.040_45 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    }
+    for name in palette::NAMES {
+        let mut app = app_with(themed_vm(name));
+        app.truecolor = true;
+        let p = theme::Palette::new(&app);
+        let colors = &app.vm.theme.palette;
+        for preset in [
+            "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink",
+        ] {
+            let text = luminance(p.preset(Some(preset)).expect("a colour"));
+            for shade in [
+                &colors.card,
+                &colors.card_selected,
+                &colors.tree,
+                &colors.popup,
+            ] {
+                let under = luminance(theme::hex(shade));
+                let ratio = (text.max(under) + 0.05) / (text.min(under) + 0.05);
+                assert!(ratio >= 4.5, "{name:?}: {preset} on {shade}: {ratio:.2}");
+            }
+        }
+    }
+}
+
+#[test]
+fn blocks_have_a_blank_line_between_them_where_all_fit() {
+    let gaps = |height: u16| {
+        let buffer = themed(themed_vm(PaletteName::ClaudeDark), 160, height);
+        let (_, _, first) = cell_of(&buffer, "Call the plumber", 60);
+        let (_, _, second) = cell_of(&buffer, "Collect", 60);
+        second - first
+    };
+    // Seven days of blocks: tight in 32 lines, airy in 60.
+    assert_eq!(gaps(32), 1);
+    assert_eq!(gaps(60), 2);
 }

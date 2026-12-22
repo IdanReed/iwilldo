@@ -1,11 +1,18 @@
-//! The TUI's palette: `[theme]` from `config.toml` over the terminal's own
-//! colours (PLAN §5 "Look": the TUI follows the terminal palette by
-//! default). Every role left at "default" uses a terminal attribute or one
-//! of the 16 ANSI colours, so a light or dark terminal theme carries over.
+//! The TUI's colours. On a truecolor terminal they are the core's theme
+//! (`ThemeVm::palette`): each pane its shade, tasks as blocks. On others, or
+//! with `[theme] terminal_colors`, they are the terminal's own: attributes
+//! and the 16 ANSI colours, so a light or dark terminal theme carries over.
+//! A role set under `[theme]` in `config.toml` wins over both.
 
-use iwilldo_config::{Color as ConfigColor, Config, NamedColor, Theme};
-use iwilldo_core::view_model::{ChipVm, NatureVm, SyncState};
-use ratatui::style::{Color, Modifier, Style};
+use iwilldo_config::{Color as ConfigColor, Config, NamedColor, Presets, Theme};
+use iwilldo_core::view_model::{ChipVm, NatureVm, PaletteVm, SyncState, ThemeVm};
+use ratatui::{
+    buffer::Buffer,
+    layout::Rect,
+    style::{Color, Modifier, Style},
+};
+
+use crate::app::App;
 
 /// A config colour as a terminal colour (`None`: the terminal's default).
 pub fn color(c: ConfigColor) -> Option<Color> {
@@ -33,6 +40,89 @@ pub fn color(c: ConfigColor) -> Option<Color> {
     }
 }
 
+/// `#rrggbb` from the core (anything else: the terminal's default).
+pub fn hex(raw: &str) -> Color {
+    match ConfigColor::parse(raw) {
+        Some(c) => color(c).unwrap_or_default(),
+        None => Color::Reset,
+    }
+}
+
+/// A preset key as text on the theme's surfaces: bright on the dark ones,
+/// deep on the light ones.
+fn preset(name: &str, dark: bool) -> Option<Color> {
+    let (on_light, on_dark) = match name {
+        "red" => (0x00a8_1919, 0x00fc_a5a5),
+        "orange" => (0x00a1_380b, 0x00fd_ba74),
+        "yellow" => (0x007d_5104, 0x00fa_cc15),
+        "green" => (0x0012_6a2f, 0x004a_de80),
+        "teal" => (0x000e_645d, 0x002d_d4bf),
+        "blue" => (0x001d_4ed8, 0x0093_c5fd),
+        "purple" => (0x007e_22ce, 0x00d8_b4fe),
+        "pink" => (0x00b0_1655, 0x00f9_a8d4),
+        _ => return None,
+    };
+    Some(Color::from_u32(if dark { on_dark } else { on_light }))
+}
+
+/// A surface of the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surface {
+    /// The dividers and the lines under the panes.
+    Window,
+    Tree,
+    /// The lists, and the views over the panes.
+    Lists,
+    Plan,
+    Detail,
+    /// Dialogs.
+    Popup,
+}
+
+/// The theme's backgrounds, borders and body text.
+#[derive(Clone, Copy, Debug)]
+struct Shades {
+    dark: bool,
+    window: Color,
+    tree: Color,
+    lists: Color,
+    plan: Color,
+    detail: Color,
+    popup: Color,
+    card: Color,
+    border: Color,
+    text: Color,
+}
+
+impl Shades {
+    fn of(vm: &ThemeVm) -> Shades {
+        let p = &vm.palette;
+        Shades {
+            dark: vm.dark,
+            window: hex(&p.window),
+            tree: hex(&p.tree),
+            lists: hex(&p.lists),
+            plan: hex(&p.plan),
+            detail: hex(&p.detail),
+            popup: hex(&p.popup),
+            card: hex(&p.card),
+            border: hex(&p.border),
+            text: hex(&p.text),
+        }
+    }
+
+    fn surface(&self, surface: Surface) -> Color {
+        match surface {
+            Surface::Window => self.window,
+            Surface::Tree => self.tree,
+            Surface::Lists => self.lists,
+            Surface::Plan => self.plan,
+            Surface::Detail => self.detail,
+            Surface::Popup => self.popup,
+        }
+    }
+}
+
 /// The styles every part of the screen draws with.
 pub struct Palette {
     accent: Option<Color>,
@@ -40,13 +130,28 @@ pub struct Palette {
     danger: Color,
     must: Color,
     nice: Color,
+    offline: Color,
     focus: Option<Color>,
     selection: Option<Color>,
     chip: Option<Color>,
+    /// `None`: the terminal's own colours.
+    shades: Option<Shades>,
     theme: Theme,
 }
 
 impl Palette {
+    /// What `app` draws with.
+    pub fn new(app: &App) -> Palette {
+        let vm = &app.vm.theme;
+        // An empty palette: the core hasn't answered yet.
+        if app.truecolor && !app.config.theme.terminal_colors && !vm.palette.window.is_empty() {
+            Palette::themed(&app.config, vm)
+        } else {
+            Palette::of(&app.config)
+        }
+    }
+
+    /// The terminal's colours.
     pub fn of(config: &Config) -> Palette {
         let theme = &config.theme;
         Palette {
@@ -55,10 +160,79 @@ impl Palette {
             danger: color(theme.danger).unwrap_or(Color::Red),
             must: color(theme.must).unwrap_or(Color::Red),
             nice: color(theme.nice).unwrap_or(Color::Green),
+            offline: Color::Yellow,
             focus: color(theme.focus),
             selection: color(theme.selection),
             chip: color(theme.chip),
+            shades: None,
             theme: theme.clone(),
+        }
+    }
+
+    /// The core's theme.
+    fn themed(config: &Config, vm: &ThemeVm) -> Palette {
+        let theme = &config.theme;
+        let p: &PaletteVm = &vm.palette;
+        let role = |config: ConfigColor, own: &str| color(config).unwrap_or_else(|| hex(own));
+        let accent = role(theme.accent, &p.accent);
+        Palette {
+            accent: Some(accent),
+            muted: Some(role(theme.muted, &p.muted)),
+            danger: role(theme.danger, &p.danger),
+            must: role(theme.must, &p.must),
+            nice: role(theme.nice, &p.nice),
+            offline: accent,
+            focus: Some(role(theme.focus, &p.card_selected)),
+            selection: Some(role(theme.selection, &p.card_selected)),
+            chip: color(theme.chip),
+            shades: Some(Shades::of(vm)),
+            theme: theme.clone(),
+        }
+    }
+
+    /// Whether the theme's colours are on: tasks are blocks, panes have
+    /// their shades.
+    pub fn themed_look(&self) -> bool {
+        self.shades.is_some()
+    }
+
+    /// Fills `area` with a surface and the text colour on it.
+    pub fn fill(&self, buf: &mut Buffer, area: Rect, surface: Surface) {
+        if let Some(s) = &self.shades {
+            let style = Style::new().fg(s.text).bg(s.surface(surface));
+            buf.set_style(area, style);
+        }
+    }
+
+    /// Dim text (inline code) as the theme's secondary text: a terminal's
+    /// own dimming would take it under the contrast the themes keep.
+    pub fn undim(&self, buf: &mut Buffer) {
+        let (Some(s), Some(muted)) = (&self.shades, self.muted) else {
+            return;
+        };
+        for cell in &mut buf.content {
+            if cell.modifier.contains(Modifier::DIM) {
+                cell.modifier.remove(Modifier::DIM);
+                if cell.fg == s.text {
+                    cell.fg = muted;
+                }
+            }
+        }
+    }
+
+    /// The border around a dialog or a view.
+    pub fn border(&self) -> Style {
+        match &self.shades {
+            Some(s) => Style::new().fg(s.border),
+            None => Style::new(),
+        }
+    }
+
+    /// Dividers and the rules after headers.
+    pub fn rule(&self) -> Style {
+        match &self.shades {
+            Some(s) => Style::new().fg(s.border),
+            None => self.muted(),
         }
     }
 
@@ -99,7 +273,7 @@ impl Palette {
     /// `style` as the focused row's.
     pub fn focused(&self, style: Style) -> Style {
         match self.focus {
-            Some(c) => style.bg(c),
+            Some(c) => on(style, c),
             None => style.add_modifier(Modifier::REVERSED),
         }
     }
@@ -107,14 +281,38 @@ impl Palette {
     /// `style` as a selected row's.
     pub fn selected(&self, style: Style) -> Style {
         match self.selection {
-            Some(c) => style.bg(c),
+            Some(c) => on(style, c),
             None => style.add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+        }
+    }
+
+    /// `style` on a task's block.
+    pub fn card(&self, style: Style) -> Style {
+        match &self.shades {
+            Some(s) => on(style, s.card),
+            None => style,
+        }
+    }
+
+    /// The edges of the focused row: the accent, over the nature's colour
+    /// where the row has one.
+    pub fn ring(&self, nature: Option<Color>) -> Style {
+        let style = Style::new().fg(self.accent.unwrap_or_default());
+        match nature {
+            Some(c) => style.bg(c),
+            None => style,
         }
     }
 
     /// A colour the core sent (a preset key or `#rrggbb`).
     pub fn preset(&self, name: Option<&str>) -> Option<Color> {
-        name.and_then(|n| self.theme.resolve(n)).and_then(color)
+        let name = name?;
+        let own = self.theme.resolve(name);
+        match &self.shades {
+            // Unless `[theme.colors]` changed it.
+            Some(s) if own == Presets::default().get(name) => preset(name, s.dark),
+            _ => own.and_then(color),
+        }
     }
 
     /// A chip: its own colour, else `[theme] chip`, else muted.
@@ -129,8 +327,17 @@ impl Palette {
     pub fn sync(&self, state: SyncState) -> Style {
         match state {
             SyncState::Error | SyncState::SignedOut => self.danger(),
-            SyncState::Offline => Style::new().fg(Color::Yellow),
+            SyncState::Offline => Style::new().fg(self.offline),
             SyncState::Idle | SyncState::Syncing => self.muted(),
         }
+    }
+}
+
+/// `style` on background `c`, unless it brings its own.
+fn on(style: Style, c: Color) -> Style {
+    if style.bg.is_some() {
+        style
+    } else {
+        style.bg(c)
     }
 }

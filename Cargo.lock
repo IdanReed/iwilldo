@@ -4429,6 +4429,7 @@ dependencies = [
  "iwilldo-testkit",
  "libc",
  "ratatui",
+ "rustix",
  "serde_json",
  "tempfile",
  "unicode-width",

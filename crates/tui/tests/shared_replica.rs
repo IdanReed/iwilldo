@@ -289,3 +289,40 @@ fn iwilldo_add_reaches_the_real_tui_in_a_pty() {
         latencies.iter().max().unwrap()
     );
 }
+
+/// On a truecolor terminal the `System` theme is the side of the terminal's
+/// own background, which the TUI asks for before it draws.
+#[cfg(unix)]
+#[test]
+fn the_real_tui_takes_the_terminals_side() {
+    use iwilldo_core::palette;
+
+    for (reply, dark) in [("ffff/ffff/ffff", false), ("1e1e/1e1e/1e1e", true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let replica = replica(&dir);
+        let mut tui = Command::new(IWILLDO);
+        tui.arg("--replica")
+            .arg(&replica)
+            .arg("--config")
+            .arg(dir.path().join("config.toml"))
+            .env("TERM", "xterm-256color")
+            .env("COLORTERM", "truecolor");
+        isolated(&mut tui, dir.path());
+        let mut pty = Pty::spawn(tui, 160, 30);
+        let end = Instant::now() + Duration::from_secs(10);
+        assert!(pty.wait_for(0, "\x1b]11;?", end).is_some(), "never asked");
+        let reply = format!("\x1b]11;rgb:{reply}\x1b\\\x1b[?62c");
+        pty.master.write_all(reply.as_bytes()).unwrap();
+        // The tree's shade, as the terminal gets it.
+        let tree = palette::palette(palette::default_name(dark)).tree;
+        let rgb: Vec<u8> = (1..6)
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&tree[i..i + 2], 16).unwrap())
+            .collect();
+        let shade = format!("48;2;{};{};{}", rgb[0], rgb[1], rgb[2]);
+        let drawn = pty.wait_for(0, &shade, end);
+        let _ = pty.child.kill();
+        let _ = pty.child.wait();
+        assert!(drawn.is_some(), "no {shade}: {}", pty.screen_dump());
+    }
+}

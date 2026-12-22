@@ -93,6 +93,9 @@ pub struct App {
     pub notices: Vec<String>,
     /// A debug build (the server override is offered).
     pub debug: bool,
+    /// The terminal shows any colour: draw the core's theme (unless
+    /// `[theme] terminal_colors`).
+    pub truecolor: bool,
     /// Descriptions open in an external editor (else the input line takes
     /// them, Alt-Enter for new lines).
     pub external_editor: bool,
@@ -172,6 +175,7 @@ impl App {
             search_left: false,
             notices,
             debug: false,
+            truecolor: false,
             external_editor: true,
             date_highlight: 0,
             rule: None,

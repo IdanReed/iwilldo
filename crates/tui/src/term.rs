@@ -37,7 +37,7 @@ use iwilldo_runtime::{Browser, Options, Profile, Runtime, Shell, auth::xdg_open}
 
 use crate::{
     app::{Action, App},
-    external, ui,
+    external, terminal_colors, ui,
 };
 
 enum UiMsg {
@@ -241,6 +241,11 @@ pub fn run(
         options.capture_only = true;
         options.watch = false;
     }
+    // The core's `System` theme follows the terminal's background.
+    let truecolor = terminal_colors::truecolor() && !config.theme.terminal_colors;
+    if truecolor {
+        options.system_dark = terminal_colors::dark_background();
+    }
     let debug = options.debug;
     let runtime =
         Runtime::start(options, TermShell { tx: tx.clone() }).map_err(|e| e.to_string())?;
@@ -281,6 +286,7 @@ pub fn run(
     };
     let mut app = App::new(config, notices);
     app.debug = debug;
+    app.truecolor = truecolor;
     let mut looped = Looped {
         terminal: &mut terminal,
         rx: &rx,

@@ -23,7 +23,7 @@ use super::{
     list_focused,
     rows::{Drawn, EditSpot, Fit, entry_line, list_lines, restyle, row_line, rule_line},
     text::{self, inline, left_right},
-    theme::Palette,
+    theme::{Palette, Surface},
 };
 use crate::app::{App, Divider, Slot};
 
@@ -63,6 +63,7 @@ pub fn clip(
         mut lines,
         focus,
         rows,
+        ..
     } = drawn;
     if lines.len() <= height {
         *offset = 0;
@@ -127,11 +128,22 @@ fn clip_slot(
 
 pub fn draw(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     let panes = geometry::panes(app, area);
+    for (pane, surface) in [
+        (panes.tree, Surface::Tree),
+        (panes.lists, Surface::Lists),
+        (panes.stash, Surface::Lists),
+        (panes.plan, Surface::Plan),
+        (panes.detail, Surface::Detail),
+    ] {
+        if let Some(area) = pane {
+            p.fill(frame.buffer_mut(), area, surface);
+        }
+    }
     for rule in &panes.rules {
-        draw_rule(frame, *rule, "│", "─", p.muted());
+        draw_rule(frame, *rule, "│", "─", p.rule());
     }
     let dragged = app.dragging();
-    let style = |held: bool| if held { p.accent() } else { p.muted() };
+    let style = |held: bool| if held { p.accent() } else { p.rule() };
     if let Some(split) = &panes.split {
         let held = dragged == Some(Divider::Plan);
         draw_rule(frame, split.divider, "┃", "━", style(held));
@@ -291,6 +303,7 @@ fn draw_lists(frame: &mut Frame, app: &App, p: &Palette, sections: &[SectionColu
             edit.as_ref(),
         ));
     }
+    let drawn = drawn.airy(body.height.into());
     let lines = clip_slot(app, Slot::Lists(source), drawn, body.height.into(), p);
     frame.render_widget(Paragraph::new(lines), body);
 }
@@ -336,7 +349,7 @@ fn draw_section_columns(frame: &mut Frame, app: &App, p: &Palette, sections: &[S
         if at + 1 < sections.len() {
             let area = column.area;
             let rule = Rect::new(area.right(), area.y, 1, area.height);
-            draw_rule(frame, rule, "│", "─", p.muted());
+            draw_rule(frame, rule, "│", "─", p.rule());
         }
     }
 }
@@ -406,7 +419,8 @@ fn draw_list_column(
         right.push(Span::styled(format!(" {after}"), p.muted()));
     }
     let body = draw_header(frame, left_right(title, right, width, Style::new()), area);
-    let drawn = list_lines(p, list, &[], width, false, Fit::Column, edit.as_ref());
+    let drawn =
+        list_lines(p, list, &[], width, false, Fit::Column, edit.as_ref()).airy(body.height.into());
     let slot = Slot::List(list.list.clone());
     let lines = clip_slot(app, slot, drawn, body.height.into(), p);
     frame.render_widget(Paragraph::new(lines), body);
@@ -599,11 +613,12 @@ fn draw_today_across(
         };
         let body = draw_header(frame, header, rect);
         let slot = Slot::List(list.clone());
+        let rows = rows.airy(body.height.into());
         let lines = clip_slot(app, slot, rows, body.height.into(), p);
         frame.render_widget(Paragraph::new(lines), body);
         if at + 1 < count {
             let rule = Rect::new(rect.right(), rect.y, 1, rect.height);
-            draw_rule(frame, rule, "│", "─", p.muted());
+            draw_rule(frame, rule, "│", "─", p.rule());
         }
     }
 }
@@ -627,6 +642,7 @@ fn draw_today(frame: &mut Frame, app: &App, p: &Palette, edit: Option<&EditSpot>
         drawn.push(day_header(p, day, width, Hidden::default()), false);
         drawn.extend(day_rows(p, day, width, Fit::Column, edit));
     }
+    let drawn = drawn.airy(area.height.into());
     let lines = clip_slot(app, Slot::Plan(plan.mode), drawn, area.height.into(), p);
     frame.render_widget(Paragraph::new(lines), area);
 }
@@ -684,23 +700,43 @@ fn draw_days(
         geometry::columns(area, columns.len(), min, focused, &mut 0)
     };
     let height = area.height as usize;
-    let mut wants: Vec<Vec<usize>> = shown
-        .iter()
-        .map(|(i, rect)| {
-            columns[*i]
-                .iter()
-                .map(|d| 1 + day_rows(p, d, rect.width.into(), fit, edit).lines.len())
-                .collect()
-        })
-        .collect();
-    if *kind != GridKind::Down {
-        let weeks = wants.iter().map(Vec::len).max().unwrap_or(0);
-        let most: Vec<usize> = (0..weeks)
-            .map(|w| wants.iter().filter_map(|c| c.get(w)).max().copied())
-            .map(Option::unwrap_or_default)
+    let wants = |airy: bool| {
+        let mut wants: Vec<Vec<usize>> = shown
+            .iter()
+            .map(|(i, rect)| {
+                columns[*i]
+                    .iter()
+                    .enumerate()
+                    .map(|(at, d)| {
+                        let rows = day_rows(p, d, rect.width.into(), fit, edit);
+                        // The next day's header stands off the last block.
+                        let next = usize::from(at + 1 < columns[*i].len());
+                        1 + if airy {
+                            rows.airy_height() + next
+                        } else {
+                            rows.lines.len()
+                        }
+                    })
+                    .collect()
+            })
             .collect();
-        wants.fill(most);
-    }
+        if *kind != GridKind::Down {
+            let weeks = wants.iter().map(Vec::len).max().unwrap_or(0);
+            let most: Vec<usize> = (0..weeks)
+                .map(|w| wants.iter().filter_map(|c| c.get(w)).max().copied())
+                .map(Option::unwrap_or_default)
+                .collect();
+            wants.fill(most);
+        }
+        wants
+    };
+    // Blank lines between the blocks when every day has room for them. A
+    // calendar's cells stay tight: they are for the overview.
+    let spaced = wants(true);
+    let airy = p.themed_look()
+        && *kind != GridKind::Calendar
+        && spaced.iter().all(|c| c.iter().sum::<usize>() <= height);
+    let wants = if airy { spaced } else { wants(false) };
     // The day (week) the focus is in, when they don't all fit.
     let segment = focused.and_then(|c| columns[c].iter().position(|d| day_focused(d)));
     let mut scroll = app
@@ -734,6 +770,7 @@ fn draw_days(
                 // A day of a row is a column of its own: it scrolls rather
                 // than cut its titles.
                 scrolls: *kind == GridKind::Across,
+                airy,
                 hidden,
             };
             drawn.lines.extend(day_cell(app, p, edit, &cell));
@@ -747,7 +784,7 @@ fn draw_days(
         frame.render_widget(Paragraph::new(lines), rect);
         if at + 1 < count {
             let rule = Rect::new(rect.right(), rect.y, 1, rect.height);
-            draw_rule(frame, rule, "│", "─", p.muted());
+            draw_rule(frame, rule, "│", "─", p.rule());
         }
     }
     app.scroll.borrow_mut().insert(Slot::Plan(mode), scroll);
@@ -796,7 +833,13 @@ fn day_rows(p: &Palette, day: &DayVm, width: usize, fit: Fit, edit: Option<&Edit
     if !day.in_period {
         for (i, line) in drawn.lines.iter_mut().enumerate() {
             if drawn.focus != Some(i) {
-                *line = restyle(std::mem::take(line), |s| s.patch(p.muted()));
+                *line = restyle(std::mem::take(line), |s| {
+                    if p.themed_look() && s.fg.is_some() {
+                        s
+                    } else {
+                        s.patch(p.muted())
+                    }
+                });
             }
         }
     }
@@ -811,6 +854,8 @@ struct DayCell<'a> {
     fit: Fit,
     /// Rows keep their lines when they don't all fit.
     scrolls: bool,
+    /// Blank lines between the blocks.
+    airy: bool,
     hidden: Hidden,
 }
 
@@ -824,6 +869,9 @@ fn day_cell(app: &App, p: &Palette, edit: Option<&EditSpot>, cell: &DayCell) -> 
     let mut rows = day_rows(p, day, width, cell.fit, edit);
     if rows.lines.len() > room && !cell.scrolls {
         rows = day_rows(p, day, width, cell.fit.one_line(), edit);
+    }
+    if cell.airy {
+        rows = rows.airy(room);
     }
     let slot = Slot::List(day.list.list.clone());
     lines.extend(clip_slot(app, slot, rows, room, p));
@@ -1005,6 +1053,7 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
         }
     }
     let slot = Slot::Detail(d.row.clone());
+    let drawn = drawn.airy(inner.height.into());
     let lines = clip_slot(app, slot, drawn, inner.height.into(), p);
     frame.render_widget(Paragraph::new(lines), inner);
 }
@@ -1013,7 +1062,8 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
 pub fn result_lines(p: &Palette, rows_: &[iwilldo_core::view_model::RowVm], width: usize) -> Drawn {
     let mut drawn = Drawn::new();
     for row in rows_ {
-        drawn.push(row_line(p, row, width, Fit::Wide, false), row.focused);
+        let line = row_line(p, row, width, Fit::Wide, false);
+        drawn.push_row(p, row, vec![line]);
     }
     drawn
 }

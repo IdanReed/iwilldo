@@ -3,8 +3,8 @@
 //! pane beside them; one pane at a time (the focused one) on a narrow
 //! terminal; overlays over the panes, dialogs
 //! over everything; then the notices, the toast and the status or input
-//! line. Colours follow the terminal palette unless `[theme]` says
-//! otherwise. Nothing here decides anything: every label, count and flag
+//! line. Colours are the core's theme, or the terminal's own
+//! ([`theme::Palette`]). Nothing here decides anything: every label, count and flag
 //! comes pre-formatted from the core.
 
 pub mod dialogs;
@@ -28,7 +28,7 @@ use ratatui::{
 };
 
 use crate::app::{App, QUIT_KEYS, Target};
-use theme::Palette;
+use theme::{Palette, Surface};
 
 /// The pane a narrow terminal shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,8 +113,9 @@ pub fn live_panes(app: &App, area: Rect) -> Option<geometry::Panes> {
 }
 
 pub fn draw(frame: &mut Frame, app: &App) {
-    let p = Palette::of(&app.config);
+    let p = Palette::new(app);
     let area = frame.area();
+    p.fill(frame.buffer_mut(), area, Surface::Window);
     let mut notices: Vec<Line> = app
         .notices
         .iter()
@@ -135,7 +136,8 @@ pub fn draw(frame: &mut Frame, app: &App) {
     match app.vm.phase {
         Phase::Loading => {
             frame.render_widget(
-                Paragraph::new(Line::styled("Loading…", p.muted())).block(Block::bordered()),
+                Paragraph::new(Line::styled("Loading…", p.muted()))
+                    .block(Block::bordered().border_style(p.border())),
                 body,
             );
         }
@@ -152,6 +154,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
     frame.render_widget(Paragraph::new(notices), notice_area);
     draw_bottom(frame, app, &p, bottom);
+    p.undim(frame.buffer_mut());
 }
 
 /// The input line's prompt for what is being typed.

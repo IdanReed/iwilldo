@@ -231,7 +231,6 @@ fn render_file(
     let json = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let vm: ViewModel =
         serde_json::from_str(&json).map_err(|e| format!("{}: {e}", file.display()))?;
-    let buffer = render::buffer(vm, config, width, height);
     let format = match format {
         RenderFormat::Text => Format::Text,
         RenderFormat::Ansi => Format::Ansi,
@@ -241,6 +240,7 @@ fn render_file(
         RenderScheme::Dark => Scheme::Dark,
         RenderScheme::Light => Scheme::Light,
     };
+    let buffer = render::themed_buffer(vm, config, scheme, width, height);
     print!("{}", render::write(&buffer, format, scheme));
     Ok(())
 }
