@@ -2,12 +2,14 @@
 
 The orchestrator keeps this file up to date. It's the resume point after compaction or a crash: read CLAUDE.md, PLAN.md, then this file. Briefs for running tracks are in `docs/briefs/`; a stopped agent is resumed with SendMessage by its id, or restarted from its brief if its worktree is gone.
 
-## Live since 2026-12-22 (v0.1.0)
+## Live since 2026-12-22 (server v0.1.0, desktop 0.2.0)
 
 - **Server:** `https://iwilldo.svc.idanreed.com`, image `ghcr.io/idanreed/iwilldo-server:0.1.0`, deployed from BBS `44206c0` (its `stacks/iwilldo`, not this repo's `deploy/` drafts, is what runs). It starts empty; Ido is untouched.
 - **Desktop:** the user's PC gets `iwilldo`, `iwilldo-desktop` and `iwilldo-quick-add` from this flake through home-manager. A new version there = push main, bump the `iwilldo` input in BBS, `home-manager switch`.
 - **Not verified:** a real sign-in. Only the user can make it.
-- **Next:** the projects-left / plan-right layout (docs/layout.md on branch `layout`), Windows builds and the Scoop manifest (branch `windows`), then mobile on the same layout.
+- **Windows:** tag `desktop-v0.2.0` is released and in the Scoop bucket `IdanReed/scoop-bucket` (docs/windows.md "Releases").
+- **Layout:** the projects-left / plan-right layout (docs/layout.md) is on main for every shell. The SwiftUI views are only parsed: no SDK.
+- **Open, T3 `e2e-multi-device` is red** (branch `drag`): a GUI drag onto a day is sometimes lost (also before the layout), Android misses the 3000 ms live-update limit (2.9–3.8 s), and the GUI driver must switch to 2 weeks first.
 - **Waiting for the user's explicit go:** copying live Ido data (M4 dry run, M5 migration), switching Claude Code's MCP, retiring Ido, the Xcode SDK, the Android signing key.
 
 ## Goal (2026-12-20)
