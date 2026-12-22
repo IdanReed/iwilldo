@@ -252,6 +252,15 @@ private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -
     var picking by remember { mutableStateOf(false) }
     SheetFrame("dialog:date", cancel) {
         Text(dialog.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+        // A date the core couldn't read (the picker stays open, F2).
+        dialog.error?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("date-error"),
+            )
+        }
         for (quick in dialog.quick) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -509,11 +518,21 @@ private fun ProjectDialog(dialog: DialogVm.Project, send: (Event) -> Unit, cance
             if (dialog.members.isNotEmpty()) {
                 Text("Default assignee", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = form.defaultAssignee.isEmpty(), onClick = { form = form.copy(defaultAssignee = "") }, label = { Text("None") })
+                    FilterChip(
+                        selected = form.defaultAssignee.isEmpty(),
+                        onClick = { form = form.copy(defaultAssignee = "") },
+                        label = { Text("None") },
+                        modifier = Modifier.testTag("default-assignee:none"),
+                    )
                     for (m in dialog.members) {
-                        // The members carry no user id (contract request in
-                        // docs/android.md): the current default shows checked.
-                        FilterChip(selected = m.checked, onClick = {}, enabled = m.checked, label = { Text(m.label) })
+                        // A member is named by its user id (ChoiceVm.id, F2).
+                        FilterChip(
+                            selected = form.defaultAssignee == m.id,
+                            onClick = { form = form.copy(defaultAssignee = m.id) },
+                            label = { Text(m.label) },
+                            leadingIcon = presetColor(m.color, dark)?.let { c -> { Box(Modifier.size(8.dp).clip(CircleShape).background(c)) } },
+                            modifier = Modifier.testTag("default-assignee:${m.label}"),
+                        )
                     }
                 }
             }

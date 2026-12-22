@@ -661,6 +661,28 @@ class ShellEventsTest {
         assertEquals(listOf(Event.Dialog(DialogEvent.Project(ProjectForm("House", "🏠", "blue", "")))), takeSent())
     }
 
+    /** The project form's default assignee is a member's user id (ChoiceVm.id, F2), or none. */
+    @Test
+    fun theProjectFormSetsTheDefaultAssignee() {
+        val vm = show("dialog__project_form")
+        val noa = (vm.dialog as DialogVm.Project).members.first { it.label == "Noa" }
+        assertTrue(noa.id.isNotEmpty())
+        tapIn("default-assignee:Noa")
+        tap("dialog-save")
+        val form = (vm.dialog as DialogVm.Project).form
+        assertEquals(listOf(Event.Dialog(DialogEvent.Project(form.copy(defaultAssignee = noa.id)))), takeSent())
+        tapIn("default-assignee:none")
+        tap("dialog-save")
+        assertEquals(listOf(Event.Dialog(DialogEvent.Project(form.copy(defaultAssignee = "")))), takeSent())
+    }
+
+    /** The date sheet shows the core's error for a date it couldn't read (F2). */
+    @Test
+    fun theDateSheetShowsTheCoresError() {
+        show("dialog__date") { v -> v.copy(dialog = (v.dialog as DialogVm.Date).copy(error = "Not a date: 2026-13-01")) }
+        compose.onNodeWithTag("date-error", useUnmergedTree = true).assertTextEquals("Not a date: 2026-13-01")
+    }
+
     @Test
     fun confirmationsConfirmOrCancel() {
         show("dialog__confirm_delete")
