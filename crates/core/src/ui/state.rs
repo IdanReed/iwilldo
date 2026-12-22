@@ -7,13 +7,13 @@ use std::collections::BTreeSet;
 use iwilldo_domain::ops::{Position, TreePlacement};
 use iwilldo_domain::{ChecklistParent, Id, LocalDate};
 
-use crate::event::{MobileTab, PlanMode, RowRef, Source};
+use crate::event::{MobileTab, PlanMode, RowRef, Source, SplitDirection};
 use crate::view_model::EditKind;
 
 use super::host::Host;
 
 /// What isn't persisted: focus, selection, the open editor, dialog and
-/// overlay, the clipboard, the plan's week.
+/// overlay, the clipboard, the plan's period.
 #[derive(Default, Debug)]
 pub struct Ui {
     pub(crate) focus: Option<Focus>,
@@ -29,16 +29,14 @@ pub struct Ui {
     /// The task, template or occurrence the detail pane shows: the last one
     /// focused, opened or activated.
     pub(crate) detail: Option<RowRef>,
-    /// The Monday the 2-week plan starts on; `None` follows this week.
-    pub(crate) plan_from: Option<LocalDate>,
-    /// Where `ToggleStash` returns to.
-    pub(crate) previous_source: Option<Source>,
+    /// The plan's period (`period`): a Monday, or the first of a month;
+    /// `None` follows today.
+    pub(crate) period: Option<LocalDate>,
     /// The main focus and selection while an overlay owns them.
     pub(crate) saved: Option<(Option<Focus>, Vec<RowRef>)>,
 }
 
-/// The focused row and the pane it is in (the Today source's day list and
-/// the plan's today column show the same rows).
+/// The focused row and the pane it is in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Focus {
     pub row: RowRef,
@@ -217,6 +215,8 @@ pub(crate) struct Clipboard {
 pub(crate) mod keys {
     pub const SOURCE: &str = "ui.source";
     pub const PLAN_MODE: &str = "ui.plan_mode";
+    pub const SPLIT: &str = "ui.split";
+    pub const STASH_PANE: &str = "ui.stash_pane";
     pub const SOURCES_PANE: &str = "ui.sources_pane";
     pub const DETAIL_PANE: &str = "ui.detail_pane";
     pub const ZEN: &str = "ui.zen";
@@ -232,6 +232,11 @@ pub(crate) mod keys {
 pub(crate) struct Prefs {
     pub source: Source,
     pub plan_mode: PlanMode,
+    pub split: SplitDirection,
+    /// The plan's share of the split for this mode and direction, percent.
+    pub plan_share: u32,
+    /// The stash column beside the selected source.
+    pub stash_pane: bool,
     pub sources_pane: bool,
     pub detail_pane: bool,
     pub zen: bool,
@@ -246,17 +251,30 @@ pub(crate) fn prefs(h: &dyn Host) -> Prefs {
         Some("0") => false,
         _ => default,
     };
+    let plan_mode = match h.pref(keys::PLAN_MODE).as_deref() {
+        Some("week") => PlanMode::Week,
+        Some("two_weeks") => PlanMode::TwoWeeks,
+        Some("month") => PlanMode::Month,
+        Some("today") => PlanMode::Today,
+        _ if h.mobile() => PlanMode::TwoWeeks,
+        _ => PlanMode::Today,
+    };
+    let split = match h.pref(keys::SPLIT).as_deref() {
+        Some("stacked") => SplitDirection::Stacked,
+        _ => SplitDirection::SideBySide,
+    };
     Prefs {
         source: h
             .pref(keys::SOURCE)
             .and_then(|s| decode_source(&s))
             .unwrap_or(Source::Inbox),
-        plan_mode: match h.pref(keys::PLAN_MODE).as_deref() {
-            Some("week") => PlanMode::Week,
-            Some("two_weeks") => PlanMode::TwoWeeks,
-            Some("month") => PlanMode::Month,
-            _ => PlanMode::Today,
-        },
+        plan_mode,
+        split,
+        plan_share: h
+            .pref(&share_key(split, plan_mode))
+            .and_then(|s| s.parse().ok())
+            .map_or(default_share(split, plan_mode), clamp_share),
+        stash_pane: flag(keys::STASH_PANE, false),
         sources_pane: flag(keys::SOURCES_PANE, true),
         detail_pane: flag(keys::DETAIL_PANE, false),
         zen: flag(keys::ZEN, false),
@@ -307,14 +325,62 @@ pub(crate) fn set_source(h: &mut dyn Host, source: &Source) {
     h.set_pref(keys::SOURCE, encode_source(source));
 }
 
-pub(crate) fn set_plan_mode(h: &mut dyn Host, mode: PlanMode) {
-    let value = match mode {
-        PlanMode::TwoWeeks => "two_weeks",
+fn plan_mode_name(mode: PlanMode) -> &'static str {
+    match mode {
         PlanMode::Today => "today",
         PlanMode::Week => "week",
+        PlanMode::TwoWeeks => "two_weeks",
         PlanMode::Month => "month",
-    };
-    h.set_pref(keys::PLAN_MODE, value.to_owned());
+    }
+}
+
+fn split_name(split: SplitDirection) -> &'static str {
+    match split {
+        SplitDirection::SideBySide => "side_by_side",
+        SplitDirection::Stacked => "stacked",
+    }
+}
+
+pub(crate) fn set_plan_mode(h: &mut dyn Host, mode: PlanMode) {
+    h.set_pref(keys::PLAN_MODE, plan_mode_name(mode).to_owned());
+}
+
+pub(crate) fn set_split(h: &mut dyn Host, split: SplitDirection) {
+    h.set_pref(keys::SPLIT, split_name(split).to_owned());
+}
+
+fn share_key(split: SplitDirection, mode: PlanMode) -> String {
+    format!(
+        "ui.plan_share.{}.{}",
+        split_name(split),
+        plan_mode_name(mode)
+    )
+}
+
+/// The plan's share until the divider is moved: narrow for today, wider the
+/// more days there are (docs/layout.md §The split).
+fn default_share(split: SplitDirection, mode: PlanMode) -> u32 {
+    match (split, mode) {
+        (SplitDirection::SideBySide, PlanMode::Today) => 30,
+        (SplitDirection::SideBySide, PlanMode::Week) => 40,
+        (SplitDirection::SideBySide, PlanMode::TwoWeeks) => 55,
+        (SplitDirection::SideBySide, PlanMode::Month) => 65,
+        (SplitDirection::Stacked, PlanMode::Today) => 40,
+        (SplitDirection::Stacked, PlanMode::Week | PlanMode::TwoWeeks) => 55,
+        (SplitDirection::Stacked, PlanMode::Month) => 60,
+    }
+}
+
+fn clamp_share(percent: u32) -> u32 {
+    percent.clamp(15, 85)
+}
+
+/// Stores the current mode and direction's share; `None` forgets it (prefs
+/// can't be deleted: an empty one reads as the default).
+pub(crate) fn set_plan_share(h: &mut dyn Host, percent: Option<u32>) {
+    let p = prefs(h);
+    let value = percent.map_or_else(String::new, |p| clamp_share(p).to_string());
+    h.set_pref(&share_key(p.split, p.plan_mode), value);
 }
 
 pub(crate) fn set_mobile_tab(h: &mut dyn Host, tab: MobileTab) {

@@ -310,12 +310,22 @@ pub fn week(space: SpaceId, shared: bool) -> (Seed, Week) {
 /// A signed-in desktop on Wednesday 16 Dec 2026 (noon UTC), holding the
 /// week (synced: the server has it too), the first sync done.
 pub fn launched(shared: bool, configure: impl FnOnce(&mut Shell)) -> (Shell, Week) {
+    launched_with(shared, |_, _| {}, configure)
+}
+
+/// [`launched`], with more in the space than the standard week.
+pub fn launched_with(
+    shared: bool,
+    extend: impl FnOnce(&mut Seed, &Week),
+    configure: impl FnOnce(&mut Shell),
+) -> (Shell, Week) {
     let (space, name) = if shared {
         (shared_space(), "Home")
     } else {
         (local_space(), "Personal")
     };
-    let (seed, week) = week(space, shared);
+    let (mut seed, week) = week(space, shared);
+    extend(&mut seed, &week);
     let changes = stamp(seed.writes, noon(today()) - DAY_MS);
     let shell = if shared {
         Shell::new().with_shared_space(name)

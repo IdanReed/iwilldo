@@ -268,11 +268,7 @@ pub(crate) fn entry_target(space: &SpaceData, row: Row) -> Option<DropTarget> {
 }
 
 /// Where a drop of rows lands (`None`: nowhere a task can go).
-pub(crate) fn drop_target(
-    space: &SpaceData,
-    _today: LocalDate,
-    at: &DropAt,
-) -> Option<(DropTarget, DomainEdge)> {
+pub(crate) fn drop_target(space: &SpaceData, at: &DropAt) -> Option<(DropTarget, DomainEdge)> {
     match at {
         DropAt::Row { row, edge } => {
             let target = match parse(row)? {

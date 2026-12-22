@@ -1,4 +1,5 @@
 use iwilldo_core::CommandId;
+use iwilldo_core::event::{PlanMode, SplitDirection};
 
 use crate::{
     Color, Issue, KeyError, Keymap, Layout, NamedColor, Origin, Resolved, Sequencer, canonical_key,
@@ -206,8 +207,8 @@ fn two_spellings_of_one_key_are_reported() {
 
 #[test]
 fn a_key_that_starts_sequences_shadows_them() {
-    // Binding `g` alone would make `g t` and `g s` untypable: they go, and
-    // the user is told.
+    // Binding `g` alone would make `g t`, `g s` and the plan's modes
+    // untypable: they go, and the user is told.
     let loaded = parse("[keymap]\ng = \"help\"\n");
     let keymap = &loaded.config.keymap;
     assert_eq!(keymap.command_for("g"), Some(CommandId::Help));
@@ -217,7 +218,9 @@ fn a_key_that_starts_sequences_shadows_them() {
         loaded.issues,
         [Issue::Shadowed {
             key: "g".into(),
-            dropped: vec!["g s".into(), "g t".into()],
+            dropped: ["g 2", "g d", "g m", "g s", "g t", "g w"]
+                .map(String::from)
+                .to_vec(),
         }]
     );
     assert!(loaded.issues[0].to_string().contains("unbind \"g\""));
@@ -441,13 +444,14 @@ fn every_command_round_trips_by_name() {
 }
 
 #[test]
-fn layout_sets_the_start_panes_plan_mode_and_narrow_width() {
+fn layout_sets_the_start_panes_plan_split_and_narrow_width() {
     let loaded = parse(
         r#"
         [layout]
         sources = false
         detail = true
         plan = "today"
+        split = "stacked"
         narrow_below = 80
         "#,
     );
@@ -455,7 +459,8 @@ fn layout_sets_the_start_panes_plan_mode_and_narrow_width() {
     let layout = &loaded.config.layout;
     assert_eq!(layout.sources, Some(false));
     assert_eq!(layout.detail, Some(true));
-    assert_eq!(layout.plan, Some(iwilldo_core::event::PlanMode::Today));
+    assert_eq!(layout.plan, Some(PlanMode::Today));
+    assert_eq!(layout.split, Some(SplitDirection::Stacked));
     assert_eq!(layout.narrow_below, 80);
     // Unset: as the app was left; the defaults decide nothing.
     let default = Layout::default();
@@ -463,13 +468,15 @@ fn layout_sets_the_start_panes_plan_mode_and_narrow_width() {
         (default.sources, default.detail, default.plan),
         (None, None, None)
     );
+    assert_eq!(default.split, None);
     assert_eq!(default.narrow_below, 100);
 
     let loaded = parse(
         r#"
         [layout]
         sources = "yes"
-        plan = "month"
+        plan = "year"
+        split = "diagonal"
         narrow_below = -1
         "#,
     );
@@ -484,8 +491,35 @@ fn layout_sets_the_start_panes_plan_mode_and_narrow_width() {
         .collect();
     assert_eq!(
         settings,
-        ["layout.narrow_below", "layout.plan", "layout.sources"]
+        [
+            "layout.narrow_below",
+            "layout.plan",
+            "layout.sources",
+            "layout.split"
+        ]
     );
+}
+
+#[test]
+fn layout_takes_every_plan_mode_and_split_direction() {
+    for (name, mode) in [
+        ("today", PlanMode::Today),
+        ("week", PlanMode::Week),
+        ("two_weeks", PlanMode::TwoWeeks),
+        ("month", PlanMode::Month),
+    ] {
+        let loaded = parse(&format!("[layout]\nplan = \"{name}\"\n"));
+        assert_eq!(loaded.issues, []);
+        assert_eq!(loaded.config.layout.plan, Some(mode));
+    }
+    for (name, split) in [
+        ("side_by_side", SplitDirection::SideBySide),
+        ("stacked", SplitDirection::Stacked),
+    ] {
+        let loaded = parse(&format!("[layout]\nsplit = \"{name}\"\n"));
+        assert_eq!(loaded.issues, []);
+        assert_eq!(loaded.config.layout.split, Some(split));
+    }
 }
 
 #[test]

@@ -11,19 +11,25 @@ use iwilldo_domain::query;
 use iwilldo_domain::{Id, Nature, SpaceData, TaskState, Write};
 
 use crate::effects::PlatformOperation;
-use crate::event::{CommandId, DropAt, ListRef, PlanMode, RowRef, SettingsEvent, Source};
+use crate::event::{
+    CommandId, DropAt, ListRef, PlanMode, RowRef, SettingsEvent, Source, SplitDirection,
+};
 use crate::{Cmd, Event};
 
 use super::dialogs;
 use super::edit;
 use super::format;
 use super::host::{Host, commit_with};
+use super::period;
 use super::rows::{self, Item, ListKey, Row, TaskList, row_ref};
-use super::screen::{self, Dir, Pos, Screen};
+use super::screen::{self, Dir, MoveTo, Pos, Screen};
 use super::state::{
     ClipMode, Clipboard, Dialog, Focus, Overlay, Pane, RuleTarget, keys, prefs, set_flag,
-    set_plan_mode, set_source,
+    set_plan_mode, set_plan_share, set_source, set_split,
 };
+
+/// What `GrowPlan` and `ShrinkPlan` change the plan's share by, in percent.
+const SHARE_STEP: u32 = 5;
 
 pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     use CommandId::*;
@@ -176,16 +182,31 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
                 PlanMode::TwoWeeks => PlanMode::Month,
                 PlanMode::Month => PlanMode::Today,
             };
-            set_plan_mode(h, mode);
+            change_plan_mode(h, mode);
         }
-        PlanToday => set_plan_mode(h, PlanMode::Today),
-        PlanWeek => set_plan_mode(h, PlanMode::Week),
-        PlanTwoWeeks => set_plan_mode(h, PlanMode::TwoWeeks),
-        PlanMonth => set_plan_mode(h, PlanMode::Month),
-        ToggleSplit | GrowPlan | ShrinkPlan | ResetSplit => {}
-        PrevWeek => shift_week(h, -7),
-        NextWeek => shift_week(h, 7),
-        ThisWeek => h.ui_mut().plan_from = None,
+        PlanToday => change_plan_mode(h, PlanMode::Today),
+        PlanWeek => change_plan_mode(h, PlanMode::Week),
+        PlanTwoWeeks => change_plan_mode(h, PlanMode::TwoWeeks),
+        PlanMonth => change_plan_mode(h, PlanMode::Month),
+        ToggleSplit => {
+            let split = match prefs(h).split {
+                SplitDirection::SideBySide => SplitDirection::Stacked,
+                SplitDirection::Stacked => SplitDirection::SideBySide,
+            };
+            set_split(h, split);
+        }
+        GrowPlan => {
+            let share = prefs(h).plan_share;
+            set_plan_share(h, Some(share + SHARE_STEP));
+        }
+        ShrinkPlan => {
+            let share = prefs(h).plan_share;
+            set_plan_share(h, Some(share - SHARE_STEP));
+        }
+        ResetSplit => set_plan_share(h, None),
+        PrevWeek => step_period(h, -1),
+        NextWeek => step_period(h, 1),
+        ThisWeek => h.ui_mut().period = None,
         ToggleYours => {
             // data owns the preference (the widget filters with it too).
             let on = !h.yours_only();
@@ -403,7 +424,7 @@ fn extend(h: &mut dyn Host, screen: &Screen, down: bool) {
         .ui()
         .anchor
         .clone()
-        .and_then(|a| screen.find(&a, Some(screen.pane(pos))))
+        .and_then(|a| screen.find(&a))
         .filter(|a| a.col == pos.col)
         .unwrap_or(pos);
     select_range(h, screen, anchor, next);
@@ -476,7 +497,7 @@ pub(crate) fn repair(h: &mut dyn Host, before: &Screen) {
     let candidate = flat[index + 1..]
         .iter()
         .chain(flat[..index].iter().rev())
-        .find(|r| after.find(r, Some(column.pane)).is_some());
+        .find(|r| after.contains(r));
     let focus = candidate.map(|r| Focus {
         row: (*r).clone(),
         pane: column.pane,
@@ -595,28 +616,64 @@ fn toggle_done_fold(h: &mut dyn Host) {
 pub(crate) fn select_source(h: &mut dyn Host, source: Source) {
     let current = prefs(h).source;
     if current != source {
-        h.ui_mut().previous_source = Some(current);
         h.ui_mut().selection.clear();
     }
     set_source(h, &source);
 }
 
+/// Opens the stash beside the selected source, or closes it. Opening shows
+/// a hidden sources pane; while the stash is the selected source there is
+/// nothing to open.
 fn toggle_stash(h: &mut dyn Host) {
-    let current = h.space().map_or(prefs(h).source, |s| {
-        screen::resolve_source(s, &prefs(h).source)
-    });
-    if current == Source::Stash {
-        let back = h.ui().previous_source.clone().unwrap_or(Source::Inbox);
-        select_source(h, back);
-    } else {
-        select_source(h, Source::Stash);
+    let before = screen::build(h);
+    if before.source == Source::Stash {
+        return;
+    }
+    let p = &before.prefs;
+    if p.stash_pane && p.sources_pane && !p.zen {
+        set_flag(h, keys::STASH_PANE, false);
+        leave_column(h, &before);
+        return;
+    }
+    set_flag(h, keys::STASH_PANE, true);
+    if !p.sources_pane {
+        set_flag(h, keys::SOURCES_PANE, true);
+    }
+    if p.zen {
+        set_flag(h, keys::ZEN, false);
     }
 }
 
-fn shift_week(h: &mut dyn Host, days: i32) {
-    let today = h.today();
-    let from = h.ui().plan_from.unwrap_or(today.monday()).add_days(days);
-    h.ui_mut().plan_from = (from != today.monday()).then_some(from);
+/// After a column closed: a focus that was in it moves to the column on its
+/// left; the selection drops rows that are gone.
+fn leave_column(h: &mut dyn Host, before: &Screen) {
+    let after = screen::build(h);
+    h.ui_mut().selection.retain(|r| after.contains(r));
+    let Some(focus) = h.ui().focus.clone() else {
+        return;
+    };
+    if after.contains(&focus.row) {
+        return;
+    }
+    let focus = before
+        .locate(&focus)
+        .and_then(|pos| before.sideways(pos, false))
+        .map(|pos| before.focus_at(pos))
+        .filter(|f| after.contains(&f.row));
+    set_focus(h, focus);
+}
+
+/// Changes the plan's mode, keeping the period it shows.
+pub(crate) fn change_plan_mode(h: &mut dyn Host, mode: PlanMode) {
+    let from = prefs(h).plan_mode;
+    let period = period::change(from, mode, h.ui().period, h.today());
+    h.ui_mut().period = period;
+    set_plan_mode(h, mode);
+}
+
+fn step_period(h: &mut dyn Host, by: i32) {
+    let period = period::step(prefs(h).plan_mode, h.ui().period, by, h.today());
+    h.ui_mut().period = period;
 }
 
 /// Folders and projects of the tree; sections fold their done tasks.
@@ -878,7 +935,7 @@ fn stash(h: &mut dyn Host, screen: &Screen) -> Cmd {
         list: ListRef::Stash,
         edge: crate::event::Edge::Top,
     };
-    drop_rows(h, screen, &rows, &at, None, Some(label))
+    drop_rows(h, screen, &rows, &at, Follow::Moved, Some(label))
 }
 
 fn move_to_project(h: &mut dyn Host, screen: &Screen) {
@@ -1176,23 +1233,30 @@ fn move_rows(h: &mut dyn Host, screen: &Screen, dir: Dir) -> Cmd {
     if !moving.contains(&focus.row) {
         moving = vec![focus.row.clone()];
     }
-    let Some(space) = h.space() else {
-        return Cmd::done();
+    let at = match screen.move_to(pos, &moving, dir) {
+        Some(MoveTo::Drop(at)) => at,
+        Some(MoveTo::Unschedule) => return schedule_on(h, &moving, None),
+        None => return Cmd::done(),
     };
-    let Some(at) = screen.move_drop(pos, &moving, dir, space) else {
-        return Cmd::done();
+    // A task scheduled from the left keeps its row there, and the focus: the
+    // next one is a `j` away.
+    let schedules =
+        matches!(focus.row.list, ListRef::Section { .. } | ListRef::Stash) && dir == Dir::Right;
+    let follow = if schedules {
+        Follow::Stay
+    } else {
+        Follow::Moved
     };
-    let target_pane = match &at {
-        DropAt::Row { row, .. } => screen.find(row, Some(focus.pane)).map(|p| screen.pane(p)),
-        DropAt::List { list, .. } => screen
-            .columns
-            .iter()
-            .find(|c| c.segments.iter().any(|s| rows::list_ref(s.key) == *list))
-            .map(|c| c.pane),
-        DropAt::Project { .. } => None,
-    }
-    .unwrap_or(focus.pane);
-    drop_rows(h, screen, &moving, &at, Some(target_pane), None)
+    drop_rows(h, screen, &moving, &at, follow, None)
+}
+
+/// Where the focus goes when rows moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Follow {
+    /// With them, into the list they landed in.
+    Moved,
+    /// Nowhere; when its row left the list, to the next one there.
+    Stay,
 }
 
 /// A drop of `rows` (display order) at `at`: one undo entry; focus and
@@ -1202,13 +1266,12 @@ pub(crate) fn drop_rows(
     before: &Screen,
     rows: &[RowRef],
     at: &DropAt,
-    pane: Option<Pane>,
+    focus: Follow,
     label: Option<String>,
 ) -> Cmd {
     let Some(space) = h.space() else {
         return Cmd::done();
     };
-    let today = h.today();
     let mut rows = rows.to_vec();
     rows.sort_by_key(|r| before.order_of(r));
     // Tree nodes move in the tree.
@@ -1223,7 +1286,7 @@ pub(crate) fn drop_rows(
         return drop_tree_nodes(h, before, &nodes, at);
     }
     let sources: Vec<DropSource> = rows.iter().filter_map(rows::drop_source).collect();
-    let Some((target, edge)) = rows::drop_target(space, today, at) else {
+    let Some((target, edge)) = rows::drop_target(space, at) else {
         return Cmd::done();
     };
     if sources.is_empty() {
@@ -1243,7 +1306,10 @@ pub(crate) fn drop_rows(
         Box::new(move |space, ctx| Ok(drop::drop(space, ctx, &sources, target, edge))),
     );
     if applied {
-        follow(h, before, &rows, landing, pane);
+        match focus {
+            Follow::Moved => follow(h, before, &rows, landing),
+            Follow::Stay => repair(h, before),
+        }
     }
     cmd
 }
@@ -1261,23 +1327,17 @@ fn moved_label(rows: &[RowRef], n: usize) -> String {
 
 /// Focus and selection follow moved rows into `landing` (the fork re-keys
 /// the selection to the rows' new keys in the target list).
-fn follow(
-    h: &mut dyn Host,
-    before: &Screen,
-    moved: &[RowRef],
-    landing: Option<ListKey>,
-    pane: Option<Pane>,
-) {
+fn follow(h: &mut dyn Host, before: &Screen, moved: &[RowRef], landing: Option<ListKey>) {
     let after = screen::build(h);
     let relocate = |row: &RowRef| -> Option<(RowRef, Pane)> {
         let item = rows::item(&row.item)?;
         if let Some(list) = landing {
             let new = row_ref(list, item);
-            if let Some(p) = after.find(&new, pane) {
+            if let Some(p) = after.find(&new) {
                 return Some((new, after.pane(p)));
             }
         }
-        after.find(row, pane).map(|p| (row.clone(), after.pane(p)))
+        after.find(row).map(|p| (row.clone(), after.pane(p)))
     };
     let selection: Vec<RowRef> = h.ui().selection.clone();
     if !selection.is_empty() {
@@ -1354,7 +1414,7 @@ fn move_tree_key(h: &mut dyn Host, id: Id, dir: Dir) -> Cmd {
 
 /// Pointer drops of tree nodes: above a row → before it; below a folder (or
 /// an expanded project with children) → its first child; below another row
-/// → after it; on the Today/Inbox/Stash entries → the top level's start; on
+/// → after it; on the Inbox and Stash entries → the top level's start; on
 /// a project (`DropAt::Project`) → under it; on the tree → the top level.
 fn drop_tree_nodes(h: &mut dyn Host, before: &Screen, nodes: &[Id], at: &DropAt) -> Cmd {
     let Some(space) = h.space() else {
@@ -1490,14 +1550,11 @@ fn paste(h: &mut dyn Host, screen: &Screen) -> Cmd {
     // After the focused row; with nothing focused (mobile), at the end of
     // the list in view: today's in the plan, else the selected source's
     // first list.
-    let (at, pane) = match h.ui().focus.clone() {
-        Some(focus) => (
-            DropAt::Row {
-                row: focus.row.clone(),
-                edge: crate::event::Edge::Bottom,
-            },
-            Some(focus.pane),
-        ),
+    let at = match h.ui().focus.clone() {
+        Some(focus) => DropAt::Row {
+            row: focus.row,
+            edge: crate::event::Edge::Bottom,
+        },
         None => {
             let list = match screen.prefs.mobile_tab {
                 crate::event::MobileTab::Plan => Some(rows::list_ref(ListKey::Day(screen.today))),
@@ -1508,13 +1565,10 @@ fn paste(h: &mut dyn Host, screen: &Screen) -> Cmd {
             let Some(list) = list else {
                 return Cmd::done();
             };
-            (
-                DropAt::List {
-                    list,
-                    edge: crate::event::Edge::Bottom,
-                },
-                None,
-            )
+            DropAt::List {
+                list,
+                edge: crate::event::Edge::Bottom,
+            }
         }
     };
     match clip.mode {
@@ -1526,13 +1580,13 @@ fn paste(h: &mut dyn Host, screen: &Screen) -> Cmd {
             }
             h.ui_mut().clipboard = None;
             h.ui_mut().selection = clip.rows.clone();
-            drop_rows(h, screen, &clip.rows, &at, pane, None)
+            drop_rows(h, screen, &clip.rows, &at, Follow::Moved, None)
         }
         ClipMode::Copy => {
             let Some(space) = h.space() else {
                 return Cmd::done();
             };
-            let Some((target, edge)) = rows::drop_target(space, h.today(), &at) else {
+            let Some((target, edge)) = rows::drop_target(space, &at) else {
                 return Cmd::done();
             };
             let landing = rows::landing(space, target);
@@ -1566,17 +1620,8 @@ fn paste(h: &mut dyn Host, screen: &Screen) -> Cmd {
                     .collect();
                 let after = screen::build(h);
                 let rows: Vec<RowRef> = rows.into_iter().filter(|r| after.contains(r)).collect();
-                if let Some(last) = rows.last() {
-                    let pane = after
-                        .find(last, pane)
-                        .map_or(pane.unwrap_or(Pane::Plan), |p| after.pane(p));
-                    set_focus(
-                        h,
-                        Some(Focus {
-                            row: last.clone(),
-                            pane,
-                        }),
-                    );
+                if let Some(last) = rows.last().and_then(|r| after.find(r)) {
+                    set_focus(h, Some(after.focus_at(last)));
                 }
                 h.ui_mut().selection = if rows.len() > 1 { rows } else { Vec::new() };
             }

@@ -124,7 +124,6 @@ fn only_projects_and_folders_are_draggable_entries() {
             .unwrap_or_else(|| panic!("{title}"))
             .draggable
     };
-    assert!(!entry("Today"));
     assert!(!entry("Stash"));
     assert!(!entry("Inbox"));
     assert!(entry("Home"));

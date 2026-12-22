@@ -14,7 +14,7 @@ use std::{
 
 use chrono::{Offset, TimeZone};
 use chrono_tz::Tz;
-use iwilldo_core::event::{ListRef, Source};
+use iwilldo_core::event::{Event, NavEvent, PlanMode};
 use iwilldo_domain::{Id, LocalDate, SpaceId};
 use iwilldo_runtime::{Clock, ManualClock, Options, Timers};
 use iwilldo_testkit::{Device, TestEnv, daily, weekly};
@@ -131,10 +131,9 @@ fn device_instances(device: &Device) -> BTreeMap<String, Vec<LocalDate>> {
 fn overdue(device: &Device) -> Vec<String> {
     device
         .view()
-        .sources
-        .lists
+        .plan
+        .overdue
         .iter()
-        .filter(|l| l.list == ListRef::Overdue)
         .flat_map(|l| l.rows.iter().map(|r| r.title.clone()))
         .collect()
 }
@@ -172,13 +171,11 @@ fn chicago_spring_forward_on_two_devices_and_the_server() {
         assert_eq!(today(d), "2027-03-14", "{}", d.name);
         assert_eq!(d.view().widget.title, "Today · Sun 14 Mar", "{}", d.name);
     }
-    laptop.select(Source::Today);
     // Yesterday's unfinished task and yesterday's instance (the fork's
     // overdue: todo before today).
     let mut late = overdue(&laptop);
     late.sort();
     assert_eq!(late, ["Finish the report", "Water the plants"]);
-    laptop.select(Source::Inbox);
 
     // 23:30 CDT on Sunday is 04:30 UTC on Monday: the server's day is
     // still Sunday, so an MCP/REST read generates nothing for Monday.
@@ -212,6 +209,9 @@ fn chicago_spring_forward_on_two_devices_and_the_server() {
         assert_eq!(device_instances(d), on_server, "{}", d.name);
     }
     // The plan's weeks: Monday 15 to Sunday 28, consecutive.
+    laptop.send(Event::Nav(NavEvent::SetPlanMode {
+        mode: PlanMode::TwoWeeks,
+    }));
     let dates: Vec<String> = laptop
         .view()
         .plan

@@ -9,6 +9,7 @@
 //!   it over a bare `SpaceData`.
 //! - `state`: [`Ui`] (what isn't persisted) and the device preferences this
 //!   half owns the meaning of (persisted through `data::set_pref`).
+//! - `period`: the days each plan mode shows, and stepping through them.
 //! - `rows`: row identity (`RowRef` ⇄ ids), drop sources and targets.
 //! - `screen`: what every pane shows, in order, and the focus geometry
 //!   (columns of stacked lists) computed from it; the view model and the
@@ -22,6 +23,7 @@ mod edit;
 mod format;
 mod host;
 mod nav;
+mod period;
 mod pointer;
 mod rows;
 mod screen;

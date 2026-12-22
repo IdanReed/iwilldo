@@ -13,7 +13,9 @@
 //! detail_width = 32
 //! sources = true         # panes open at start (unset: as you left them)
 //! detail = false
-//! plan = "today"         # or "two_weeks" (unset: as you left it)
+//! plan = "week"          # "today", "week", "two_weeks" or "month" (unset: as
+//!                        # you left it)
+//! split = "stacked"      # or "side_by_side" (unset: as you left it)
 //!
 //! [theme]
 //! accent = "blue"        # a terminal colour name, "#rrggbb" or "default"
@@ -36,9 +38,9 @@
 //!   ones). Keys are `modifier-…-key` (gpui's syntax), sequences are keys
 //!   separated by spaces (`"g t"`). `"none"` removes a binding.
 //! - `[layout]` and `[theme]` are the shells' appearance; behaviour stays in
-//!   the core, so a config can't change what a command does. The panes and
-//!   plan mode a shell starts with are sent to the core as the commands a
-//!   user would type.
+//!   the core, so a config can't change what a command does. The panes, plan
+//!   mode and split direction a shell starts with are sent to the core as
+//!   what a user would do.
 //! - `[defaults]`: the profile, the description editor and (debug builds)
 //!   the server and issuer.
 //! - Anything the file gets wrong is an [`Issue`], and the rest of the file
@@ -53,7 +55,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use iwilldo_core::{CommandId, event::PlanMode};
+use iwilldo_core::{
+    CommandId,
+    event::{PlanMode, SplitDirection},
+};
 use serde::Deserialize;
 
 pub use docs::doc;
@@ -77,7 +82,7 @@ pub struct Config {
 /// The week always starts on Monday (PLAN §5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
-    /// The sources pane (Today, Inbox, Stash, projects).
+    /// The tree (Inbox, Stash, folders and projects).
     pub sources_width: u16,
     /// The detail pane (`v`).
     pub detail_width: u16,
@@ -87,6 +92,8 @@ pub struct Layout {
     pub detail: Option<bool>,
     /// The plan's mode at start; `None`: as last left.
     pub plan: Option<PlanMode>,
+    /// The split's direction at start; `None`: as last left.
+    pub split: Option<SplitDirection>,
     /// Terminals narrower than this many columns show one pane at a time.
     pub narrow_below: u16,
 }
@@ -106,6 +113,7 @@ impl Default for Layout {
             sources: None,
             detail: None,
             plan: None,
+            split: None,
             narrow_below: 100,
         }
     }
@@ -519,6 +527,15 @@ fn apply_layout(layout: &mut Layout, table: toml::Table, issues: &mut Vec<Issue>
                     setting,
                     &value,
                     "\"today\", \"week\", \"two_weeks\" or \"month\"".into(),
+                )),
+            },
+            "split" => match value.as_str() {
+                Some("side_by_side") => layout.split = Some(SplitDirection::SideBySide),
+                Some("stacked") => layout.split = Some(SplitDirection::Stacked),
+                _ => issues.push(bad_value(
+                    setting,
+                    &value,
+                    "\"side_by_side\" or \"stacked\"".into(),
                 )),
             },
             "narrow_below" => match value {

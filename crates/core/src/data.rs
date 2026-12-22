@@ -306,6 +306,11 @@ pub fn platform(model: &Model) -> Option<&PlatformInfo> {
     model.data.life.platform.as_ref()
 }
 
+/// Whether the shell is a phone's or tablet's.
+pub fn mobile(model: &Model) -> bool {
+    model.data.life.mobile()
+}
+
 /// The replica is loaded and the first clock reading is in: events may be
 /// handled. Before that, [`defer`] them.
 pub fn is_ready(model: &Model) -> bool {

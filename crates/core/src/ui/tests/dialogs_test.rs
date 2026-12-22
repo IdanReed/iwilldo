@@ -374,7 +374,7 @@ fn deleting_a_project_asks_and_refusals_toast() {
     fake.send(Event::Dialog(DialogEvent::Confirm));
     assert!(!fake.space().projects.contains_key(&s.work));
     assert!(fake.task(s.slides).trashed_at.is_some());
-    assert_eq!(fake.view().sources.selected, Source::Today);
+    assert_eq!(fake.view().sources.selected, Source::Inbox);
     // the focus moved to a neighbour in the tree
     assert_eq!(fake.focused(), Some(tree_row(Item::Project(s.side))));
 }
