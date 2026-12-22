@@ -53,10 +53,12 @@ let
     # Admin commands pass their arguments to the entrypoint:
     # `docker compose run --rm iwilldo agent list --user <id>`.
     contents = [ iwilldo-server ];
+    # /data holds every user's data: owner-only (review S1 #6).
     fakeRootCommands = ''
       mkdir -p data tmp
       chmod 1777 tmp
       chown 1000:1000 data
+      chmod 700 data
     '';
     config = {
       Entrypoint = [ server ];
@@ -91,6 +93,38 @@ let
       };
     };
   };
+
+  # The image's /data is owner-only and belongs to the server's user
+  # (review S1 #6).
+  server-image-data =
+    pkgs.runCommand "server-image-data"
+      {
+        nativeBuildInputs = [
+          pkgs.gnutar
+          pkgs.gzip
+          pkgs.jq
+          pkgs.gnugrep
+        ];
+      }
+      ''
+        mkdir img
+        tar -xzf ${server-image} -C img
+        found=0
+        for layer in $(jq -r '.[0].Layers[]' img/manifest.json); do
+          if entry=$(tar -tvf "img/$layer" | grep -E ' \./data/$'); then
+            echo "$entry"
+            case "$entry" in
+              "drwx------ 1000/1000 "*) found=1 ;;
+              *)
+                echo "/data is not 0700 and 1000:1000"
+                exit 1
+                ;;
+            esac
+          fi
+        done
+        test "$found" = 1
+        touch $out
+      '';
 
   # The release binaries end to end: dev-oidc issues, the server verifies,
   # a space is created with its inbox, a sync pulls it, an agent token is
@@ -142,6 +176,11 @@ let
         test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18412/api/v1/sync)" = 401
         test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18412/nope)" = 404
         user=$(api "$token" http://127.0.0.1:18412/api/v1/me >/dev/null; grep -o '"user":"[^"]*"' $TMPDIR/body | cut -d'"' -f4)
+        # Owner-only data at rest (review S1 #6).
+        test "$(stat -c %a $IWILLDO_DATA_DIR)" = 700
+        for f in $IWILLDO_DATA_DIR/iwilldo.db*; do
+          test "$(stat -c %a "$f")" = 600
+        done
         kill -TERM $srv
         wait $srv
         iwilldo-server agent list --user "$user" | grep -q Claude
@@ -216,7 +255,7 @@ in
     inherit iwilldo-server dev-oidc server-image;
   };
   checks = {
-    inherit server-image server-smoke;
+    inherit server-image server-image-data server-smoke;
   };
   apps.server-dev = {
     type = "app";

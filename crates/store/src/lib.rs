@@ -479,7 +479,10 @@ pub struct ServerStore {
 }
 
 impl ServerStore {
+    /// Opens (or creates) the database at `path`, owner-only: the file and
+    /// its WAL files are 0600.
     pub fn open(path: &Path) -> StoreResult<ServerStore> {
+        server::make_private(path)?;
         ServerStore::init(Connection::open(path)?, true)
     }
 
@@ -811,12 +814,19 @@ impl ServerStore {
 
     /// Writes a consistent copy of the database to `path` (`VACUUM INTO`),
     /// like `sqlite3 .backup`; `path` must not exist yet. The copy keeps the
-    /// serving mark, so starting a server on it rotates the server id.
+    /// serving mark, so starting a server on it rotates the server id. The
+    /// copy is owner-only (0600), like the database.
     pub fn backup_to(&self, path: &Path) -> StoreResult<()> {
-        let path = path
+        let name = path
             .to_str()
             .ok_or_else(|| StoreError::Conflict(format!("not a UTF-8 path: {}", path.display())))?;
-        self.conn.execute("VACUUM INTO ?1", params![path])?;
+        let made = server::private_target(path)?;
+        if let Err(e) = self.conn.execute("VACUUM INTO ?1", params![name]) {
+            if made {
+                let _ = std::fs::remove_file(path);
+            }
+            return Err(e.into());
+        }
         Ok(())
     }
 

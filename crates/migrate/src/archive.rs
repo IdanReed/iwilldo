@@ -96,20 +96,43 @@ impl Archive {
                 format!("{} is not empty", dir.display()),
             ));
         }
+        create_private_dir(dir)?;
         for (path, file) in &self.files {
             let target = dir.join(path);
             if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent)?;
+                create_private_dir(parent)?;
             }
+            let mut out = create_private_file(&target)?;
             match file {
-                ArchiveFile::Text(t) => std::fs::write(&target, t)?,
+                ArchiveFile::Text(t) => io::Write::write_all(&mut out, t.as_bytes())?,
                 ArchiveFile::Copy(from) => {
-                    std::fs::copy(from, &target)?;
+                    // Not `fs::copy`, which gives the copy the source's mode.
+                    io::copy(&mut std::fs::File::open(from)?, &mut out)?;
                 }
             }
         }
         Ok(())
     }
+}
+
+/// The archive holds the fork's notes, comments and attachments: its
+/// directories are owner-only (0700, review S1 #6). An existing directory
+/// keeps its mode.
+fn create_private_dir(dir: &Path) -> io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(dir)
+}
+
+/// A new owner-only (0600) file.
+fn create_private_file(path: &Path) -> io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
 }
 
 fn readme(report: &Report) -> String {

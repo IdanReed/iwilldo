@@ -604,10 +604,36 @@ impl Drop for Running {
     }
 }
 
+/// Creates the data directory owner-only (0700) if it is missing, and warns
+/// when an existing one lets other users in: it holds every user's data
+/// (review S1 #6). The database files are 0600 either way
+/// ([`ServerStore::open`]).
+pub fn prepare_data_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+        let mode = std::fs::metadata(dir)?.permissions().mode() & 0o777;
+        if mode & 0o077 != 0 {
+            tracing::warn!(
+                dir = %dir.display(),
+                mode = format!("{mode:o}"),
+                "the data directory is open to other users; chmod 700 it"
+            );
+        }
+    }
+    #[cfg(not(unix))]
+    std::fs::create_dir_all(dir)?;
+    Ok(())
+}
+
 /// Opens `<data dir>/iwilldo.db` (creating the directory), binds
 /// `config.listen` and serves.
 pub async fn start(config: Config) -> Result<Running, BoxError> {
-    std::fs::create_dir_all(&config.data_dir)?;
+    prepare_data_dir(&config.data_dir)?;
     let store = ServerStore::open(&config.db_path())?;
     start_with(config, store, ServerOptions::default()).await
 }

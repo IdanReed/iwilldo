@@ -38,6 +38,68 @@ pub(crate) fn new_id() -> StoreResult<Id> {
     Ok(Id::v7(now, random_bytes::<10>()?))
 }
 
+/// The database and its WAL files hold every user's tasks and email:
+/// owner-only (review S1 #6). Creates `path` empty with mode 0600 if it is
+/// missing (SQLite then gives its `-wal` and `-shm` files the same mode) and
+/// takes group and other access away from an existing database and its
+/// leftover WAL files.
+#[cfg(unix)]
+pub(crate) fn make_private(path: &std::path::Path) -> StoreResult<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let failed = |p: &std::path::Path, e: std::io::Error| {
+        StoreError::Sqlite(format!("can't make {} private: {e}", p.display()))
+    };
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)
+        .map_err(|e| failed(path, e))?;
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        let file = std::path::PathBuf::from(name);
+        let Ok(meta) = std::fs::metadata(&file) else {
+            continue;
+        };
+        if meta.permissions().mode() & 0o077 != 0 {
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| failed(&file, e))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn make_private(_path: &std::path::Path) -> StoreResult<()> {
+    Ok(())
+}
+
+/// An empty owner-only file at `path` for `VACUUM INTO` (which keeps an
+/// empty file's mode), unless something is there already. Whether it made
+/// one.
+#[cfg(unix)]
+pub(crate) fn private_target(path: &std::path::Path) -> StoreResult<bool> {
+    use std::os::unix::fs::OpenOptionsExt;
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+    {
+        Ok(_) => Ok(true),
+        // VACUUM INTO refuses a file that isn't empty.
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(StoreError::Sqlite(format!("{}: {e}", path.display()))),
+    }
+}
+
+#[cfg(not(unix))]
+pub(crate) fn private_target(_path: &std::path::Path) -> StoreResult<bool> {
+    Ok(false)
+}
+
 pub(crate) fn init(conn: &Connection) -> StoreResult<()> {
     conn.execute(
         "INSERT OR IGNORE INTO meta (id, server_id, dataset_id) VALUES (1, ?1, ?2)",

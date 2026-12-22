@@ -939,6 +939,48 @@ fn a_crash_or_an_online_backup_rotates_the_server_id_at_start() {
     assert_eq!(s.server_id().unwrap(), id2);
 }
 
+fn mode(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+/// Review S1 #6: the database holds every task and email, so it and its
+/// WAL files are owner-only, new or left over from before.
+#[test]
+fn the_database_and_its_wal_are_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch_dir();
+    let path = dir.path().join("server.db");
+    let mut s = ServerStore::open(&path).unwrap();
+    s.upsert_user("sub-a", "a", "a@example.com", true).unwrap();
+    for suffix in ["", "-wal", "-shm"] {
+        let file = dir.path().join(format!("server.db{suffix}"));
+        assert_eq!(mode(&file), 0o600, "{}", file.display());
+    }
+    // A database written before the fix, and a WAL left by a crash.
+    drop(s);
+    let wal = dir.path().join("server.db-wal");
+    std::fs::write(&wal, b"").unwrap();
+    for file in [&path, &wal] {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let s = ServerStore::open(&path).unwrap();
+    assert_eq!(mode(&path), 0o600);
+    assert_eq!(mode(&wal), 0o600);
+    // Backups too.
+    let backup = dir.path().join("backup.db");
+    s.backup_to(&backup).unwrap();
+    assert_eq!(mode(&backup), 0o600);
+    ServerStore::open(&backup).unwrap().health_check().unwrap();
+    // A failed backup leaves no empty file behind.
+    let nowhere = dir.path().join("missing/backup.db");
+    assert!(s.backup_to(&nowhere).is_err());
+    let taken = dir.path().join("taken.db");
+    std::fs::write(&taken, b"not empty").unwrap();
+    assert!(s.backup_to(&taken).is_err());
+    assert_eq!(std::fs::read(&taken).unwrap(), b"not empty");
+}
+
 #[test]
 fn a_cursor_past_the_log_end_rotates_the_id_and_serves_from_zero() {
     let mut st = setup();

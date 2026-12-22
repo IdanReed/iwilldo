@@ -126,7 +126,7 @@ pub fn import_wbd(
     now_ms: i64,
 ) -> CliResult {
     let dump = WbdDump::open(dump_dir).map_err(|e| CliError::Failed(e.to_string()))?;
-    std::fs::create_dir_all(data_dir)
+    crate::prepare_data_dir(data_dir)
         .map_err(|e| CliError::Failed(format!("{}: {e}", data_dir.display())))?;
     let path = config::db_path(data_dir);
     let mut store = ServerStore::open(&path)

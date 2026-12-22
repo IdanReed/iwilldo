@@ -174,3 +174,63 @@ fn the_cli_escapes_what_it_prints() {
     assert_eq!(unknown.status.code(), Some(1));
     assert!(!unknown.stderr.contains(&0x1b), "{unknown:?}");
 }
+
+// ──────────────────── #6: owner-only data at rest ────────────────────
+
+fn mode(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+/// Everything under `dir`.
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        out.push(path.clone());
+        if path.is_dir() {
+            out.extend(walk(&path));
+        }
+    }
+    out
+}
+
+/// The reviewer's scenario: after a write, `iwilldo.db`, `-wal` and `-shm`
+/// were 644. They are 600, and a data directory the server creates is 700.
+#[tokio::test]
+async fn the_database_is_owner_only() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    env.create_space(&alice, "Home").await;
+    let dir = env.data_dir();
+    for name in ["iwilldo.db", "iwilldo.db-wal", "iwilldo.db-shm"] {
+        assert_eq!(mode(&dir.join(name)), 0o600, "{name}");
+    }
+    let fresh = dir.join("new/data");
+    iwilldo_server::prepare_data_dir(&fresh).unwrap();
+    assert_eq!(mode(&fresh), 0o700);
+    assert_eq!(mode(&dir.join("new")), 0o700);
+}
+
+/// The reviewer's scenario: `import-wbd` of `fixtures/wbd/m1-shared` wrote
+/// all 16 archive files world-readable. Every archive file is 600, every
+/// directory 700, and so are the data directory and database it creates.
+#[test]
+fn the_legacy_archive_is_owner_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let dump =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/wbd/m1-shared");
+    let archive = dir.path().join("archive");
+    let data = dir.path().join("data");
+    iwilldo_server::cli::import_wbd(&data, &dump, &archive, chrono_tz::Tz::UTC, now_ms()).unwrap();
+    let entries = walk(&archive);
+    let files = entries.iter().filter(|p| p.is_file()).count();
+    assert!(files >= 16, "{files} files");
+    assert_eq!(mode(&archive), 0o700);
+    for path in entries {
+        let want = if path.is_dir() { 0o700 } else { 0o600 };
+        assert_eq!(mode(&path), want, "{}", path.display());
+    }
+    assert_eq!(mode(&data), 0o700);
+    assert_eq!(mode(&data.join("iwilldo.db")), 0o600);
+}
