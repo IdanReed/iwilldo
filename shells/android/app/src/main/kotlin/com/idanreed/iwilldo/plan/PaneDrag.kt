@@ -1,13 +1,18 @@
 package com.idanreed.iwilldo.plan
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -73,7 +78,12 @@ interface PaneTarget {
     fun target(root: Offset): Target?
 }
 
-data class Target(val at: DropAt, val lineY: Float, val bounds: Rect)
+/**
+ * Where a drop lands: a line at [lineY] across [bounds], or, for a target
+ * that takes the drop as a whole and is smaller than the lifted row (a day
+ * of the month), its [bounds] outlined and its [label] above the row.
+ */
+data class Target(val at: DropAt, val lineY: Float, val bounds: Rect, val label: String? = null)
 
 /** The dragged row, where the finger is (root px), and where it would land. */
 data class Foreign(val row: RowVm, val root: Offset, val target: Target?)
@@ -153,7 +163,8 @@ fun rememberBounds(): BoundsHolder = remember { BoundsHolder() }
 
 /**
  * The lifted row of a drag between panes, under the finger, and the line
- * where it would land. Place it over the panes, filling the same area.
+ * where it would land. Over a labelled target the row is above the finger,
+ * so the target stays in sight. Place it over the panes, filling the same area.
  */
 @Composable
 fun PaneDragOverlay(drag: PaneDrag, modifier: Modifier = Modifier) {
@@ -163,25 +174,48 @@ fun PaneDragOverlay(drag: PaneDrag, modifier: Modifier = Modifier) {
     val width = 320.dp
     Box(modifier.fillMaxSize().then(origin.modifier).zIndex(2f)) {
         val o = origin.rect.topLeft
-        foreign.target?.let { t ->
+        val target = foreign.target
+        val label = target?.label
+        if (target != null && label != null) {
             Box(
-                Modifier.offset { IntOffset((t.bounds.left - o.x).roundToInt(), (t.lineY - o.y).roundToInt() - 1) }
-                    .width(with(density) { t.bounds.width.toDp() })
+                Modifier.offset { IntOffset((target.bounds.left - o.x).roundToInt(), (target.bounds.top - o.y).roundToInt()) }
+                    .size(with(density) { target.bounds.size.toDpSize() })
+                    .border(2.dp, MaterialTheme.colorScheme.primary)
+                    .testTag("drop-cell")
+            )
+        } else if (target != null) {
+            Box(
+                Modifier.offset { IntOffset((target.bounds.left - o.x).roundToInt(), (target.lineY - o.y).roundToInt() - 1) }
+                    .width(with(density) { target.bounds.width.toDp() })
                     .height(3.dp)
                     .background(MaterialTheme.colorScheme.primary)
                     .testTag("drop-line")
             )
         }
-        Box(
+        Column(
             Modifier.offset {
-                IntOffset((foreign.root.x - o.x - width.toPx() / 2).roundToInt(), (foreign.root.y - o.y - 24.dp.toPx()).roundToInt())
+                val left = foreign.root.x - o.x - width.toPx() / 2
+                val top = foreign.root.y - o.y - (if (label != null) LABELLED_LIFT else PLAIN_LIFT).toPx()
+                IntOffset(left.roundToInt(), top.roundToInt())
             }
                 .width(width)
                 .shadow(8.dp)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .testTag("drag-overlay")
         ) {
+            if (label != null) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 16.dp, top = 6.dp).testTag("drop-label"),
+                )
+            }
             TaskRow(foreign.row, RowActions(), tag = null)
         }
     }
 }
+
+/** How far above the finger the lifted row's top is: around the finger, or, over a labelled target, clear of it. */
+private val PLAIN_LIFT = 24.dp
+private val LABELLED_LIFT = 116.dp

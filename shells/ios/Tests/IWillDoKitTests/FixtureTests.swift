@@ -43,9 +43,9 @@ final class FixtureTests: XCTestCase {
 
         let sources = try Repo.view("mobile__sources")
         XCTAssertEqual(sources.layout.mobileTab, .sources)
-        XCTAssertEqual(sources.sources.lists.first?.list, .overdue)
-        XCTAssertEqual(sources.sources.entries[3].row.item, .folder(id: "01900000-0000-7000-8000-000000070001"))
-        XCTAssertEqual(sources.sources.entries[4].source, .project(id: "01900000-0000-7000-8000-000000070002"))
+        XCTAssertEqual(sources.sources.lists.first?.list, .section(id: "398a06ea-6a5e-5b2f-93ed-9bdb82badda4"))
+        XCTAssertEqual(sources.sources.entries[2].row.item, .folder(id: "01900000-0000-7000-8000-000000070001"))
+        XCTAssertEqual(sources.sources.entries[3].source, .project(id: "01900000-0000-7000-8000-000000070002"))
 
         let capture = try Repo.view("capture__preview")
         XCTAssertEqual(capture.editing?.row, RowRef(list: .tree, item: .placeholder))

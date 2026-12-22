@@ -101,4 +101,12 @@ Keyboard:
 
 ## Mobile
 
-Unchanged for now except that Today is no longer a source. The Plan destination keeps offering Today and 2 weeks; a wide screen shows the panes as before.
+Both phone shells offer the four plan modes and default to 2 weeks. Today is a plan mode, not a source.
+
+- **Phone width.** Sources and Plan are separate tabs. Today, Week and 2 weeks are one vertical list in date order with sticky day headers. Month is a compact grid (each date with the number of tasks left) above the same list for the whole month; a tap on a date scrolls the list to it. The Stash is a source of its own, not a column.
+- **Wide screens** (tablet, unfolded, landscape) follow the desktop: the sources on the left, the plan on the right, side by side with the core's share per mode. The divider drags, and a double tap resets it. 2 weeks are two columns, one per week, when the plan is wide enough. Month is a calendar with titles and "+N more"; a tap on a title opens the task, a tap elsewhere in a day shows its week. The menu opens the Stash on the left side.
+- **Overdue.** Today mode lists the overdue tasks above the day. The other modes show a bar with the count. Both have "Roll to today".
+- **Planning.** In every mode a task can be dragged onto a day, and the schedule sheet plans it without a drag. A day of the month takes the drop at its end.
+- **Left to the desktop.** The stacked split and project sections in columns: the mobile shells are always side by side and show a project's sections as one vertical list.
+
+The widths and the reasons are in `docs/android.md` (Decisions) and `docs/ios.md`.

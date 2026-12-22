@@ -2,6 +2,8 @@ package com.idanreed.iwilldo
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -23,6 +25,8 @@ import com.idanreed.iwilldo.screenshots.TestApp
 import com.idanreed.iwilldo.shared.CommandId
 import com.idanreed.iwilldo.shared.DialogEvent
 import com.idanreed.iwilldo.shared.DialogVm
+import com.idanreed.iwilldo.shared.DropAt
+import com.idanreed.iwilldo.shared.Edge
 import com.idanreed.iwilldo.shared.EditEvent
 import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.MobileTab
@@ -71,9 +75,20 @@ class ShellEventsTest {
 
     private val sent = mutableListOf<Event>()
 
+    private val shown = mutableStateOf<Pair<String, ViewModel>?>(null)
+
     private fun show(name: String, edit: (ViewModel) -> ViewModel = { it }): ViewModel {
         val vm = edit(FixtureJson.load<ViewModel>(name))
-        compose.setContent { CompositionLocalProvider(LocalInlineDialogs provides true) { AppContent(vm, { sent += it }) } }
+        // The activity takes its content once; another fixture replaces the shown one.
+        val first = shown.value == null
+        shown.value = name to vm
+        if (first) {
+            compose.setContent {
+                CompositionLocalProvider(LocalInlineDialogs provides true) {
+                    shown.value?.let { (name, vm) -> key(name) { AppContent(vm, { sent += it }) } }
+                }
+            }
+        }
         compose.waitForIdle()
         return vm
     }
@@ -88,6 +103,10 @@ class ShellEventsTest {
         compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().performClick()
         compose.waitForIdle()
     }
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    private fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun takeSent(): List<Event> = sent.toList().also { sent.clear() }
 
@@ -114,12 +133,12 @@ class ShellEventsTest {
     }
 
     @Test
-    fun theWeekTheModeTheTabsAndQuickAdd() {
+    fun theWeekTheModesTheTabsAndQuickAdd() {
         show("mobile__plan")
         tap("prev-week")
         tap("next-week")
         tap("this-week")
-        tap("plan-mode:today")
+        for (mode in listOf("today", "week", "two_weeks", "month")) tap("plan-mode:$mode")
         tap("tab:sources")
         tap("add")
         assertEquals(
@@ -128,6 +147,9 @@ class ShellEventsTest {
                 command(CommandId.NEXTWEEK),
                 command(CommandId.THISWEEK),
                 Event.Nav(NavEvent.SetPlanMode(PlanMode.TODAY)),
+                Event.Nav(NavEvent.SetPlanMode(PlanMode.WEEK)),
+                Event.Nav(NavEvent.SetPlanMode(PlanMode.TWOWEEKS)),
+                Event.Nav(NavEvent.SetPlanMode(PlanMode.MONTH)),
                 Event.Nav(NavEvent.SetMobileTab(MobileTab.SOURCES)),
                 command(CommandId.QUICKADD),
             ),
@@ -246,11 +268,78 @@ class ShellEventsTest {
     /** Today alone has no day header under "Today, Wed 16 Dec"; its count moves up (T5 D13). */
     @Test
     fun todayModeHasNoRepeatedHeader() {
-        val vm = show("app__plan_today")
+        val vm = show("app__plan_today") { it.copy(plan = it.plan.copy(overdue = null)) }
         val day = vm.plan.days.single()
-        assertEquals(0f, compose.onNodeWithTag("header:${day.date}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height)
+        assertEquals(0f, bounds("header:${day.date}").height)
         compose.onNodeWithTag("plan-title", useUnmergedTree = true).assertTextEquals(vm.plan.title)
         compose.onNodeWithTag("plan-subtitle", useUnmergedTree = true).assertTextEquals(day.list.subtitle)
+        assertFalse(exists("prev-week"))
+    }
+
+    /** With an overdue group above it, today keeps its header: it separates the two. */
+    @Test
+    fun todayModePutsTheOverdueGroupAboveToday() {
+        val vm = show("app__plan_today")
+        val day = vm.plan.days.single()
+        val overdue = vm.plan.overdue!!.rows.first { it.kind == RowKind.TASK }
+        assertTrue(bounds("header:${day.date}").height > 0f)
+        assertFalse(exists("plan-subtitle"))
+        assertTrue(bounds("header:overdue").bottom <= bounds("task:${overdue.title}").top)
+        assertTrue(bounds("task:${overdue.title}").bottom <= bounds("header:${day.date}").top)
+        tap("schedule:${overdue.title}")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Swipe(overdue.row))), takeSent())
+    }
+
+    /** Week and 2 weeks are one list with every day, in date order. */
+    @Test
+    fun aPhonesWeeksAreOneListInDateOrder() {
+        for (name in listOf("app__plan_week", "app__plan_two_weeks")) {
+            val vm = show(name)
+            assertFalse(exists("plan-list-2"))
+            assertEquals(vm.plan.days.map { it.date }.sorted(), vm.plan.days.map { it.date })
+            for (day in vm.plan.days) {
+                compose.onNodeWithTag("plan-list").performScrollToKey(com.idanreed.iwilldo.plan.headerKey(day.date))
+                compose.onNodeWithTag("header:${day.date}", useUnmergedTree = true).assertIsDisplayed()
+            }
+        }
+    }
+
+    // ── Month on a phone: the grid of days above their list ──
+
+    @Test
+    fun aMonthsDayScrollsTheListToIt() {
+        val vm = show("app__plan_month")
+        // It starts at today.
+        val today = vm.plan.days.first { it.isToday }
+        compose.onNodeWithTag("header:${today.date}", useUnmergedTree = true).assertIsDisplayed()
+        for (day in vm.plan.days) assertTrue(day.date, exists("month-day:${day.date}"))
+        val day = vm.plan.days.first { it.inPeriod }
+        assertFalse(exists("header:${day.date}"))
+        tap("month-day:${day.date}")
+        compose.onNodeWithTag("header:${day.date}", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(emptyList<Event>(), takeSent())
+    }
+
+    @Test
+    fun aTaskDraggedOntoAMonthsDayGoesThere() {
+        val vm = show("app__plan_month")
+        val row = vm.plan.days.first { it.isToday }.list.rows.first { it.kind == RowKind.TASK }
+        val to = vm.plan.days.last { it.inPeriod }
+        val from = bounds("task:${row.title}")
+        val day = bounds("month-day:${to.date}")
+        compose.onNodeWithTag("task:${row.title}").performTouchInput {
+            down(center)
+            advanceEventTime(1000)
+            moveTo(day.center - from.topLeft + androidx.compose.ui.geometry.Offset(0f, 40f))
+            moveTo(day.center - from.topLeft)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("drop-label", useUnmergedTree = true).assertTextEquals(to.longLabel)
+        // The lifted row doesn't cover the day it would land on.
+        assertTrue(bounds("drag-overlay").bottom <= bounds("drop-cell").top + 1f)
+        compose.onNodeWithTag("plan-list").performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(listOf(Event.Pointer(PointerEvent.Drop(listOf(row.row), DropAt.List(to.list.list, Edge.BOTTOM)))), takeSent())
     }
 
     /** The Inbox's one section isn't a second "Inbox" header under the source's (T5 D13); a project's sections keep theirs. */
@@ -273,13 +362,21 @@ class ShellEventsTest {
         assertTrue(compose.onAllNodesWithTag("source-subtitle", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     }
 
+    /** Today mode has the overdue tasks, with the roll on their header; the other modes have their count, with the same roll. */
     @Test
-    fun theOverdueGroupRollsToToday() {
-        show("mobile__sources")
-        tap("entry:Today")
-        takeSent()
+    fun theOverdueTasksRollToToday() {
+        show("app__plan_today")
+        assertFalse(exists("roll-overdue"))
         tap("header-action:overdue")
         assertEquals(listOf(command(CommandId.ROLLOVERDUE)), takeSent())
+        for (name in listOf("app__plan_week", "mobile__plan", "app__plan_month")) {
+            val vm = show(name)
+            compose.onNodeWithTag("plan-overdue", useUnmergedTree = true).assertTextEquals(vm.plan.overdueLabel)
+            tap("roll-overdue")
+            assertEquals(name, listOf(command(CommandId.ROLLOVERDUE)), takeSent())
+        }
+        show("mobile__plan") { it.copy(plan = it.plan.copy(overdueLabel = "")) }
+        assertFalse(exists("roll-overdue"))
     }
 
     // ── Select mode, bulk actions, clipboard ──

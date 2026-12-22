@@ -48,8 +48,8 @@ extension ItemRef {
 }
 
 extension RowRef {
-    /// Unique among the rows of one view: a task shown in its day and in the
-    /// Today source differs by list.
+    /// Unique among the rows of one view: a task shown in its day and in its
+    /// project differs by list.
     public var key: String { "\(list.key)/\(item.key)" }
 }
 

@@ -1,6 +1,7 @@
 root: ready · tab: plan · theme: light
 bar: Personal · sync idle “Synced just now”
-plan: twoWeeks “14 – 27 Dec 2026”
+plan: twoWeeks “14 – 27 Dec 2026” · 55% wide
+  bar: 1 overdue [Roll to today]
   # Monday, 14 December · 1 left · past
     [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759
   # Tuesday, 15 December · past
@@ -35,19 +36,15 @@ plan: twoWeeks “14 – 27 Dec 2026”
     (Nothing planned)
   # Sunday, 27 December
     (Nothing planned)
-sources: today · roll overdue
-  › Today (2) !1 ◀ fixed
-  › Inbox (3) fixed
+sources: inbox [Open the stash]
+  › Inbox (3) ◀ fixed
   › Stash (2) fixed
   ▸ Areas (5) !1 [open]
   · › 🏠 Home #34c759 (3) !1
   · › 💼 Work #007aff (2)
   › Side project #af52de [open]
   · › 🌐 Website (1)
-  # Overdue · 1 task · no drops
-    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759 · !overdue 2d
-  # Today · Wed 16 Dec
-    [ ] Call the plumber · I Inbox
-    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · notes
-    [x] Expense report · 💼 Work › Week #007aff
-    [x] Water the plants · 🏠 Home › Week #34c759
+  # Inbox · 3 left
+    [ ] Buy milk ●#ff3b30
+    [ ] Call the plumber · Today
+    [ ] Read *Dune* · stashed

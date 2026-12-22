@@ -90,6 +90,46 @@ final class ScreensEndToEndTests: XCTestCase {
         XCTAssertTrue(shell.wait { $0.tasks(on: self.today).map(\.0) == ["a"] })
     }
 
+    // MARK: Plan: a drop on a day of the month, and the divider
+
+    func testADropOnADayOfTheMonthPlansTheTask() throws {
+        let shell = launch()
+        defer { shell.close() }
+        capture(shell, "Read Dune +stash", "x @2026-12-24")
+        shell.send(shell.screen.plan.setMode(.month))
+        XCTAssertTrue(shell.wait { $0.plan.mode == .month })
+        shell.send(try XCTUnwrap(shell.screen.sources.toggleStash).event)
+        XCTAssertTrue(shell.wait { $0.sources.stash?.rows.map(\.title) == ["Read Dune"] })
+
+        // From the stash beside the source onto the 24th: after x.
+        let row = try XCTUnwrap(shell.screen.sources.stash?.rows.first)
+        let payload = DragPayload.encode(try XCTUnwrap(row.dragKey))
+        shell.send(try XCTUnwrap(shell.screen.rowIndex.drop(payload: payload, on: .day(.day(date: "2026-12-24")))))
+        XCTAssertTrue(shell.wait { $0.tasks(on: "2026-12-24").map(\.0) == ["x", "Read Dune"] })
+        XCTAssertNotNil(shell.screen.toast?.undo)
+
+        // From day to day.
+        let x = try XCTUnwrap(shell.screen.plan.month.flatMap { $0 }.flatMap(\.rows).first { $0.title == "x" })
+        let again = DragPayload.encode(try XCTUnwrap(x.dragKey))
+        shell.send(try XCTUnwrap(shell.screen.rowIndex.drop(payload: again, on: .day(.day(date: "2026-12-02")))))
+        XCTAssertTrue(shell.wait { $0.tasks(on: "2026-12-02").map(\.0) == ["x"] })
+        XCTAssertEqual(titles(shell, on: "2026-12-24"), ["Read Dune"])
+    }
+
+    func testTheDividerKeepsAShareForEachMode() throws {
+        let shell = launch()
+        defer { shell.close() }
+        let own = shell.screen.split.share
+        shell.send(try XCTUnwrap(shell.screen.split.release(width: 700, total: 1000)))
+        XCTAssertTrue(shell.wait { $0.layout.planShare == 70 })
+        shell.send(shell.screen.plan.setMode(.week))
+        XCTAssertTrue(shell.wait { $0.plan.mode == .week && $0.layout.planShare == 40 })
+        shell.send(shell.screen.plan.setMode(.twoWeeks))
+        XCTAssertTrue(shell.wait { $0.layout.planShare == 70 })
+        shell.send(Split.reset)
+        XCTAssertTrue(shell.wait { Int($0.layout.planShare) == own })
+    }
+
     // MARK: the schedule sheet
 
     func testASwipeOpensTheScheduleSheetAndAChoiceMovesTheTask() throws {
@@ -271,7 +311,7 @@ final class ScreensEndToEndTests: XCTestCase {
         XCTAssertTrue(shell.wait { $0.tasks(on: self.today).map(\.0) == ["Pay rent"] })
     }
 
-    // MARK: sources: tree, Today, roll overdue
+    // MARK: sources: the tree
 
     func testSourcesSelectAndProjectsComeFromTheActionMenu() throws {
         let shell = launch()

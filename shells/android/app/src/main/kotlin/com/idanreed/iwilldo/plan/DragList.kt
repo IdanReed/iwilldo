@@ -51,6 +51,7 @@ import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.Modifiers
 import com.idanreed.iwilldo.shared.PointerEvent
 import com.idanreed.iwilldo.shared.RowKind
+import com.idanreed.iwilldo.shared.RowRef
 import com.idanreed.iwilldo.shared.RowVm
 import com.idanreed.iwilldo.ui.EmptyRow
 import com.idanreed.iwilldo.ui.EmptyRowHeight
@@ -85,7 +86,7 @@ data class HeaderInfo(
     val foldId: String? = null,
     /**
      * The pane's header already names the list (its only one: Today mode's
-     * day, the Inbox's section): no header of its own, only its place in
+     * day with nothing overdue, the Inbox's section): no header of its own, only its place in
      * the rows (T5 D13).
      */
     val hidden: Boolean = false,
@@ -111,6 +112,8 @@ fun DragList(
     selectMode: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     bottomPadding: androidx.compose.ui.unit.Dp = 24.dp,
+    /** The selected rows a drag of one of them takes along, in display order: this list's own, or a whole pane's of several lists. */
+    selection: List<RowRef> = lists.flatMap { l -> l.tasks.filter { it.selected }.map { it.row } },
 ) {
     val controller = remember(listState) { PlanDragController(listState) }
     val panes = LocalPaneDrag.current
@@ -119,7 +122,6 @@ fun DragList(
     val currentSend by rememberUpdatedState(send)
     val session = controller.session
     val rows = planRows(lists, controller.preview)
-    val selection = lists.flatMap { l -> l.tasks.filter { it.selected }.map { it.row } }
     SideEffect {
         controller.rows = rows
         controller.lists = lists

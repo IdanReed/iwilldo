@@ -1,56 +1,26 @@
 root: ready · tab: plan · theme: light
 bar: Personal · sync idle “Synced just now”
-plan: twoWeeks “14 – 27 Dec 2026”
-  # Monday, 14 December · 1 left · past
-    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759
-  # Tuesday, 15 December · past
-    (Nothing planned)
+plan: today “Today, Wed 16 Dec” · 30% wide
+  1 overdue [Roll to today]
+  # Overdue · 1 task · no drops
+    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759 · !overdue 2d
   # Wednesday, 16 December · 2 left · today
     [ ] Call the plumber · I Inbox [focus]
     [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · notes
     [x] Expense report · 💼 Work › Week #007aff
     [x] Water the plants · 🏠 Home › Week #34c759
-  # Thursday, 17 December · 1 left
-    [ ] Vacuum · 🏠 Home › Week #34c759 · ☑1/3
-    ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
-  # Friday, 18 December · 1 left
-    [ ] Review PR #42 · 💼 Work › Week #007aff · stashed
-  # Saturday, 19 December
-    (Nothing planned)
-  # Sunday, 20 December
-    (Nothing planned)
-  # Monday, 21 December
-    (Nothing planned)
-    ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
-  # Tuesday, 22 December
-    (Nothing planned)
-  # Wednesday, 23 December
-    (Nothing planned)
-  # Thursday, 24 December
-    (Nothing planned)
-    ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
-  # Friday, 25 December
-    (Nothing planned)
-  # Saturday, 26 December
-    (Nothing planned)
-  # Sunday, 27 December
-    (Nothing planned)
-sources: today · roll overdue
-  › Today (2) !1 ◀ fixed
-  › Inbox (3) fixed
+sources: inbox [Open the stash]
+  › Inbox (3) ◀ fixed
   › Stash (2) fixed
   ▸ Areas (5) !1 [open]
   · › 🏠 Home #34c759 (3) !1
   · › 💼 Work #007aff (2)
   › Side project #af52de [open]
   · › 🌐 Website (1)
-  # Overdue · 1 task · no drops
-    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759 · !overdue 2d
-  # Today · Wed 16 Dec
-    [ ] Call the plumber · I Inbox
-    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · notes
-    [x] Expense report · 💼 Work › Week #007aff
-    [x] Water the plants · 🏠 Home › Week #34c759
+  # Inbox · 3 left
+    [ ] Buy milk ●#ff3b30
+    [ ] Call the plumber · Today
+    [ ] Read *Dune* · stashed
 dialog: rule “Convert to template” · Day of month must be 1 to 31
   every 1 month day 40 · ends never
   error: Day of month must be 1 to 31

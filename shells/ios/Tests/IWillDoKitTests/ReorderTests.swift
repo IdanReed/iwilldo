@@ -125,13 +125,13 @@ final class ReorderTests: XCTestCase {
         let sources = AppScreen(try Repo.view("mobile__sources")).sources
         let rows = sources.entries.map(\.vm.row)
         // Work above Home.
-        XCTAssertEqual(sources.moveEntry(from: 5, to: 4), drop([rows[5]], .row(row: rows[4], edge: .top)))
+        XCTAssertEqual(sources.moveEntry(from: 4, to: 3), drop([rows[4]], .row(row: rows[3], edge: .top)))
         // Home to the very end: after Website.
-        XCTAssertEqual(sources.moveEntry(from: 4, to: 8), drop([rows[4]], .row(row: rows[7], edge: .bottom)))
-        // Today, Inbox and Stash stay put.
-        for fixed in 0..<3 {
+        XCTAssertEqual(sources.moveEntry(from: 3, to: 7), drop([rows[3]], .row(row: rows[6], edge: .bottom)))
+        // Inbox and Stash stay put.
+        for fixed in 0..<2 {
             XCTAssertFalse(sources.entries[fixed].movable)
-            XCTAssertNil(sources.moveEntry(from: fixed, to: 8))
+            XCTAssertNil(sources.moveEntry(from: fixed, to: 7))
         }
     }
 
@@ -145,7 +145,7 @@ final class ReorderTests: XCTestCase {
         XCTAssertEqual(
             index.drop(payload: payload, on: .row(vacuum, edge: .bottom)), drop([plumber], .row(row: vacuum, edge: .bottom)))
         // Onto a source entry (Stash): the core moves it to that source.
-        let stash = AppScreen(view).sources.entries[2].vm.row
+        let stash = AppScreen(view).sources.entries[1].vm.row
         XCTAssertEqual(index.drop(payload: payload, on: .row(stash, edge: .top)), drop([plumber], .row(row: stash, edge: .top)))
         XCTAssertNil(index.drop(payload: payload, on: .row(plumber, edge: .top)), "onto itself")
         XCTAssertNil(index.drop(payload: "Buy milk", on: .header(day(18))))
@@ -154,6 +154,47 @@ final class ReorderTests: XCTestCase {
 
         XCTAssertEqual(DropTarget.edge(y: 10, height: 44), .top)
         XCTAssertEqual(DropTarget.edge(y: 30, height: 44), .bottom)
+    }
+
+    func testADropOnADayOfTheMonthGoesToItsEnd() throws {
+        let view = try Repo.view("app__plan_month")
+        let index = RowIndex(view)
+        let payload = DragPayload.encode(plumber.key)
+        XCTAssertEqual(index.drop(payload: payload, on: .day(day(17))), drop([plumber], .list(list: day(17), edge: .bottom)))
+        // A day of the month before takes it too.
+        let before = ListRef.day(date: "2026-11-30")
+        XCTAssertEqual(index.drop(payload: payload, on: .day(before)), drop([plumber], .list(list: before, edge: .bottom)))
+        XCTAssertNil(index.drop(payload: payload, on: .day(day(16))), "back on its own day")
+        // A project's task from the other pane is planned there.
+        let paint = try XCTUnwrap(view.sources.lists.flatMap(\.rows).first { $0.title == "Paint the fence" }).row
+        XCTAssertEqual(
+            index.drop(payload: DragPayload.encode(paint.key), on: .day(day(17))), drop([paint], .list(list: day(17), edge: .bottom)))
+    }
+
+    func testASelectionGoesToADayOfTheMonthTogether() throws {
+        let index = RowIndex(try Repo.view("mobile__select_mode"))
+        let payload = DragPayload.encode(slides.key)
+        XCTAssertEqual(index.drop(payload: payload, on: .day(day(17))), drop([plumber, slides], .list(list: day(17), edge: .bottom)))
+        XCTAssertNil(index.drop(payload: payload, on: .day(day(16))), "all of it is there already")
+    }
+
+    func testTheOverdueGroupAndTheOpenStashAreDraggedToADay() throws {
+        let today = try Repo.view("app__plan_today")
+        let sink = try XCTUnwrap(today.plan.overdue?.rows.first).row
+        XCTAssertEqual(sink.list, .overdue)
+        XCTAssertEqual(
+            RowIndex(today).drop(payload: DragPayload.encode(sink.key), on: .header(day(16))), drop([sink], .list(list: day(16), edge: .top)))
+        // In the plan's own list: below today's header, before its first task.
+        let list = AppScreen(today).plan.list
+        XCTAssertEqual(
+            list.drop(from: self.index(list, sink.key), to: self.index(list, "header/\(day(16).key)") + 1),
+            drop([sink], .row(row: plumber, edge: .top)))
+
+        let stash = try Repo.view("app__project_stash")
+        let review = try XCTUnwrap(stash.sources.stash?.rows.first { $0.title == "Review PR #42" }).row
+        XCTAssertEqual(
+            RowIndex(stash).drop(payload: DragPayload.encode(review.key), on: .header(day(18))),
+            drop([review], .list(list: day(18), edge: .top)))
     }
 
     func testTheSelectionAcrossTheWholeView() throws {
@@ -168,7 +209,7 @@ final class ReorderTests: XCTestCase {
         let plan = AppScreen(try Repo.view("mobile__plan")).plan
         let items = plan.list.items
         let vacuumAt = index(plan.list, vacuum.key)
-        XCTAssertEqual(plan.pinnedHeader(visible: Set(items[vacuumAt...].prefix(8).map(\.id)))?.longLabel, "Thursday, 17 December")
+        XCTAssertEqual(plan.pinnedHeader(visible: Set(items[vacuumAt...].prefix(8).map(\.id)))?.title, "Thursday, 17 December")
         // Thursday's own header on top: nothing pinned over it.
         XCTAssertNil(plan.pinnedHeader(visible: Set(items[(vacuumAt - 1)...].prefix(8).map(\.id))))
     }

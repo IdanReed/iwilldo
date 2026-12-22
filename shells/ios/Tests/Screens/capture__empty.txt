@@ -1,6 +1,6 @@
 root: ready · tab: plan · theme: light
 bar: Personal · sync idle “Not synced yet”
-plan: twoWeeks “”
-sources: today
+plan: today “” · 30% wide
+sources: inbox [Open the stash]
 editor: Quick add “” placeholder “Task @today #project/section !r +stash”
   preview: Type a task: title @today #project/section !r +stash

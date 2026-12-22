@@ -1,63 +1,110 @@
 import Foundation
 
-/// The Plan destination (PLAN §5, Mobile): two weeks as one continuous list
-/// with a header per day, or Today alone; the week and mode switches.
+/// The Plan destination (docs/layout.md "Mobile") in the core's four modes.
+/// Today, Week and 2 weeks are one continuous list with a header per day,
+/// Today with the overdue group above it. Month has the same list under a
+/// grid of its days (`month`), or a calendar with titles on a wide pane.
 public struct PlanScreen: Hashable {
     public let title: String
     public let mode: PlanMode
+    /// The overdue group (Today mode), then every day.
     public let list: FlatList
-    /// Day dates in order, for the pinned header.
+    /// The list in the columns a wide pane shows: one per week in 2 weeks,
+    /// else the one list.
+    public let columns: [FlatList]
+    /// The days, in order.
     public let days: [DayHeader]
+    /// The month's weeks of seven days (Month mode only).
+    public let month: [[MonthDay]]
+    /// "3 overdue", empty when nothing is.
+    public let overdue: String
 
     public struct DayHeader: Hashable {
         public let date: String
         public let label: String
         public let longLabel: String
         public let isToday: Bool
+        public let inPeriod: Bool
     }
 
     public init(_ plan: PlanVm, dark: Bool) {
         title = plan.title
         mode = plan.mode
-        list = FlatList(
-            plan.days.map { day in
-                FlatList.Part(
-                    list: day.list,
-                    header: ListHeader(
-                        list: day.list.list, title: day.longLabel, subtitle: day.list.subtitle,
-                        isToday: day.isToday, isPast: day.isPast, acceptsDrops: day.list.acceptsDrops),
-                    upcoming: day.upcoming)
-            }, dark: dark)
-        days = plan.days.map { DayHeader(date: $0.date, label: $0.label, longLabel: $0.longLabel, isToday: $0.isToday) }
+        overdue = plan.overdueLabel
+        let group = plan.overdue.map { [FlatList.Part(list: $0, header: FlatList.header($0))] } ?? []
+        let parts = plan.days.map { day in
+            FlatList.Part(
+                list: day.list,
+                header: ListHeader(
+                    list: day.list.list, title: day.longLabel, subtitle: day.list.subtitle,
+                    isToday: day.isToday, isPast: day.isPast, acceptsDrops: day.list.acceptsDrops),
+                upcoming: day.upcoming)
+        }
+        list = FlatList(group + parts, dark: dark)
+        if plan.mode == .twoWeeks {
+            columns = Self.weeks(parts).map { FlatList($0, dark: dark) }
+        } else {
+            columns = [list]
+        }
+        days = plan.days.map {
+            DayHeader(date: $0.date, label: $0.label, longLabel: $0.longLabel, isToday: $0.isToday, inPeriod: $0.inPeriod)
+        }
+        month = plan.mode == .month ? Self.weeks(plan.days).map { week in week.map { MonthDay($0, dark: dark) } } : []
     }
 
-    public var twoWeeks: Bool { mode == .twoWeeks }
+    private static func weeks<T>(_ days: [T]) -> [[T]] {
+        stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
+    }
 
-    /// The mode switch: two weeks ⇄ today.
-    public var toggleMode: Event { .nav(.setPlanMode(mode: mode == .twoWeeks ? .today : .twoWeeks)) }
+    /// The four modes in the order the switch shows them.
+    public static let modes: [(mode: PlanMode, label: String)] = [
+        (.today, "Today"), (.week, "Week"), (.twoWeeks, "2 weeks"), (.month, "Month"),
+    ]
+
+    public func setMode(_ mode: PlanMode) -> Event { .nav(.setPlanMode(mode: mode)) }
+
+    /// Today mode has no other period to go to.
+    public var steps: Bool { mode != .today }
+    /// What the arrows move by: "week" or "month".
+    public var period: String { mode == .month ? "month" : "week" }
     public var previousWeek: Event { .command(command: .prevWeek) }
     public var nextWeek: Event { .command(command: .nextWeek) }
     public var thisWeek: Event { .command(command: .thisWeek) }
 
-    /// The header to pin over the list: the day of the topmost visible item
+    /// Moves every overdue task to today. Nil when nothing is overdue.
+    public var rollOverdue: Event? { overdue.isEmpty ? nil : .command(command: .rollOverdue) }
+    /// The modes that don't list the overdue tasks say how many there are.
+    public var overdueBar: Bool { mode != .today && !overdue.isEmpty }
+
+    /// Changes when the plan shows another period, which starts at its own
+    /// scroll position.
+    public var periodId: String { "\(mode)/\(days.first?.date ?? "")" }
+
+    /// The header a new period starts at: a month's today, or its first own
+    /// day (its first week can begin in the month before). Nil at the top.
+    public var startId: String? {
+        guard mode == .month, let day = days.first(where: \.isToday) ?? days.first(where: \.inPeriod) else { return nil }
+        return headerId(day.date)
+    }
+
+    /// The id of a day's header in `list`, to scroll to it.
+    public func headerId(_ date: String) -> String { "header/\(ListRef.day(date: date).key)" }
+
+    /// The header to pin over the list: that of the topmost visible item
     /// (`visible` holds the ids of the items on screen, from `onAppear`
-    /// / `onDisappear`). Nil while the day's own header is visible at the
-    /// top, so the pinned one never doubles it.
-    public func pinnedHeader(visible: Set<String>) -> DayHeader? {
+    /// / `onDisappear`; a column passes its own). Nil while the header
+    /// itself is visible at the top, so the pinned one never doubles it.
+    public func pinnedHeader(visible: Set<String>) -> ListHeader? {
         guard let top = list.items.firstIndex(where: { visible.contains($0.id) }) else { return nil }
         if case .header = list.items[top] { return nil }
-        var i = top
-        while i >= 0 {
-            if case .header(let header) = list.items[i], case .day(let date) = header.list {
-                return days.first { $0.date == date }
-            }
-            i -= 1
+        for item in list.items[..<top].reversed() {
+            if case .header(let header) = item { return header }
         }
         return nil
     }
 }
 
-/// One source entry (Today, Inbox, Stash, then the project tree).
+/// One source entry (Inbox, Stash, then the project tree).
 public struct EntryModel: Identifiable, Hashable {
     public let vm: SourceEntryVm
     public let color: RGB?
@@ -91,37 +138,42 @@ public struct EntryModel: Identifiable, Hashable {
     public var expanded: Bool { vm.expanded }
     public var hasDisclosure: Bool { expand != nil }
 
-    /// Projects and folders can be dragged in the tree; Today, Inbox and
-    /// Stash stay put.
+    /// Projects and folders can be dragged in the tree; Inbox and Stash
+    /// stay put.
     public var movable: Bool {
         switch vm.source {
-        case .today?, .inbox?, .stash?: return false
+        case .inbox?, .stash?: return false
         default: return vm.row.item.treeNodeId != nil
         }
     }
 }
 
 /// The Sources destination: the entries, then the selected source's lists.
+/// A wide window can keep the Stash open under them.
 public struct SourcesScreen: Hashable {
     public let entries: [EntryModel]
     public let selected: Source
     public let lists: FlatList
-    /// The Today source's overdue group, if it has one ("Roll overdue to
-    /// today" moves it all).
-    public let hasOverdue: Bool
+    /// The open Stash beside another source (`CommandId.toggleStash`).
+    public let stash: FlatList?
 
     public init(_ sources: SourcesVm, dark: Bool) {
         entries = sources.entries.map { EntryModel($0, dark: dark) }
         selected = sources.selected
         lists = FlatList(sources.lists.map { FlatList.Part(list: $0, header: FlatList.header($0)) }, dark: dark)
-        hasOverdue = sources.lists.contains { $0.list == .overdue && !$0.rows.allSatisfy { $0.kind == .placeholder } }
+        stash = sources.stash.map { FlatList([FlatList.Part(list: $0, header: FlatList.header($0))], dark: dark) }
     }
 
     public var title: String {
         entries.first { $0.selected }?.title ?? ""
     }
 
-    public var rollOverdue: Event? { hasOverdue ? .command(command: .rollOverdue) : nil }
+    /// Opens or closes the Stash beside the source. Nil while the Stash is
+    /// the source itself.
+    public var toggleStash: (label: String, event: Event)? {
+        if selected == .stash { return nil }
+        return (stash == nil ? "Open the stash" : "Close the stash", .command(command: .toggleStash))
+    }
 
     /// Moving entry `source` to the gap `destination` (SwiftUI `onMove`):
     /// before the entry that follows the gap, else after the last one. The

@@ -14,54 +14,134 @@ import UniformTypeIdentifiers
 struct PlanPane: View {
     let screen: AppScreen
     @ObservedObject var model: AppModel
-    @State private var visible: Set<String> = []
+
+    /// From this width 2 weeks are two columns.
+    private static let twoColumns: CGFloat = 480
+    /// From this width Month is a calendar with titles, unless the pane is
+    /// lower than this (a phone on its side): then the grid is beside the
+    /// days instead of above them.
+    private static let titles: CGFloat = 520
+    private static let tall: CGFloat = 340
 
     private var plan: PlanScreen { screen.plan }
 
     var body: some View {
+        GeometryReader { pane in
+            VStack(spacing: 0) {
+                planBar(oneLine: pane.size.width >= 640)
+                if plan.overdueBar, let roll = plan.rollOverdue {
+                    HStack {
+                        Text(plan.overdue).font(.footnote).foregroundStyle(.red)
+                        Spacer()
+                        Button("Roll to today") { model.send(roll) }.font(.footnote)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+                }
+                days(width: pane.size.width, height: pane.size.height)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func days(width: CGFloat, height: CGFloat) -> some View {
+        if plan.mode == .month, width >= Self.titles, height >= Self.tall {
+            MonthCalendarView(screen: screen, model: model)
+        } else if plan.mode == .twoWeeks, width >= Self.twoColumns {
+            HStack(spacing: 0) {
+                ForEach(Array(plan.columns.enumerated()), id: \.offset) { i, column in
+                    if i > 0 { Divider() }
+                    PlanList(list: column, screen: screen, model: model)
+                }
+            }
+            // A new period starts at its top.
+            .id(plan.periodId)
+        } else {
+            let beside = height < Self.tall && width >= Self.titles
+            let layout = beside ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            ScrollViewReader { list in
+                layout {
+                    if plan.mode == .month {
+                        MonthGridView(screen: screen, model: model) { day in
+                            withAnimation { list.scrollTo(plan.headerId(day.date), anchor: .top) }
+                        }
+                        // At most half the pane, so the days keep room.
+                        .frame(maxWidth: beside ? width / 2 : .infinity, maxHeight: beside ? .infinity : min(height / 2, 280))
+                        Divider()
+                    }
+                    PlanList(list: plan.list, screen: screen, model: model)
+                }
+                // A new period starts at its top, a month at today.
+                .task(id: plan.periodId) {
+                    if let start = plan.startId ?? plan.list.items.first?.id { list.scrollTo(start, anchor: .top) }
+                }
+            }
+        }
+    }
+
+    /// The period with its arrows (none in Today mode) and the four modes:
+    /// one line, or two on a narrow pane.
+    private func planBar(oneLine: Bool) -> some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 12) {
+                if plan.steps {
+                    Button { model.send(plan.previousWeek) } label: { Image(systemName: "chevron.left") }
+                        .accessibilityLabel("Previous \(plan.period)")
+                }
+                Button(plan.title) { model.send(plan.thisWeek) }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .accessibilityHint(plan.steps ? "This \(plan.period)" : "")
+                if plan.steps {
+                    Button { model.send(plan.nextWeek) } label: { Image(systemName: "chevron.right") }
+                        .accessibilityLabel("Next \(plan.period)")
+                }
+                Spacer(minLength: 0)
+                if oneLine { modes.fixedSize() }
+            }
+            if !oneLine { modes }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(.bar)
+    }
+
+    private var modes: some View {
+        Picker("Plan", selection: Binding(get: { plan.mode }, set: { if $0 != plan.mode { model.send(plan.setMode($0)) } })) {
+            ForEach(PlanScreen.modes, id: \.mode) { choice in
+                Text(choice.label).tag(choice.mode)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+}
+
+/// One list of days (the whole plan, or a week of it), with the header of
+/// the day at the top pinned over it.
+struct PlanList: View {
+    let list: FlatList
+    let screen: AppScreen
+    @ObservedObject var model: AppModel
+    @State private var visible: Set<String> = []
+
+    var body: some View {
         List {
             FlatRows(
-                list: plan.list, screen: screen, model: model,
+                list: list, screen: screen, model: model,
                 appeared: { visible.insert($0) }, disappeared: { visible.remove($0) })
         }
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, 30)
         .refreshable { model.send(Chrome.syncNow) }
         .overlay(alignment: .top) {
-            // The sticky day header: the day at the top of the list.
-            if let pinned = plan.pinnedHeader(visible: visible) {
-                DayHeaderLabel(title: pinned.longLabel, subtitle: "", isToday: pinned.isToday)
+            if let pinned = screen.plan.pinnedHeader(visible: visible) {
+                DayHeaderLabel(title: pinned.title, subtitle: "", isToday: pinned.isToday)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.bar)
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { planBar }
-    }
-
-    /// Two weeks ⇄ Today, and the week.
-    private var planBar: some View {
-        HStack(spacing: 12) {
-            Button { model.send(plan.previousWeek) } label: { Image(systemName: "chevron.left") }
-                .accessibilityLabel("Previous week")
-            Button(plan.title) { model.send(plan.thisWeek) }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .accessibilityHint("This week")
-            Button { model.send(plan.nextWeek) } label: { Image(systemName: "chevron.right") }
-                .accessibilityLabel("Next week")
-            Spacer()
-            Picker("Plan", selection: Binding(get: { plan.mode }, set: { if $0 != plan.mode { model.send(plan.toggleMode) } })) {
-                Text("2 weeks").tag(PlanMode.twoWeeks)
-                Text("Today").tag(PlanMode.today)
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .background(.bar)
     }
 }
 
@@ -90,6 +170,29 @@ struct SourcesPane: View {
     private var sources: SourcesScreen { screen.sources }
 
     var body: some View {
+        if twoPanes, let stash = sources.stash {
+            // The open Stash, under the source it is used with.
+            GeometryReader { pane in
+                VStack(spacing: 0) {
+                    lists.frame(height: pane.size.height * 0.6)
+                    Divider()
+                    List { FlatRows(list: stash, screen: screen, model: model) }
+                        .listStyle(.plain)
+                        .environment(\.defaultMinListRowHeight, 30)
+                        .overlay(alignment: .topTrailing) {
+                            if let toggle = sources.toggleStash {
+                                Button { model.send(toggle.event) } label: { Image(systemName: "xmark").padding(10) }
+                                    .accessibilityLabel(toggle.label)
+                            }
+                        }
+                }
+            }
+        } else {
+            lists
+        }
+    }
+
+    private var lists: some View {
         List {
             Section {
                 ForEach(sources.entries) { entry in
@@ -100,9 +203,6 @@ struct SourcesPane: View {
                     guard let source = from.first, let event = sources.moveEntry(from: source, to: to) else { return }
                     model.send(event)
                 }
-            }
-            if let roll = sources.rollOverdue {
-                Button("Roll overdue to today") { model.send(roll) }.font(.footnote)
             }
             FlatRows(list: sources.lists, screen: screen, model: model)
         }
@@ -188,11 +288,17 @@ struct FlatRows: View {
     private func cell(_ item: FlatItem) -> some View {
         switch item {
         case .header(let header):
-            DayHeaderLabel(title: header.title, subtitle: header.subtitle, isToday: header.isToday)
+            HStack {
+                DayHeaderLabel(title: header.title, subtitle: header.subtitle, isToday: header.isToday)
+                if header.list == .overdue, let roll = screen.plan.rollOverdue {
+                    Button("Roll to today") { model.send(roll) }.font(.footnote).buttonStyle(.borderless)
+                }
+            }
                 .padding(.top, 6)
                 .listRowSeparator(.hidden)
                 .dropDestination(for: String.self) { payloads, _ in
                     // A drag from the other pane (two-pane layout): the top of this list.
+                    guard header.acceptsDrops else { return false }
                     let events = payloads.compactMap { screen.rowIndex.drop(payload: $0, on: .header(header.list)) }
                     events.forEach(model.send)
                     return !events.isEmpty

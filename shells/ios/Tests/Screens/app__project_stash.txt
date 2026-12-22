@@ -1,0 +1,44 @@
+root: ready · tab: plan · theme: light
+bar: Personal · sync idle “Synced just now”
+plan: week “14 – 20 Dec 2026” · 40% wide
+  bar: 1 overdue [Roll to today]
+  # Monday, 14 December · 1 left · past
+    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759
+  # Tuesday, 15 December · past
+    (Nothing planned)
+  # Wednesday, 16 December · 2 left · today
+    [ ] Call the plumber · I Inbox [focus]
+    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · notes
+    [x] Expense report · 💼 Work › Week #007aff
+    [x] Water the plants · 🏠 Home › Week #34c759
+  # Thursday, 17 December · 1 left
+    [ ] Vacuum · 🏠 Home › Week #34c759 · ☑1/3
+    ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
+  # Friday, 18 December · 1 left
+    [ ] Review PR #42 · 💼 Work › Week #007aff · stashed
+  # Saturday, 19 December
+    (Nothing planned)
+  # Sunday, 20 December
+    (Nothing planned)
+sources: project(id: "01900000-0000-7000-8000-000000070002") [Close the stash]
+  › Inbox (3) fixed
+  › Stash (2) fixed
+  ▸ Areas (5) !1 [open]
+  · › 🏠 Home #34c759 (3) !1 ◀
+  · › 💼 Work #007aff (2)
+  › Side project #af52de [open]
+  · › 🌐 Website (1)
+  # Week · 2 left
+    [ ] Fix the sink ●#ff3b30 · !overdue 2d
+    [ ] Vacuum · Tomorrow · ☑1/3
+    ↻ Take out the trash · repeats
+    ▾ 1 done
+    [x] Water the plants · Today
+  # Month · 1 left
+    [ ] Paint the fence
+  # Ideas
+    (No tasks)
+  beside:
+    # Stash · 2 left
+      [ ] Read *Dune* · I Inbox
+      [ ] Review PR #42 · 💼 Work › Week #007aff · Fri 18

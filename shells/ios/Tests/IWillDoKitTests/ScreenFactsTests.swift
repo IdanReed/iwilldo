@@ -38,15 +38,15 @@ final class ScreenFactsTests: XCTestCase {
         },
         "app__loaded": { s in
             XCTAssertEqual(s.tab, .plan)
-            XCTAssertEqual(s.plan.title, "14 – 27 Dec 2026")
-            XCTAssertEqual(self.headers(s.plan.list).count, 14)
+            XCTAssertEqual(s.plan.title, "Today, Wed 16 Dec")
+            XCTAssertEqual(self.headers(s.plan.list), ["Overdue", "Wednesday, 16 December"])
             XCTAssertEqual(s.plan.list.row(key: Self.plumber.key)?.focused, true)
             XCTAssertNil(s.toast)
         },
         "app__empty_space": { s in
-            XCTAssertEqual(s.sources.entries.map(\.title), ["Today", "Inbox", "Stash"])
+            XCTAssertEqual(s.sources.entries.map(\.title), ["Inbox", "Stash"])
             XCTAssertEqual(s.sources.lists.rows.map(\.isPlaceholder), [true])
-            XCTAssertNil(s.sources.rollOverdue)
+            XCTAssertNil(s.plan.rollOverdue, "nothing is overdue")
             XCTAssertTrue(s.plan.list.rows.allSatisfy(\.isPlaceholder))
         },
         "app__inbox": { s in
@@ -71,8 +71,66 @@ final class ScreenFactsTests: XCTestCase {
         "app__plan_today": { s in
             XCTAssertEqual(s.plan.mode, .today)
             XCTAssertEqual(s.plan.title, "Today, Wed 16 Dec")
-            XCTAssertEqual(self.headers(s.plan.list), ["Wednesday, 16 December"])
-            XCTAssertEqual(s.plan.toggleMode, .nav(.setPlanMode(mode: .twoWeeks)))
+            // The overdue group above the day, with "Roll to today".
+            XCTAssertEqual(self.headers(s.plan.list), ["Overdue", "Wednesday, 16 December"])
+            XCTAssertEqual(s.plan.list.rows.first?.title, "Fix the sink")
+            XCTAssertEqual(s.plan.rollOverdue, .command(command: .rollOverdue))
+            XCTAssertFalse(s.plan.overdueBar)
+            XCTAssertFalse(s.plan.steps)
+            XCTAssertEqual(s.split.share, 30)
+        },
+        "app__plan_week": { s in
+            XCTAssertEqual(s.plan.title, "14 – 20 Dec 2026")
+            XCTAssertEqual(s.plan.days.count, 7)
+            XCTAssertEqual(s.plan.period, "week")
+            XCTAssertEqual(s.plan.overdue, "1 overdue")
+            XCTAssertTrue(s.plan.overdueBar)
+            XCTAssertEqual(s.split.share, 40)
+        },
+        "app__plan_two_weeks": { s in
+            XCTAssertEqual(s.plan.title, "14 – 27 Dec 2026")
+            XCTAssertEqual(s.plan.columns.map { self.headers($0).first }, ["Monday, 14 December", "Monday, 21 December"])
+            XCTAssertEqual(s.split.share, 55)
+        },
+        "app__plan_month": { s in
+            XCTAssertEqual(s.plan.title, "December 2026")
+            XCTAssertEqual(s.plan.period, "month")
+            XCTAssertEqual(s.plan.month.map { $0.first?.label }, ["30", "7", "14", "21", "28"])
+            XCTAssertEqual(s.plan.month[0].map(\.label), ["30", "1 Dec", "2", "3", "4", "5", "6"])
+            XCTAssertEqual(s.plan.month[4].map(\.inPeriod), [true, true, true, true, false, false, false])
+            XCTAssertEqual(s.plan.month[2].map(\.count), [1, 0, 2, 1, 1, 0, 0])
+            XCTAssertEqual(s.plan.month[2][2].spoken, "Wednesday, 16 December, 2 left")
+            XCTAssertEqual(s.plan.startId, "header/day:2026-12-16", "a month opens at today")
+            XCTAssertEqual(s.split.share, 65)
+        },
+        "app__plan_next_month": { s in
+            XCTAssertEqual(s.plan.title, "January 2027")
+            XCTAssertEqual(s.plan.month.first?.map(\.label), ["28", "29", "30", "31", "1 Jan", "2", "3"])
+            XCTAssertEqual(s.plan.startId, "header/day:2027-01-01", "its first own day, without today in it")
+        },
+        "app__project_many_sections": { s in
+            XCTAssertEqual(
+                self.headers(s.sources.lists), ["Kitchen", "Bathroom", "Bedroom", "Hallway", "Garden", "Garage", "Someday"])
+            XCTAssertEqual(s.plan.overdue, "3 overdue")
+        },
+        "app__project_many_sections_stacked": { s in
+            // The stacked split is the desktop's: the sections stay one list.
+            XCTAssertEqual(self.headers(s.sources.lists).count, 7)
+            XCTAssertEqual(s.sources.stash.map(self.titles), ["Read *Dune*", "Review PR #42"])
+        },
+        "app__project_stash": { s in
+            XCTAssertEqual(self.headers(s.sources.lists), ["Week", "Month", "Ideas"])
+            XCTAssertEqual(s.sources.stash.map(self.headers), ["Stash"])
+            XCTAssertEqual(s.sources.toggleStash?.label, "Close the stash")
+            XCTAssertEqual(s.sources.toggleStash?.event, .command(command: .toggleStash))
+        },
+        "app__project_stash_stacked": { s in
+            XCTAssertEqual(self.headers(s.sources.lists), ["Week", "Month", "Ideas"])
+            XCTAssertEqual(s.sources.stash.map(self.titles), ["Read *Dune*", "Review PR #42"])
+        },
+        "app__stash_column": { s in
+            XCTAssertEqual(s.sources.selected, .inbox)
+            XCTAssertEqual(s.sources.stash.map(self.titles), ["Read *Dune*", "Review PR #42"])
         },
         "app__plan_next_week": { s in
             XCTAssertEqual(s.plan.title, "21 Dec 2026 – 3 Jan 2027")
@@ -99,7 +157,7 @@ final class ScreenFactsTests: XCTestCase {
         "app__shared_yours": { s in
             XCTAssertEqual(s.chrome.yours, true)
             XCTAssertTrue(s.chrome.menu.contains { $0.label == "Show all" })
-            XCTAssertEqual(s.sources.lists.rows.first { $0.title == "Prepare slides" }?.assignee?.short, "I")
+            XCTAssertEqual(s.plan.list.rows.first { $0.title == "Prepare slides" }?.assignee?.short, "I")
         },
         "app__toast": { s in
             XCTAssertEqual(s.toast?.message, "Unscheduled 1 task")
@@ -117,7 +175,8 @@ final class ScreenFactsTests: XCTestCase {
             // Zen is a desktop layout; the phone shows its destinations as ever.
             XCTAssertTrue(s.view.layout.zen)
             XCTAssertEqual(s.tab, .plan)
-            XCTAssertEqual(self.headers(s.plan.list).count, 14)
+            XCTAssertEqual(self.headers(s.plan.list), ["Overdue", "Wednesday, 16 December"])
+            XCTAssertFalse(s.sources.entries.isEmpty)
         },
         "app__detail_task": { s in
             let d = try XCTUnwrap(s.detail)
@@ -280,10 +339,12 @@ final class ScreenFactsTests: XCTestCase {
         },
         "mobile__sources": { s in
             XCTAssertEqual(s.tab, .sources)
-            XCTAssertEqual(s.sources.entries.map(\.indent), [0, 0, 0, 0, 1, 1, 0, 1])
-            XCTAssertEqual(s.sources.entries.first?.overdue, "1")
-            XCTAssertEqual(s.sources.rollOverdue, .command(command: .rollOverdue))
-            XCTAssertEqual(self.headers(s.sources.lists), ["Overdue", "Today"])
+            XCTAssertEqual(s.sources.entries.map(\.indent), [0, 0, 0, 1, 1, 0, 1])
+            XCTAssertEqual(s.sources.entries.first { $0.title == "Home" }?.overdue, "1")
+            XCTAssertEqual(s.sources.selected, .inbox)
+            XCTAssertEqual(self.headers(s.sources.lists), ["Inbox"])
+            XCTAssertEqual(s.sources.toggleStash?.label, "Open the stash")
+            XCTAssertEqual(s.plan.rollOverdue, .command(command: .rollOverdue))
             XCTAssertEqual(s.setTab(.plan), .nav(.setMobileTab(tab: .plan)))
         },
         "mobile__select_mode": { s in

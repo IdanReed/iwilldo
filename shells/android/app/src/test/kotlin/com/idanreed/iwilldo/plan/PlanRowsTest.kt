@@ -77,6 +77,7 @@ class PlanRowsTest {
             longLabel = label,
             isToday = today,
             isPast = false,
+            inPeriod = true,
             list = ListVm(ListRef.Day(date), label.take(6), "", rows, emptyList(), false, true),
             upcoming = emptyList(),
         )

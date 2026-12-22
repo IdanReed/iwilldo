@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,7 @@ import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.NavEvent
 import com.idanreed.iwilldo.shared.SelectionVm
 import com.idanreed.iwilldo.shared.SettingsEvent
+import com.idanreed.iwilldo.shared.Source
 import com.idanreed.iwilldo.shared.SyncState
 import com.idanreed.iwilldo.shared.ToastVm
 import com.idanreed.iwilldo.shared.ViewModel
@@ -85,7 +87,7 @@ fun MainTopBar(
     send: (Event) -> Unit,
     navigation: (@Composable () -> Unit)? = null,
     add: Boolean = false,
-    /** The wide layout: the menu also shows or hides the sources pane. */
+    /** The wide layout: the menu also shows or hides the sources pane and the stash beside it. */
     wide: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -169,6 +171,10 @@ private fun OverflowMenu(vm: ViewModel, send: (Event) -> Unit, wide: Boolean) {
                 // The core's sources pane (off in zen); turning it on ends zen.
                 val shown = vm.layout.sourcesVisible
                 item(if (shown) "Hide the sources" else "Show the sources", "sources", Icons.Project, Event.Command(CommandId.TOGGLESOURCES))()
+                // The stash beside the selected source; the Stash selected is that list already.
+                if (shown && vm.sources.selected !is Source.Stash) {
+                    item(if (vm.sources.stash != null) "Close the stash" else "Open the stash", "stash", Icons.Stash, Event.Command(CommandId.TOGGLESTASH))()
+                }
             }
             item("Sync now", "sync", Icons.Sync, Event.Settings(SettingsEvent.SyncNow))()
             item("Trash", "trash", Icons.Delete, Event.Nav(NavEvent.OpenTrash))()
@@ -295,7 +301,7 @@ fun ClipboardBanner(selection: SelectionVm, send: (Event) -> Unit, modifier: Mod
 
 /** A small header above a pane's list (the plan's week, the selected source). */
 @Composable
-fun PaneHeader(content: @Composable () -> Unit) {
+fun PaneHeader(content: @Composable RowScope.() -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(48.dp).padding(horizontal = 4.dp)) { content() }
     }

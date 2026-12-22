@@ -45,13 +45,13 @@ class PhoneScreenshotTest(private val case: String) {
 
         /**
          * The `app__` fixtures on a phone too: what a phone shows of them (the
-         * Plan tab); and the Sources tab's other screen, the selected source's
+         * Plan tab, here in each of its four modes); and the Sources tab's other screen, the selected source's
          * lists (`@list`: its entry tapped; the plain shot is the sources).
          */
         private fun extraPhoneCases(): List<Array<Any>> =
-            listOf("app__loaded", "app__welcome", "app__loading", "app__toast", "app__editing_new_task", "app__shared")
+            listOf("app__loaded", "app__welcome", "app__loading", "app__toast", "app__editing_new_task", "app__shared", "app__plan_today", "app__plan_week", "app__plan_two_weeks", "app__plan_month")
                 .map { arrayOf<Any>("$it@phone") } +
-                listOf("mobile__sources@list", "mobile__sources@list_dark").map { arrayOf<Any>(it) }
+                listOf("mobile__sources@list", "mobile__sources@list_dark", "app__plan_month@phone_dark").map { arrayOf<Any>(it) }
     }
 }
 

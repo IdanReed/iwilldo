@@ -1,6 +1,9 @@
 package com.idanreed.iwilldo.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
@@ -46,13 +50,16 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import com.idanreed.iwilldo.plan.LocalPaneDrag
 import com.idanreed.iwilldo.plan.PaneDrag
 import com.idanreed.iwilldo.plan.PaneDragOverlay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.idanreed.iwilldo.shared.CommandId
 import com.idanreed.iwilldo.shared.Event
@@ -61,6 +68,7 @@ import com.idanreed.iwilldo.shared.NavEvent
 import com.idanreed.iwilldo.shared.Phase
 import com.idanreed.iwilldo.shared.SettingsEvent
 import com.idanreed.iwilldo.shared.ViewModel
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** Narrower than this is a phone in portrait: one destination at a time. */
@@ -77,7 +85,7 @@ val WideEntriesWithDetail = 1200.dp
  * column (else they are behind the menu button): from [WideEntries], or
  * from [WideEntriesWithDetail] while the detail is open.
  */
-fun entriesColumn(vm: ViewModel, width: androidx.compose.ui.unit.Dp): Boolean {
+fun entriesColumn(vm: ViewModel, width: Dp): Boolean {
     val detail = vm.layout.detailVisible && vm.detail != null
     return width >= (if (detail) WideEntriesWithDetail else WideEntries)
 }
@@ -126,7 +134,7 @@ fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifi
  * the + button on a phone, select mode's actions), so its Undo is never
  * under the finger that adds a task. Wide layouts have the + in the top bar.
  */
-fun toastLift(vm: ViewModel, wide: Boolean): androidx.compose.ui.unit.Dp {
+fun toastLift(vm: ViewModel, wide: Boolean): Dp {
     val ready = vm.phase == Phase.READY && vm.space != null && vm.overlay == null && vm.editing == null
     return when {
         !ready -> 0.dp
@@ -241,7 +249,8 @@ private fun Phone(vm: ViewModel, send: (Event) -> Unit, nav: SourcesNav) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (vm.layout.selectMode) SelectTopBar(vm.selection, send) else MainTopBar(vm, send)
         ClipboardBanner(vm.selection, send)
-        Box(Modifier.weight(1f)) {
+        // The month's grid takes drops from the list under it.
+        PaneDragArea(Modifier.weight(1f)) {
             when {
                 sources && listShown ->
                     SourceLists(
@@ -267,7 +276,19 @@ private fun Phone(vm: ViewModel, send: (Event) -> Unit, nav: SourcesNav) {
     }
 }
 
-/** The phone's Sources tab: Today, Inbox, Stash and the project tree, and a new project. */
+/** Panes with drag between them ([PaneDrag]), and the lifted row over them. */
+@Composable
+private fun PaneDragArea(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val panes = remember { PaneDrag() }
+    CompositionLocalProvider(LocalPaneDrag provides panes) {
+        Box(modifier) {
+            content()
+            PaneDragOverlay(panes)
+        }
+    }
+}
+
+/** The phone's Sources tab: Inbox, Stash and the project tree, and a new project. */
 @Composable
 private fun SourcesHome(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.testTag("sources-home")) {
@@ -311,26 +332,14 @@ private fun Tabs(tab: MobileTab, send: (Event) -> Unit, add: Boolean, onSources:
 
 /**
  * Tablets and landscape (PLAN §5): the desktop's panes, the sources (with
- * their entries when there is room, else behind the menu) beside the plan,
- * and the detail as a side panel.
+ * their entries when there is room, else behind the menu) on the left, the
+ * plan on the right with the core's share of the width (docs/layout.md "The
+ * split"), and the detail as a side panel outside the split.
  */
 @Composable
 private fun Wide(vm: ViewModel, send: (Event) -> Unit, entries: Boolean) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val panes = remember { PaneDrag() }
-    CompositionLocalProvider(LocalPaneDrag provides panes) { WidePanes(vm, send, entries, panes, drawer, scope) }
-}
-
-@Composable
-private fun WidePanes(
-    vm: ViewModel,
-    send: (Event) -> Unit,
-    entries: Boolean,
-    panes: PaneDrag,
-    drawer: androidx.compose.material3.DrawerState,
-    scope: kotlinx.coroutines.CoroutineScope,
-) {
     // The core's layout: zen, or the sources pane turned off, leaves the plan
     // (and the detail) alone; the menu turns the sources back on (T5 D18).
     val sources = vm.layout.sourcesVisible
@@ -354,43 +363,105 @@ private fun WidePanes(
                 MainTopBar(vm, send, add = vm.editing == null, wide = true)
             }
             ClipboardBanner(vm.selection, send)
-            Box(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxSize()) {
-                    if (entries) {
-                        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(260.dp).fillMaxHeight()) {
-                            SourceEntries(vm, send, onPicked = {}, Modifier.fillMaxHeight(), dropTarget = true)
-                        }
-                        PaneDivider()
-                    }
-                    if (sources) {
-                        SourceLists(
-                            vm,
-                            send,
-                            Modifier.weight(1f).fillMaxHeight(),
-                            navigation =
-                                if (entries) null
-                                else {
-                                    {
-                                        IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("open-sources")) {
-                                            Icon(Icons.Menu, contentDescription = "Sources")
+            PaneDragArea(Modifier.weight(1f)) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val detail = vm.detail.takeIf { vm.layout.detailVisible }
+                    val split = if (detail != null) maxWidth - DetailWidth else maxWidth
+                    // Too narrow for both sides beside the detail: the plan stays.
+                    val both = sources && split >= MinLists + SplitDividerWidth + MinPlan
+                    val left = if (entries) EntriesWidth + MinLists else MinLists
+                    // The divider's place while it is dragged (the core has it after the release).
+                    var dragged by remember(vm.layout.planShare, vm.plan.mode) { mutableStateOf<Dp?>(null) }
+                    val kept = planWidth(split, split * vm.layout.planShare.toInt() / 100, left)
+                    val width = dragged?.let { planWidth(split, it, left) } ?: kept
+                    Row(Modifier.fillMaxSize()) {
+                        if (both) {
+                            if (entries) {
+                                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(EntriesWidth).fillMaxHeight()) {
+                                    SourceEntries(vm, send, onPicked = {}, Modifier.fillMaxHeight(), dropTarget = true)
+                                }
+                                PaneDivider()
+                            }
+                            SourcesAndStash(
+                                vm,
+                                send,
+                                Modifier.weight(1f).fillMaxHeight(),
+                                navigation =
+                                    if (entries) null
+                                    else {
+                                        {
+                                            IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("open-sources")) {
+                                                Icon(Icons.Menu, contentDescription = "Sources")
+                                            }
                                         }
-                                    }
+                                    },
+                            )
+                            SplitDivider(
+                                // From the last step, not from `width`: several steps can come in one frame.
+                                onDrag = { dx -> dragged = planWidth(split, (dragged ?: kept) - dx, left) },
+                                onRelease = {
+                                    val share = dragged?.let { (it / split * 100).roundToInt().coerceIn(15, 85) }
+                                    if (share == null || share == vm.layout.planShare.toInt()) dragged = null
+                                    else send(Event.Nav(NavEvent.SetPlanShare(share.toUInt())))
                                 },
-                        )
-                        PaneDivider()
-                    }
-                    PlanPane(vm, send, Modifier.weight(1.2f).fillMaxHeight())
-                    val detail = vm.detail
-                    if (vm.layout.detailVisible && detail != null) {
-                        PaneDivider()
-                        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(360.dp).fillMaxHeight()) {
-                            DetailPane(detail, vm.space?.shared == true, send)
+                                onReset = { send(Event.Command(CommandId.RESETSPLIT)) },
+                            )
+                        }
+                        PlanPane(vm, send, (if (both) Modifier.width(width) else Modifier.weight(1f)).fillMaxHeight())
+                        if (detail != null) {
+                            PaneDivider()
+                            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(DetailWidth).fillMaxHeight()) {
+                                DetailPane(detail, vm.space?.shared == true, send)
+                            }
                         }
                     }
                 }
-                PaneDragOverlay(panes)
             }
             if (vm.layout.selectMode) SelectActions(vm.selection, send)
         }
+    }
+}
+
+/** The panes' fixed and least widths on a wide layout. */
+private val EntriesWidth = 220.dp
+private val DetailWidth = 360.dp
+private val MinLists = 240.dp
+private val MinPlan = 300.dp
+private val SplitDividerWidth = 16.dp
+
+/**
+ * The plan's width in a split [split] wide when it asks for [wanted]: at
+ * least [MinPlan], and never so much that the left side ([left], its least
+ * width) no longer fits.
+ */
+fun planWidth(split: Dp, wanted: Dp, left: Dp): Dp = minOf(maxOf(wanted, MinPlan), maxOf(split - SplitDividerWidth - left, MinPlan))
+
+/**
+ * The divider between the left side and the plan: dragging it moves the
+ * plan's edge ([onDrag] with each step), the release keeps it ([onRelease]),
+ * a double tap goes back to the mode's own share ([onReset]).
+ */
+@Composable
+private fun SplitDivider(onDrag: (Dp) -> Unit, onRelease: () -> Unit, onReset: () -> Unit) {
+    val drag by rememberUpdatedState(onDrag)
+    val release by rememberUpdatedState(onRelease)
+    val reset by rememberUpdatedState(onReset)
+    val colors = MaterialTheme.colorScheme
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier.width(SplitDividerWidth)
+                .fillMaxHeight()
+                .background(colors.surfaceContainer)
+                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { reset() }) }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(onDragEnd = { release() }, onDragCancel = { release() }) { change, dx ->
+                        change.consume()
+                        drag(dx.toDp())
+                    }
+                }
+                .testTag("split-divider"),
+    ) {
+        Box(Modifier.width(4.dp).height(40.dp).background(colors.outline, CircleShape))
     }
 }
