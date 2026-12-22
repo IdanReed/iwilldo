@@ -196,7 +196,6 @@ fun MonthCalendar(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Mod
             } else {
                 Modifier.pointerInput(panes, target) {
                     var row: RowVm? = null
-                    var from: DayVm? = null
                     fun over(at: Offset) {
                         val dragged = row ?: return
                         val root = at + bounds.rect.topLeft
@@ -210,7 +209,6 @@ fun MonthCalendar(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Mod
                             val day = i?.let { currentDays.getOrNull(it) }
                             val line = if (i == null) -1 else ((root.y - target.cells.rect(i).top - DateLine.toPx()) / TitleLine.toPx()).let { if (it < 0) -1 else it.toInt() }
                             row = day?.let { shown(it, currentFits).getOrNull(line) }?.takeIf { it.draggable && !it.done && it.kind == RowKind.TASK }
-                            from = day
                             over(at)
                             (row != null).also { if (it) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                         },
@@ -219,11 +217,12 @@ fun MonthCalendar(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Mod
                             val at = panes.foreign?.target?.at
                             panes.foreign = null
                             val dragged = row
-                            // Back on its own day: nothing moved.
-                            val home = at is DropAt.List && at.list == from?.list?.list
-                            if (at != null && dragged != null && !home) {
+                            if (at != null && dragged != null) {
                                 val selected = currentDays.flatMap { todo(it) }.filter { it.selected }.map { it.row }
-                                currentSend(Event.Pointer(PointerEvent.Drop(if (dragged.selected) selected else listOf(dragged.row), at)))
+                                val rows = if (dragged.selected) selected else listOf(dragged.row)
+                                // Back on their own day: nothing moved.
+                                val home = at is DropAt.List && rows.all { it.list == at.list }
+                                if (!home) currentSend(Event.Pointer(PointerEvent.Drop(rows, at)))
                             }
                         },
                         onCancel = { panes.foreign = null },
