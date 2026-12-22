@@ -60,7 +60,7 @@ class PlanRowsTest {
     @Test
     fun doneTasksHaveAHeaderFoldedOrNot() {
         val done = listOf(task(A, "d1").copy(done = true), task(A, "d2").copy(done = true))
-        val open = ListVm(ListRef.Day(A), "Mon", "", listOf(task(A, "a")), done, false, true)
+        val open = ListVm(ListRef.Day(A), "Mon", "", listOf(task(A, "a")), done, false, true, false)
         assertEquals(
             listOf(PlanExtra("fold:$A", null, "Done · 2", folded = false), PlanExtra("done:d1", done[0]), PlanExtra("done:d2", done[1])),
             extrasOf(A, open, emptyList()),
@@ -78,7 +78,7 @@ class PlanRowsTest {
             isToday = today,
             isPast = false,
             inPeriod = true,
-            list = ListVm(ListRef.Day(date), label.take(6), "", rows, emptyList(), false, true),
+            list = ListVm(ListRef.Day(date), label.take(6), "", rows, emptyList(), false, true, false),
             upcoming = emptyList(),
         )
 }
