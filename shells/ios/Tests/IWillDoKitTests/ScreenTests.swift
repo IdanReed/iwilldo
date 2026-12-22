@@ -51,7 +51,9 @@ final class ScreenTests: XCTestCase {
             let screen = AppScreen(view)
             checkLayers(name, view, screen)
             checkList(name, screen.plan.list, selectMode: screen.selectMode)
+            for column in screen.plan.columns { checkList(name, column, selectMode: screen.selectMode) }
             checkList(name, screen.sources.lists, selectMode: screen.selectMode)
+            if let stash = screen.sources.stash { checkList(name, stash, selectMode: screen.selectMode) }
             if let detail = screen.detail { checkList(name, detail.checklist, selectMode: false) }
             checkPlan(name, view, screen.plan)
             checkSources(name, view, screen.sources)
@@ -132,8 +134,8 @@ final class ScreenTests: XCTestCase {
 
     private func checkPlan(_ name: String, _ view: ViewModel, _ plan: PlanScreen) {
         let headers = plan.list.items.filter { if case .header = $0 { return true } else { return false } }
-        XCTAssertEqual(headers.count, view.plan.days.count, name)
-        let rows = view.plan.days.reduce(0) { $0 + $1.list.rows.count + $1.upcoming.count + $1.list.done.count }
+        XCTAssertEqual(headers.count, view.plan.days.count + (view.plan.overdue == nil ? 0 : 1), name)
+        let rows = view.plan.days.reduce(view.plan.overdue?.rows.count ?? 0) { $0 + $1.list.rows.count + $1.upcoming.count + $1.list.done.count }
         XCTAssertEqual(plan.list.rows.count, rows, "\(name): days don't fold")
         XCTAssertEqual(plan.days.map(\.longLabel), view.plan.days.map(\.longLabel), name)
         XCTAssertNil(plan.pinnedHeader(visible: []), name)
@@ -142,10 +144,25 @@ final class ScreenTests: XCTestCase {
         }
         if plan.list.items.count > 1 {
             XCTAssertEqual(
-                plan.pinnedHeader(visible: [plan.list.items[1].id])?.date, view.plan.days.first?.date, name)
+                plan.pinnedHeader(visible: [plan.list.items[1].id])?.list,
+                view.plan.overdue?.list ?? view.plan.days.first?.list.list, name)
         }
-        XCTAssertEqual(
-            plan.toggleMode, .nav(.setPlanMode(mode: view.plan.mode == .twoWeeks ? .today : .twoWeeks)), name)
+        for choice in PlanScreen.modes {
+            XCTAssertEqual(plan.setMode(choice.mode), .nav(.setPlanMode(mode: choice.mode)), name)
+        }
+        XCTAssertEqual(plan.steps, view.plan.mode != .today, name)
+        // The overdue tasks roll from every mode: from their group, or from
+        // the bar in the modes that don't list them.
+        XCTAssertEqual(plan.rollOverdue != nil, !view.plan.overdueLabel.isEmpty, name)
+        XCTAssertEqual(plan.overdueBar, plan.rollOverdue != nil && view.plan.overdue == nil, name)
+        // The columns and the month's weeks hold every day once, in order.
+        XCTAssertEqual(plan.columns.flatMap(\.items), plan.list.items, name)
+        XCTAssertEqual(plan.columns.count, view.plan.mode == .twoWeeks ? 2 : 1, name)
+        XCTAssertEqual(plan.month.flatMap { $0 }.map(\.date), view.plan.mode == .month ? view.plan.days.map(\.date) : [], name)
+        XCTAssertTrue(plan.month.allSatisfy { $0.count == 7 }, name)
+        for day in plan.days {
+            XCTAssertTrue(plan.list.items.contains { $0.id == plan.headerId(day.date) }, "\(name): \(day.date) can be scrolled to")
+        }
     }
 
     private func checkSources(_ name: String, _ view: ViewModel, _ sources: SourcesScreen) {
@@ -166,6 +183,8 @@ final class ScreenTests: XCTestCase {
             $0 + $1.rows.count + (($1.list.sectionId != nil && $1.doneFolded) ? 0 : $1.done.count)
         }
         XCTAssertEqual(sources.lists.rows.count, total, "\(name): folded sections hide their done rows")
+        XCTAssertEqual(sources.stash == nil, view.sources.stash == nil, name)
+        XCTAssertEqual(sources.toggleStash == nil, view.sources.selected == .stash, name)
     }
 
     private func checkActions(_ name: String, _ screen: AppScreen) {

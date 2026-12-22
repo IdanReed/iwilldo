@@ -183,14 +183,16 @@ public struct FlatList: Hashable {
     }
 }
 
-/// Where a cross-list drag (iPad's two panes: a task onto a source entry or
-/// a day) ended, and the event that means. Rows are found by key in the
-/// view the drag started in.
+/// Where a cross-list drag (a task onto a source entry, onto a day of the
+/// month or into iPad's other pane) ended, and the event that means. Rows are
+/// found by key in the view the drag started in.
 public enum DropTarget: Hashable {
     /// On a row: `edge` from where in the row it landed (`DropTarget.edge`).
     case row(RowRef, edge: Edge)
     /// On a list's header: the top of that list.
     case header(ListRef)
+    /// On a day of the month: the end of that day.
+    case day(ListRef)
 
     /// The top half of a row is `top` (before it), the bottom half `bottom`.
     public static func edge(y: Double, height: Double) -> Edge {
@@ -212,12 +214,14 @@ public struct RowIndex {
             if rows[row.row.key] == nil, row.selected { selection.append(row.row) }
             rows[row.row.key] = row
         }
+        (view.plan.overdue?.rows ?? []).forEach(add)
         for day in view.plan.days {
             (day.list.rows + day.upcoming + day.list.done).forEach(add)
         }
         for list in view.sources.lists {
             (list.rows + list.done).forEach(add)
         }
+        (view.sources.stash?.rows ?? []).forEach(add)
         if let detail = view.detail {
             (detail.checklist.rows + detail.checklist.done).forEach(add)
         }
@@ -237,6 +241,10 @@ public struct RowIndex {
             at = .row(row: row, edge: edge)
         case .header(let list):
             at = .list(list: list, edge: .top)
+        case .day(let list):
+            // Back on their own day: nothing moved.
+            if moving.allSatisfy({ $0.list == list }) { return nil }
+            at = .list(list: list, edge: .bottom)
         }
         return .pointer(.drop(rows: moving, at: at))
     }

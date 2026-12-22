@@ -28,6 +28,7 @@ public struct AppScreen {
     public let tab: MobileTab
     public let plan: PlanScreen
     public let sources: SourcesScreen
+    public let split: Split
     public let detail: DetailScreen?
     public let overlay: OverlayModel?
     public let editor: EditorModel?
@@ -48,6 +49,7 @@ public struct AppScreen {
         tab = view.layout.mobileTab
         plan = PlanScreen(view.plan, dark: dark)
         sources = SourcesScreen(view.sources, dark: dark)
+        split = Split(view.layout)
         detail = view.detail.map { DetailScreen($0, dark: dark) }
         overlay = OverlayModel(view.overlay, space: view.space, sync: view.sync, dark: dark)
         editor = view.editing.map { EditorModel($0, dialog: view.dialog) }

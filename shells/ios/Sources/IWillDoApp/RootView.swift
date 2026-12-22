@@ -99,12 +99,8 @@ struct ReadyView: View {
         NavigationStack {
             Group {
                 if sizeClass == .regular {
-                    // Tablets and landscape: the desktop's two panes, with drag between them.
-                    HStack(spacing: 0) {
-                        SourcesPane(screen: screen, model: model, twoPanes: true).frame(width: 340)
-                        Divider()
-                        PlanPane(screen: screen, model: model)
-                    }
+                    // Tablets and landscape: the desktop's two sides, with drag between them.
+                    SplitPanes(screen: screen, model: model)
                 } else {
                     TabView(selection: tab) {
                         PlanPane(screen: screen, model: model)
@@ -148,6 +144,9 @@ struct ReadyView: View {
                 ForEach(Array(screen.chrome.menu.enumerated()), id: \.offset) { _, item in
                     Button(item.label) { model.send(item.event) }
                 }
+                if sizeClass == .regular, let stash = screen.sources.toggleStash {
+                    Button(stash.label) { model.send(stash.event) }
+                }
                 if !screen.chrome.spaces.isEmpty {
                     Section("Switch space") {
                         ForEach(screen.chrome.spaces, id: \.id) { space in
@@ -178,6 +177,54 @@ struct ReadyView: View {
                 Image(systemName: "plus").accessibilityLabel("Quick add")
             }
         }
+    }
+}
+
+/// The sources on the left and the plan on the right, with the core's share
+/// of the width. Dragging the divider moves it, letting go keeps the share,
+/// a double tap goes back to the mode's own.
+struct SplitPanes: View {
+    let screen: AppScreen
+    @ObservedObject var model: AppModel
+    /// The plan's width while the divider is dragged.
+    @State private var dragged: Double?
+
+    var body: some View {
+        GeometryReader { window in
+            let total = Double(window.size.width)
+            let kept = screen.split.planWidth(total: total)
+            HStack(spacing: 0) {
+                SourcesPane(screen: screen, model: model, twoPanes: true).frame(maxWidth: .infinity)
+                divider(total: total, kept: kept)
+                PlanPane(screen: screen, model: model).frame(width: dragged ?? kept)
+            }
+        }
+        .onChange(of: screen.split) { _, _ in dragged = nil }
+        .onChange(of: screen.plan.mode) { _, _ in dragged = nil }
+    }
+
+    private func divider(total: Double, kept: Double) -> some View {
+        Capsule().fill(.secondary).frame(width: 4, height: 40)
+            .frame(width: Split.divider)
+            .frame(maxHeight: .infinity)
+            .background(.bar)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { model.send(Split.reset) }
+            .gesture(
+                // Global, since the divider moves under the finger.
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        dragged = screen.split.planWidth(total: total, wanted: kept - Double(drag.translation.width))
+                    }
+                    .onEnded { _ in
+                        if let width = dragged, let event = screen.split.release(width: width, total: total) {
+                            model.send(event)
+                        } else {
+                            dragged = nil
+                        }
+                    }
+            )
+            .accessibilityLabel("Resize the plan")
     }
 }
 

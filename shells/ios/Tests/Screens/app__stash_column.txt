@@ -1,0 +1,27 @@
+root: ready · tab: plan · theme: light
+bar: Personal · sync idle “Synced just now”
+plan: today “Today, Wed 16 Dec” · 30% wide
+  1 overdue [Roll to today]
+  # Overdue · 1 task · no drops
+    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759 · !overdue 2d
+  # Wednesday, 16 December · 2 left · today
+    [ ] Call the plumber · I Inbox [focus]
+    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · notes
+    [x] Expense report · 💼 Work › Week #007aff
+    [x] Water the plants · 🏠 Home › Week #34c759
+sources: inbox [Close the stash]
+  › Inbox (3) ◀ fixed
+  › Stash (2) fixed
+  ▸ Areas (5) !1 [open]
+  · › 🏠 Home #34c759 (3) !1
+  · › 💼 Work #007aff (2)
+  › Side project #af52de [open]
+  · › 🌐 Website (1)
+  # Inbox · 3 left
+    [ ] Buy milk ●#ff3b30
+    [ ] Call the plumber · Today
+    [ ] Read *Dune* · stashed
+  beside:
+    # Stash · 2 left
+      [ ] Read *Dune* · I Inbox
+      [ ] Review PR #42 · 💼 Work › Week #007aff · Fri 18

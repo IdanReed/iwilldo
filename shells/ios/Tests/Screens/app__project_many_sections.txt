@@ -1,0 +1,55 @@
+root: ready · tab: plan · theme: light
+bar: Personal · sync idle “Synced just now”
+plan: today “Today, Wed 16 Dec” · 30% wide
+  3 overdue [Roll to today]
+  # Overdue · 3 tasks · no drops
+    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759 · !overdue 2d
+    [ ] Order the cabinets · 🔨 Renovation › Kitchen #ff9500 · !overdue 2d
+    [ ] Pick a countertop · 🔨 Renovation › Kitchen #ff9500 · !overdue 1d
+  # Wednesday, 16 December · 3 left · today
+    [ ] Call the plumber · I Inbox
+    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · notes
+    [ ] Fix the leak · 🔨 Renovation › Bathroom #ff9500
+    [x] Expense report · 💼 Work › Week #007aff
+    [x] Water the plants · 🏠 Home › Week #34c759
+sources: project(id: "01900000-0000-7000-8000-000000070023") [Open the stash]
+  › Inbox (3) fixed
+  › Stash (2) fixed
+  ▸ Areas (29) !3 [open]
+  · › 🏠 Home #34c759 (3) !1
+  · › 💼 Work #007aff (2)
+  · › 🔨 Renovation #ff9500 (24) !2 ◀
+  › Side project #af52de [open]
+  · › 🌐 Website (1)
+  # Kitchen · 8 left
+    [ ] Order the cabinets · !overdue 2d [focus]
+    [ ] Pick a countertop · !overdue 1d
+    [ ] Move the gas line
+    [ ] Tile the backsplash
+    [ ] Replace the extractor fan, and vent it outside instead of into the attic
+    [ ] Hang the shelves
+    [ ] Paint the ceiling
+    [ ] Seal the sink
+  # Bathroom · 3 left
+    [ ] Fix the leak · Today
+    [ ] Regrout the shower · Tomorrow
+    [ ] Swap the mirror
+  # Bedroom · 4 left
+    [ ] Sand the floor · Fri 18
+    [ ] Paint the walls · Sat 19
+    [ ] Fit blackout blinds
+    [ ] Rehang the door
+  # Hallway · 2 left
+    [ ] Rewire the lights · Sun 20
+    [ ] Add a coat rack · Mon 21
+  # Garden · 5 left
+    [ ] Level the patio · Tue 22
+    [ ] Plant the hedge · 23 Dec
+    [ ] Fix the gate
+    [ ] Build a raised bed
+    [ ] Clear the gutters
+  # Garage · 2 left
+    [ ] Insulate the door · 24 Dec
+    [ ] Mount the bikes · 25 Dec
+  # Someday
+    (No tasks)

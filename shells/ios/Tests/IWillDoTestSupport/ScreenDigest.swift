@@ -32,11 +32,21 @@ public enum ScreenDigest {
         line(0, bar)
 
         let plan = screen.plan
-        line(0, "plan: \(plan.mode) “\(plan.title)”")
+        line(0, "plan: \(plan.mode) “\(plan.title)” · \(screen.split.share)% wide")
+        if plan.rollOverdue != nil { line(1, "\(plan.overdueBar ? "bar: " : "")\(plan.overdue) [Roll to today]") }
+        for week in plan.month {
+            // The compact grid: a date and how many tasks are left; today in
+            // brackets, the neighbouring months' days in parentheses.
+            line(1, week.map { day in
+                var text = day.number + (day.count > 0 ? "·\(day.count)" : "")
+                if day.isToday { text = "[\(text)]" }
+                return day.inPeriod ? text : "(\(text))"
+            }.joined(separator: " "))
+        }
         list(plan.list, 1, &out)
 
         let sources = screen.sources
-        line(0, "sources: \(sources.selected)" + (sources.rollOverdue != nil ? " · roll overdue" : ""))
+        line(0, "sources: \(sources.selected)" + (sources.toggleStash.map { " [\($0.label)]" } ?? ""))
         for entry in sources.entries {
             var text = String(repeating: "· ", count: entry.indent)
             text += entry.isFolder ? "▸ " : "› "
@@ -51,6 +61,10 @@ public enum ScreenDigest {
             line(1, text)
         }
         list(sources.lists, 1, &out)
+        if let stash = sources.stash {
+            line(1, "beside:")
+            list(stash, 2, &out)
+        }
 
         if let detail = screen.detail {
             line(0, "detail: \(detail.kind) “\(detail.title)”" + (detail.nature.map { " ●\($0)" } ?? ""))
