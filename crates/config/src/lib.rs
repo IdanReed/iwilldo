@@ -21,6 +21,8 @@
 //! accent = "blue"        # a terminal colour name, "#rrggbb" or "default"
 //! must = "#d14d41"
 //! focus = "#334455"      # the focused row's background (default: reversed)
+//! terminal_colors = true # the TUI: the terminal's own 16 colours, not the
+//!                        # theme's palette
 //!
 //! [theme.colors]         # the app's colour presets (projects, members)
 //! orange = "#e08030"
@@ -238,6 +240,9 @@ pub struct Theme {
     pub selection: Color,
     /// Chips that have no colour of their own (default: muted).
     pub chip: Color,
+    /// The TUI keeps the terminal's own 16 colours, on a terminal that could
+    /// show the theme's palette too.
+    pub terminal_colors: bool,
     /// `[theme.colors]`: what the app's colour presets (project and member
     /// colours) look like.
     pub colors: Presets,
@@ -596,6 +601,17 @@ fn apply_theme(theme: &mut Theme, table: toml::Table, issues: &mut Vec<Issue>) {
             match value {
                 toml::Value::Table(colors) => apply_presets(&mut theme.colors, colors, issues),
                 _ => issues.push(Issue::NotATable("theme.colors".into())),
+            }
+            continue;
+        }
+        if name == "terminal_colors" {
+            match value.as_bool() {
+                Some(on) => theme.terminal_colors = on,
+                None => issues.push(bad_value(
+                    "theme.terminal_colors".into(),
+                    &value,
+                    "true or false".into(),
+                )),
             }
             continue;
         }

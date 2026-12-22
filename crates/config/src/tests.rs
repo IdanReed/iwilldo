@@ -523,6 +523,22 @@ fn layout_takes_every_plan_mode_and_split_direction() {
 }
 
 #[test]
+fn terminal_colors_is_a_switch() {
+    assert!(!parse("").config.theme.terminal_colors);
+    let loaded = parse("[theme]\nterminal_colors = true\n");
+    assert_eq!(loaded.issues, []);
+    assert!(loaded.config.theme.terminal_colors);
+    let loaded = parse("[theme]\nterminal_colors = \"yes\"\naccent = \"blue\"\n");
+    assert!(!loaded.config.theme.terminal_colors);
+    assert_eq!(loaded.config.theme.accent, Color::Named(NamedColor::Blue));
+    assert!(matches!(
+        &loaded.issues[..],
+        [Issue::BadValue { setting, expected, .. }]
+            if setting == "theme.terminal_colors" && expected == "true or false"
+    ));
+}
+
+#[test]
 fn theme_roles_and_preset_colours_apply() {
     let loaded = parse(
         r##"
