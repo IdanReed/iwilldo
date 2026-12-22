@@ -114,7 +114,16 @@ fn source_entries_select_their_source(cx: &mut TestAppContext) {
         )
         .unwrap()
         .bounds;
+    // A column per section, until they are asked to run down.
+    assert!(left_of(week, month));
+    assert_eq!(week.top(), month.top());
+    h.keys("g l");
+    let section = |id: &iwilldo_domain::Id| ListRef::Section { id: id.to_string() };
+    let (week, month) = (section(&h.week.home_week), section(&h.week.home_month));
+    let week = h.list(Pane::Sources, &week).bounds;
+    let month = h.list(Pane::Sources, &month).bounds;
     assert!(above(week, month));
+    h.keys("g l");
     assert!(h.has_row(Pane::Sources, "Paint the fence"));
     // The `\` key opens the stash beside the project, and its X closes it.
     h.keys("\\");
@@ -450,7 +459,7 @@ fn the_line_edits_titles_and_creates_tasks(cx: &mut TestAppContext) {
     h.keys("escape");
     assert_eq!(
         h.view.read_with(&h.cx, |v, _| v.line().clone()),
-        LineMode::Capture
+        LineMode::Idle
     );
     // `o` opens a new task next to the focus, in its day.
     h.keys("o");
@@ -523,20 +532,21 @@ fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
     };
     assert!(preview.iter().any(|l| l == "On: Tomorrow"), "{preview:?}");
     // The review's D2: the preview hung under the panes, which covered
-    // it. It is on top: it lies over the sources pane, and a click on it
-    // doesn't reach the source entry under it.
+    // it. The popup it is in lies over every pane: a click on the source
+    // entry under it, or on the preview, doesn't get through.
     let preview = h.button("capture-preview");
     let (_, stash) = h.row(Pane::Sources, "Stash");
-    let over = stash.center();
-    assert!(preview.contains(&over), "{preview:?} covers {stash:?}");
     h.take_events();
-    h.click(over);
-    assert_eq!(
-        h.events(),
-        Vec::<String>::new(),
-        "the click stays on the preview"
-    );
+    for over in [stash.center(), preview.center()] {
+        h.click(over);
+        assert_eq!(
+            h.events(),
+            Vec::<String>::new(),
+            "the click stays on the popup"
+        );
+    }
     assert_ne!(h.vm().sources.selected, Source::Stash);
+    h.keys("enter");
     h.keys("enter");
     assert!(day(&h.vm(), &support::seed::date(1)).contains(&"Call mum".to_owned()));
 }
@@ -627,7 +637,7 @@ fn yours_and_all_and_member_chips_in_a_shared_space(cx: &mut TestAppContext) {
 #[gpui::test]
 fn plan_titles_wrap_and_their_chips_go_under_them(cx: &mut TestAppContext) {
     let mut h = Harness::shared_plan(cx, PlanMode::TwoWeeks);
-    let one_line = gpui::px(24.);
+    let one_line = gpui::px(32.);
     assert_eq!(
         h.row(Pane::Plan, "Call the plumber").1.size.height,
         one_line,

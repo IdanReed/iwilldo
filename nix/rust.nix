@@ -19,6 +19,7 @@ let
       (lib.fileset.fileFilter (f: f.hasExt "json") (root + "/crates"))
       (lib.fileset.fileFilter (f: f.hasExt "toml") (root + "/crates"))
       (lib.fileset.fileFilter (f: f.hasExt "md") (root + "/crates"))
+      (lib.fileset.fileFilter (f: f.hasExt "ttf") (root + "/crates"))
     ];
   };
   # Native deps of the desktop shells (gpui: wayland/xkb/vulkan/fontconfig).

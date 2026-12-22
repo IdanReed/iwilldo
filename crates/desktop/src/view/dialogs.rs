@@ -78,49 +78,113 @@ impl MainView {
                     420.,
                 ),
             };
+        Some(self.framed(&title, body, footer, width, cx))
+    }
+
+    /// Quick add's name: one line, and what the capture syntax made of it
+    /// where some was typed. Where the task goes is asked next.
+    pub(crate) fn render_name(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let editing = self.vm.editing.as_ref()?;
+        let Some(DialogVm::Capture { preview }) = &self.vm.dialog else {
+            return None;
+        };
         let theme = cx.theme().clone();
-        Some(
+        let text = self.line.read(cx).value().trim().to_owned();
+        // Nothing to say about a plain name.
+        let plain = text.is_empty() || preview[..] == [format!("Task: {text}")];
+        let muted = |text: String| {
             div()
-                .size_full()
-                .flex()
-                .justify_center()
-                .items_start()
-                .bg(gpui::hsla(
-                    0.,
-                    0.,
-                    0.,
-                    if self.vm.theme.dark { 0.55 } else { 0.25 },
-                ))
-                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(
-                    div()
-                        .id("dialog")
-                        .mt(relative(0.1))
-                        .w(px(width))
-                        .max_h(relative(0.8))
-                        .flex()
-                        .flex_col()
-                        .gap_3()
-                        .p_4()
-                        .bg(theme.background)
-                        .border_1()
-                        .border_color(theme.border)
-                        .rounded(theme.radius_lg)
-                        .shadow_lg()
-                        .overflow_y_scroll()
-                        // Titles name rows, whose titles are inline Markdown
-                        // (review D10).
-                        .child(
-                            div()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_size(px(15.))
-                                .child(super::rows::title_text(&title, theme.muted)),
-                        )
-                        .child(body)
-                        .children(footer),
+                .text_size(px(12.))
+                .text_color(theme.muted_foreground)
+                .child(text)
+        };
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(self.tracked(true, "line", Input::new(&self.line)))
+            .when_some(editing.error.clone(), |d, e| {
+                d.child(div().text_size(px(12.)).text_color(theme.danger).child(e))
+            })
+            .when(!plain, |d| {
+                d.child(
+                    self.tracked(
+                        false,
+                        "capture-preview",
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .px_1()
+                            .children(preview.iter().map(|l| muted(l.clone()))),
+                    ),
                 )
-                .into_any_element(),
-        )
+            });
+        let footer = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(muted("Enter: choose where it goes · Esc: cancel".to_owned()).flex_1())
+            .into_any_element();
+        Some(self.framed(
+            "Add a task",
+            body.into_any_element(),
+            Some(footer),
+            480.,
+            cx,
+        ))
+    }
+
+    /// A dialog's box over the dimmed window.
+    fn framed(
+        &self,
+        title: &str,
+        body: AnyElement,
+        footer: Option<AnyElement>,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme().clone();
+        div()
+            .size_full()
+            .flex()
+            .justify_center()
+            .items_start()
+            .bg(gpui::hsla(
+                0.,
+                0.,
+                0.,
+                if self.vm.theme.dark { 0.55 } else { 0.25 },
+            ))
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(
+                div()
+                    .id("dialog")
+                    .mt(relative(0.1))
+                    .w(px(width))
+                    .max_h(relative(0.8))
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .bg(theme.popover)
+                    .border_1()
+                    .border_color(theme.border)
+                    .rounded(theme.radius_lg)
+                    .shadow_lg()
+                    .overflow_y_scroll()
+                    // Titles name rows, whose titles are inline Markdown
+                    // (review D10).
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(15.))
+                            .child(super::rows::title_text(title, theme.muted)),
+                    )
+                    .child(body)
+                    .children(footer),
+            )
+            .into_any_element()
     }
 
     /// Cancel and the answer button.
@@ -148,7 +212,7 @@ impl MainView {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(11.))
+                    .text_size(px(12.))
                     .text_color(theme.muted_foreground)
                     .child(hint.to_owned()),
             )
@@ -265,7 +329,7 @@ impl MainView {
                     d.child(
                         div()
                             .flex_none()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme.muted_foreground)
                             .child(detail),
                     )
@@ -276,7 +340,7 @@ impl MainView {
                             .flex_none()
                             .min_w(px(28.))
                             .text_right()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme.muted_foreground)
                             .child(key),
                     )
@@ -403,7 +467,7 @@ impl MainView {
                 div()
                     .w(px(30.))
                     .text_center()
-                    .text_size(px(11.))
+                    .text_size(px(12.))
                     .text_color(theme.muted_foreground)
                     .child(*w)
             })))
@@ -882,7 +946,7 @@ impl MainView {
             })
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(px(12.))
                     .text_color(theme.muted_foreground)
                     .child("New tasks scheduled in this project go to the default assignee."),
             )

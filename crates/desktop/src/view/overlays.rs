@@ -223,7 +223,7 @@ impl MainView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme.muted_foreground)
                             .child(r.subtitle.clone()),
                     )
@@ -426,7 +426,7 @@ impl MainView {
                         )
                         .child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(px(12.))
                                 .text_color(theme.muted_foreground)
                                 .child(settings.about.clone()),
                         ),
@@ -454,7 +454,7 @@ impl MainView {
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.muted_foreground)
-                    .text_size(px(11.))
+                    .text_size(px(12.))
                     .child(title.to_uppercase()),
             )
             .children(children)
@@ -774,7 +774,7 @@ impl MainView {
                 .when(member.is_owner, |d| {
                     d.child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme.muted_foreground)
                             .child("owner"),
                     )
@@ -782,7 +782,7 @@ impl MainView {
                 .when(member.is_you, |d| {
                     d.child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme.muted_foreground)
                             .child("you"),
                     )

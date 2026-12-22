@@ -1,16 +1,21 @@
-//! Colours and density: the core's colour presets (project and member
-//! colours), `config.toml`'s `[theme]` roles, and the gpui-component theme
-//! the panes are drawn with (dark or light, as `ThemeVm.dark` says).
+//! Colours, font and density: the core's colour presets (project and member
+//! colours), and the active theme (`ThemeVm.palette`, with `config.toml`'s
+//! `[theme]` roles on top) as the panes' [`Shades`] and gpui-component's
+//! theme.
 //!
 //! Everything here is appearance; which colour a project or member has is
 //! the core's (`ChipVm.color`, `SourceEntryVm.color`).
 
-use gpui::{App, Hsla, Pixels, Rgba, Window, px, rgb};
+use std::borrow::Cow;
+
+use gpui::{App, Hsla, Pixels, Rgba, SharedString, Window, px, rgb};
 use gpui_component::{Theme, ThemeMode, input::CursorBlink};
 use iwilldo_config::{Color, NamedColor};
+use iwilldo_core::view_model::{PaletteVm, ThemeVm};
 
-/// The base text size: dense (PLAN §5 "dense and calm").
-pub const FONT_SIZE: Pixels = px(13.);
+/// The base text size: dense (PLAN §5 "dense and calm"), a step up from a
+/// proportional face's 13 because Consolas runs small.
+pub const FONT_SIZE: Pixels = px(14.);
 
 /// A colour preset key (`red orange yellow green teal blue purple pink`, the
 /// core's project and member colours) or `#rrggbb`, for the dark or light
@@ -89,78 +94,276 @@ fn named_hex(named: NamedColor, dark: bool) -> u32 {
     }
 }
 
-/// The colours the panes use beyond gpui-component's theme: the nature
-/// markers and the overdue text.
-#[derive(Clone, Copy, Debug)]
-pub struct Marks {
-    /// "Must do" (the fork's red).
+/// The bundled monospace face, for machines without Consolas (licence in
+/// `crates/desktop/fonts/`).
+pub const BUNDLED_FONT: &str = "Inconsolata";
+
+/// Registers the bundled face with the app's text system.
+///
+/// # Errors
+/// If the text system refuses it (the system's fallback font is used then).
+pub fn load_fonts(cx: &App) -> Result<(), String> {
+    let fonts = vec![
+        Cow::Borrowed(include_bytes!("../fonts/Inconsolata-Regular.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../fonts/Inconsolata-Bold.ttf").as_slice()),
+    ];
+    cx.text_system()
+        .add_fonts(fonts)
+        .map_err(|e| format!("the bundled font did not load: {e}"))
+}
+
+/// The interface font: the config's, else the system's Consolas, else the
+/// bundled one. `steady` (screenshots) skips the system's, so captures don't
+/// depend on the machine.
+fn font_family(config: &iwilldo_config::Theme, steady: bool, cx: &App) -> SharedString {
+    if let Some(font) = &config.font {
+        return font.clone().into();
+    }
+    let consolas = "Consolas";
+    if !steady
+        && cx
+            .text_system()
+            .all_font_names()
+            .iter()
+            .any(|n| n == consolas)
+    {
+        return consolas.into();
+    }
+    BUNDLED_FONT.into()
+}
+
+/// The base text size: `[theme] font_size`, else [`FONT_SIZE`].
+fn font_size(config: &iwilldo_config::Theme) -> Pixels {
+    config
+        .font_size
+        .map_or(FONT_SIZE, |size| px(f32::from(size)))
+}
+
+/// The active theme's colours, parsed: the palette of the view model with
+/// `config.toml`'s roles on top.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shades {
+    /// Behind the panes: the top bar and the status bar.
+    pub window: Hsla,
+    pub tree: Hsla,
+    pub lists: Hsla,
+    pub plan: Hsla,
+    pub detail: Hsla,
+    /// Popups and dialogs.
+    pub popup: Hsla,
+    /// A task's block, and its states.
+    pub card: Hsla,
+    pub card_hover: Hsla,
+    pub card_selected: Hsla,
+    /// The focused task's block, if the config sets one (the accent ring
+    /// marks it otherwise).
+    pub card_focused: Option<Hsla>,
+    pub border: Hsla,
+    pub text: Hsla,
+    pub muted: Hsla,
+    pub accent: Hsla,
+    pub on_accent: Hsla,
+    pub danger: Hsla,
+    /// "Must do" and "nice to do".
     pub must: Hsla,
-    /// "Nice to do" (the fork's green).
     pub nice: Hsla,
 }
 
-impl Marks {
-    pub fn new(theme: &iwilldo_config::Theme, dark: bool) -> Marks {
-        Marks {
-            must: config_color(theme.must, dark)
-                .unwrap_or_else(|| rgb(pick(dark, 0xd14d41, 0xe5655a)).into()),
-            nice: config_color(theme.nice, dark)
-                .unwrap_or_else(|| rgb(pick(dark, 0x3d8c40, 0x6bbf59)).into()),
+impl Shades {
+    pub fn new(palette: &PaletteVm, config: &iwilldo_config::Theme, dark: bool) -> Shades {
+        let hex = |raw: &str| {
+            parse_hex(raw).unwrap_or_else(|| {
+                debug_assert!(false, "not a #rrggbb colour: {raw}");
+                gpui::black()
+            })
+        };
+        let role = |color: Color, own: &str| config_color(color, dark).unwrap_or_else(|| hex(own));
+        let accent = role(config.accent, &palette.accent);
+        Shades {
+            window: hex(&palette.window),
+            tree: hex(&palette.tree),
+            lists: hex(&palette.lists),
+            plan: hex(&palette.plan),
+            detail: hex(&palette.detail),
+            popup: hex(&palette.popup),
+            card: hex(&palette.card),
+            card_hover: hex(&palette.card_hover),
+            card_selected: role(config.selection, &palette.card_selected),
+            card_focused: config_color(config.focus, dark),
+            border: hex(&palette.border),
+            text: hex(&palette.text),
+            muted: role(config.muted, &palette.muted),
+            accent,
+            on_accent: match config_color(config.accent, dark) {
+                Some(accent) => readable_on(accent),
+                None => hex(&palette.on_accent),
+            },
+            danger: role(config.danger, &palette.danger),
+            must: role(config.must, &palette.must),
+            nice: role(config.nice, &palette.nice),
         }
+    }
+
+    pub fn of(theme: &ThemeVm, config: &iwilldo_config::Theme) -> Shades {
+        Shades::new(&theme.palette, config, theme.dark)
     }
 }
 
-/// Switches gpui-component's theme to dark or light and applies the
-/// config's colour roles and the dense sizes on top. `steady` stops the
-/// caret blinking (the screenshot runs, so captures are repeatable).
+/// The relative luminance of a colour (WCAG).
+fn luminance(color: Hsla) -> f32 {
+    let rgb = Rgba::from(color);
+    let linear = |c: f32| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) + 0.0722 * linear(rgb.b)
+}
+
+/// Black or white, whichever reads better on `fill`.
+pub fn readable_on(fill: Hsla) -> Hsla {
+    // Equal contrast with black and white lies at 0.179.
+    if luminance(fill) > 0.179 {
+        rgb(0x141414).into()
+    } else {
+        gpui::white()
+    }
+}
+
+/// `color` a step darker (or lighter, on a dark theme), for a pressed or
+/// hovered control.
+fn step(color: Hsla, by: f32) -> Hsla {
+    Hsla {
+        l: (color.l + by).clamp(0., 1.),
+        ..color
+    }
+}
+
+/// Draws gpui-component's controls in the theme's colours, with the config's
+/// font and the dense sizes. `steady` stops the caret blinking and pins the
+/// font (the screenshot runs, so captures are repeatable). Returns the
+/// colours for the panes.
 pub fn apply(
-    dark: bool,
+    vm: &ThemeVm,
     config: &iwilldo_config::Theme,
     steady: bool,
     window: Option<&mut Window>,
     cx: &mut App,
-) {
-    Theme::change(
-        if dark {
-            ThemeMode::Dark
-        } else {
-            ThemeMode::Light
-        },
-        window,
-        cx,
-    );
-    let accent = config_color(config.accent, dark);
-    let muted = config_color(config.muted, dark);
-    let danger = config_color(config.danger, dark);
+) -> Shades {
+    let mode = if vm.dark {
+        ThemeMode::Dark
+    } else {
+        ThemeMode::Light
+    };
+    Theme::change(mode, window, cx);
+    let shades = Shades::of(vm, config);
+    let family = font_family(config, steady, cx);
+    let toward = if vm.dark { 0.05 } else { -0.05 };
     Theme::update(cx, |theme| {
-        theme.font_size = FONT_SIZE;
-        theme.radius = px(4.);
-        theme.radius_lg = px(6.);
+        theme.font_family = family.clone();
+        theme.mono_font_family = family;
+        theme.font_size = font_size(config);
+        theme.radius = px(5.);
+        theme.radius_lg = px(8.);
         theme.shadow = false;
         if steady {
             theme.cursor_blink = CursorBlink::steady();
         }
-        if let Some(accent) = accent {
-            theme.primary = accent;
-            theme.ring = accent;
-            theme.caret = accent;
-            theme.list_active_border = accent;
-            theme.list_active = accent.opacity(0.18);
-            theme.drag_border = accent;
-            theme.drop_target = accent.opacity(0.15);
-        }
-        if let Some(muted) = muted {
-            theme.muted_foreground = muted;
-        }
-        if let Some(danger) = danger {
-            theme.danger = danger;
-        }
+
+        let s = shades;
+        theme.background = s.window;
+        theme.foreground = s.text;
+        theme.muted = s.card_hover;
+        theme.muted_foreground = s.muted;
+        theme.border = s.border;
+        theme.input = s.border;
+        theme.window_border = s.border;
+        theme.popover = s.popup;
+        theme.popover_foreground = s.text;
+        theme.accent = s.card_hover;
+        theme.accent_foreground = s.text;
+        theme.group_box = s.card;
+        theme.group_box_foreground = s.text;
+        theme.description_list_label = s.card;
+        theme.description_list_label_foreground = s.text;
+
+        let (hover, active) = (step(s.accent, toward), step(s.accent, -toward));
+        theme.primary = s.accent;
+        theme.primary_foreground = s.on_accent;
+        theme.primary_hover = hover;
+        theme.primary_active = active;
+        theme.button_primary = s.accent;
+        theme.button_primary_foreground = s.on_accent;
+        theme.button_primary_hover = hover;
+        theme.button_primary_active = active;
+        theme.link = s.accent;
+        theme.link_hover = hover;
+        theme.link_active = active;
+        theme.ring = s.accent;
+        theme.caret = s.accent;
+        theme.drag_border = s.accent;
+        theme.drop_target = s.accent.opacity(0.15);
+        theme.selection = s.accent.opacity(0.35);
+        theme.progress_bar = s.accent;
+        theme.slider_bar = s.accent;
+        theme.slider_thumb = s.text;
+        theme.switch = s.border;
+        theme.switch_thumb = s.text;
+
+        theme.button = s.card;
+        theme.button_foreground = s.text;
+        theme.button_hover = s.card_hover;
+        theme.button_active = s.card_selected;
+        theme.secondary = s.card;
+        theme.secondary_foreground = s.text;
+        theme.secondary_hover = s.card_hover;
+        theme.secondary_active = s.card_selected;
+        theme.button_secondary = s.card;
+        theme.button_secondary_foreground = s.text;
+        theme.button_secondary_hover = s.card_hover;
+        theme.button_secondary_active = s.card_selected;
+
+        theme.colors.list = s.lists;
+        theme.list_even = s.lists;
+        theme.list_head = s.lists;
+        theme.list_hover = s.card_hover;
+        theme.list_active = s.card_selected;
+        theme.list_active_border = s.accent;
+        theme.sidebar = s.tree;
+        theme.sidebar_foreground = s.text;
+        theme.sidebar_border = s.border;
+        theme.sidebar_accent = s.card_selected;
+        theme.sidebar_accent_foreground = s.text;
+        theme.sidebar_primary = s.accent;
+        theme.sidebar_primary_foreground = s.on_accent;
+        theme.title_bar = s.window;
+        theme.title_bar_border = s.border;
+        theme.status_bar = s.window;
+        theme.status_bar_border = s.border;
+        theme.tab = s.window;
+        theme.tab_bar = s.window;
+        theme.tab_active = s.card;
+        theme.tab_foreground = s.muted;
+        theme.tab_active_foreground = s.text;
+        theme.skeleton = s.card;
+        theme.scrollbar = gpui::transparent_black();
+        theme.scrollbar_thumb = s.muted.opacity(0.45);
+        theme.scrollbar_thumb_hover = s.muted.opacity(0.75);
+        theme.overlay = gpui::black().opacity(if vm.dark { 0.55 } else { 0.3 });
+
+        theme.danger = s.danger;
+        theme.danger_foreground = readable_on(s.danger);
+        theme.danger_hover = step(s.danger, toward);
+        theme.danger_active = step(s.danger, -toward);
         // A destructive button is a solid danger fill with white text: the
         // theme's own is a pale tint that reads as disabled (review D7).
         // (At most half lightness, so white text keeps a 4.5:1 contrast.)
         let fill = Hsla {
-            l: theme.danger.l.min(0.5),
-            ..theme.danger
+            l: s.danger.l.min(0.45),
+            s: s.danger.s.min(0.7),
+            ..s.danger
         };
         theme.button_danger = fill;
         theme.button_danger_hover = Hsla {
@@ -173,6 +376,7 @@ pub fn apply(
         };
         theme.button_danger_foreground = gpui::white();
     });
+    shades
 }
 
 #[cfg(test)]
