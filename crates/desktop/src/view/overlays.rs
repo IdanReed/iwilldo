@@ -23,7 +23,7 @@ use iwilldo_core::{
 
 use super::{
     MainView, SettingsForm,
-    rows::{Density, ROW_HEIGHT, assignee_chip},
+    rows::{Body, Density, ROW_HEIGHT, Style, assignee_chip},
     sid,
 };
 use crate::{layout::Pane, theme};
@@ -56,9 +56,12 @@ impl MainView {
                     .child(self.render_list(
                         Pane::Overlay,
                         &list,
-                        Some(header),
-                        &[],
-                        Density::Full,
+                        Style {
+                            header: Some(header),
+                            upcoming: &[],
+                            density: Density::Full,
+                            body: Body::Flow,
+                        },
                         cx,
                     ))
                     .into_any_element()

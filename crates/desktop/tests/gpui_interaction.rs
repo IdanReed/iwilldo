@@ -257,7 +257,7 @@ fn renders_sources_and_plan_from_the_core(cx: &mut TestAppContext) {
     let vm = h.view_vm();
     assert_eq!(inbox(&vm), ["alpha", "bravo", "charlie", "delta"]);
     assert_eq!(today(&vm), ["delta"]);
-    assert_eq!(vm.plan.days.len(), 14);
+    assert_eq!(vm.plan.days.len(), 1, "a new device starts on Today");
     // Sources left of the plan; rows top to bottom; delta in both panes.
     let (_, alpha) = h.row(Pane::Sources, "alpha");
     let (_, bravo) = h.row(Pane::Sources, "bravo");
@@ -266,7 +266,7 @@ fn renders_sources_and_plan_from_the_core(cx: &mut TestAppContext) {
     assert!(alpha.right() <= delta.left(), "{alpha:?} {delta:?}");
     let layout = h.view.read_with(&h.cx, |v, _| v.layout());
     let plan_columns = layout.lists.iter().filter(|l| l.pane == Pane::Plan).count();
-    assert_eq!(plan_columns, 14);
+    assert_eq!(plan_columns, 1);
     assert!(layout.describe().contains("row plan delta "));
     assert!(h.core.take_events().is_empty());
 }
@@ -290,7 +290,10 @@ fn keymap_bindings_drive_core_commands(cx: &mut TestAppContext) {
             "Command { command: Undo }",
         ])
     );
-    // A move: ctrl-l schedules delta tomorrow (the next day column).
+    // A move: ctrl-l schedules delta on the same day of next week (the
+    // next column of the 2 weeks).
+    h.cx.simulate_keystrokes("g 2");
+    h.core.take_events();
     h.cx.simulate_keystrokes("ctrl-l");
     assert_eq!(today(&h.core.vm()), Vec::<String>::new());
     assert_eq!(

@@ -27,7 +27,7 @@ use gpui::{
 use iwilldo_config::Config;
 use iwilldo_core::{
     Event, ViewModel,
-    event::{DropAt, PlatformKind, RowRef},
+    event::{DropAt, PlanMode, PlatformKind, RowRef},
     view_model::{ListVm, RowKind, RowVm},
 };
 use iwilldo_desktop::{CoreLink, GuiShell, Layout, MainView, Pane, keymap, layout::ListBox};
@@ -95,6 +95,26 @@ impl Harness {
                 ..Open::default()
             },
         )
+    }
+
+    /// The local space with the plan showing `mode` (`[layout] plan`).
+    pub fn plan(cx: &mut TestAppContext, mode: PlanMode) -> Harness {
+        Harness::plan_in(cx, mode, false)
+    }
+
+    pub fn shared_plan(cx: &mut TestAppContext, mode: PlanMode) -> Harness {
+        Harness::plan_in(cx, mode, true)
+    }
+
+    fn plan_in(cx: &mut TestAppContext, mode: PlanMode, shared: bool) -> Harness {
+        let mut open = Open {
+            shared,
+            ..Open::default()
+        };
+        open.config.layout.plan = Some(mode);
+        let h = Harness::open(cx, open);
+        assert_eq!(h.vm().plan.mode, mode);
+        h
     }
 
     pub fn open(cx: &mut TestAppContext, open: Open) -> Harness {
@@ -381,9 +401,13 @@ pub fn day(vm: &ViewModel, date: &str) -> Vec<String> {
         .collect()
 }
 
-/// The sources pane's list titled `title` (a section, "Stash", "Today").
+/// The left side's list titled `title` (a section, "Stash").
 pub fn source_list<'a>(vm: &'a ViewModel, title: &str) -> Option<&'a ListVm> {
-    vm.sources.lists.iter().find(|l| l.title == title)
+    vm.sources
+        .lists
+        .iter()
+        .chain(&vm.sources.stash)
+        .find(|l| l.title == title)
 }
 
 pub fn source_titles(vm: &ViewModel, title: &str) -> Vec<String> {
@@ -399,6 +423,8 @@ pub fn all_rows(vm: &ViewModel) -> Vec<&RowVm> {
         .sources
         .lists
         .iter()
+        .chain(&vm.sources.stash)
+        .chain(&vm.plan.overdue)
         .chain(vm.plan.days.iter().map(|d| &d.list))
         .chain(vm.detail.iter().map(|d| &d.checklist))
     {

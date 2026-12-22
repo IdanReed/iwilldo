@@ -9,8 +9,8 @@ use std::fmt::Write as _;
 use gpui::{Bounds, Pixels, Point};
 use iwilldo_core::event::{DropAt, Edge, ListRef, RowRef};
 
-/// Which pane a list is painted in (the Today source and the plan's today
-/// column show the same list).
+/// Which pane a list is painted in: the left side (the tree, the selected
+/// source's lists, the stash column), the plan, the detail, an overlay.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pane {
     Sources,
@@ -57,8 +57,14 @@ pub struct ListBox {
     /// Whether a drop on its header or container is accepted (the core's
     /// `ListVm.accepts_drops`); rows always are drop targets.
     pub accepts_drops: bool,
-    /// The scroll container it is painted in (`MainView`'s scroll handles).
-    pub scroll: Option<String>,
+    /// The scroll containers it is painted in, innermost first
+    /// (`MainView`'s scroll handles).
+    pub scrolls: Vec<String>,
+    /// Where its rows show when they scroll under its header; rows outside
+    /// are painted but out of sight.
+    pub clip: Option<Bounds<Pixels>>,
+    /// The rows a month cell has no room for (its "+N more").
+    pub hidden: usize,
 }
 
 /// A painted control, by name (`button <name>`, `input <name>`).
@@ -137,9 +143,14 @@ impl Layout {
     /// start (its header and above its rows) or end.
     pub fn drop_at(&self, index: usize, at: Point<Pixels>) -> Option<DropAt> {
         let list = self.lists.get(index)?;
+        let shows = |y: Pixels| {
+            list.clip
+                .is_none_or(|clip| clip.top() <= y && y < clip.bottom())
+        };
         if let Some(row) = list
             .rows
             .iter()
+            .filter(|_| shows(at.y))
             .find(|r| r.bounds.top() <= at.y && at.y < r.bounds.bottom())
         {
             let edge = if at.y < row.bounds.center().y {
@@ -152,7 +163,8 @@ impl Layout {
                 edge,
             });
         }
-        let above = list.rows.first().is_none_or(|r| at.y < r.bounds.top());
+        let above = list.rows.first().is_none_or(|r| at.y < r.bounds.top())
+            || list.clip.is_some_and(|clip| at.y < clip.top());
         Some(DropAt::List {
             list: list.list.clone(),
             edge: if above { Edge::Top } else { Edge::Bottom },

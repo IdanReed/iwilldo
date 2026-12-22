@@ -12,6 +12,7 @@ use gpui_component::{
 };
 use iwilldo_core::{
     CommandId,
+    event::SplitDirection,
     view_model::{DialogVm, EditKind, OverlayVm, Phase, RowKind, SyncState},
 };
 
@@ -156,7 +157,7 @@ impl MainView {
             .when(shared, |d| {
                 d.child(self.command_button(
                     "yours",
-                    Some(IconName::User),
+                    Some(Icon::new(IconName::User)),
                     Some(if yours { "Yours" } else { "All" }),
                     CommandId::ToggleYours,
                     "Yours ⇄ All",
@@ -175,6 +176,30 @@ impl MainView {
                 CommandId::ToggleSources,
                 "Sources pane",
                 vm.layout.sources_visible && !vm.layout.zen,
+                cx,
+            ))
+            .child(self.toggle_button(
+                "toggle-stash",
+                Some(Icon::new(IconName::GalleryVerticalEnd)),
+                None,
+                CommandId::ToggleStash,
+                "Stash beside the project",
+                vm.sources.stash.is_some() && !vm.layout.zen,
+                cx,
+            ))
+            // The icon is the split as it is.
+            .child(self.command_button(
+                "toggle-split",
+                Some(icons::named(match vm.layout.split {
+                    SplitDirection::SideBySide => icons::COLUMNS,
+                    SplitDirection::Stacked => icons::ROWS,
+                })),
+                None,
+                CommandId::ToggleSplit,
+                match vm.layout.split {
+                    SplitDirection::SideBySide => "Put the plan below",
+                    SplitDirection::Stacked => "Put the plan beside",
+                },
                 cx,
             ))
             .child(self.toggle_button(
@@ -197,7 +222,7 @@ impl MainView {
             ))
             .child(self.command_button(
                 "search",
-                Some(IconName::Search),
+                Some(Icon::new(IconName::Search)),
                 None,
                 CommandId::Search,
                 "Search",
@@ -205,7 +230,7 @@ impl MainView {
             ))
             .child(self.command_button(
                 "undo",
-                Some(IconName::Undo2),
+                Some(Icon::new(IconName::Undo2)),
                 None,
                 CommandId::Undo,
                 "Undo",
@@ -213,7 +238,7 @@ impl MainView {
             ))
             .child(self.command_button(
                 "redo",
-                Some(IconName::Redo2),
+                Some(Icon::new(IconName::Redo2)),
                 None,
                 CommandId::Redo,
                 "Redo",
@@ -307,7 +332,7 @@ impl MainView {
                 .child(div().flex_1())
                 .child(self.command_button(
                     "clear-selection",
-                    Some(IconName::Close),
+                    Some(Icon::new(IconName::Close)),
                     None,
                     CommandId::Escape,
                     "Clear the selection",
@@ -418,12 +443,7 @@ impl MainView {
             return None;
         }
         let vm = &self.vm;
-        let lists = vm
-            .sources
-            .lists
-            .iter()
-            .chain(vm.plan.days.iter().map(|d| &d.list))
-            .chain(vm.detail.iter().map(|d| &d.checklist));
+        let lists = super::rows::task_lists(vm).chain(vm.detail.iter().map(|d| &d.checklist));
         for list in lists {
             if let Some(row) = list
                 .rows

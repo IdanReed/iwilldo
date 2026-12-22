@@ -8,7 +8,10 @@
 mod support;
 
 use gpui::TestAppContext;
-use iwilldo_core::view_model::{DialogVm, OverlayVm, Phase, RowVm, ViewModel};
+use iwilldo_core::{
+    event::{ItemRef, ListRef, PlanMode, SplitDirection},
+    view_model::{DialogVm, OverlayVm, Phase, RowKind, RowVm, ViewModel},
+};
 use iwilldo_desktop::{Layout, Pane};
 use support::fixture::{self, FixtureView};
 
@@ -33,6 +36,83 @@ fn check_rows(name: &str, layout: &Layout, pane: Pane, rows: &[RowVm]) {
             "{name}: {} has no size",
             row.title
         );
+    }
+}
+
+/// The overdue group, and every day once: in place, with every row it has
+/// (a month's cell counts the ones it has no room for).
+fn check_plan(name: &str, vm: &ViewModel, layout: &Layout) {
+    let lists: Vec<_> = layout
+        .lists
+        .iter()
+        .filter(|l| l.pane == Pane::Plan && l.list != ListRef::Overdue)
+        .collect();
+    assert_eq!(lists.len(), vm.plan.days.len(), "{name}: the plan's days");
+    assert_eq!(
+        layout.list(Pane::Plan, &ListRef::Overdue).is_some(),
+        vm.plan.overdue.is_some(),
+        "{name}: the overdue group"
+    );
+    if let Some(overdue) = &vm.plan.overdue {
+        check_rows(name, layout, Pane::Plan, &overdue.rows);
+    }
+    for (day, list) in vm.plan.days.iter().zip(&lists) {
+        assert_eq!(day.list.list, list.list, "{name}: the days in order");
+        if vm.plan.mode == PlanMode::Month {
+            let tasks = day
+                .list
+                .rows
+                .iter()
+                .chain(&day.list.done)
+                .chain(&day.upcoming)
+                .filter(|r| r.kind != RowKind::Placeholder)
+                .count();
+            let painted = list
+                .rows
+                .iter()
+                .filter(|r| !matches!(r.row.item, ItemRef::Placeholder))
+                .count();
+            assert_eq!(painted + list.hidden, tasks, "{name}: {}", day.label);
+            assert_eq!(
+                layout.button(&format!("more:day:{}", day.date)).is_some(),
+                list.hidden > 0,
+                "{name}: {}",
+                day.label
+            );
+        } else {
+            check_rows(name, layout, Pane::Plan, &day.list.rows);
+            check_rows(name, layout, Pane::Plan, &day.list.done);
+            check_rows(name, layout, Pane::Plan, &day.upcoming);
+        }
+    }
+    // Weeks run down (Monday on top, a week a column), a month across.
+    let place = |i: usize| lists[i].bounds;
+    match vm.plan.mode {
+        PlanMode::Today => {}
+        PlanMode::Week | PlanMode::TwoWeeks => {
+            for i in 1..lists.len() {
+                if i % 7 == 0 {
+                    assert_eq!(place(i).top(), place(0).top(), "{name}: the next Monday");
+                    assert!(place(i).left() >= place(0).right(), "{name}: beside");
+                } else {
+                    assert_eq!(place(i).left(), place(i - 1).left(), "{name}: one column");
+                    assert!(place(i).top() >= place(i - 1).bottom(), "{name}: downwards");
+                }
+            }
+        }
+        PlanMode::Month => {
+            for i in 1..lists.len() {
+                if i % 7 == 0 {
+                    assert!(
+                        place(i).top() >= place(i - 7).bottom(),
+                        "{name}: a new week"
+                    );
+                } else {
+                    assert_eq!(place(i).top(), place(i - 1).top(), "{name}: one week");
+                    assert!(place(i).left() >= place(i - 1).right(), "{name}: across");
+                }
+            }
+        }
     }
 }
 
@@ -66,31 +146,29 @@ fn check(name: &str, vm: &ViewModel, layout: &Layout) {
                         entry.title
                     );
                 }
-                for list in &vm.sources.lists {
+                for list in vm.sources.lists.iter().chain(&vm.sources.stash) {
                     check_rows(name, layout, Pane::Sources, &list.rows);
                     if !list.done_folded {
                         check_rows(name, layout, Pane::Sources, &list.done);
                     }
                 }
             }
-            for day in &vm.plan.days {
-                check_rows(name, layout, Pane::Plan, &day.list.rows);
-                check_rows(name, layout, Pane::Plan, &day.upcoming);
-            }
+            check_plan(name, vm, layout);
             let days: Vec<_> = layout
                 .lists
                 .iter()
                 .filter(|l| l.pane == Pane::Plan)
                 .collect();
-            assert_eq!(days.len(), vm.plan.days.len(), "{name}: day columns");
             if shows_sources && let Some(first) = days.first() {
-                let tree = layout
-                    .list(Pane::Sources, &iwilldo_core::event::ListRef::Tree)
-                    .expect("the tree");
-                assert!(
-                    tree.bounds.right() <= first.bounds.left(),
-                    "{name}: sources | plan"
-                );
+                for left in layout.lists.iter().filter(|l| l.pane == Pane::Sources) {
+                    let (left, plan) = (&left.bounds, &first.bounds);
+                    let apart = match vm.layout.split {
+                        SplitDirection::SideBySide => left.right() <= plan.left(),
+                        SplitDirection::Stacked => left.top() < plan.top(),
+                    };
+                    assert!(apart, "{name}: the left side | the plan");
+                }
+                assert!(layout.button("divider").is_some(), "{name}: the divider");
             }
             if let Some(detail) = vm
                 .detail
@@ -196,7 +274,7 @@ fn check(name: &str, vm: &ViewModel, layout: &Layout) {
 #[gpui::test]
 fn the_drag_scenes_hover_what_they_show(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, point};
-    use iwilldo_core::event::{DropAt, Edge, ListRef};
+    use iwilldo_core::event::{DropAt, Edge};
     let mut f = FixtureView::open(cx, fixture::load("app__loaded"));
     for (scene, name, spec) in iwilldo_desktop::DRAG_SCENES {
         let spec = iwilldo_desktop::DragSpec::parse(spec).expect("a drag");
@@ -219,6 +297,16 @@ fn the_drag_scenes_hover_what_they_show(cx: &mut TestAppContext) {
                 hint,
                 target.map(|row| DropAt::Row {
                     row,
+                    edge: Edge::Bottom
+                }),
+                "{scene}"
+            ),
+            // The pointer is on none of the day's rows: the day itself
+            // takes the task, at its end.
+            "drag-day-empty" | "drag-month" => assert_eq!(
+                hint,
+                target.map(|row| DropAt::List {
+                    list: row.list,
                     edge: Edge::Bottom
                 }),
                 "{scene}"

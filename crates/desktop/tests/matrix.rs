@@ -9,7 +9,7 @@ mod support;
 use gpui::{TestAppContext, rgb};
 use iwilldo_core::{
     Event,
-    event::{NavEvent, Source},
+    event::{NavEvent, PlanMode, Source},
     view_model::{DialogVm, EditKind, RowKind},
 };
 use iwilldo_desktop::Pane;
@@ -25,7 +25,7 @@ fn kind_of(h: &Harness, title: &str) -> Option<RowKind> {
 
 #[gpui::test]
 fn a_template_edits_its_rule_and_converts_back(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_row(Pane::Sources, "Home");
     assert_eq!(kind_of(&h, "Take out the trash"), Some(RowKind::Template));
     // The detail shows the rule in words.
@@ -209,6 +209,7 @@ fn the_config_sets_pane_widths_and_colours(cx: &mut TestAppContext) {
         h.cx.update(|_, cx| gpui_component::Theme::global(cx).primary);
     assert_eq!(primary, rgb(0xff0000).into());
     // The detail pane takes its configured share.
+    h.click_button("plan-mode:week");
     h.click_row(Pane::Plan, "Vacuum");
     h.keys("v");
     let checklist = h
@@ -232,7 +233,6 @@ fn the_focused_row_scrolls_into_view(cx: &mut TestAppContext) {
         });
     }
     h.settle();
-    let name = format!("day:{}", date(0));
     // j walks down today's column (the plumber, the slides, the errands);
     // the column follows the focus.
     for _ in 0..41 {
@@ -244,8 +244,8 @@ fn the_focused_row_scrolls_into_view(cx: &mut TestAppContext) {
     assert_eq!(focus, "Errand 38");
     let view = h
         .view
-        .read_with(&h.cx, |v, _| v.scroll_bounds(&name))
-        .expect("today's column scrolls");
+        .read_with(&h.cx, |v, _| v.scroll_bounds("plan"))
+        .expect("the plan scrolls");
     let (_, row) = h.row(Pane::Plan, &focus);
     assert!(
         view.top() <= row.top() && row.bottom() <= view.bottom(),

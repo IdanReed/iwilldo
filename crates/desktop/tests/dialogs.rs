@@ -9,7 +9,7 @@ mod support;
 use gpui::TestAppContext;
 use iwilldo_core::{
     CommandId, Event,
-    event::{DialogEvent, PointerEvent, Source},
+    event::{DialogEvent, PlanMode, PointerEvent, Source},
     view_model::{DialogVm, RowKind},
 };
 use iwilldo_desktop::Pane;
@@ -33,7 +33,7 @@ fn set_field(h: &mut Harness, name: &str, text: &str) {
 
 #[gpui::test]
 fn the_date_picker_schedules_by_click_grid_and_typing(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::TwoWeeks);
     h.click_row(Pane::Plan, "Call the plumber");
     // A quick date.
     h.keys("s");
@@ -136,7 +136,7 @@ fn the_project_picker_filters_and_picks_by_keys(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_action_menu_by_click_and_by_keys(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_row(Pane::Plan, "Call the plumber");
     h.keys("a");
     let Some(DialogVm::Choose { title, .. }) = dialog(&h) else {
@@ -167,7 +167,7 @@ fn the_action_menu_by_click_and_by_keys(cx: &mut TestAppContext) {
 /// selection, the selection's menu.
 #[gpui::test]
 fn a_right_click_opens_the_action_menu(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_row(Pane::Plan, "Prepare slides");
     h.take_events();
     h.right_click_row(Pane::Plan, "Vacuum");
@@ -370,7 +370,7 @@ fn the_project_form_picks_any_member(cx: &mut TestAppContext) {
 /// read, and stays open.
 #[gpui::test]
 fn a_typed_date_that_does_not_read_shows_the_error(cx: &mut TestAppContext) {
-    let mut h = Harness::local(cx);
+    let mut h = Harness::plan(cx, PlanMode::Week);
     h.click_row(Pane::Plan, "Vacuum");
     h.keys("s");
     assert!(!h.has_button("date:error"));
@@ -406,7 +406,7 @@ fn confirmations_answer_by_enter_click_and_escape(cx: &mut TestAppContext) {
     h.keys("d");
     h.click_button("dialog:ok");
     assert!(!h.has_row(Pane::Sources, "Side project"));
-    assert_eq!(h.vm().sources.selected, Source::Today);
+    assert_eq!(h.vm().sources.selected, Source::Inbox);
 }
 
 #[gpui::test]

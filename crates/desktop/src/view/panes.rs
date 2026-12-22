@@ -1,6 +1,6 @@
-//! The panes (PLAN §5 Layout): sources (Today, Inbox, Stash, the project
-//! tree, then the selected source's lists) | the plan (two weeks of day
-//! columns, Monday first, or Today) | the detail of the focused task.
+//! The panes (docs/layout.md): the left side (the tree, the selected
+//! source's lists, the stash column), the plan beside or below it
+//! ([`super::plan`], [`super::split`]), and the detail of the focused task.
 
 use std::rc::Rc;
 
@@ -16,16 +16,19 @@ use gpui_component::{
 };
 use iwilldo_core::{
     CommandId, Event,
-    event::{DropAt, Edge, ListRef, Modifiers, PlanMode, PointerEvent, Source},
-    view_model::{DayVm, Phase, RowKind, SourceEntryVm},
+    event::{DropAt, Edge, ListRef, Modifiers, PointerEvent, Source, SplitDirection},
+    view_model::{ListVm, Phase, RowKind, SourceEntryVm},
 };
 
 use super::{
     MainView,
-    rows::{DragKind, DragPreview, DraggedRows, ROW_HEIGHT, assignee_chip, chip_color, drop_line},
+    rows::{
+        Body, Density, DragKind, DragPreview, DraggedRows, ROW_HEIGHT, Style, assignee_chip,
+        chip_color, drop_line,
+    },
     sid,
 };
-use crate::layout::Pane;
+use crate::{geometry::Geometry, layout::Pane};
 
 impl MainView {
     /// The area under the top bar: the panes, an overlay, or the welcome
@@ -52,19 +55,13 @@ impl MainView {
                 .text_color(theme.muted_foreground)
                 .child("Waiting for the first sync…")
                 .into_any_element(),
-            (Phase::Ready, None) => {
-                let layout = &vm.layout;
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .when(layout.sources_visible && !layout.zen, |d| {
-                        d.child(self.render_sources(cx))
-                    })
-                    .child(self.render_plan(self.week_density(window), cx))
-                    .children(self.render_detail(cx))
-                    .into_any_element()
-            }
+            (Phase::Ready, None) => div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .child(self.render_split(window, cx))
+                .children(self.render_detail(cx))
+                .into_any_element(),
         }
     }
 
@@ -105,90 +102,180 @@ impl MainView {
             .into_any_element()
     }
 
-    // ───────────────────────────── sources ─────────────────────────────
+    // ───────────────────────────── the left side ─────────────────────────────
 
-    fn render_sources(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// The tree, the selected source's lists (one column of them beside
+    /// the plan, a column each above it) and the stash column.
+    pub(crate) fn render_sources(&self, geometry: &Geometry, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let start = self.lists_painted();
         let entries = self.render_entries(cx);
         self.mark_scroll(start, "sources-tree");
+        let tree = div()
+            .id("sources-tree")
+            .flex_none()
+            .w(px(geometry.tree))
+            .h_full()
+            .p_1()
+            .bg(theme.sidebar)
+            .border_r_1()
+            .border_color(theme.border)
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll("sources-tree"))
+            .child(entries);
+        let lists = if self.vm.layout.split == SplitDirection::Stacked {
+            self.source_columns(geometry, cx)
+        } else {
+            self.source_stack(geometry, cx)
+        };
+        let stash = self
+            .vm
+            .sources
+            .stash
+            .as_ref()
+            .map(|list| self.stash_column(list, geometry.stash, cx));
+        div()
+            .id("sources")
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .child(tree)
+            .child(lists)
+            .children(stash)
+            .into_any_element()
+    }
+
+    /// The lists one above the other, in one scrolling column.
+    fn source_stack(&self, geometry: &Geometry, cx: &mut Context<Self>) -> AnyElement {
+        let density = Density::for_width(geometry.lists);
         let start = self.lists_painted();
+        let count = self.vm.sources.lists.len();
         let lists: Vec<AnyElement> = self
             .vm
             .sources
             .lists
             .iter()
-            .map(|l| {
-                // The overdue group's one action: roll it all to today
-                // (PLAN §5 "roll overdue to today" as one action).
-                let action = (l.list == ListRef::Overdue).then(|| {
-                    let hint = self.config.keymap.hint(CommandId::RollOverdue);
-                    self.tracked(
-                        false,
-                        "roll-overdue",
-                        Button::new("cmd-roll-overdue")
-                            .outline()
-                            .xsmall()
-                            .label("Roll to today")
-                            .tooltip(if hint.is_empty() {
-                                "Roll overdue to today".to_owned()
-                            } else {
-                                format!("Roll overdue to today ({hint})")
-                            })
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                window.focus(&this.panes_focus, cx);
-                                this.command(CommandId::RollOverdue);
-                            })),
-                    )
-                    .flex_none()
-                    .into_any_element()
-                });
-                let header = self.list_header_with(&l.title, &l.subtitle, action, cx);
+            .enumerate()
+            .map(|(i, list)| {
+                let header = self.list_header(&list.title, &list.subtitle, cx);
                 self.render_list(
                     Pane::Sources,
-                    l,
-                    Some(header),
-                    &[],
-                    super::rows::Density::Full,
+                    list,
+                    Style {
+                        header: Some(header),
+                        upcoming: &[],
+                        density,
+                        body: Body::Flow,
+                    },
                     cx,
                 )
+                .flex_shrink_0()
+                .when(i > 0, |d| d.mt_2())
+                // What is below the last list is its end, to drop on.
+                .when(i + 1 == count, |d| d.flex_grow_1())
                 .into_any_element()
             })
             .collect();
         self.mark_scroll(start, "sources-lists");
-        let width = f32::from(self.config.layout.sources_width) / 100.;
         div()
-            .id("sources")
-            .flex_none()
-            .w(relative(width))
+            .id("sources-lists")
+            .flex_1()
+            .min_w_0()
             .h_full()
+            .p_1()
             .flex()
             .flex_col()
-            .bg(theme.sidebar)
-            .border_r_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .id("sources-tree")
-                    .flex_none()
-                    .max_h(relative(0.5))
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll("sources-tree"))
-                    .p_1()
-                    .child(entries),
-            )
-            .child(div().h(px(1.)).bg(theme.border))
-            .child(
-                div()
-                    .id("sources-lists")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll("sources-lists"))
-                    .p_1()
-                    .children(lists),
-            )
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll("sources-lists"))
+            .children(lists)
             .into_any_element()
+    }
+
+    /// Each list in a column of its own, in a row that scrolls sideways
+    /// when they don't fit.
+    fn source_columns(&self, geometry: &Geometry, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let density = Density::for_width(geometry.column);
+        let start = self.lists_painted();
+        let columns: Vec<AnyElement> = self
+            .vm
+            .sources
+            .lists
+            .iter()
+            .map(|list| {
+                let header = self.list_header(&list.title, &list.subtitle, cx);
+                self.render_list(
+                    Pane::Sources,
+                    list,
+                    Style {
+                        header: Some(header),
+                        upcoming: &[],
+                        density,
+                        body: Body::Scroll(format!(
+                            "column:{}",
+                            crate::layout::list_key(&list.list)
+                        )),
+                    },
+                    cx,
+                )
+                .flex_none()
+                .w(px(geometry.column))
+                .h_full()
+                .p_1()
+                .border_r_1()
+                .border_color(theme.border)
+                .into_any_element()
+            })
+            .collect();
+        self.mark_scroll(start, "sources-lists");
+        div()
+            .id("sources-lists")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .overflow_x_scroll()
+            // The wheel scrolls a column; sideways it scrolls the row.
+            .map(|mut d| {
+                d.style().restrict_scroll_to_axis = Some(true);
+                d
+            })
+            .track_scroll(&self.scroll("sources-lists"))
+            .children(columns)
+            .into_any_element()
+    }
+
+    /// The stash beside whatever is selected.
+    fn stash_column(&self, list: &ListVm, width: f32, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let close = self.command_button(
+            "close-stash",
+            Some(Icon::new(IconName::Close)),
+            None,
+            CommandId::ToggleStash,
+            "Close the stash",
+            cx,
+        );
+        let header = self.list_header_with(&list.title, &list.subtitle, Some(close), cx);
+        self.render_list(
+            Pane::Sources,
+            list,
+            Style {
+                header: Some(header),
+                upcoming: &[],
+                density: Density::for_width(width),
+                body: Body::Scroll("stash".into()),
+            },
+            cx,
+        )
+        .flex_none()
+        .w(px(width))
+        .h_full()
+        .p_1()
+        .border_l_1()
+        .border_color(theme.border)
+        .into_any_element()
     }
 
     pub(crate) fn list_header(
@@ -211,32 +298,40 @@ impl MainView {
     ) -> AnyElement {
         let theme = cx.theme().clone();
         div()
+            .flex_none()
             .flex()
-            .items_baseline()
+            .items_center()
             .gap_2()
             .px(px(6.))
-            .pt_1()
             .h(ROW_HEIGHT)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .truncate()
-                    .child(title.to_owned()),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(px(11.))
-                    .text_color(theme.muted_foreground)
-                    .child(subtitle.to_owned()),
+                    .flex()
+                    .items_baseline()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .truncate()
+                            .child(title.to_owned()),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.))
+                            .text_color(theme.muted_foreground)
+                            .child(subtitle.to_owned()),
+                    ),
             )
             .children(action)
             .into_any_element()
     }
 
-    /// Today, Inbox, Stash and the project tree: one list (`ListRef::Tree`)
+    /// Inbox, Stash and the project tree: one list (`ListRef::Tree`)
     /// whose rows select sources, take dropped tasks, and are dragged to
     /// reorder and nest projects and folders.
     fn render_entries(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -406,7 +501,6 @@ impl MainView {
                 .w(px(16.))
                 .child(icon.to_owned())
                 .into_any_element(),
-            (Some(Source::Today), _) => entry_icon(IconName::Sun, theme.primary),
             (Some(Source::Inbox), _) => entry_icon(IconName::Inbox, theme.muted_foreground),
             (Some(Source::Stash), _) => {
                 entry_icon(IconName::GalleryVerticalEnd, theme.muted_foreground)
@@ -613,232 +707,6 @@ impl MainView {
             .into_any_element()
     }
 
-    // ───────────────────────────── the plan ─────────────────────────────
-
-    /// How dense a two-week day column is: from the window's width and the
-    /// panes beside the plan.
-    fn week_density(&self, window: &Window) -> super::rows::Density {
-        let layout = &self.vm.layout;
-        let mut share = 1.0;
-        if layout.sources_visible && !layout.zen {
-            share -= f32::from(self.config.layout.sources_width) / 100.;
-        }
-        if layout.detail_visible && !layout.zen && self.vm.detail.is_some() {
-            share -= f32::from(self.config.layout.detail_width) / 100.;
-        }
-        let width = f32::from(window.viewport_size().width) * share / 7.;
-        super::rows::Density::for_width(width)
-    }
-
-    fn render_plan(&self, columns: super::rows::Density, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        let plan = self.vm.plan.clone();
-        let two_weeks = plan.mode == PlanMode::TwoWeeks;
-        // The mode is a two-way switch with the current mode pressed; the
-        // week navigation only where there are weeks (review D16).
-        let hint = self.config.keymap.hint(CommandId::TogglePlanMode);
-        let segment = |name: &str, label: &str, on: bool, cx: &mut Context<Self>| {
-            self.tracked(
-                false,
-                format!("plan-mode:{name}"),
-                Button::new(SharedString::from(format!("plan-mode-{name}")))
-                    .ghost()
-                    .small()
-                    .selected(on)
-                    .label(label.to_owned())
-                    .tooltip(if hint.is_empty() {
-                        "Two weeks ⇄ Today".to_owned()
-                    } else {
-                        format!("Two weeks ⇄ Today ({hint})")
-                    })
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        window.focus(&this.panes_focus, cx);
-                        if !on {
-                            this.command(CommandId::TogglePlanMode);
-                        }
-                    })),
-            )
-            .into_any_element()
-        };
-        let modes = div()
-            .flex()
-            .items_center()
-            .gap(px(2.))
-            .p(px(1.))
-            .rounded(theme.radius)
-            .border_1()
-            .border_color(theme.border)
-            .child(segment("two-weeks", "Two weeks", two_weeks, cx))
-            .child(segment("today", "Today", !two_weeks, cx));
-        let header = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .px_2()
-            .h(px(32.))
-            .flex_none()
-            .border_b_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .mr_2()
-                    .child(plan.title.clone()),
-            )
-            .when(two_weeks, |d| {
-                d.child(self.command_button(
-                    "prev-week",
-                    Some(IconName::ChevronLeft),
-                    None,
-                    CommandId::PrevWeek,
-                    "Previous week",
-                    cx,
-                ))
-                .child(self.command_button(
-                    "this-week",
-                    None,
-                    Some("This week"),
-                    CommandId::ThisWeek,
-                    "This week",
-                    cx,
-                ))
-                .child(self.command_button(
-                    "next-week",
-                    Some(IconName::ChevronRight),
-                    None,
-                    CommandId::NextWeek,
-                    "Next week",
-                    cx,
-                ))
-            })
-            .child(div().flex_1())
-            .child(modes);
-        let body: AnyElement = match plan.mode {
-            PlanMode::Today => {
-                let columns: Vec<AnyElement> = plan
-                    .days
-                    .iter()
-                    .take(1)
-                    .map(|day| self.render_day(day, super::rows::Density::Full, cx))
-                    .collect();
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .children(columns)
-                    .into_any_element()
-            }
-            PlanMode::TwoWeeks => {
-                let weeks: Vec<AnyElement> = plan
-                    .days
-                    .chunks(7)
-                    .map(|week| {
-                        let columns: Vec<AnyElement> = week
-                            .iter()
-                            .map(|day| self.render_day(day, columns, cx))
-                            .collect();
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .flex()
-                            .border_b_1()
-                            .border_color(theme.border)
-                            .children(columns)
-                            .into_any_element()
-                    })
-                    .collect();
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .children(weeks)
-                    .into_any_element()
-            }
-        };
-        div()
-            .id("plan")
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .child(header)
-            .child(body)
-            .into_any_element()
-    }
-
-    fn render_day(
-        &self,
-        day: &DayVm,
-        density: super::rows::Density,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = cx.theme().clone();
-        let header = div()
-            .flex()
-            .items_baseline()
-            .justify_between()
-            .px(px(6.))
-            .h(ROW_HEIGHT)
-            .flex_none()
-            .child(
-                div()
-                    .font_weight(if day.is_today {
-                        FontWeight::BOLD
-                    } else {
-                        FontWeight::SEMIBOLD
-                    })
-                    .text_color(if day.is_today {
-                        theme.primary
-                    } else if day.is_past {
-                        theme.muted_foreground
-                    } else {
-                        theme.foreground
-                    })
-                    .child(if density == super::rows::Density::Full {
-                        day.long_label.clone()
-                    } else {
-                        day.label.clone()
-                    }),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(theme.muted_foreground)
-                    .when(density != super::rows::Density::Tight, |d| {
-                        d.child(day.list.subtitle.clone())
-                    }),
-            )
-            .into_any_element();
-        let scroll = format!("day:{}", day.date);
-        let start = self.lists_painted();
-        let list = self
-            .render_list(
-                Pane::Plan,
-                &day.list,
-                Some(header),
-                &day.upcoming,
-                density,
-                cx,
-            )
-            .min_h_full();
-        self.mark_scroll(start, &scroll);
-        div()
-            .id(sid(&["day", &day.date]))
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .border_r_1()
-            .border_color(theme.border)
-            .when(day.is_today, |d| d.bg(theme.primary.opacity(0.04)))
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll(&scroll))
-            .px_1()
-            .child(list)
-            .into_any_element()
-    }
-
     // ───────────────────────────── the detail ─────────────────────────────
 
     fn render_detail(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -926,9 +794,12 @@ impl MainView {
         let checklist = self.render_list(
             Pane::Detail,
             &detail.checklist,
-            checklist_header,
-            &[],
-            super::rows::Density::Full,
+            Style {
+                header: checklist_header,
+                upcoming: &[],
+                density: Density::Full,
+                body: Body::Flow,
+            },
             cx,
         );
         self.mark_scroll(start, "detail");
@@ -1155,21 +1026,13 @@ impl MainView {
     pub(crate) fn command_button(
         &self,
         name: &str,
-        icon: Option<IconName>,
+        icon: Option<Icon>,
         label: Option<&str>,
         command: CommandId,
         tooltip: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.toggle_button(
-            name,
-            icon.map(Icon::new),
-            label,
-            command,
-            tooltip,
-            false,
-            cx,
-        )
+        self.toggle_button(name, icon, label, command, tooltip, false, cx)
     }
 
     /// A toolbar button that runs a core command, drawn pressed (`on`)
