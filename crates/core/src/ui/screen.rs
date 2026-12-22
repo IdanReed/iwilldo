@@ -2,22 +2,26 @@
 //! 0003 §Focus geometry). The view model and the commands both read a
 //! [`Screen`], so focus and `Move*` act on exactly what is shown.
 //!
-//! Columns, left to right: the sources pane (the entries, then the selected
-//! source's lists, stacked), the plan's day columns (two weeks: seven
-//! columns of two stacked days, week 1 above week 2; Today: one), and the
-//! detail's checklist. An open search or trash overlay is one column of its
-//! own. In a list, focus runs over the todo rows (or the placeholder when
-//! there are none), then upcoming occurrences, then done rows unless folded.
+//! Columns, left to right, in both directions of the split
+//! (docs/layout.md §Focus geometry): the tree; the selected source's lists
+//! (stacked in one column side by side, a column each when the split is
+//! stacked); the open stash; the plan (today: the overdue group above the
+//! day; a week: seven stacked days; 2 weeks: two such columns; a month: a
+//! column per weekday, a segment per week); the detail's checklist. An open
+//! search or trash overlay is one column of its own. In a list, focus runs
+//! over the todo rows (or the placeholder when there are none), then
+//! upcoming occurrences, then done rows unless folded.
 
 use std::collections::BTreeMap;
 
 use iwilldo_domain::query::{self, SectionItem};
 use iwilldo_domain::{Assignee, Id, LocalDate, SpaceData, Task, TaskState, UserId};
 
-use crate::event::{DropAt, Edge, PlanMode, RowRef, Source};
+use crate::event::{DropAt, Edge, PlanMode, RowRef, Source, SplitDirection};
 
 use super::host::Host;
-use super::rows::{self, Item, ListKey, Row, list_target, row_ref};
+use super::period;
+use super::rows::{self, Item, ListKey, Row, row_ref};
 use super::state::{Focus, Overlay, Pane, Prefs, prefs};
 
 /// One list as shown.
@@ -91,6 +95,8 @@ impl Entry {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DayModel {
     pub date: LocalDate,
+    /// False for the neighbouring months' days of a month's grid.
+    pub in_period: bool,
     pub list: ListModel,
 }
 
@@ -103,12 +109,29 @@ pub(crate) struct Segment {
     pub movable: usize,
 }
 
+/// Lists focus runs through with up and down; never without rows.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Column {
     pub pane: Pane,
     pub segments: Vec<Segment>,
-    /// A plan column's weekday (0 = Monday) in two-weeks mode.
-    pub weekday: Option<usize>,
+}
+
+impl Column {
+    fn is_tree(&self) -> bool {
+        self.segments.iter().any(|s| s.key == ListKey::Tree)
+    }
+
+    fn position(&self, mut index: usize) -> Option<(usize, usize)> {
+        let rows: usize = self.segments.iter().map(|s| s.rows.len()).sum();
+        index = index.min(rows.checked_sub(1)?);
+        for (seg, segment) in self.segments.iter().enumerate() {
+            if index < segment.rows.len() {
+                return Some((seg, index));
+            }
+            index -= segment.rows.len();
+        }
+        None
+    }
 }
 
 /// A position in the geometry.
@@ -130,7 +153,12 @@ pub(crate) struct Screen {
     pub source: Source,
     pub entries: Vec<Entry>,
     pub source_lists: Vec<ListModel>,
+    /// The stash column beside the selected source.
+    pub stash: Option<ListModel>,
     pub plan_mode: PlanMode,
+    /// Unfinished tasks of earlier days, above today (today mode, `None`
+    /// when there are none).
+    pub overdue: Option<ListModel>,
     pub plan_days: Vec<DayModel>,
     /// The detail pane's row and checklist.
     pub detail: Option<RowRef>,
@@ -173,6 +201,8 @@ pub(crate) fn build(h: &dyn Host) -> Screen {
         source: prefs.source.clone(),
         entries: Vec::new(),
         source_lists: Vec::new(),
+        stash: None,
+        overdue: None,
         plan_mode: prefs.plan_mode,
         plan_days: Vec::new(),
         detail: None,
@@ -194,23 +224,21 @@ pub(crate) fn build(h: &dyn Host) -> Screen {
     };
     screen.source = resolve_source(space, &screen.prefs.source);
     screen.entries = entries(space, &screen.prefs);
-    screen.source_lists = source_lists(space, today, &screen.source, &screen.prefs, &filter);
-    let from = match screen.plan_mode {
-        PlanMode::Week | PlanMode::TwoWeeks | PlanMode::Month => {
-            ui.plan_from.unwrap_or(today.monday())
-        }
-        PlanMode::Today => today,
-    };
-    let days = match screen.plan_mode {
-        PlanMode::Week => 7,
-        PlanMode::TwoWeeks => 14,
-        PlanMode::Month => 35,
-        PlanMode::Today => 1,
-    };
-    screen.plan_days = query::plan(space, from, days)
+    screen.source_lists = source_lists(space, &screen.source, &screen.prefs, &filter);
+    if screen.prefs.stash_pane && screen.source != Source::Stash {
+        screen.stash = Some(stash_model(space, &filter));
+    }
+    if screen.plan_mode == PlanMode::Today {
+        let mut list = ListModel::new(ListKey::Overdue);
+        list.todo = task_items(&query::overdue(space, today), space, &filter);
+        screen.overdue = Some(list).filter(|l| !l.todo.is_empty());
+    }
+    let shown = period::shown(screen.plan_mode, ui.period, today);
+    screen.plan_days = query::plan(space, shown.from, shown.days)
         .into_iter()
         .map(|day| DayModel {
             date: day.date,
+            in_period: shown.in_period(day.date),
             list: day_model(space, day.date, &day.list, &day.upcoming, &filter),
         })
         .collect();
@@ -373,7 +401,6 @@ pub(crate) fn upcoming_assignee(space: &SpaceData, template: Id) -> Assignee {
 
 fn source_lists(
     space: &SpaceData,
-    _today: LocalDate,
     source: &Source,
     prefs: &Prefs,
     filter: &Filter,
@@ -383,13 +410,7 @@ fn source_lists(
             .into_iter()
             .map(|s| section_model(space, s, prefs, filter))
             .collect(),
-        Source::Stash => {
-            let view = query::stash_list(space);
-            let mut list = ListModel::new(ListKey::Stash);
-            list.todo = task_items(&view.todo, space, filter);
-            list.done = task_items(&view.done, space, filter);
-            vec![list]
-        }
+        Source::Stash => vec![stash_model(space, filter)],
         Source::Project { id } => match id.parse::<Id>() {
             Ok(project) => query::project_sections(space, project)
                 .into_iter()
@@ -398,6 +419,14 @@ fn source_lists(
             Err(_) => Vec::new(),
         },
     }
+}
+
+fn stash_model(space: &SpaceData, filter: &Filter) -> ListModel {
+    let view = query::stash_list(space);
+    let mut list = ListModel::new(ListKey::Stash);
+    list.todo = task_items(&view.todo, space, filter);
+    list.done = task_items(&view.done, space, filter);
+    list
 }
 
 fn checklist_model(space: &SpaceData, parent: Id) -> Option<ListModel> {
@@ -419,60 +448,79 @@ fn segment(list: &ListModel) -> Segment {
 }
 
 fn columns(screen: &Screen, overlay: Option<&Overlay>) -> Vec<Column> {
-    match overlay {
-        Some(Overlay::Search { .. }) | Some(Overlay::Trash) => {
-            let key = match overlay {
-                Some(Overlay::Search { .. }) => ListKey::Search,
-                _ => ListKey::Trash,
-            };
-            return vec![Column {
-                pane: Pane::Overlay,
-                segments: vec![Segment {
-                    key,
-                    rows: screen.overlay_rows.clone(),
-                    movable: 0,
-                }],
-                weekday: None,
-            }];
+    let mut columns = Vec::new();
+    let mut push = |pane: Pane, segments: Vec<Segment>| {
+        if segments.iter().any(|s| !s.rows.is_empty()) {
+            columns.push(Column { pane, segments });
         }
-        Some(Overlay::Settings | Overlay::Help) => return Vec::new(),
+    };
+    let flat = |key: ListKey, rows: Vec<RowRef>| Segment {
+        key,
+        rows,
+        movable: 0,
+    };
+    match overlay {
+        Some(Overlay::Search { .. }) => {
+            push(
+                Pane::Overlay,
+                vec![flat(ListKey::Search, screen.overlay_rows.clone())],
+            );
+            return columns;
+        }
+        Some(Overlay::Trash) => {
+            push(
+                Pane::Overlay,
+                vec![flat(ListKey::Trash, screen.overlay_rows.clone())],
+            );
+            return columns;
+        }
+        Some(Overlay::Settings | Overlay::Help) => return columns,
         None => {}
     }
     let zen = screen.prefs.zen;
-    let mut columns = Vec::new();
     if screen.prefs.sources_pane && !zen {
-        let mut segments = vec![Segment {
-            key: ListKey::Tree,
-            rows: screen.entries.iter().map(Entry::row_ref).collect(),
-            movable: 0,
-        }];
-        segments.extend(screen.source_lists.iter().map(segment));
-        columns.push(Column {
-            pane: Pane::Sources,
-            segments,
-            weekday: None,
-        });
-    }
-    match screen.plan_mode {
-        PlanMode::TwoWeeks if screen.plan_days.len() == 14 => {
-            for weekday in 0..7 {
-                columns.push(Column {
-                    pane: Pane::Plan,
-                    segments: vec![
-                        segment(&screen.plan_days[weekday].list),
-                        segment(&screen.plan_days[weekday + 7].list),
-                    ],
-                    weekday: Some(weekday),
-                });
+        push(
+            Pane::Sources,
+            vec![flat(
+                ListKey::Tree,
+                screen.entries.iter().map(Entry::row_ref).collect(),
+            )],
+        );
+        match screen.prefs.split {
+            SplitDirection::SideBySide => push(
+                Pane::Sources,
+                screen.source_lists.iter().map(segment).collect(),
+            ),
+            SplitDirection::Stacked => {
+                for list in &screen.source_lists {
+                    push(Pane::Sources, vec![segment(list)]);
+                }
             }
         }
-        _ => {
-            for day in &screen.plan_days {
-                columns.push(Column {
-                    pane: Pane::Plan,
-                    segments: vec![segment(&day.list)],
-                    weekday: None,
-                });
+        if let Some(stash) = &screen.stash {
+            push(Pane::Sources, vec![segment(stash)]);
+        }
+    }
+    let days = &screen.plan_days;
+    match screen.plan_mode {
+        PlanMode::Today => push(
+            Pane::Plan,
+            screen
+                .overdue
+                .iter()
+                .chain(days.iter().map(|d| &d.list))
+                .map(segment)
+                .collect(),
+        ),
+        PlanMode::Week | PlanMode::TwoWeeks => {
+            for week in days.chunks(7) {
+                push(Pane::Plan, week.iter().map(|d| segment(&d.list)).collect());
+            }
+        }
+        PlanMode::Month => {
+            for weekday in 0..7 {
+                let column = days.iter().skip(weekday).step_by(7);
+                push(Pane::Plan, column.map(|d| segment(&d.list)).collect());
             }
         }
     }
@@ -480,11 +528,7 @@ fn columns(screen: &Screen, overlay: Option<&Overlay>) -> Vec<Column> {
         && !zen
         && let Some(list) = &screen.checklist
     {
-        columns.push(Column {
-            pane: Pane::Detail,
-            segments: vec![segment(list)],
-            weekday: None,
-        });
+        push(Pane::Detail, vec![segment(list)]);
     }
     columns
 }
@@ -525,26 +569,19 @@ impl Screen {
         })
     }
 
-    /// Where a row is, preferring `pane`.
-    pub fn find(&self, row: &RowRef, pane: Option<Pane>) -> Option<Pos> {
-        let mut first = None;
-        for (pos, r) in self.positions() {
-            if r == row {
-                if pane.is_none_or(|p| self.pane(pos) == p) {
-                    return Some(pos);
-                }
-                first.get_or_insert(pos);
-            }
-        }
-        first
+    /// Where a row is; no row is shown twice.
+    pub fn find(&self, row: &RowRef) -> Option<Pos> {
+        self.positions()
+            .find(|(_, r)| *r == row)
+            .map(|(pos, _)| pos)
     }
 
     pub fn locate(&self, focus: &Focus) -> Option<Pos> {
-        self.find(&focus.row, Some(focus.pane))
+        self.find(&focus.row)
     }
 
     pub fn contains(&self, row: &RowRef) -> bool {
-        self.find(row, None).is_some()
+        self.find(row).is_some()
     }
 
     /// Display order of every row (selections act in this order).
@@ -554,19 +591,24 @@ impl Screen {
             .unwrap_or(usize::MAX)
     }
 
-    /// Where focus lands when nothing is focused: the plan's today column,
-    /// else the plan's first column, else the first row anywhere.
+    /// Where focus enters the plan: today's list when it is shown, else the
+    /// first day.
+    fn plan_pos(&self) -> Option<Pos> {
+        let today = ListKey::Day(self.today);
+        let first = self.plan_days.first().map(|d| ListKey::Day(d.date));
+        let list = |key: ListKey| {
+            self.positions()
+                .map(|(pos, _)| pos)
+                .find(|&pos| self.pane(pos) == Pane::Plan && self.segment(pos).key == key)
+        };
+        list(today).or_else(|| list(first?))
+    }
+
+    /// Where focus lands when nothing is focused: the plan, else the first
+    /// row anywhere.
     pub fn default_pos(&self) -> Option<Pos> {
-        let today = rows::list_ref(ListKey::Day(self.today));
-        for (pos, r) in self.positions() {
-            if self.pane(pos) == Pane::Plan && r.list == today {
-                return Some(pos);
-            }
-        }
-        self.positions()
-            .find(|(pos, _)| self.pane(*pos) == Pane::Plan)
-            .or_else(|| self.positions().next())
-            .map(|(pos, _)| pos)
+        self.plan_pos()
+            .or_else(|| self.positions().next().map(|(pos, _)| pos))
     }
 
     pub fn down(&self, pos: Pos) -> Option<Pos> {
@@ -600,191 +642,194 @@ impl Screen {
             })
     }
 
-    /// The same index in the adjacent column (clamped). Plan columns keep
-    /// their week; entering the sources pane lands in its lists, not its
-    /// entries, unless it has none.
+    /// The adjacent column's row. Between plan columns the segment stays (the
+    /// weekday in 2 weeks, the week in a month); entering the plan lands on
+    /// today, entering the tree on the selected entry; anywhere else the
+    /// index stays, clamped.
     pub fn sideways(&self, pos: Pos, right: bool) -> Option<Pos> {
-        let target = if right {
+        let col = if right {
             pos.col + 1
         } else {
             pos.col.checked_sub(1)?
         };
-        let to = self.columns.get(target)?;
+        let to = self.columns.get(col)?;
         let from = &self.columns[pos.col];
-        if from.weekday.is_some() && to.weekday.is_some() {
-            let rows = to.segments[pos.seg].rows.len();
-            return (rows > 0).then(|| Pos {
-                col: target,
-                seg: pos.seg,
-                row: pos.row.min(rows - 1),
-            });
+        if to.pane == Pane::Plan {
+            if from.pane == Pane::Plan {
+                let rows = to.segments.get(pos.seg)?.rows.len();
+                return Some(Pos {
+                    col,
+                    seg: pos.seg,
+                    row: pos.row.min(rows.checked_sub(1)?),
+                });
+            }
+            // Back from the checklist: the task it belongs to.
+            let shown = self
+                .detail
+                .as_ref()
+                .filter(|_| from.pane == Pane::Detail)
+                .and_then(|row| self.find(row))
+                .filter(|p| p.col == col);
+            return shown.or_else(|| self.plan_pos());
         }
-        let index = self.flat_index(pos);
-        let candidates: Vec<(usize, usize)> = flat(to, false);
-        let candidates = if candidates.is_empty() {
-            flat(to, true)
+        if to.is_tree()
+            && let Some(row) = self
+                .entries
+                .iter()
+                .position(|e| e.source.as_ref() == Some(&self.source))
+        {
+            return Some(Pos { col, seg: 0, row });
+        }
+        let index = if from.pane == Pane::Plan {
+            pos.row
         } else {
-            candidates
+            from.segments[..pos.seg]
+                .iter()
+                .map(|s| s.rows.len())
+                .sum::<usize>()
+                + pos.row
         };
-        let &(seg, row) = candidates.get(index.min(candidates.len().checked_sub(1)?))?;
-        Some(Pos {
-            col: target,
-            seg,
-            row,
-        })
+        let (seg, row) = to.position(index)?;
+        Some(Pos { col, seg, row })
     }
 
-    /// A row's index among its column's list rows (entries: among entries).
-    fn flat_index(&self, pos: Pos) -> usize {
-        let column = &self.columns[pos.col];
-        if column.segments[pos.seg].key == ListKey::Tree {
-            return pos.row;
-        }
-        column.segments[..pos.seg]
-            .iter()
-            .filter(|s| s.key != ListKey::Tree)
-            .map(|s| s.rows.len())
-            .sum::<usize>()
-            + pos.row
-    }
-
-    /// The drop a `Move*` makes for the rows `moving`, the focused one at
-    /// `pos` (ADR 0003 §Focus geometry); `None` where nothing can move.
-    pub fn move_drop(
-        &self,
-        pos: Pos,
-        moving: &[RowRef],
-        dir: Dir,
-        space: &SpaceData,
-    ) -> Option<DropAt> {
+    /// What a `Move*` does to the rows `moving`, the focused one at `pos`
+    /// (docs/layout.md §Moving); `None` where nothing moves.
+    pub fn move_to(&self, pos: Pos, moving: &[RowRef], dir: Dir) -> Option<MoveTo> {
         let segment = self.segment(pos);
         if pos.row >= segment.movable {
             return None;
         }
-        let column = &self.columns[pos.col];
-        let droppable = |s: &Segment| list_target(space, s.key).is_some();
+        // Overdue rows only move on, into today: reordering them would
+        // reschedule them to each other's past days.
+        if segment.key != ListKey::Overdue
+            && let Some(row) = neighbour(segment, pos.row, moving, dir)
+        {
+            return Some(MoveTo::Drop(DropAt::Row {
+                row: row.clone(),
+                edge: if dir == Dir::Down {
+                    Edge::Bottom
+                } else {
+                    Edge::Top
+                },
+            }));
+        }
+        match segment.key {
+            ListKey::Section(_) => match dir {
+                Dir::Down => self.section_beside(segment.key, 1).map(into_top),
+                Dir::Up => self.section_beside(segment.key, -1).map(into_end),
+                Dir::Right => self.schedule_day().map(into_end),
+                Dir::Left => None,
+            },
+            ListKey::Stash if dir == Dir::Right => self.schedule_day().map(into_end),
+            ListKey::Overdue => match dir {
+                Dir::Down => self
+                    .day(self.today)
+                    .map(|_| into_top(ListKey::Day(self.today))),
+                Dir::Left => Some(MoveTo::Unschedule),
+                Dir::Up | Dir::Right => None,
+            },
+            ListKey::Day(date) => self.move_from_day(date, pos.row, dir),
+            _ => None,
+        }
+    }
+
+    fn move_from_day(&self, date: LocalDate, row: usize, dir: Dir) -> Option<MoveTo> {
+        // Days on: past a list's end, and sideways.
+        let (along, across) = match self.plan_mode {
+            PlanMode::Today => {
+                return (dir == Dir::Left).then_some(MoveTo::Unschedule);
+            }
+            PlanMode::Week | PlanMode::TwoWeeks => (1, 7),
+            PlanMode::Month => (7, 1),
+        };
+        let beside = |days: i32| self.day(date.add_days(days));
         match dir {
-            Dir::Down | Dir::Up => {
-                let down = dir == Dir::Down;
-                let movable = &segment.rows[..segment.movable];
-                let next = if down {
-                    // past the last moving row of this list
-                    let last = movable
-                        .iter()
-                        .rposition(|r| moving.contains(r))
-                        .unwrap_or(pos.row);
-                    movable[last + 1..].iter().find(|r| !moving.contains(r))
-                } else {
-                    let first = movable
-                        .iter()
-                        .position(|r| moving.contains(r))
-                        .unwrap_or(pos.row);
-                    movable[..first].iter().rev().find(|r| !moving.contains(r))
-                };
-                if let Some(row) = next {
-                    return Some(DropAt::Row {
-                        row: row.clone(),
-                        edge: if down { Edge::Bottom } else { Edge::Top },
-                    });
-                }
-                if matches!(segment.key, ListKey::Checklist(_)) {
-                    return None;
-                }
-                let others: Vec<usize> = if down {
-                    (pos.seg + 1..column.segments.len()).collect()
-                } else {
-                    (0..pos.seg).rev().collect()
-                };
-                others
-                    .into_iter()
-                    .map(|s| &column.segments[s])
-                    .find(|s| droppable(s))
-                    .map(|s| DropAt::List {
-                        list: rows::list_ref(s.key),
-                        edge: if down { Edge::Top } else { Edge::Bottom },
-                    })
-            }
-            Dir::Left | Dir::Right => {
-                if matches!(segment.key, ListKey::Checklist(_)) {
-                    return None;
-                }
-                let right = dir == Dir::Right;
-                // Plan columns: the next day, wrapping between the weeks.
-                if let Some(weekday) = column.weekday {
-                    let (target_day, seg) = match (right, weekday, pos.seg) {
-                        (true, 6, 0) => (Some(0), 1),
-                        (false, 0, 1) => (Some(6), 0),
-                        (true, d, s) if d < 6 => (Some(d + 1), s),
-                        (false, d, s) if d > 0 => (Some(d - 1), s),
-                        _ => (None, pos.seg),
-                    };
-                    if let Some(day) = target_day {
-                        let col = self.columns.iter().position(|c| c.weekday == Some(day))?;
-                        return Some(drop_at_index(&self.columns[col].segments[seg], pos.row));
-                    }
-                }
-                let target = if right {
-                    pos.col + 1
-                } else {
-                    pos.col.checked_sub(1)?
-                };
-                let to = self.columns.get(target)?;
-                if to.weekday.is_some() && column.weekday.is_some() {
-                    return Some(drop_at_index(&to.segments[pos.seg], pos.row));
-                }
-                let index = column.segments[..pos.seg]
-                    .iter()
-                    .filter(|s| droppable(s))
-                    .map(|s| s.movable)
-                    .sum::<usize>()
-                    + pos.row;
-                let mut skipped = 0;
-                let targets: Vec<&Segment> = to.segments.iter().filter(|s| droppable(s)).collect();
-                for (i, s) in targets.iter().enumerate() {
-                    if index - skipped < s.movable {
-                        return Some(DropAt::Row {
-                            row: s.rows[index - skipped].clone(),
-                            edge: Edge::Top,
-                        });
-                    }
-                    skipped += s.movable;
-                    if i + 1 == targets.len() {
-                        return Some(DropAt::List {
-                            list: rows::list_ref(s.key),
-                            edge: Edge::Bottom,
-                        });
-                    }
-                }
-                None
-            }
+            Dir::Down => beside(along).map(|l| into_top(l.key)),
+            Dir::Up => beside(-along).map(|l| into_end(l.key)),
+            Dir::Right => beside(across).map(|l| at_index(l, row)),
+            Dir::Left => Some(beside(-across).map_or(MoveTo::Unschedule, |l| at_index(l, row))),
         }
+    }
+
+    /// A shown day's list.
+    fn day(&self, date: LocalDate) -> Option<&ListModel> {
+        self.plan_days
+            .iter()
+            .find(|d| d.date == date)
+            .map(|d| &d.list)
+    }
+
+    /// Where the left side schedules to: today when it is shown, else the
+    /// first shown day.
+    fn schedule_day(&self) -> Option<ListKey> {
+        self.day(self.today)
+            .or_else(|| self.plan_days.first().map(|d| &d.list))
+            .map(|l| l.key)
+    }
+
+    /// The section after (`1`) or before (`-1`) one of the selected source.
+    fn section_beside(&self, key: ListKey, by: isize) -> Option<ListKey> {
+        let at = self.source_lists.iter().position(|l| l.key == key)?;
+        self.source_lists
+            .get(at.checked_add_signed(by)?)
+            .map(|l| l.key)
     }
 }
 
-/// The row at `index` with edge `Top`, or the list's end.
-fn drop_at_index(segment: &Segment, index: usize) -> DropAt {
-    if index < segment.movable {
-        DropAt::Row {
-            row: segment.rows[index].clone(),
+/// What a `Move*` makes.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum MoveTo {
+    Drop(DropAt),
+    /// Off the plan's edge.
+    Unschedule,
+}
+
+/// The todo row the moving ones trade places with, up or down in their list.
+fn neighbour<'a>(
+    segment: &'a Segment,
+    row: usize,
+    moving: &[RowRef],
+    dir: Dir,
+) -> Option<&'a RowRef> {
+    let rows = &segment.rows[..segment.movable];
+    let stays = |r: &&RowRef| !moving.contains(r);
+    match dir {
+        Dir::Down => {
+            let last = rows.iter().rposition(|r| moving.contains(r)).unwrap_or(row);
+            rows[last + 1..].iter().find(stays)
+        }
+        Dir::Up => {
+            let first = rows.iter().position(|r| moving.contains(r)).unwrap_or(row);
+            rows[..first].iter().rev().find(stays)
+        }
+        Dir::Left | Dir::Right => None,
+    }
+}
+
+fn into_top(list: ListKey) -> MoveTo {
+    MoveTo::Drop(DropAt::List {
+        list: rows::list_ref(list),
+        edge: Edge::Top,
+    })
+}
+
+fn into_end(list: ListKey) -> MoveTo {
+    MoveTo::Drop(DropAt::List {
+        list: rows::list_ref(list),
+        edge: Edge::Bottom,
+    })
+}
+
+/// The todo row at `index` moves down for it; past the last, the list's end.
+fn at_index(list: &ListModel, index: usize) -> MoveTo {
+    match list.todo.get(index) {
+        Some(&item) => MoveTo::Drop(DropAt::Row {
+            row: row_ref(list.key, item),
             edge: Edge::Top,
-        }
-    } else {
-        DropAt::List {
-            list: rows::list_ref(segment.key),
-            edge: Edge::Bottom,
-        }
+        }),
+        None => into_end(list.key),
     }
-}
-
-/// `(segment, row)` of a column's list rows (or its entries).
-fn flat(column: &Column, tree: bool) -> Vec<(usize, usize)> {
-    column
-        .segments
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| (s.key == ListKey::Tree) == tree)
-        .flat_map(|(seg, s)| (0..s.rows.len()).map(move |row| (seg, row)))
-        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -796,11 +841,10 @@ pub(crate) enum Dir {
 }
 
 /// Per project: live todo tasks and overdue ones (the Yours/All filter
-/// applied), in one pass; plus Today's and the stash's counts.
+/// applied), in one pass; plus the space's overdue and stash counts.
 #[derive(Default)]
 pub(crate) struct Counts {
     pub projects: BTreeMap<Id, (usize, usize)>,
-    pub today: usize,
     pub overdue: usize,
     pub stash: usize,
 }
@@ -813,9 +857,6 @@ pub(crate) fn counts(space: &SpaceData, today: LocalDate, filter: &Filter) -> Co
             continue;
         }
         let day = task.day.as_ref().map(|d| d.date);
-        if day == Some(today) {
-            counts.today += 1;
-        }
         let overdue = day.is_some_and(|d| d < today);
         if overdue {
             counts.overdue += 1;

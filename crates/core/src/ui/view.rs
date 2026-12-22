@@ -10,7 +10,7 @@ use iwilldo_domain::query::{self, TreeKind};
 use iwilldo_domain::recurrence::rule_text;
 use iwilldo_domain::{Assignee, Creator, Id, LocalDate, SpaceData, TaskState};
 
-use crate::event::{CommandId, ListRef, PlanMode, RowRef, SplitDirection};
+use crate::event::{CommandId, ListRef, PlanMode, RowRef};
 use crate::view_model::{
     ActionVm, ChipVm, ChoiceVm, DateChoiceVm, DayVm, DetailVm, DialogVm, EditKind, EditingVm,
     HelpGroupVm, LayoutVm, ListVm, NatureVm, OverlayVm, PlanVm, RowKind, RowVm, SelectionVm,
@@ -42,8 +42,8 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
     let space_vm = h.space_vm();
     let layout = LayoutVm {
         sources_visible: prefs.sources_pane && !zen && !screen.capture_only,
-        split: SplitDirection::SideBySide,
-        plan_share: 30,
+        split: prefs.split,
+        plan_share: prefs.plan_share,
         detail_visible: prefs.detail_pane && !zen && !screen.capture_only,
         zen,
         mobile_tab: prefs.mobile_tab,
@@ -124,9 +124,10 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
     vm.sources.lists = screen
         .source_lists
         .iter()
-        .map(|l| list_vm(&c, l, Pane::Sources, true))
+        .map(|l| list_vm(&c, l, Pane::Sources))
         .collect();
-    vm.plan = plan_vm(&c);
+    vm.sources.stash = screen.stash.as_ref().map(|l| list_vm(&c, l, Pane::Sources));
+    vm.plan = plan_vm(&c, &counts);
     if vm.layout.detail_visible {
         vm.detail = detail_vm(h, &c);
     }
@@ -308,8 +309,7 @@ fn todo_tasks(list: &ListModel) -> usize {
         .count()
 }
 
-/// `in_sources`: the Today source titles its day list "Today".
-fn list_vm(c: &Ctx, list: &ListModel, pane: Pane, in_sources: bool) -> ListVm {
+fn list_vm(c: &Ctx, list: &ListModel, pane: Pane) -> ListVm {
     let space = c.space;
     let (title, subtitle) = match list.key {
         ListKey::Section(id) => {
@@ -323,7 +323,6 @@ fn list_vm(c: &Ctx, list: &ListModel, pane: Pane, in_sources: bool) -> ListVm {
             };
             (title, format::left(todo_tasks(list)))
         }
-        ListKey::Day(date) if in_sources => ("Today".to_owned(), format::day_month(date)),
         ListKey::Day(date) => {
             let title = if date == c.today {
                 "Today".to_owned()
@@ -447,7 +446,7 @@ fn entry_vm(c: &Ctx, entry: &Entry, counts: &Counts) -> SourceEntryVm {
     }
 }
 
-fn plan_vm(c: &Ctx) -> PlanVm {
+fn plan_vm(c: &Ctx, counts: &Counts) -> PlanVm {
     let screen = c.screen;
     let title = match (
         screen.plan_mode,
@@ -455,14 +454,20 @@ fn plan_vm(c: &Ctx) -> PlanVm {
         screen.plan_days.last(),
     ) {
         (PlanMode::Today, Some(day), _) => format!("Today, {}", format::day_month(day.date)),
+        (PlanMode::Month, _, _) => screen
+            .plan_days
+            .iter()
+            .find(|d| d.in_period)
+            .map(|d| format::month_title(d.date))
+            .unwrap_or_default(),
         (_, Some(first), Some(last)) => format::range_title(first.date, last.date),
         _ => String::new(),
     };
     PlanVm {
         mode: screen.plan_mode,
         title,
-        overdue: None,
-        overdue_label: String::new(),
+        overdue: screen.overdue.as_ref().map(|l| list_vm(c, l, Pane::Plan)),
+        overdue_label: format::overdue(counts.overdue),
         days: screen
             .plan_days
             .iter()
@@ -472,8 +477,8 @@ fn plan_vm(c: &Ctx) -> PlanVm {
                 long_label: format::long_label(day.date),
                 is_today: day.date == c.today,
                 is_past: day.date < c.today,
-                in_period: true,
-                list: list_vm(c, &day.list, Pane::Plan, false),
+                in_period: day.in_period,
+                list: list_vm(c, &day.list, Pane::Plan),
                 upcoming: day
                     .list
                     .upcoming
@@ -524,7 +529,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
         .screen
         .checklist
         .as_ref()
-        .map(|l| list_vm(c, l, Pane::Detail, false));
+        .map(|l| list_vm(c, l, Pane::Detail));
     let empty_checklist = |parent: Id| ListVm {
         list: ListRef::Checklist {
             parent: parent.to_string(),

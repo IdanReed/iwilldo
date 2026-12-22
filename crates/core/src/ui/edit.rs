@@ -632,7 +632,7 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                     list: at.list.clone(),
                     item: rows::item_ref(Item::Task(id)),
                 };
-                focus_new(h, row.clone(), pane);
+                focus_new(h, row.clone());
                 if next {
                     let after = Position::After(id);
                     let at = NewTaskAt {
@@ -709,7 +709,7 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
             h.ui_mut().editing = None;
             if let Some(id) = created {
                 let row = row_ref(ListKey::Checklist(parent.id()), Item::Checklist(id));
-                focus_new(h, row.clone(), Pane::Detail);
+                focus_new(h, row.clone());
                 if next {
                     open(
                         h,
@@ -764,7 +764,7 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                     h.ui_mut().editing = None;
                     if let Some(id) = created {
                         let row = row_ref(ListKey::Section(id), Item::Placeholder);
-                        focus_new(h, row, Pane::Sources);
+                        focus_new(h, row);
                     }
                     cmd
                 }
@@ -803,7 +803,7 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                         } else {
                             Item::Project(id)
                         };
-                        focus_new(h, row_ref(ListKey::Tree, item), Pane::Sources);
+                        focus_new(h, row_ref(ListKey::Tree, item));
                         if !folder {
                             commands::select_source(h, Source::Project { id: id.to_string() });
                         }
@@ -828,9 +828,9 @@ fn finish(h: &mut dyn Host, result: Option<(Option<()>, Cmd)>) -> Cmd {
 }
 
 /// Focuses a new row where it shows (else leaves the focus).
-fn focus_new(h: &mut dyn Host, row: RowRef, pane: Pane) {
+fn focus_new(h: &mut dyn Host, row: RowRef) {
     let screen = screen::build(h);
-    if let Some(pos) = screen.find(&row, Some(pane)) {
+    if let Some(pos) = screen.find(&row) {
         h.ui_mut().selection.clear();
         set_focus(h, Some(screen.focus_at(pos)));
     }

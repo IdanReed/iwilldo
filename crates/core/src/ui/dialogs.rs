@@ -15,7 +15,7 @@ use crate::event::{
     CommandId, DialogEvent, DropAt, Edge, ProjectForm, RowRef, RuleEnd, RuleFreq, RuleSpec, Source,
 };
 
-use super::commands::{self, Chain, select_source, set_focus, task_ids, template_ids};
+use super::commands::{self, Chain, Follow, select_source, set_focus, task_ids, template_ids};
 use super::edit;
 use super::format;
 use super::host::{Host, commit_with};
@@ -112,7 +112,7 @@ pub(crate) fn choices(h: &dyn Host, dialog: &Dialog) -> Vec<Choice> {
     match dialog {
         Dialog::Projects { rows, filter, .. } => project_choices(space, rows, filter),
         Dialog::TreeParent { node, filter, .. } => tree_parent_choices(space, *node, filter),
-        Dialog::Actions { rows, .. } => menu(h, space, rows),
+        Dialog::Actions { rows, .. } => menu(space, rows),
         Dialog::Assignee { rows, .. } => assignee_choices(h, space, rows),
         Dialog::Sheet { row, .. } => sheet_choices(space, h.today(), row),
         _ => Vec::new(),
@@ -335,7 +335,7 @@ fn sheet_choices(space: &SpaceData, today: LocalDate, row: &RowRef) -> Vec<Choic
 /// The action menu: the fork's list for tasks and templates, plus what a
 /// row of another kind offers (tree nodes, checklist items, the trash,
 /// sections in a project).
-fn menu(_h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
+fn menu(space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
     use CommandId::*;
     let parsed: Vec<Row> = rows.iter().filter_map(rows::parse).collect();
     let bulk = rows.len() > 1;
@@ -789,7 +789,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
                         list: rows::list_ref(ListKey::Day(date)),
                         edge: Edge::Bottom,
                     };
-                    commands::drop_rows(h, &before, &rows, &at, None, None)
+                    commands::drop_rows(h, &before, &rows, &at, Follow::Moved, None)
                 }
                 _ => commands::schedule_on(h, &rows, date),
             }
@@ -875,7 +875,7 @@ fn act(h: &mut dyn Host, dialog: &Dialog, action: Action) -> Cmd {
         }
         Action::Drop(at) => {
             let before = screen::build(h);
-            commands::drop_rows(h, &before, &rows, &at, None, None)
+            commands::drop_rows(h, &before, &rows, &at, Follow::Moved, None)
         }
         Action::SheetPickDate => {
             h.ui_mut().dialog = Some(Dialog::Date {

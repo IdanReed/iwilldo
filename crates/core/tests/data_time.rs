@@ -10,7 +10,7 @@
 use iwilldo_core::Event;
 use iwilldo_core::data::{self, testing::*};
 use iwilldo_core::effects::{TimeResult, WidgetsOperation};
-use iwilldo_core::event::AppEvent;
+use iwilldo_core::event::{AppEvent, NavEvent, PlanMode};
 use iwilldo_domain::{Id, LocalDate, ops};
 
 const MINUTE: i64 = 60_000;
@@ -229,6 +229,9 @@ fn week_around(zone: Zone, first: LocalDate, foreground: bool) {
     if !foreground {
         device.send(Event::App(AppEvent::Background));
     }
+    device.send(Event::Nav(NavEvent::SetPlanMode {
+        mode: PlanMode::TwoWeeks,
+    }));
     let daily = device.template("Water the plants", "FREQ=DAILY");
     let sundays = device.template("Call home", "FREQ=WEEKLY;BYDAY=SU");
     for offset in 0..7 {
@@ -298,25 +301,19 @@ fn london_fall_week_on_the_screen() {
 /// once the day changes.
 #[test]
 fn midnight_moves_todays_unfinished_task_into_the_overdue_group() {
-    use iwilldo_core::event::ListRef;
-    use iwilldo_core::event::{NavEvent, Source};
     let day = date(2027, 3, 13);
     let mut device = Device::at(chicago, local(chicago, 2027, 3, 13, 23, 0));
     device.send(Event::App(AppEvent::Background));
     device.send(Event::Capture {
         text: "Finish the report @today".into(),
     });
-    device.send(Event::Nav(NavEvent::SelectSource {
-        source: Source::Today,
-    }));
     let overdue = |device: &Device| -> Vec<String> {
         device
             .shell
             .view()
-            .sources
-            .lists
+            .plan
+            .overdue
             .iter()
-            .filter(|l| l.list == ListRef::Overdue)
             .flat_map(|l| l.rows.iter().map(|r| r.title.clone()))
             .collect()
     };

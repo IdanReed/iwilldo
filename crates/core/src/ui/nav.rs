@@ -1,14 +1,17 @@
-//! Navigation events: sources, plan mode and week, overlays, the detail
+//! Navigation events: sources, plan mode and period, the split, overlays, the detail
 //! pane, system back, mobile select mode and tabs.
 
 use crate::Cmd;
 use crate::event::NavEvent;
 
-use super::commands::{close_overlay, open_overlay, select_source, set_focus};
+use super::commands::{change_plan_mode, close_overlay, open_overlay, select_source, set_focus};
 use super::edit;
 use super::host::Host;
+use super::period;
 use super::screen;
-use super::state::{Focus, Overlay, Pane, keys, prefs, set_flag, set_mobile_tab, set_plan_mode};
+use super::state::{
+    Focus, Overlay, Pane, keys, prefs, set_flag, set_mobile_tab, set_plan_share, set_split,
+};
 
 /// Search results shown (one more is fetched to know there are more).
 pub(crate) const SEARCH_LIMIT: usize = 100;
@@ -33,12 +36,13 @@ pub(crate) fn handle(h: &mut dyn Host, event: NavEvent) -> Cmd {
             };
             select_source(h, source);
         }
-        NavEvent::SetPlanMode { mode } => set_plan_mode(h, mode),
-        NavEvent::SetPlanShare { .. } => {}
+        NavEvent::SetPlanMode { mode } => change_plan_mode(h, mode),
+        NavEvent::SetSplit { split } => set_split(h, split),
+        NavEvent::SetPlanShare { percent } => set_plan_share(h, Some(percent)),
         NavEvent::ShowWeek { date } => {
             if let Ok(date) = date.parse::<iwilldo_domain::LocalDate>() {
-                let monday = date.monday();
-                h.ui_mut().plan_from = (monday != h.today().monday()).then_some(monday);
+                let period = period::holding(prefs(h).plan_mode, date, h.today());
+                h.ui_mut().period = period;
             }
         }
         NavEvent::OpenSearch => open_search(h),
@@ -50,9 +54,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: NavEvent) -> Cmd {
         }
         NavEvent::OpenDetail { row } => {
             let screen = screen::build(h);
-            let pane = screen
-                .find(&row, None)
-                .map_or(Pane::Plan, |p| screen.pane(p));
+            let pane = screen.find(&row).map_or(Pane::Plan, |p| screen.pane(p));
             set_focus(
                 h,
                 Some(Focus {
