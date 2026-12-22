@@ -408,12 +408,12 @@ The bare `v<version>` tags are the server's, so the Android tags carry the prefi
 
 To release: bump both `versionName` and `versionCode` (Android refuses an update with a lower `versionCode`), merge, wait for T2 and T3, then tag and push **[APPROVAL]**.
 
-**Not ready yet** (see [Known gaps](#known-gaps)): IWillDo has no `android-release` app and no release signing in Gradle. Idid has both (its `nix/android.nix` `android-release`, and `app/build.gradle.kts`'s `checkReleaseSigning`). Until they are ported, the job stops at "Release build is available" with an error, before it touches the secrets.
+`nix run .#android-release` (D2) builds and checks the signed APK; see `docs/android.md` "Releases". CI sets `IWILLDO_RELEASE_REQUIRE_PIN=1`, so it builds nothing until the certificate fingerprint is committed as `releaseCertSha256` in `nix/android.nix` **[CONFIRM]**.
 
 **The key** [CONFIRM]:
 - Either a new keystore for IWillDo (`keytool -genkeypair -keystore iwilldo-release.jks -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 11000 -alias iwilldo`), or Idid's (`~/.config/habits-clone/release.jks`, alias `tandem`). One key per app limits the damage of a leak.
 - Either way, the keystore is uploaded as an environment secret **[APPROVAL]** (GitHub → Settings → Environments → `android-release`, with a deployment tag rule `android-v*`). That puts a copy of the key on GitHub. Idid's precedent is the other way: it signs locally and attaches the APK by hand.
-- Back the keystore up outside this machine. If it is lost, users must uninstall to update. Pin its certificate's SHA-256 in `android-release`, as Idid does, and in `docs/install.md`.
+- Back the keystore up outside this machine. If it is lost, users must uninstall to update. Pin its certificate's SHA-256 as `releaseCertSha256` in `nix/android.nix` (and the colon form in `docs/install.md`).
 
 ## First-login safety
 
@@ -466,7 +466,6 @@ All checks ran locally, without BBS, Authentik, Komodo or any live host (scripts
 
 ## Known gaps
 
-- **Android release build** (not D1's paths): `nix/android.nix` needs an `android-release` app and `shells/android/app/build.gradle.kts` release signing from `IWILLDO_RELEASE_PROPERTIES`, both ported from Idid with the certificate pinned. Until then the `android-apk` job stops early.
 - **CI build cost**: `nix/rust.nix` builds every workspace dependency (gpui's included) for the server image, on a GitHub runner with no binary cache. A server-only dependency build in `nix/server.nix`, or a cache, would cut it.
 - **F3** (the security fixes) is not merged: no server-side timeouts, rate limits or 0600 files yet. The drafts cover what they can in the meantime: Caddy's body limits and buffering, a loopback-only publish, the 0700 data dir and a memory limit. Uncomment the F3 lines in compose when it lands.
 - **`hm-module.nix`** is C1's and not merged yet; `docs/install.md` describes it from C1's brief.
