@@ -110,8 +110,6 @@ pub enum Act {
     Send(SettingsEvent),
     /// Ask for text first (with this starting text).
     Prompt(Prompt, String),
-    /// Put this on the clipboard (the new token).
-    Copy(String),
 }
 
 /// One line of the screen.
@@ -348,7 +346,7 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
                 Tone::Plain,
             )]));
             out.push(Item::text(vec![seg(token.clone(), Tone::Bold)]));
-            out.push(Item::button("Copy it", Act::Copy(token.clone())));
+            out.push(Item::button("Copy it", Act::Send(S::CopyToken)));
             out.push(Item::button("Done (hide it)", Act::Send(S::DismissToken)));
         }
         for token in &settings.tokens {

@@ -275,15 +275,15 @@ pub struct ProjectFormState {
     pub color: usize,
     pub custom: LineEditor,
     pub colors: Vec<String>,
-    /// The default assignee the form came with (a user id, or empty).
-    original_assignee: String,
-    /// Keep the original default assignee (else none).
-    pub keep_assignee: bool,
+    /// The members' user ids (`ChoiceVm::id`), in the dialog's order.
+    members: Vec<String>,
+    /// 0: nobody (a shared project); i: `members[i - 1]`.
+    pub assignee: usize,
     pub field: ProjectField,
 }
 
 impl ProjectFormState {
-    pub fn new(form: &ProjectForm, colors: &[String]) -> ProjectFormState {
+    pub fn new(form: &ProjectForm, colors: &[String], members: &[ChoiceVm]) -> ProjectFormState {
         let color = form.color.trim();
         let (index, custom) = match colors.iter().position(|c| c == color) {
             Some(i) => (i + 1, String::new()),
@@ -296,8 +296,11 @@ impl ProjectFormState {
             color: index,
             custom: LineEditor::new(&custom),
             colors: colors.to_vec(),
-            original_assignee: form.default_assignee.clone(),
-            keep_assignee: !form.default_assignee.is_empty(),
+            members: members.iter().map(|m| m.id.clone()).collect(),
+            assignee: members
+                .iter()
+                .position(|m| !m.id.is_empty() && m.id == form.default_assignee)
+                .map_or(0, |i| i + 1),
             field: ProjectField::Title,
         }
     }
@@ -320,13 +323,9 @@ impl ProjectFormState {
         }
     }
 
-    /// The member shown as the default assignee (the one the form came
-    /// with), if it is kept.
+    /// The member picked as the default assignee, if any.
     pub fn assignee<'a>(&self, members: &'a [ChoiceVm]) -> Option<&'a ChoiceVm> {
-        if !self.keep_assignee {
-            return None;
-        }
-        members.iter().find(|m| m.checked)
+        self.assignee.checked_sub(1).and_then(|i| members.get(i))
     }
 
     pub fn form(&self) -> ProjectForm {
@@ -334,11 +333,12 @@ impl ProjectFormState {
             title: self.title.text().to_owned(),
             icon: self.icon.text().trim().to_owned(),
             color: self.color_value(),
-            default_assignee: if self.keep_assignee {
-                self.original_assignee.clone()
-            } else {
-                String::new()
-            },
+            default_assignee: self
+                .assignee
+                .checked_sub(1)
+                .and_then(|i| self.members.get(i))
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -383,10 +383,11 @@ impl ProjectFormState {
                 FormKey::Changed
             }
             ProjectField::Assignee
-                if (dir != 0 || key.code == KeyCode::Char(' '))
-                    && !self.original_assignee.is_empty() =>
+                if (dir != 0 || key.code == KeyCode::Char(' ')) && !self.members.is_empty() =>
             {
-                self.keep_assignee = !self.keep_assignee;
+                let n = self.members.len() as i64 + 1;
+                let dir = if dir == 0 { 1 } else { dir };
+                self.assignee = (self.assignee as i64 + dir).rem_euclid(n) as usize;
                 FormKey::Changed
             }
             _ => FormKey::Ignored,
@@ -489,8 +490,20 @@ mod tests {
     }
 
     #[test]
-    fn the_project_form_edits_title_icon_colour_and_keeps_or_clears_the_assignee() {
+    fn the_project_form_edits_title_icon_colour_and_the_default_assignee() {
         let colors: Vec<String> = ["red", "green"].map(String::from).to_vec();
+        let member = |id: &str, label: &str| ChoiceVm {
+            label: label.into(),
+            detail: String::new(),
+            icon: String::new(),
+            color: None,
+            enabled: true,
+            checked: false,
+            id: id.into(),
+            command: None,
+            hint: String::new(),
+        };
+        let members = [member("user-1", "Idan"), member("user-2", "Noa")];
         let mut form = ProjectFormState::new(
             &ProjectForm {
                 title: "Home".into(),
@@ -499,6 +512,11 @@ mod tests {
                 default_assignee: "user-1".into(),
             },
             &colors,
+            &members,
+        );
+        assert_eq!(
+            form.assignee(&members).map(|m| m.label.as_str()),
+            Some("Idan")
         );
         assert_eq!(form.color, 2);
         for c in " stuff".chars() {
@@ -518,6 +536,9 @@ mod tests {
         }
         form.handle(&key(KeyCode::Down));
         assert_eq!(form.field, ProjectField::Assignee);
+        // Idan → Noa → nobody → Idan.
+        form.handle(&key(KeyCode::Right));
+        assert_eq!(form.form().default_assignee, "user-2");
         form.handle(&key(KeyCode::Right));
         assert_eq!(
             form.form(),
@@ -528,8 +549,12 @@ mod tests {
                 default_assignee: String::new(),
             }
         );
-        form.handle(&key(KeyCode::Left));
+        assert_eq!(form.assignee(&members), None);
+        form.handle(&key(KeyCode::Char(' ')));
         assert_eq!(form.form().default_assignee, "user-1");
+        form.handle(&key(KeyCode::Left));
+        form.handle(&key(KeyCode::Left));
+        assert_eq!(form.form().default_assignee, "user-2");
         // Back to a preset, then none.
         form.handle(&key(KeyCode::Up));
         form.handle(&key(KeyCode::Up));

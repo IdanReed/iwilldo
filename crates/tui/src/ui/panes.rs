@@ -391,19 +391,13 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     if let Some(rule) = &d.recurrence {
         fact(&mut facts, Span::raw(format!("↻ {rule}")));
     }
-    match p.nature(d.nature) {
-        Some(c) => fact(
-            &mut facts,
-            Span::styled(
-                if d.nature == iwilldo_core::view_model::NatureVm::Red {
-                    "must do"
-                } else {
-                    "nice to do"
-                },
-                Style::new().fg(c),
-            ),
-        ),
-        None => {}
+    if let Some(c) = p.nature(d.nature) {
+        let label = if d.nature == iwilldo_core::view_model::NatureVm::Red {
+            "must do"
+        } else {
+            "nice to do"
+        };
+        fact(&mut facts, Span::styled(label, Style::new().fg(c)));
     }
     if let Some(a) = &d.assignee {
         fact(&mut facts, Span::styled(format!("@{}", a.label), p.chip(a)));

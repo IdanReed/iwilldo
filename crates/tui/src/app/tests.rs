@@ -30,7 +30,6 @@ fn sent(actions: &[Action]) -> Vec<String> {
             Action::Send(e) => format!("{e:?}"),
             Action::Quit => "Quit".into(),
             Action::ExternalEdit { text } => format!("ExternalEdit({text:?})"),
-            Action::Copy(text) => format!("Copy({text:?})"),
         })
         .collect()
 }

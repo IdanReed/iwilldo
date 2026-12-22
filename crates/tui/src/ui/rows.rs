@@ -169,6 +169,7 @@ pub fn restyle(line: Line<'static>, f: impl Fn(Style) -> Style) -> Line<'static>
 }
 
 /// What a list draws: its lines, and which one is focused (for scrolling).
+#[derive(Default)]
 pub struct Drawn {
     pub lines: Vec<Line<'static>>,
     pub focus: Option<usize>,
@@ -176,10 +177,7 @@ pub struct Drawn {
 
 impl Drawn {
     pub fn new() -> Drawn {
-        Drawn {
-            lines: Vec::new(),
-            focus: None,
-        }
+        Drawn::default()
     }
 
     pub fn push(&mut self, line: Line<'static>, focused: bool) {

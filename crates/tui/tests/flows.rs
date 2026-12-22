@@ -236,9 +236,21 @@ fn moves_by_keys() {
     assert!(t.screen(120, 30).contains(&quick[1].label));
     t.keys("2");
     assert_eq!(day_of(&t, "Bravo"), Some(quick[1].date.clone()));
-    // …or a date typed in (Tab, YYYY-MM-DD, Enter).
+    // …or a date typed in (Tab, YYYY-MM-DD, Enter). One the core can't
+    // read keeps the picker open with its message, and the typed text.
     t.focus_by("j", "Charlie");
     t.keys("s tab");
+    t.type_text("2026-13-01");
+    t.keys("enter");
+    let Some(DialogVm::Date {
+        error: Some(error), ..
+    }) = t.vm().dialog.clone()
+    else {
+        panic!("{:?}", t.vm().dialog);
+    };
+    assert!(t.screen(120, 30).contains(&error), "{error}");
+    assert_eq!(t.app.input.as_ref().unwrap().text(), "2026-13-01");
+    t.keys("ctrl-u");
     let target = t.vm().plan.days[13].date.clone();
     t.type_text(&target);
     assert!(t.screen(120, 30).contains(&target));
@@ -475,7 +487,7 @@ fn projects_and_folders() {
     t.keys("ctrl-h");
     assert_eq!(depth(&t, "Yard"), Some(before));
     // Reorder: Yard up a place.
-    let order = |t: &Tui| -> Vec<String> { titles(&t).into_iter().map(|(_, n)| n).collect() };
+    let order = |t: &Tui| -> Vec<String> { titles(t).into_iter().map(|(_, n)| n).collect() };
     let at = |t: &Tui, n: &str| order(t).iter().position(|x| x == n).unwrap();
     let was = at(&t, "Yard");
     t.keys("ctrl-k");

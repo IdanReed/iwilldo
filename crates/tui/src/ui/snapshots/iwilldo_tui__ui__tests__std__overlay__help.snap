@@ -1,5 +1,6 @@
 ---
 source: crates/tui/src/ui/tests.rs
+assertion_line: 221
 expression: terminal.backend()
 ---
 "┌ Keys ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐"
@@ -41,7 +42,7 @@ expression: terminal.backend()
 "│                                                                                 g t                 Trash  Open the trash (restore or purge).                │"
 "│                                                                                 g s                 Settings  Open settings: account, spaces, members, toke… │"
 "│                                                                                 Ctrl-s              Sync now  Sync with the server now.                      │"
-"│                                                                                                                                                              │"
+"│                                                                                 D                   Fold done tasks  Fold or unfold the focused section's d… │"
 "│                                                                                                                                                              │"
 "│                                                                                                                                                              │"
 "│keys from your config.toml (iwilldo keys lists them) · Esc: close                                                                                             │"

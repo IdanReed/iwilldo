@@ -7,14 +7,20 @@
 
 mod support;
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 use iwilldo_core::{
     Event,
+    effects::PlatformOperation,
     event::{AppEvent, PlatformKind, Source},
     view_model::{AccountVm, DialogVm, OverlayVm, Phase, SettingsVm, ViewModel},
 };
-use iwilldo_runtime::{AuthOptions, Browser, Options, Profile, Runtime, SessionStorage, Timers};
+use iwilldo_runtime::{
+    AuthOptions, Browser, Options, Profile, Runtime, SessionStorage, Shell, Timers,
+};
 use iwilldo_testkit::TestEnv;
 use iwilldo_tui::{Action, App};
 
@@ -23,8 +29,24 @@ use iwilldo_tui::{Action, App};
 struct Live {
     app: App,
     rt: Runtime,
-    copied: Vec<String>,
+    /// What the core put on the clipboard (`Platform::CopyText`).
+    copied: Arc<Mutex<Vec<String>>>,
     _dir: tempfile::TempDir,
+}
+
+/// Records the clipboard instead of touching the real one.
+struct Recorder(Arc<Mutex<Vec<String>>>);
+
+impl Shell for Recorder {
+    fn render(&mut self, _: ViewModel) {}
+
+    fn platform(&mut self, operation: &PlatformOperation) -> bool {
+        if let PlatformOperation::CopyText { text } = operation {
+            self.0.lock().unwrap().push(text.clone());
+            return true;
+        }
+        false
+    }
 }
 
 impl Live {
@@ -42,7 +64,8 @@ impl Live {
                 login_hint: user.to_owned(),
             },
         );
-        let rt = Runtime::start(options, |_| {}).unwrap();
+        let copied = Arc::new(Mutex::new(Vec::new()));
+        let rt = Runtime::start(options, Recorder(Arc::clone(&copied))).unwrap();
         rt.start_core();
         rt.send(Event::App(AppEvent::Foreground));
         let mut app = App::new(iwilldo_config::Config::default(), Vec::new());
@@ -50,7 +73,7 @@ impl Live {
         let mut live = Live {
             app,
             rt,
-            copied: Vec::new(),
+            copied,
             _dir: dir,
         };
         live.settle();
@@ -70,7 +93,6 @@ impl Live {
                     self.rt.send(e);
                     self.settle();
                 }
-                Action::Copy(t) => self.copied.push(t),
                 Action::Quit | Action::ExternalEdit { .. } => panic!("{action:?}"),
             }
         }
@@ -218,7 +240,8 @@ fn settings_sharing_and_live_updates_against_the_server() {
     let token = tui.settings().new_token.clone().expect("the new token");
     assert!(tui.screen().contains(&token[..12]));
     tui.activate("Copy it");
-    assert_eq!(tui.copied, [token.clone()]);
+    assert_eq!(*tui.copied.lock().unwrap(), [token.as_str()]);
+    assert!(tui.screen().contains("Token copied"), "the core's toast");
     tui.activate("Done (hide it)");
     assert!(tui.settings().new_token.is_none());
     assert!(!tui.screen().contains(&token[..12]));
@@ -306,6 +329,84 @@ fn settings_sharing_and_live_updates_against_the_server() {
     );
     assert!(tui.screen().contains("Yours"));
     tui.keys("shift-y");
+
+    // A project whose default assignee is bob (the project form's member
+    // list), set from the keys.
+    tui.keys("esc esc esc j h");
+    for _ in 0..20 {
+        if tui
+            .vm()
+            .sources
+            .entries
+            .iter()
+            .any(|e| e.focused && e.title == "Inbox")
+        {
+            break;
+        }
+        tui.keys("k");
+    }
+    tui.keys("o");
+    tui.type_text("Garden");
+    tui.keys("enter");
+    let garden_focused = |tui: &Live| {
+        tui.vm()
+            .sources
+            .entries
+            .iter()
+            .any(|e| e.focused && e.title == "Garden")
+    };
+    for step in ["j", "k"] {
+        for _ in 0..10 {
+            if !garden_focused(&tui) {
+                tui.keys(step);
+            }
+        }
+    }
+    assert!(garden_focused(&tui), "{:?}", tui.vm().sources.entries);
+    let edit_project = |tui: &mut Live| {
+        tui.keys("a");
+        let Some(DialogVm::Choose { choices, .. }) = tui.vm().dialog.clone() else {
+            panic!("{:?}", tui.vm().dialog);
+        };
+        let at = choices
+            .iter()
+            .position(|c| c.label.starts_with("Edit project"))
+            .expect("Edit project…");
+        for _ in 0..at {
+            tui.keys("j");
+        }
+        tui.keys("enter");
+    };
+    edit_project(&mut tui);
+    let Some(DialogVm::Project { form, members, .. }) = tui.vm().dialog.clone() else {
+        panic!("{:?}", tui.vm().dialog);
+    };
+    assert_eq!(form.title, "Garden");
+    let bob_id = members
+        .iter()
+        .find(|m| m.label == "bob")
+        .map(|m| m.id.clone())
+        .expect("bob in the member list");
+    tui.keys("down down down");
+    for _ in 0..members.len() + 1 {
+        if tui.app.project.as_ref().unwrap().form().default_assignee == bob_id {
+            break;
+        }
+        tui.keys("right");
+    }
+    assert!(
+        tui.screen().contains("Default assignee"),
+        "{}",
+        tui.screen()
+    );
+    tui.keys("enter");
+    assert!(tui.vm().dialog.is_none(), "{:?}", tui.vm().toast);
+    edit_project(&mut tui);
+    let Some(DialogVm::Project { form, .. }) = tui.vm().dialog.clone() else {
+        panic!("{:?}", tui.vm().dialog);
+    };
+    assert_eq!(form.default_assignee, bob_id, "saved by the core");
+    tui.keys("esc");
 
     // Remove bob (a confirmation first).
     tui.keys("esc esc g s");

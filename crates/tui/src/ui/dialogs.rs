@@ -4,7 +4,6 @@
 //! and the quick-add line with its live preview.
 
 use iwilldo_core::{
-    CommandId,
     event::{RuleFreq, RuleSpec},
     view_model::{ChoiceVm, DialogVm},
 };
@@ -27,59 +26,25 @@ use crate::{
     forms::{EndKind, MONTHS, ProjectField, ProjectFormState, RuleField, RuleForm, WEEKDAYS},
 };
 
-/// The core's own hint for `command` (its first default key, as the core
-/// spells it in menus: `format::hint`). The action menu carries these in
-/// `ChoiceVm::detail`; the shell shows its keymap's keys instead.
-pub fn core_hint(command: CommandId) -> String {
-    let Some(key) = command.default_keys().first() else {
-        return String::new();
-    };
-    key.split(' ')
-        .map(|chord| {
-            let mut parts: Vec<String> = chord.split('-').map(str::to_owned).collect();
-            if chord.ends_with('-') {
-                parts.retain(|p| !p.is_empty());
-                parts.push("-".to_owned());
-            }
-            let last = parts.len() - 1;
-            parts
-                .iter()
-                .enumerate()
-                .map(|(i, part)| {
-                    if i < last || part.len() > 1 {
-                        let mut c = part.chars();
-                        c.next()
-                            .map(|f| f.to_uppercase().chain(c).collect())
-                            .unwrap_or_default()
-                    } else {
-                        part.clone()
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("-")
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// The details of a list dialog's choices, with the core's default key
-/// hints replaced by this keymap's keys. Only a dialog whose every detail
-/// is such a hint (the action menu) is touched; paths and emails stay.
+/// The details of a list dialog's choices: an action-menu entry shows the
+/// keys of this keymap for its command (`ChoiceVm::command`), in place of
+/// the core's default hint (which `detail` may still carry); other details
+/// (paths, emails, dates) stay.
 pub fn choice_details(app: &App, choices: &[ChoiceVm]) -> Vec<String> {
-    let command_of = |detail: &str| {
-        CommandId::ALL
-            .iter()
-            .copied()
-            .find(|c| !detail.is_empty() && core_hint(*c) == detail)
-    };
-    let all_hints = choices
-        .iter()
-        .all(|c| c.detail.is_empty() || command_of(&c.detail).is_some());
     choices
         .iter()
-        .map(|c| match command_of(&c.detail) {
-            Some(command) if all_hints => app.config.keymap.hint(command),
-            _ => c.detail.clone(),
+        .map(|c| match c.command {
+            Some(command) => {
+                let keys = app.config.keymap.hint(command);
+                if c.detail.is_empty() || c.detail == c.hint {
+                    keys
+                } else if keys.is_empty() {
+                    c.detail.clone()
+                } else {
+                    format!("{}  {keys}", c.detail)
+                }
+            }
+            None => c.detail.clone(),
         })
         .collect()
 }
@@ -188,6 +153,7 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
             title,
             selected,
             quick,
+            error,
             ..
         } => {
             let mut drawn = Drawn::new();
@@ -240,6 +206,11 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
                     false,
                 ),
             }
+            if let Some(error) = error {
+                for line in text::wrap(vec![Span::styled(error.clone(), p.danger())], inner_w, "") {
+                    drawn.push(line, false);
+                }
+            }
             let footer = Line::styled(
                 format!("1–{} or Enter pick · x clear · Esc cancel", quick.len()),
                 p.muted(),
@@ -286,7 +257,7 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
             let state = match &app.project {
                 Some(s) => s,
                 None => {
-                    fallback = ProjectFormState::new(form, colors);
+                    fallback = ProjectFormState::new(form, colors, members);
                     &fallback
                 }
             };
@@ -549,32 +520,4 @@ fn project_lines(
         drawn.push(field_line(p, label, value, here, width), here);
     }
     (drawn, cursor)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The core's hints as the help fixture shows them: one per command.
-    #[test]
-    fn core_hints_match_the_cores_own() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/viewmodels/overlay__help.json");
-        let vm: iwilldo_core::ViewModel =
-            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        let Some(iwilldo_core::view_model::OverlayVm::Help { groups }) = vm.overlay else {
-            panic!("the help fixture");
-        };
-        let mut seen = 0;
-        for action in groups.iter().flat_map(|g| &g.commands) {
-            assert_eq!(
-                core_hint(action.command),
-                action.hint,
-                "{:?}",
-                action.command
-            );
-            seen += 1;
-        }
-        assert_eq!(seen, CommandId::ALL.len());
-    }
 }

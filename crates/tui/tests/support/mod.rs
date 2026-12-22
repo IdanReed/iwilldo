@@ -69,8 +69,6 @@ pub struct Tui {
     pub app: App,
     pub rt: InlineRuntime,
     pub dir: tempfile::TempDir,
-    /// Texts the app put on the clipboard.
-    pub copied: Vec<String>,
     /// Texts sent to the external editor; it answers with `editor_answer`.
     pub edited: Vec<String>,
     pub editor_answer: Option<String>,
@@ -108,7 +106,6 @@ impl Tui {
             app: App::new(loaded.config, Vec::new()),
             rt,
             dir,
-            copied: Vec::new(),
             edited: Vec::new(),
             editor_answer: None,
         };
@@ -130,7 +127,6 @@ impl Tui {
                     self.refresh();
                 }
                 Action::Quit => panic!("the app quit"),
-                Action::Copy(text) => self.copied.push(text),
                 Action::ExternalEdit { text } => {
                     self.edited.push(text);
                     let answer = self.editor_answer.clone();

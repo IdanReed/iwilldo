@@ -39,8 +39,6 @@ pub enum Action {
     ExternalEdit {
         text: String,
     },
-    /// Put this text on the clipboard.
-    Copy(String),
 }
 
 /// Text the user is typing: the open editor, a list dialog's filter, the
@@ -196,8 +194,12 @@ impl App {
                     }
                     self.rule = Some(form);
                 }
-                Some(DialogVm::Project { form, colors, .. }) => {
-                    let mut state = ProjectFormState::new(form, colors);
+                Some(DialogVm::Project {
+                    form,
+                    colors,
+                    members,
+                }) => {
+                    let mut state = ProjectFormState::new(form, colors, members);
                     if let Some(old) = &self.project
                         && state.fields().contains(&old.field)
                     {
@@ -205,10 +207,10 @@ impl App {
                     }
                     self.project = Some(state);
                 }
-                Some(DialogVm::Date { .. }) => {
-                    if !matches!(self.seen_dialog, Some(DialogVm::Date { .. })) {
-                        self.date_highlight = 0;
-                    }
+                Some(DialogVm::Date { .. })
+                    if !matches!(self.seen_dialog, Some(DialogVm::Date { .. })) =>
+                {
+                    self.date_highlight = 0;
                 }
                 _ => {}
             }
@@ -446,7 +448,6 @@ impl App {
                 });
                 Vec::new()
             }
-            Act::Copy(text) => vec![Action::Copy(text)],
         }
     }
 

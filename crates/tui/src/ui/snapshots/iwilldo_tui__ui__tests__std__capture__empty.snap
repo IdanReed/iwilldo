@@ -1,5 +1,6 @@
 ---
 source: crates/tui/src/ui/tests.rs
+assertion_line: 221
 expression: terminal.backend()
 ---
 "                                                                                                                                                                "
@@ -46,4 +47,4 @@ expression: terminal.backend()
 "                                                                                                                                                                "
 "                                                                                                                                                                "
 "                                                                                                                                                                "
-"                                                                                                                               Synced just now · ? help · q quit"
+"                                                                                                                                Not synced yet · ? help · q quit"

@@ -294,10 +294,6 @@ impl Looped<'_> {
             match action {
                 Action::Send(event) => self.runtime.send(event),
                 Action::Quit => return Ok(Next::Quit),
-                Action::Copy(text) => match iwilldo_runtime::platform::copy_text(&text) {
-                    Ok(()) => app.notices.push("Copied to the clipboard".to_owned()),
-                    Err(e) => app.notices.push(format!("Couldn't copy: {e}")),
-                },
                 Action::ExternalEdit { text } => {
                     let editor = self.editor.clone();
                     let outcome = self.with_terminal_released(|| external::edit(&editor, &text))?;

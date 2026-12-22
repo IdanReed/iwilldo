@@ -123,9 +123,9 @@ fn login_add_status_sync_and_logout_against_the_server() {
     // Offline: the capture waits in the queue, and status says so.
     ok(&cli.run(&dead, &["add", "Buy", "milk", "@today", "!r"], ""));
     let status = ok(&cli.run(&dead, &["status"], ""));
-    // (The queue counts changes, one per field written.)
+    // (The queue counts the items changed: one task.)
     assert!(
-        status.contains("changes waiting to sync") && !status.contains("nothing waiting"),
+        status.contains("Pending   1 change waiting to sync"),
         "{status}"
     );
     assert!(status.contains("Offline"), "{status}");
