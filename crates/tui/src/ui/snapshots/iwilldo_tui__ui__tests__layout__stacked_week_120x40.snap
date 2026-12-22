@@ -2,23 +2,23 @@
 source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
-" Personal                     │ Week                  3 left│ Month                 1 left│ Ideas                 2 left"
-"  Inbox                      1│▍○ Fix the sink    overdue 3d│ ○ Replace the smoke alarm   │ ○ Bookshelf for the study   "
-"  Stash                      2│▍○ Call the plumber 1/3 Today│   batteries                 │ ○ Heat pump                 "
-"  🏠 Home                    6│ ○ Paint the hallway before  │                             │                             " Hidden by multi-width symbols: [(3, " ")]
-"  🌱 Garden              12 !1│   the guests arrive         │                             │                             " Hidden by multi-width symbols: [(3, " ")]
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
-"                              │                             │                             │                             "
+" Personal          │ Week                      3 left│ Month                     1 left│ Ideas                    2 left"
+"  Inbox           1│▍○ Fix the sink        overdue 3d│ ○ Replace the smoke alarm       │ ○ Bookshelf for the study      "
+"  Stash           2│▍○ Call the plumber     1/3 Today│   batteries                     │ ○ Heat pump                    "
+"  🏠 Home         6│ ○ Paint the hallway before the  │                                 │                                " Hidden by multi-width symbols: [(3, " ")]
+"  🌱 Garden   12 !1│   guests arrive                 │                                 │                                " Hidden by multi-width symbols: [(3, " ")]
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
+"                   │                                 │                                 │                                "
 "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 " Today [Week] 2 weeks Month   21 – 27 Dec 2026                                        1 overdue R: to today  ‹ [  .  ] ›"
 " Mon 21 • ───────│ Tue 22 ─────────│ Wed 23 ─ 4 left│ Thu 24 ────────│ Fri 25 ────────│ Sat 26 ────────│ Sun 27 ────────"

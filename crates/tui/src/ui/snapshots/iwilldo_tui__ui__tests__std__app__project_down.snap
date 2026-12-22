@@ -2,48 +2,48 @@
 source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
-" Personal                             │ 🏠 Home                                          3 left┃ Today [Week] 2 weeks Month                          ‹ [  .  ] ›" Hidden by multi-width symbols: [(41, " ")]
-"  Inbox                              3│ Week ─────────────────────────────────────────── 2 left┃ 14 – 20 Dec 2026                          1 overdue R: to today"
-"  Stash                              2│▍○ Fix the sink                               overdue 2d┃ Mon 14 ───────────────────────────────────────────────── 1 left"
-"▾ Areas                           5 !1│ ○ Vacuum                                   1/3 Tomorrow┃▍○ Fix the sink                                   🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-"    🏠 Home                       3 !1│ ↻ Take out the trash                                   ┃                                                                " Hidden by multi-width symbols: [(5, " ")]
-"    💼 Work                          2│ ✓ Water the plants                                Today┃                                                                " Hidden by multi-width symbols: [(5, " ")]
-"▾ ● Side project                      │                                                        ┃                                                                "
-"    🌐 Website                       1│ Month ────────────────────────────────────────── 1 left┃                                                                " Hidden by multi-width symbols: [(5, " ")]
-"                                      │ ○ Paint the fence                                      ┃ Tue 15 ────────────────────────────────────────────────────────"
-"                                      │                                                        ┃ Nothing planned                                                "
-"                                      │ Ideas ─────────────────────────────────────────────────┃                                                                "
-"                                      │ No tasks                                               ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃ Wed 16 • ─────────────────────────────────────────────── 2 left"
-"                                      │                                                        ┃ ○ Call the plumber                                        Inbox"
-"                                      │                                                        ┃▍○ Prepare slides                               💼 Work › Week ≡" Hidden by multi-width symbols: [(145, " ")]
-"                                      │                                                        ┃ ✓ Expense report                                 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
-"                                      │                                                        ┃ ✓ Water the plants                               🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃ Thu 17 ───────────────────────────────────────────────── 1 left"
-"                                      │                                                        ┃ ○ Vacuum                                     1/3 🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-"                                      │                                                        ┃ ↻ Take out the trash                             🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃ Fri 18 ───────────────────────────────────────────────── 1 left"
-"                                      │                                                        ┃ ○ Review PR #42                            stash 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃ Sat 19 ────────────────────────────────────────────────────────"
-"                                      │                                                        ┃ Nothing planned                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃ Sun 20 ────────────────────────────────────────────────────────"
-"                                      │                                                        ┃ Nothing planned                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
-"                                      │                                                        ┃                                                                "
+" Personal                 │ 🏠 Home                                                      3 left┃ Today [Week] 2 weeks Month                          ‹ [  .  ] ›" Hidden by multi-width symbols: [(29, " ")]
+"  Inbox                  3│ Week ─────────────────────────────────────────────────────── 2 left┃ 14 – 20 Dec 2026                          1 overdue R: to today"
+"  Stash                  2│▍○ Fix the sink                                           overdue 2d┃ Mon 14 ───────────────────────────────────────────────── 1 left"
+"▾ Areas               5 !1│ ○ Vacuum                                               1/3 Tomorrow┃▍○ Fix the sink                                   🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"    🏠 Home           3 !1│ ↻ Take out the trash                                               ┃                                                                " Hidden by multi-width symbols: [(5, " ")]
+"    💼 Work              2│ ✓ Water the plants                                            Today┃                                                                " Hidden by multi-width symbols: [(5, " ")]
+"▾ ● Side project          │                                                                    ┃                                                                "
+"    🌐 Website           1│ Month ────────────────────────────────────────────────────── 1 left┃                                                                " Hidden by multi-width symbols: [(5, " ")]
+"                          │ ○ Paint the fence                                                  ┃ Tue 15 ────────────────────────────────────────────────────────"
+"                          │                                                                    ┃ Nothing planned                                                "
+"                          │ Ideas ─────────────────────────────────────────────────────────────┃                                                                "
+"                          │ No tasks                                                           ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃ Wed 16 • ─────────────────────────────────────────────── 2 left"
+"                          │                                                                    ┃ ○ Call the plumber                                        Inbox"
+"                          │                                                                    ┃▍○ Prepare slides                               💼 Work › Week ≡" Hidden by multi-width symbols: [(145, " ")]
+"                          │                                                                    ┃ ✓ Expense report                                 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
+"                          │                                                                    ┃ ✓ Water the plants                               🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃ Thu 17 ───────────────────────────────────────────────── 1 left"
+"                          │                                                                    ┃ ○ Vacuum                                     1/3 🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"                          │                                                                    ┃ ↻ Take out the trash                             🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃ Fri 18 ───────────────────────────────────────────────── 1 left"
+"                          │                                                                    ┃ ○ Review PR #42                            stash 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃ Sat 19 ────────────────────────────────────────────────────────"
+"                          │                                                                    ┃ Nothing planned                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃ Sun 20 ────────────────────────────────────────────────────────"
+"                          │                                                                    ┃ Nothing planned                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
+"                          │                                                                    ┃                                                                "
 "                                                                                                                               Synced just now · ? help · q quit"

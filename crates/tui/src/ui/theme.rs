@@ -52,7 +52,7 @@ pub fn hex(raw: &str) -> Color {
 /// deep on the light ones.
 fn preset(name: &str, dark: bool) -> Option<Color> {
     let (on_light, on_dark) = match name {
-        "red" => (0x00a8_1919, 0x00fc_a5a5),
+        "red" => (0x00a8_1919, 0x00fd_b0b0),
         "orange" => (0x00a1_380b, 0x00fd_ba74),
         "yellow" => (0x007d_5104, 0x00fa_cc15),
         "green" => (0x0012_6a2f, 0x004a_de80),

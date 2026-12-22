@@ -2,48 +2,48 @@
 source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
-" Personal                               │ Kitchen         8 left│ Bathroom        3 left│ Bedroom     4 left 4›┃ [Today] Week 2 weeks Month                     "
-"  Inbox                                3│ ○ Order the cabinets  │ ○ Fix the leak   Today│ ○ Sand the floor     ┃ Today, Wed 16 Dec                              "
-"  Stash                                2│ ○ Pick a countertop   │ ○ Regrout the shower  │ ○ Paint the walls    ┃ Overdue ─────────────────────────────── 3 tasks"
-"▾ Areas                            29 !3│ ○ Move the gas line   │ ○ Swap the mirror     │ ○ Fit blackout blinds┃▍○ Fix the sink        overdue 2d 🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-"    🏠 Home                         3 !1│ ○ Tile the backsplash │                       │ ○ Rehang the door    ┃ ○ Order the cabinets              overdue 2d 🔨" Hidden by multi-width symbols: [(5, " "), (159, " ")]
-"    💼 Work                            2│ ○ Replace the         │                       │                      ┃ ○ Pick a countertop               overdue 1d 🔨" Hidden by multi-width symbols: [(5, " "), (159, " ")]
-"    🔨 Renovation                  24 !2│   extractor fan, and  │                       │                      ┃                                                " Hidden by multi-width symbols: [(5, " ")]
-"▾ ● Side project                        │   vent it outside ins…│                       │                      ┃ Wed 16 • ─────────────────────────────── 3 left"
-"    🌐 Website                         1│ ○ Hang the shelves    │                       │                      ┃ ○ Call the plumber                        Inbox" Hidden by multi-width symbols: [(5, " ")]
-"                                        │ ○ Paint the ceiling   │                       │                      ┃▍○ Prepare slides               💼 Work › Week ≡" Hidden by multi-width symbols: [(145, " ")]
-"                                        │ ○ Seal the sink       │                       │                      ┃ ○ Fix the leak         🔨 Renovation › Bathroom" Hidden by multi-width symbols: [(137, " ")]
-"                                        │                       │                       │                      ┃ ✓ Expense report                 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
-"                                        │                       │                       │                      ┃ ✓ Water the plants               🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
-"                                        │                       │                       │                      ┃                                                "
+" Personal                 │ Kitchen       8 left│ Bathroom     3 left│ Bedroom      4 left│ Hallway   2 left 3›┃ [Today] Week 2 weeks Month                     "
+"  Inbox                  3│ ○ Order the cabinets│ ○ Fix the leak     │ ○ Sand the floor   │ ○ Rewire the lights┃ Today, Wed 16 Dec                              "
+"  Stash                  2│ ○ Pick a countertop │ ○ Regrout the      │ ○ Paint the walls  │ ○ Add a coat rack  ┃ Overdue ─────────────────────────────── 3 tasks"
+"▾ Areas              29 !3│ ○ Move the gas line │   shower   Tomorrow│ ○ Fit blackout     │                    ┃▍○ Fix the sink        overdue 2d 🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"    🏠 Home           3 !1│ ○ Tile the          │ ○ Swap the mirror  │   blinds           │                    ┃ ○ Order the cabinets              overdue 2d 🔨" Hidden by multi-width symbols: [(5, " "), (159, " ")]
+"    💼 Work              2│   backsplash        │                    │ ○ Rehang the door  │                    ┃ ○ Pick a countertop               overdue 1d 🔨" Hidden by multi-width symbols: [(5, " "), (159, " ")]
+"    🔨 Renovation    24 !2│ ○ Replace the       │                    │                    │                    ┃                                                " Hidden by multi-width symbols: [(5, " ")]
+"▾ ● Side project          │   extractor fan, and│                    │                    │                    ┃ Wed 16 • ─────────────────────────────── 3 left"
+"    🌐 Website           1│   vent it outside i…│                    │                    │                    ┃ ○ Call the plumber                        Inbox" Hidden by multi-width symbols: [(5, " ")]
+"                          │ ○ Hang the shelves  │                    │                    │                    ┃▍○ Prepare slides               💼 Work › Week ≡" Hidden by multi-width symbols: [(145, " ")]
+"                          │ ○ Paint the ceiling │                    │                    │                    ┃ ○ Fix the leak         🔨 Renovation › Bathroom" Hidden by multi-width symbols: [(137, " ")]
+"                          │ ○ Seal the sink     │                    │                    │                    ┃ ✓ Expense report                 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
+"                          │                     │                    │                    │                    ┃ ✓ Water the plants               🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
+"                          │                     │                    │                    │                    ┃                                                "
 "                                                                                                                               Synced just now · ? help · q quit"
