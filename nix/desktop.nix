@@ -68,6 +68,21 @@ let
     libsecret
   ];
 
+  # Named after the window's app id (APP_ID in crates/desktop/src/lib.rs), so
+  # the running window gets the entry's name and icon.
+  desktopItem = pkgs.makeDesktopItem {
+    name = "com.idanreed.iwilldo";
+    desktopName = "IWillDo";
+    comment = "Weekly task planner";
+    exec = "iwilldo-desktop";
+    icon = "com.idanreed.iwilldo";
+    categories = [
+      "Office"
+      "ProjectManagement"
+    ];
+    startupWMClass = "com.idanreed.iwilldo";
+  };
+
   iwilldo-desktop =
     pkgs.runCommand "iwilldo-desktop"
       {
@@ -79,6 +94,10 @@ let
         makeWrapper ${bins}/bin/iwilldo-desktop $out/bin/iwilldo-desktop \
           --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibs} \
           --suffix PATH : ${lib.makeBinPath runtimeTools}
+        mkdir -p $out/share/icons/hicolor/scalable/apps
+        ln -s ${desktopItem}/share/applications $out/share/applications
+        cp ${root + "/crates/desktop/windows/iwilldo.svg"} \
+          $out/share/icons/hicolor/scalable/apps/com.idanreed.iwilldo.svg
       '';
 
   iwilldo =
