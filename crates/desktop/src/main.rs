@@ -30,7 +30,8 @@ struct Cli {
     #[arg(long, value_enum)]
     theme: Option<ThemeArg>,
     /// With --fixture: a file listing `<name> <light|dark> <FILE.json>` per
-    /// line, shown in turn (the screenshot tool's batch).
+    /// line, shown in turn (the screenshot tool's batch), each optionally
+    /// followed by `text <typed>` or `drag <from> -> <to>`.
     #[arg(long, value_name = "PATH", hide = true)]
     shots: Option<PathBuf>,
     /// Write the painted layout here once the loaded panes are on screen
@@ -38,6 +39,10 @@ struct Cli {
     /// of the fixture on screen, then wait for the file's removal.
     #[arg(long, value_name = "PATH", hide = true)]
     ready_file: Option<PathBuf>,
+    /// Print the screenshot set's held drags, `<scene> <fixture> <spec>`
+    /// per line, and exit (the screenshot tool's list).
+    #[arg(long, hide = true)]
+    drag_scenes: bool,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -54,15 +59,13 @@ fn shots(cli: &Cli) -> Result<Vec<Shot>, String> {
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        shots.push(Shot {
-            name,
-            vm: iwilldo_desktop::load_fixture(path, dark)?,
-        });
+        shots.push(Shot::new(name, iwilldo_desktop::load_fixture(path, dark)?));
     }
     if let Some(list) = &cli.shots {
         let text = std::fs::read_to_string(list).map_err(|e| format!("{}: {e}", list.display()))?;
         for line in text.lines().filter(|l| !l.trim().is_empty()) {
-            let mut parts = line.split_whitespace();
+            // `<name> <theme> <file>[ text <typed…>| drag <spec>]`
+            let mut parts = line.splitn(4, ' ');
             let (Some(name), Some(theme), Some(path)) = (parts.next(), parts.next(), parts.next())
             else {
                 return Err(format!("{}: bad line {line:?}", list.display()));
@@ -72,10 +75,11 @@ fn shots(cli: &Cli) -> Result<Vec<Shot>, String> {
                 "light" => false,
                 other => return Err(format!("{}: bad theme {other:?}", list.display())),
             };
-            shots.push(Shot {
-                name: name.to_owned(),
-                vm: iwilldo_desktop::load_fixture(std::path::Path::new(path), Some(dark))?,
-            });
+            let vm = iwilldo_desktop::load_fixture(std::path::Path::new(path), Some(dark))?;
+            let shot = Shot::new(name.to_owned(), vm)
+                .with_extra(parts.next().unwrap_or(""))
+                .map_err(|e| format!("{}: {e}", list.display()))?;
+            shots.push(shot);
         }
     }
     Ok(shots)
@@ -83,6 +87,12 @@ fn shots(cli: &Cli) -> Result<Vec<Shot>, String> {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if cli.drag_scenes {
+        for (scene, fixture, spec) in iwilldo_desktop::DRAG_SCENES {
+            println!("{scene} {fixture} {spec}");
+        }
+        return ExitCode::SUCCESS;
+    }
     let profile = match Profile::resolve(cli.replica.as_deref(), cli.profile.as_deref()) {
         Ok(profile) => profile,
         Err(e) => {

@@ -56,6 +56,161 @@ pub enum Mode {
 pub struct Shot {
     pub name: String,
     pub vm: ViewModel,
+    /// What the user typed in the text line (or the popup's field): a view
+    /// model has only the editor's starting text (review D18).
+    pub typed: Option<String>,
+    /// A drag held in flight over the painted rows (review D13).
+    pub drag: Option<DragSpec>,
+}
+
+impl Shot {
+    pub fn new(name: String, vm: ViewModel) -> Shot {
+        Shot {
+            name,
+            vm,
+            typed: None,
+            drag: None,
+        }
+    }
+
+    /// The rest of a `--shots` line after `<name> <theme> <file>`: nothing,
+    /// `text <typed…>` (`text` alone: an emptied field), or `drag <spec>`
+    /// ([`DragSpec::parse`]).
+    ///
+    /// # Errors
+    /// If it is none of those.
+    pub fn with_extra(mut self, extra: &str) -> Result<Shot, String> {
+        let extra = extra.trim_start();
+        if extra.is_empty() {
+            return Ok(self);
+        }
+        if let Some(text) = extra.strip_prefix("text")
+            && (text.is_empty() || text.starts_with(' '))
+        {
+            self.typed = Some(text.strip_prefix(' ').unwrap_or("").to_owned());
+            return Ok(self);
+        }
+        if let Some(spec) = extra.strip_prefix("drag ") {
+            self.drag = Some(DragSpec::parse(spec)?);
+            return Ok(self);
+        }
+        Err(format!("not `text …` or `drag …`: {extra:?}"))
+    }
+}
+
+/// The screenshot set's drags held in flight (review D13), as `(scene,
+/// fixture, spec)`: the insertion line between two day rows, a task over a
+/// tree entry (the whole entry lights up), a tree node between entries, a
+/// section header that takes drops, and the Overdue header, which doesn't
+/// (no indicator; the core still decides). `desktop-shots` renders each as
+/// `<fixture>.<scene>.<theme>.png` (`iwilldo-desktop --drag-scenes` lists
+/// them); `tests/fixtures.rs` checks what each one hovers.
+pub const DRAG_SCENES: &[(&str, &str, &str)] = &[
+    (
+        "drag-day",
+        "app__loaded",
+        "plan/Review PR #42 -> plan/Vacuum/bottom",
+    ),
+    (
+        "drag-entry",
+        "app__loaded",
+        "plan/Vacuum -> sources/Work/middle",
+    ),
+    (
+        "drag-tree",
+        "app__loaded",
+        "sources/Website -> sources/Home/top",
+    ),
+    (
+        "drag-header",
+        "app__project",
+        "plan/Review PR #42 -> sources/Paint the fence/header",
+    ),
+    (
+        "drag-refused",
+        "app__loaded",
+        "plan/Vacuum -> sources/Fix the sink/header",
+    ),
+];
+
+/// Where a held drag hovers, on the painted row titled `title` in `pane`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DragOver {
+    /// The row's upper part (a drop there lands before it).
+    Top,
+    /// Its lower part (after it).
+    Bottom,
+    /// Its middle (a tree entry as a whole).
+    Middle,
+    /// The header of the list the row is in.
+    Header,
+}
+
+/// A drag in flight for a screenshot: press on one painted row, move onto
+/// another, hold. `<pane>/<title> -> <pane>/<title>/<top|bottom|middle|
+/// header>`, e.g. `plan/Review PR #42 -> plan/Vacuum/bottom`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DragSpec {
+    pub from: (Pane, String),
+    pub to: (Pane, String),
+    pub over: DragOver,
+}
+
+fn pane_named(name: &str) -> Result<Pane, String> {
+    Ok(match name {
+        "sources" => Pane::Sources,
+        "plan" => Pane::Plan,
+        "detail" => Pane::Detail,
+        "overlay" => Pane::Overlay,
+        other => return Err(format!("no pane {other:?}")),
+    })
+}
+
+impl DragSpec {
+    /// # Errors
+    /// If `spec` isn't `<pane>/<title> -> <pane>/<title>/<where>`.
+    pub fn parse(spec: &str) -> Result<DragSpec, String> {
+        let bad = || format!("a drag is `<pane>/<title> -> <pane>/<title>/<where>`: {spec:?}");
+        let (from, to) = spec.split_once(" -> ").ok_or_else(bad)?;
+        let (from_pane, from_title) = from.trim().split_once('/').ok_or_else(bad)?;
+        let (to, over) = to.trim().rsplit_once('/').ok_or_else(bad)?;
+        let (to_pane, to_title) = to.split_once('/').ok_or_else(bad)?;
+        let over = match over {
+            "top" => DragOver::Top,
+            "bottom" => DragOver::Bottom,
+            "middle" => DragOver::Middle,
+            "header" => DragOver::Header,
+            _ => return Err(bad()),
+        };
+        Ok(DragSpec {
+            from: (pane_named(from_pane)?, from_title.to_owned()),
+            to: (pane_named(to_pane)?, to_title.to_owned()),
+            over,
+        })
+    }
+
+    /// Where to press and where to hold, on the painted `layout`.
+    pub fn points(
+        &self,
+        layout: &Layout,
+    ) -> Option<(gpui::Point<gpui::Pixels>, gpui::Point<gpui::Pixels>)> {
+        let from = layout.row(self.from.0, &self.from.1)?.bounds.center();
+        let row = layout.row(self.to.0, &self.to.1)?;
+        let b = row.bounds;
+        let to = match self.over {
+            DragOver::Top => gpui::point(b.center().x, b.top() + px(4.)),
+            DragOver::Bottom => gpui::point(b.center().x, b.bottom() - px(4.)),
+            DragOver::Middle => b.center(),
+            DragOver::Header => {
+                let list = layout
+                    .lists
+                    .iter()
+                    .find(|l| l.pane == self.to.0 && l.rows.iter().any(|r| r.row == row.row))?;
+                gpui::point(b.center().x, list.bounds.top() + px(14.))
+            }
+        };
+        Some((from, to))
+    }
 }
 
 /// Everything the app needs, resolved from the command line.
@@ -333,6 +488,10 @@ fn layer_shell_kind() -> Option<WindowKind> {
 /// A view that renders fixed view models (fixture mode).
 pub trait ShowsFixtures: Render {
     fn show(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>);
+    /// Puts `text` in the text field, as if the user had typed it.
+    fn type_in(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>);
+    /// Where everything was last painted (a held drag finds its rows here).
+    fn painted(&self) -> Layout;
 }
 
 impl ShowsFixtures for MainView {
@@ -340,18 +499,101 @@ impl ShowsFixtures for MainView {
         self.forget();
         self.set_view(vm, window, cx);
     }
+
+    fn type_in(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.to_owned();
+        self.input()
+            .update(cx, |input, cx| input.set_value(text, window, cx));
+    }
+
+    fn painted(&self) -> Layout {
+        self.layout()
+    }
 }
 
 impl ShowsFixtures for QuickAddView {
     fn show(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
         self.set_view(vm, window, cx);
     }
+
+    fn type_in(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.to_owned();
+        self.input()
+            .update(cx, |input, cx| input.set_value(text, window, cx));
+    }
+
+    fn painted(&self) -> Layout {
+        self.layout()
+    }
+}
+
+/// Refreshes `window` and sends on `done` once the frame is on screen
+/// (next-frame callbacks run before that frame is presented: two hops mean
+/// this one is).
+fn when_presented(window: &mut Window, done: futures::channel::oneshot::Sender<()>) {
+    window.refresh();
+    window.on_next_frame(move |window, _| {
+        window.refresh();
+        window.on_next_frame(move |_, _| {
+            let _ = done.send(());
+        });
+    });
+}
+
+/// A left-button press at `from` and a move in steps to `to` (past gpui's
+/// drag threshold), dispatched as the platform would: a drag in flight.
+fn hold_drag(
+    window: &mut Window,
+    from: gpui::Point<gpui::Pixels>,
+    to: gpui::Point<gpui::Pixels>,
+    cx: &mut App,
+) {
+    use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, PlatformInput};
+    window.dispatch_event(
+        PlatformInput::MouseDown(MouseDownEvent {
+            button: MouseButton::Left,
+            position: from,
+            modifiers: Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
+        }),
+        cx,
+    );
+    const STEPS: u8 = 8;
+    for step in 1..=STEPS {
+        let t = f32::from(step) / f32::from(STEPS);
+        let position = gpui::point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+        window.dispatch_event(
+            PlatformInput::MouseMove(MouseMoveEvent {
+                position,
+                pressed_button: Some(MouseButton::Left),
+                modifiers: Modifiers::default(),
+            }),
+            cx,
+        );
+    }
+}
+
+/// Ends a held drag: the release (in fixture mode the drop goes nowhere).
+fn release_drag(window: &mut Window, at: gpui::Point<gpui::Pixels>, cx: &mut App) {
+    use gpui::{Modifiers, MouseButton, MouseUpEvent, PlatformInput};
+    window.dispatch_event(
+        PlatformInput::MouseUp(MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::default(),
+            click_count: 1,
+        }),
+        cx,
+    );
 }
 
 /// Shows each fixture in turn. With a ready file: once a fixture is on
 /// screen, writes `<index> <name>` there and waits for the file to be
 /// removed (the screenshot tool took its capture), then shows the next;
-/// quits after the last. Without one, the first fixture stays up.
+/// quits after the last. Without one, the first fixture stays up. A shot's
+/// typed text goes in the field before it is shown; its drag is pressed and
+/// moved once it is painted, held for the capture, then released.
 fn drive_shots<V: ShowsFixtures>(
     view: (AnyWindowHandle, Entity<V>),
     tx: mpsc::UnboundedSender<ShellMsg>,
@@ -366,28 +608,44 @@ fn drive_shots<V: ShowsFixtures>(
         let count = shots.len();
         for (index, shot) in shots.into_iter().enumerate() {
             let (done_tx, done_rx) = futures::channel::oneshot::channel::<()>();
-            let vm = shot.vm;
+            let Shot {
+                name,
+                vm,
+                typed,
+                drag,
+            } = shot;
             let _ = window.update(cx, |_, window, cx| {
                 view.update(cx, |view, cx| {
                     view.show(vm, window, cx);
+                    if let Some(text) = &typed {
+                        view.type_in(text, window, cx);
+                    }
                     cx.notify();
                 });
-                window.refresh();
-                // Next-frame callbacks run before that frame is presented:
-                // two hops mean this one is on screen.
-                window.on_next_frame(move |window, _| {
-                    window.refresh();
-                    window.on_next_frame(move |_, _| {
-                        let _ = done_tx.send(());
-                    });
-                });
+                when_presented(window, done_tx);
             });
             let _ = done_rx.await;
+            let mut held = None;
+            if let Some(drag) = &drag {
+                let layout = window.update(cx, |_, _, cx| view.read(cx).painted()).ok();
+                match layout.and_then(|l| drag.points(&l)) {
+                    Some((from, to)) => {
+                        let (done_tx, done_rx) = futures::channel::oneshot::channel::<()>();
+                        let _ = window.update(cx, |_, window, cx| {
+                            hold_drag(window, from, to, cx);
+                            when_presented(window, done_tx);
+                        });
+                        let _ = done_rx.await;
+                        held = Some(to);
+                    }
+                    None => eprintln!("iwilldo-desktop: {name}: the drag's rows aren't painted"),
+                }
+            }
             let Some(ready) = &ready else {
                 return;
             };
             let tmp = ready.with_extension("tmp");
-            if std::fs::write(&tmp, format!("{index} {}\n", shot.name)).is_ok() {
+            if std::fs::write(&tmp, format!("{index} {name}\n")).is_ok() {
                 let _ = std::fs::rename(&tmp, ready);
             }
             while ready.exists() {
@@ -395,10 +653,54 @@ fn drive_shots<V: ShowsFixtures>(
                     .timer(Duration::from_millis(15))
                     .await;
             }
+            if let Some(at) = held {
+                let _ = window.update(cx, |_, window, cx| release_drag(window, at, cx));
+            }
             if index + 1 == count {
                 cx.update(|cx| cx.quit());
             }
         }
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shot() -> Shot {
+        Shot::new("x".into(), crate::loading())
+    }
+
+    #[test]
+    fn shot_lines_take_typed_text_and_drags() {
+        let plain = shot().with_extra("").unwrap();
+        assert_eq!((plain.typed, plain.drag), (None, None));
+        assert_eq!(
+            shot().with_extra("text").unwrap().typed.as_deref(),
+            Some("")
+        );
+        assert_eq!(
+            shot()
+                .with_extra("text Call mum @tomorrow")
+                .unwrap()
+                .typed
+                .as_deref(),
+            Some("Call mum @tomorrow")
+        );
+        let drag = shot()
+            .with_extra("drag plan/Review PR #42 -> sources/Paint the fence/header")
+            .unwrap()
+            .drag
+            .unwrap();
+        assert_eq!(drag.from, (Pane::Plan, "Review PR #42".to_owned()));
+        assert_eq!(drag.to, (Pane::Sources, "Paint the fence".to_owned()));
+        assert_eq!(drag.over, DragOver::Header);
+        assert!(shot().with_extra("textual").is_err());
+        assert!(shot().with_extra("drag plan/a -> plan/b/sideways").is_err());
+        assert!(shot().with_extra("drag nowhere/a -> plan/b/top").is_err());
+        for (scene, _, spec) in DRAG_SCENES {
+            assert!(DragSpec::parse(spec).is_ok(), "{scene}");
+        }
+    }
 }

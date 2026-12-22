@@ -144,11 +144,14 @@ let
     export VK_DRIVER_FILES=${lavapipe} VK_ICD_FILENAMES=${lavapipe}
     export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 
+    # No pointer image in the captures (review D14): hidden at once until a
+    # (virtual) pointer moves.
     cat > "$work/sway.conf" <<'EOF'
     output HEADLESS-1 resolution 1280x800 scale 1 bg #000000 solid_color
     default_border none
     default_floating_border none
     xwayland disable
+    seat * hide_cursor 1
     EOF
     sway -c "$work/sway.conf" > "$work/sway.log" 2>&1 &
     sway_pid=$!
@@ -282,7 +285,20 @@ let
         mkdir -p "$out"
         ${sway}
 
-        # Lists for the two windows: `<name> <theme> <file>` per line.
+        # What the user had typed in the field when the core made the
+        # fixture (a view model holds only the editor's starting text;
+        # review D18): `text <typed>`, or `text` for an emptied field.
+        typed() {
+          case "$1" in
+            app__editing_error) echo " text" ;;
+            capture__preview) echo " text Call mum @tomorrow" ;;
+            dialog__capture) echo " text Buy paint @fri #home/month !r +stash #nowhere" ;;
+            *) echo "" ;;
+          esac
+        }
+
+        # Lists for the two windows: `<name> <theme> <file>[ <extra>]` per
+        # line.
         : > "$work/main.list"
         : > "$work/quick.list"
         for file in "$fixtures"/*.json; do
@@ -293,9 +309,21 @@ let
               capture__*) list="$work/quick.list" ;;
               *) list="$work/main.list" ;;
             esac
-            echo "$base.$theme $theme $file" >> "$list"
+            echo "$base.$theme $theme $file$(typed "$base")" >> "$list"
           done
         done
+        # Drags held in flight (review D13): the app's own list,
+        # `<scene> <fixture> <from> -> <to>/<top|bottom|middle|header>`
+        # (iwilldo_desktop::DRAG_SCENES), each shot as
+        # `<fixture>.<scene>.<theme>.png`.
+        "$desktop_bin" --drag-scenes > "$work/drags"
+        while read -r scene base spec; do
+          name="$base.$scene"
+          if [ -n "$only" ] && ! printf '%s\n' "$name" | grep -Eq -- "$only"; then continue; fi
+          for theme in light dark; do
+            echo "$name.$theme $theme $fixtures/$base.json drag $spec" >> "$work/main.list"
+          done
+        done < "$work/drags"
 
         taken=0
         # shoot <list> [--quick-add]: the app shows each fixture in turn and

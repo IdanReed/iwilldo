@@ -217,7 +217,11 @@ pub(crate) fn assignee_chip(chip: &ChipVm, dark: bool, cx: &gpui::App) -> impl I
 pub(crate) fn home_chip(chip: &ChipVm, compact: bool, dark: bool, cx: &gpui::App) -> AnyElement {
     let theme = cx.theme();
     let color = chip_color(chip.color.as_deref(), dark);
-    if compact {
+    // A project's emoji is a home's short form; initials alone ("I" for
+    // the Inbox) read as a stray letter, even as a text caret (the review's
+    // D14 "pointer"), so those homes keep the whole chip.
+    let emoji = !chip.short.is_empty() && !chip.short.chars().any(char::is_alphanumeric);
+    if compact && emoji {
         return div()
             .flex_none()
             .text_size(px(11.))

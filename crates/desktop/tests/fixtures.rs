@@ -190,6 +190,70 @@ fn check(name: &str, vm: &ViewModel, layout: &Layout) {
     }
 }
 
+/// The review's D13: the screenshot set holds drags in flight
+/// (`DRAG_SCENES`). Each one's rows are painted in its fixture, and holding
+/// it there shows what the scene is for.
+#[gpui::test]
+fn the_drag_scenes_hover_what_they_show(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point};
+    use iwilldo_core::event::{DropAt, Edge, ListRef};
+    let mut f = FixtureView::open(cx, fixture::load("app__loaded"));
+    for (scene, name, spec) in iwilldo_desktop::DRAG_SCENES {
+        let spec = iwilldo_desktop::DragSpec::parse(spec).expect("a drag");
+        f.show(fixture::load(name));
+        let layout = f.layout();
+        let (from, to) = spec
+            .points(&layout)
+            .unwrap_or_else(|| panic!("{scene}: its rows aren't painted:\n{}", layout.describe()));
+        f.cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        for step in 1..=8 {
+            let t = step as f32 / 8.;
+            let p = point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+            f.cx.simulate_mouse_move(p, MouseButton::Left, Modifiers::none());
+        }
+        f.settle();
+        let hint = f.view.read_with(&f.cx, |v, _| v.drop_hint().cloned());
+        let target = layout.row(spec.to.0, &spec.to.1).map(|r| r.row.clone());
+        match *scene {
+            "drag-day" => assert_eq!(
+                hint,
+                target.map(|row| DropAt::Row {
+                    row,
+                    edge: Edge::Bottom
+                }),
+                "{scene}"
+            ),
+            "drag-entry" => assert!(
+                matches!(&hint, Some(DropAt::Row { row, .. }) if Some(row) == target.as_ref()),
+                "{scene}: {hint:?}"
+            ),
+            "drag-tree" => assert_eq!(
+                hint,
+                target.map(|row| DropAt::Row {
+                    row,
+                    edge: Edge::Top
+                }),
+                "{scene}"
+            ),
+            "drag-header" => assert!(
+                matches!(
+                    &hint,
+                    Some(DropAt::List {
+                        list: ListRef::Section { .. },
+                        edge: Edge::Top
+                    })
+                ),
+                "{scene}: {hint:?}"
+            ),
+            "drag-refused" => assert_eq!(hint, None, "{scene}: a header that takes no drops"),
+            other => panic!("a scene this test doesn't know: {other}"),
+        }
+        f.cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+        f.settle();
+        f.events();
+    }
+}
+
 #[gpui::test]
 fn every_fixture_renders_in_both_themes(cx: &mut TestAppContext) {
     let fixtures = fixture::all();
