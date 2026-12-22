@@ -186,16 +186,14 @@ fn the_tree_is_a_column_entered_at_the_selected_entry() {
     fake.focus_in(tree_row(Item::Project(s.website)), Pane::Sources);
     fake.command(FocusDown);
     assert_eq!(fake.focused(), Some(tree_row(Item::Project(s.website))));
-    // the sixth entry, past the end of the lists' column: its last row
+    // right of the sixth entry: the lists' first row
     fake.command(FocusRight);
     let sections = iwilldo_domain::query::project_sections(fake.space(), s.website);
     let list = |fake: &Fake| fake.focused().unwrap().list;
-    assert_eq!(
-        list(&fake),
-        list_ref(ListKey::Section(*sections.last().unwrap()))
-    );
-    // up stops at the first list's top
-    fake.commands(&[FocusUp; 9]);
+    let first = iwilldo_domain::query::section_items(fake.space(), sections[0]).todo[0].id();
+    assert_eq!(fake.focused(), Some(section_row(sections[0], first)));
+    // and up stops there
+    fake.command(FocusUp);
     assert_eq!(list(&fake), list_ref(ListKey::Section(sections[0])));
     fake.command(FocusLeft);
     assert_eq!(fake.focused(), Some(tree_row(Item::Project(s.website))));
@@ -505,6 +503,50 @@ fn moving_right_without_today_shown_schedules_on_the_first_day() {
     fake.focus(section_row(inbox, s.milk));
     fake.command(MoveRight);
     assert_eq!(day_of(&fake, s.milk), Some(monday));
+}
+
+#[test]
+fn a_month_without_today_is_entered_at_the_1st() {
+    // January 2027's grid starts on Monday 28 December
+    let (w, s) = standard();
+    let inbox = w.inbox_section();
+    let first = d("2027-01-01");
+    let mut fake = w.host();
+    fake.plan(PlanMode::Month);
+    fake.command(NextWeek);
+    assert_eq!(fake.view().plan.days[0].date, "2026-12-28");
+    // with nothing focused, and from the left
+    fake.command(FocusDown);
+    assert_eq!(fake.focused(), Some(placeholder(ListKey::Day(first))));
+    fake.focus(section_row(inbox, s.milk));
+    fake.command(FocusRight);
+    assert_eq!(fake.focused(), Some(placeholder(ListKey::Day(first))));
+    fake.focus(section_row(inbox, s.milk));
+    fake.command(MoveRight);
+    assert_eq!(day_of(&fake, s.milk), Some(first));
+}
+
+#[test]
+fn right_of_the_tree_is_an_empty_lists_placeholder() {
+    let mut w = World::new();
+    let project_id = w.project("Garden", "", None, None);
+    let section = w.sections(project_id)[0];
+    for stacked in [false, true] {
+        let mut fake = World {
+            space: w.space.clone(),
+            today: w.today,
+            now: w.now,
+            ids: w.ids.clone(),
+        }
+        .host();
+        fake.source(project(project_id));
+        if stacked {
+            fake.command(ToggleSplit);
+        }
+        fake.focus_in(tree_row(Item::Project(project_id)), Pane::Sources);
+        fake.command(FocusRight);
+        assert_eq!(fake.focused(), Some(placeholder(ListKey::Section(section))));
+    }
 }
 
 #[test]
