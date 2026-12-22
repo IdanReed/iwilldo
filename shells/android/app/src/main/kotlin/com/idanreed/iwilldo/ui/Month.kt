@@ -66,7 +66,7 @@ val MonthWeekdays = 22.dp
 
 /** A calendar day's date, and one of its titles. */
 private val DateLine = 24.dp
-private val TitleLine = 24.dp
+private val TitleLine = 21.dp
 
 /** The key a month's days take drops under ([com.idanreed.iwilldo.plan.PaneDrag]). */
 private const val MONTH = "plan-month"
@@ -275,7 +275,7 @@ private fun CalendarDay(day: DayVm, fits: Int, selectMode: Boolean, send: (Event
                     style = ChipText,
                     color = LocalExtraColors.current.muted,
                     maxLines = 1,
-                    modifier = Modifier.height(TitleLine).padding(horizontal = 6.dp, vertical = 4.dp).testTag("month-more:${day.date}"),
+                    modifier = Modifier.height(TitleLine).padding(horizontal = 6.dp, vertical = 2.dp).testTag("month-more:${day.date}"),
                 )
             }
         }
