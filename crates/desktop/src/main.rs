@@ -1,7 +1,10 @@
+// The Windows release build is a GUI program: no console window of its own.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use std::{path::PathBuf, process::ExitCode};
 
 use clap::{Parser, ValueEnum};
-use iwilldo_desktop::{Launch, Mode, Shot};
+use iwilldo_desktop::{Launch, Mode, Shot, startup};
 use iwilldo_runtime::Profile;
 
 #[derive(Parser, Debug)]
@@ -15,6 +18,10 @@ struct Cli {
     profile: Option<String>,
     /// Config file (default: ~/.config/iwilldo/config.toml).
     #[arg(long, value_name = "PATH")]
+    #[cfg_attr(
+        windows,
+        arg(help = "Config file (default: %APPDATA%\\iwilldo\\config.toml)")
+    )]
     config: Option<PathBuf>,
     /// The quick-add popup: type a task (title @today #project !r +stash),
     /// Enter adds it and closes, Esc closes. Bind it to a key in your
@@ -82,11 +89,12 @@ fn shots(cli: &Cli) -> Result<Vec<Shot>, String> {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    startup::init();
+    let cli = Cli::try_parse().unwrap_or_else(|e| startup::exit_with(&e));
     let profile = match Profile::resolve(cli.replica.as_deref(), cli.profile.as_deref()) {
         Ok(profile) => profile,
         Err(e) => {
-            eprintln!("iwilldo-desktop: {e}");
+            startup::report(&e.to_string());
             return ExitCode::from(2);
         }
     };
@@ -104,7 +112,7 @@ fn main() -> ExitCode {
                 quick_add: cli.quick_add,
             },
             Err(e) => {
-                eprintln!("iwilldo-desktop: {e}");
+                startup::report(&e);
                 return ExitCode::from(2);
             }
         }
@@ -118,7 +126,7 @@ fn main() -> ExitCode {
     }) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("iwilldo-desktop: {e}");
+            startup::report(&e);
             ExitCode::FAILURE
         }
     }

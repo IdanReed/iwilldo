@@ -1,13 +1,15 @@
 //! The core's fire-and-forget `Platform` requests on the desktop, after the
 //! shell had its say ([`crate::Shell::platform`]):
 //!
-//! - `OpenUrl`: `xdg-open`.
+//! - `OpenUrl`: `xdg-open`; on Windows the shell's own open.
 //! - `CopyText`: `wl-copy` on Wayland, else `xclip` or `xsel` on X11 (the
 //!   wrapped binaries carry them on `PATH`). These keep serving the
-//!   selection after a short-lived process (`iwilldo add`) exits.
+//!   selection after a short-lived process (`iwilldo add`) exits. On Windows
+//!   the system clipboard, which keeps the text itself.
 //! - `ListenEvents` / `StopEvents`: the [`crate::sse`] client.
 //! - `Haptic`: nothing on a desktop. `CloseWindow`: only the shell can.
 
+#[cfg(not(windows))]
 use std::{
     io::Write,
     process::{Command, Stdio},
@@ -16,7 +18,17 @@ use std::{
 /// Puts `text` on the system clipboard.
 ///
 /// # Errors
+/// If the clipboard couldn't take it.
+#[cfg(windows)]
+pub fn copy_text(text: &str) -> Result<(), String> {
+    crate::windows::copy_text(text).map_err(|e| format!("clipboard: {e}"))
+}
+
+/// Puts `text` on the system clipboard.
+///
+/// # Errors
 /// If no clipboard tool could take it.
+#[cfg(not(windows))]
 pub fn copy_text(text: &str) -> Result<(), String> {
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
     let x11 = std::env::var_os("DISPLAY").is_some();
@@ -41,6 +53,7 @@ pub fn copy_text(text: &str) -> Result<(), String> {
     Err(problems.join("; "))
 }
 
+#[cfg(not(windows))]
 fn pipe_to(program: &str, args: &[&str], text: &str) -> Result<(), String> {
     let mut child = Command::new(program)
         .args(args)
@@ -62,7 +75,8 @@ fn pipe_to(program: &str, args: &[&str], text: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(test)]
+// The Windows clipboard is tested in `crate::windows`.
+#[cfg(all(test, unix))]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 

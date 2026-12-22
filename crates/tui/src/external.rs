@@ -2,10 +2,12 @@
 //! for long descriptions). The text goes to a temporary `.md` file, the
 //! editor runs on the terminal, and what it saved comes back.
 
-use std::{io::Write, process::Command};
+use std::io::Write;
+
+use crate::editor_process;
 
 /// The editor command: `[defaults] editor`, else `$VISUAL`, else `$EDITOR`,
-/// else `vi`.
+/// else `vi` (`notepad` on Windows).
 pub fn editor_command(configured: Option<&str>) -> String {
     configured
         .map(str::to_owned)
@@ -19,7 +21,7 @@ pub fn editor_command(configured: Option<&str>) -> String {
                 .ok()
                 .filter(|v| !v.trim().is_empty())
         })
-        .unwrap_or_else(|| "vi".to_owned())
+        .unwrap_or_else(|| editor_process::DEFAULT_EDITOR.to_owned())
 }
 
 /// What the editor left.
@@ -50,19 +52,17 @@ pub fn edit(command: &str, text: &str) -> Result<Outcome, String> {
     file.write_all(original.as_bytes())
         .and_then(|()| file.flush())
         .map_err(|e| format!("can't write the description file: {e}"))?;
-    let path = file.path().to_path_buf();
-    let status = Command::new("sh")
-        .arg("-c")
-        .arg(format!("{command} \"$1\""))
-        .arg("iwilldo-editor")
-        .arg(&path)
-        .status()
+    // Closed, not deleted: Windows editors may refuse a file we have open.
+    let path = file.into_temp_path();
+    let status = editor_process::run(command, &path)
         .map_err(|e| format!("can't run the editor ({command}): {e}"))?;
     if !status.success() {
         return Ok(Outcome::Unchanged);
     }
     let saved = std::fs::read_to_string(&path)
         .map_err(|e| format!("can't read the description back: {e}"))?;
+    #[cfg(windows)]
+    let saved = saved.replace("\r\n", "\n");
     if saved == original {
         return Ok(Outcome::Unchanged);
     }
@@ -75,6 +75,7 @@ pub fn edit(command: &str, text: &str) -> Result<Outcome, String> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn the_editor_edits_a_file_and_its_changes_come_back() {
         // An "editor" that appends a line.
@@ -91,6 +92,27 @@ mod tests {
             edit("sh -c 'printf hello > \"$0\"'", "").unwrap(),
             Outcome::Saved("hello".into())
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_editor_edits_a_file_and_its_changes_come_back_on_windows() {
+        let dir = tempfile::tempdir().unwrap();
+        // An "editor" in a folder with a space, given its own argument.
+        let script = |name: &str, body: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, format!("@echo off\r\n{body}\r\n")).unwrap();
+            format!("\"{}\" /arg", path.display())
+        };
+        let append = script("my editor.cmd", ">>%2 echo more");
+        assert_eq!(
+            edit(&append, "# Plan\nfirst").unwrap(),
+            Outcome::Saved("# Plan\nfirst\nmore".into())
+        );
+        let keep = script("keep.cmd", "exit /b 0");
+        assert_eq!(edit(&keep, "same").unwrap(), Outcome::Unchanged);
+        let fail = script("fail.cmd", ">>%2 echo x\r\nexit /b 3");
+        assert_eq!(edit(&fail, "x").unwrap(), Outcome::Unchanged);
     }
 
     #[test]

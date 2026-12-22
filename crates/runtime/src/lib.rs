@@ -34,6 +34,8 @@ pub mod sse;
 pub mod store;
 pub mod time;
 pub mod watch;
+#[cfg(windows)]
+pub mod windows;
 
 use std::{
     collections::VecDeque,

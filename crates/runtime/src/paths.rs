@@ -6,6 +6,10 @@
 //! - The session: `$XDG_STATE_HOME/iwilldo/<profile>/session.json` (falling
 //!   back to `~/.local/state`), mode 0600, unless the Secret Service holds it.
 //!
+//! On Windows both are in `%LOCALAPPDATA%\iwilldo\<profile>\` (falling back
+//! to `%USERPROFILE%\AppData\Local`), and the session file is encrypted;
+//! `XDG_DATA_HOME` and `XDG_STATE_HOME` still win when set to absolute paths.
+//!
 //! The profile is `--profile`, else `IWILLDO_PROFILE`, else `default`.
 //! `--replica <path>` overrides it all (tests, scratch replicas): the session
 //! then sits next to that file as `<file>.session.json`.
@@ -25,7 +29,14 @@ pub const SESSION_FILE: &str = "session.json";
 pub enum PathError {
     #[error("invalid profile name {0:?}: use letters, digits, '.', '_' or '-'")]
     InvalidProfile(String),
-    #[error("neither XDG_DATA_HOME nor HOME is set, so there is no data directory")]
+    #[cfg_attr(
+        not(windows),
+        error("neither XDG_DATA_HOME nor HOME is set, so there is no data directory")
+    )]
+    #[cfg_attr(
+        windows,
+        error("neither LOCALAPPDATA nor USERPROFILE is set, so there is no data directory")
+    )]
     NoDataDir,
 }
 
@@ -59,12 +70,7 @@ impl Profile {
         let name = profile
             .or(env_profile.as_deref().filter(|p| !p.is_empty()))
             .unwrap_or(DEFAULT_PROFILE);
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        let data = data_dir(
-            std::env::var_os("XDG_DATA_HOME").map(PathBuf::from),
-            home.clone(),
-        )?;
-        let state = state_dir(std::env::var_os("XDG_STATE_HOME").map(PathBuf::from), home)?;
+        let (data, state) = base_dirs()?;
         Profile::named(&data, &state, name)
     }
 
@@ -79,7 +85,8 @@ impl Profile {
             && name != ".."
             && name
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            && !(cfg!(windows) && is_windows_reserved(name));
         if !valid {
             return Err(PathError::InvalidProfile(name.to_owned()));
         }
@@ -134,6 +141,56 @@ impl Profile {
 /// An invalid profile name, or no `XDG_DATA_HOME`/`HOME` to anchor it.
 pub fn replica_path(replica: Option<&Path>, profile: Option<&str>) -> Result<PathBuf, PathError> {
     Profile::resolve(replica, profile).map(|p| p.replica)
+}
+
+fn env_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name).map(PathBuf::from)
+}
+
+/// The data and state base directories, from the environment.
+#[cfg(not(windows))]
+fn base_dirs() -> Result<(PathBuf, PathBuf), PathError> {
+    let home = env_path("HOME");
+    Ok((
+        data_dir(env_path("XDG_DATA_HOME"), home.clone())?,
+        state_dir(env_path("XDG_STATE_HOME"), home)?,
+    ))
+}
+
+/// The data and state base directories, from the environment. `HOME` is
+/// ignored: only Unix-like shells on Windows set it, and the profile must
+/// not depend on where the app was started.
+#[cfg(windows)]
+fn base_dirs() -> Result<(PathBuf, PathBuf), PathError> {
+    let local = || local_app_data(env_path("LOCALAPPDATA"), env_path("USERPROFILE"));
+    let base = |xdg: &str| match env_path(xdg) {
+        Some(dir) if dir.is_absolute() => Ok(dir),
+        _ => local(),
+    };
+    Ok((base("XDG_DATA_HOME")?, base("XDG_STATE_HOME")?))
+}
+
+/// `%LOCALAPPDATA%` if it is absolute, else `%USERPROFILE%\AppData\Local`.
+#[cfg(windows)]
+fn local_app_data(
+    local_app_data: Option<PathBuf>,
+    user_profile: Option<PathBuf>,
+) -> Result<PathBuf, PathError> {
+    xdg_dir(local_app_data, user_profile, &["AppData", "Local"])
+}
+
+/// Names Windows can't have as a directory: a trailing dot is dropped, and
+/// a device name (whatever the extension) is the device.
+fn is_windows_reserved(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    let numbered = |prefix: &str| {
+        stem.strip_prefix(prefix)
+            .is_some_and(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_digit()))
+    };
+    name.ends_with('.')
+        || matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || numbered("COM")
+        || numbered("LPT")
 }
 
 /// The XDG data dir: `$XDG_DATA_HOME` if it is absolute, else
@@ -215,6 +272,67 @@ mod tests {
         assert!(Profile::named(Path::new("/data"), Path::new("/s"), "my-profile_2.x").is_ok());
     }
 
+    #[test]
+    fn windows_device_names() {
+        for bad in ["con", "NUL", "aux.work", "com1", "LPT9.x", "work."] {
+            assert!(is_windows_reserved(bad), "{bad}");
+            assert_eq!(
+                Profile::named(Path::new("/data"), Path::new("/s"), bad).is_err(),
+                cfg!(windows),
+                "{bad}"
+            );
+        }
+        for good in ["default", "console", "com", "com10", "my.con", ".x"] {
+            assert!(!is_windows_reserved(good), "{good}");
+        }
+    }
+
+    // One test sets the environment, so its cases run in sequence.
+    #[cfg(windows)]
+    #[test]
+    fn windows_dirs_come_from_the_environment() {
+        let set = |name: &str, value: Option<&str>| {
+            // SAFETY: nextest runs each test in its own process.
+            match value {
+                Some(value) => unsafe { std::env::set_var(name, value) },
+                None => unsafe { std::env::remove_var(name) },
+            }
+        };
+        let profile = || Profile::resolve(None, Some("work"));
+        set("XDG_DATA_HOME", None);
+        set("XDG_STATE_HOME", None);
+        set("HOME", Some(r"C:\git-bash-home"));
+        set("LOCALAPPDATA", Some(r"C:\Users\u\AppData\Local"));
+        set("USERPROFILE", Some(r"D:\u"));
+        let p = profile().unwrap();
+        let dir = Path::new(r"C:\Users\u\AppData\Local\iwilldo\work");
+        assert_eq!(p.replica, dir.join("replica.db"));
+        assert_eq!(p.session_file, dir.join("session.json"));
+        assert_eq!(p.files_dir, dir);
+
+        set("LOCALAPPDATA", None);
+        assert_eq!(
+            profile().unwrap().replica,
+            Path::new(r"D:\u\AppData\Local\iwilldo\work\replica.db")
+        );
+
+        // Absolute XDG paths win; others are ignored.
+        set("XDG_DATA_HOME", Some(r"E:\data"));
+        set("XDG_STATE_HOME", Some(r"rel\state"));
+        let p = profile().unwrap();
+        assert_eq!(p.replica, Path::new(r"E:\data\iwilldo\work\replica.db"));
+        assert_eq!(
+            p.session_file,
+            Path::new(r"D:\u\AppData\Local\iwilldo\work\session.json")
+        );
+
+        set("USERPROFILE", None);
+        assert_eq!(profile(), Err(PathError::NoDataDir));
+    }
+
+    // "/xdg" has no drive, so it isn't absolute on Windows; the test above
+    // is the counterpart.
+    #[cfg(unix)]
     #[test]
     fn xdg_dirs_then_home() {
         assert_eq!(

@@ -74,10 +74,21 @@ impl std::fmt::Debug for Browser {
     }
 }
 
-/// `xdg-open url`, detached.
+/// Opens `url` in the default browser, through the shell's own open
+/// ([`crate::windows::open_url`]) and never a `cmd` line.
+///
+/// # Errors
+/// If it isn't a web or mail link, or nothing opened it.
+#[cfg(windows)]
+pub fn xdg_open(url: &str) -> Result<(), String> {
+    crate::windows::open_url(url)
+}
+
+/// Opens `url` in the default browser: `xdg-open url`, detached.
 ///
 /// # Errors
 /// If `xdg-open` can't be started.
+#[cfg(not(windows))]
 pub fn xdg_open(url: &str) -> Result<(), String> {
     std::process::Command::new("xdg-open")
         .arg(url)

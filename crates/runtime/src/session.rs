@@ -7,6 +7,10 @@
 //! carry `application=iwilldo profile=<profile>`. A keyring that is absent,
 //! locked past the timeout, or failing falls back to the file; storing in
 //! the keyring removes the file, so only one copy exists.
+//!
+//! On Windows there is no keyring step: the file, under
+//! `%LOCALAPPDATA%\iwilldo\<profile>\`, holds the session encrypted with
+//! DPAPI for the signed-in Windows user, never in plain text.
 
 use std::{
     io::{Read, Write},
@@ -129,6 +133,11 @@ impl Keyring {
     }
 
     fn usable(&self) -> Result<(), KeyringError> {
+        if cfg!(windows) {
+            return Err(KeyringError::Unavailable(
+                "no Secret Service on Windows".into(),
+            ));
+        }
         if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
             return Err(KeyringError::Unavailable("no session bus".into()));
         }
@@ -232,7 +241,8 @@ fn read_all(pipe: Option<&mut impl Read>) -> String {
 
 fn read_file(file: &Path) -> Result<Option<AuthSession>, String> {
     match std::fs::read_to_string(file) {
-        Ok(text) => serde_json::from_str(&text)
+        Ok(text) => open_sealed(text)
+            .and_then(|json| serde_json::from_str(&json).map_err(|e| e.to_string()))
             .map(Some)
             .map_err(|e| format!("{}: {e}", file.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -240,7 +250,59 @@ fn read_file(file: &Path) -> Result<Option<AuthSession>, String> {
     }
 }
 
+/// The session JSON in a session file's `text`.
+#[cfg(not(windows))]
+fn open_sealed(text: String) -> Result<String, String> {
+    Ok(text)
+}
+
+/// The session JSON in a session file's `text`, decrypted. The file is
+/// `{"protected":"dpapi","data":"<base64>"}`; anything else is refused.
+#[cfg(windows)]
+fn open_sealed(text: String) -> Result<String, String> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let sealed: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let data = match (sealed["protected"].as_str(), sealed["data"].as_str()) {
+        (Some("dpapi"), Some(data)) => STANDARD.decode(data).map_err(|e| e.to_string())?,
+        _ => return Err("not an encrypted session".into()),
+    };
+    let plain = crate::windows::unprotect(&data)
+        .map_err(|e| format!("Windows can't decrypt the session: {e}"))?;
+    String::from_utf8(plain).map_err(|e| e.to_string())
+}
+
+/// Writes `text` to `file` atomically, encrypted for the signed-in user.
+#[cfg(windows)]
+fn write_file(file: &Path, text: &str) -> Result<(), String> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let err = |e: std::io::Error| format!("{}: {e}", file.display());
+    let data = STANDARD.encode(crate::windows::protect(text.as_bytes()).map_err(err)?);
+    let sealed = serde_json::json!({"protected": "dpapi", "data": data}).to_string();
+    if let Some(dir) = file.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(err)?;
+    }
+    let tmp = file.with_extension("json.tmp");
+    {
+        let mut out = std::fs::File::create(&tmp).map_err(err)?;
+        out.write_all(sealed.as_bytes()).map_err(err)?;
+        out.sync_all().map_err(err)?;
+    }
+    // A virus scanner or the search indexer may hold either file for a
+    // moment, which refuses the rename.
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&tmp, file) {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && tries < 20 => {
+                tries += 1;
+                thread::sleep(Duration::from_millis(25));
+            }
+            result => return result.map_err(err),
+        }
+    }
+}
+
 /// Writes `text` to `file` atomically with mode 0600 (its directory 0700).
+#[cfg(not(windows))]
 fn write_file(file: &Path, text: &str) -> Result<(), String> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
     let err = |e: std::io::Error| format!("{}: {e}", file.display());
@@ -279,6 +341,7 @@ fn remove_file(file: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
@@ -297,10 +360,59 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn mode(path: &Path) -> u32 {
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn the_file_is_encrypted_and_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir
+            .path()
+            .join("iwilldo")
+            .join("default")
+            .join("session.json");
+        let storage = SessionStorage::Auto {
+            file: file.clone(),
+            keyring: Keyring::new("default"),
+        };
+        assert_eq!(storage.load(), Ok(None));
+        storage.store(&session("a-secret-token")).unwrap();
+        let on_disk = std::fs::read_to_string(&file).unwrap();
+        for part in ["a-secret-token", "alice", "token"] {
+            assert!(!on_disk.contains(part), "{part} is readable in {on_disk}");
+        }
+        assert!(!file.with_extension("json.tmp").exists());
+        assert_eq!(storage.load(), Ok(Some(session("a-secret-token"))));
+        storage.store(&session("a2")).unwrap();
+        assert_eq!(storage.load(), Ok(Some(session("a2"))));
+        storage.clear().unwrap();
+        assert!(!file.exists());
+        assert_eq!(storage.load(), Ok(None));
+        storage.clear().unwrap();
+
+        // Damaged, unprotected or someone else's: an error naming the file.
+        let plain = serde_json::to_string(&session("p")).unwrap();
+        for bad in [
+            "not json",
+            &plain,
+            r#"{"protected":"rot13","data":""}"#,
+            r#"{"protected":"dpapi","data":"bm90IHNlYWxlZA=="}"#,
+        ] {
+            std::fs::write(&file, bad).unwrap();
+            assert!(
+                storage.load().unwrap_err().contains("session.json"),
+                "{bad}"
+            );
+        }
+        // Signing in again replaces it.
+        storage.store(&session("a3")).unwrap();
+        assert_eq!(storage.load(), Ok(Some(session("a3"))));
+    }
+
+    #[cfg(unix)]
     #[test]
     fn the_file_is_private_and_round_trips() {
         let dir = tempfile::tempdir().unwrap();
@@ -331,6 +443,7 @@ mod tests {
     }
 
     /// A stand-in `secret-tool` keeping secrets in files under its dir.
+    #[cfg(unix)]
     fn fake_secret_tool(dir: &Path, works: bool) -> PathBuf {
         std::fs::create_dir_all(dir).unwrap();
         let program = dir.join("secret-tool");
@@ -355,6 +468,7 @@ esac
 
     // One test touches DBUS_SESSION_BUS_ADDRESS, so the keyring cases run in
     // sequence inside it.
+    #[cfg(unix)]
     #[test]
     fn the_keyring_is_preferred_and_the_file_is_the_fallback() {
         let dir = tempfile::tempdir().unwrap();

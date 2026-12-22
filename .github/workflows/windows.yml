@@ -1,0 +1,182 @@
+# The Windows builds of the desktop app and the terminal app
+# (docs/windows.md): lints and tests on a real Windows machine, the release
+# zip, and the zip's programs run once.
+#
+# desktop-release.yml calls this workflow and publishes the zip it uploads,
+# so what is released is exactly what was tested here.
+#
+# Actions are pinned by commit SHA. No untrusted input reaches a shell.
+name: windows
+
+on:
+  push:
+    # `windows` is the branch this port is developed on.
+    branches: [main, windows]
+    paths:
+      - "crates/**"
+      - "fixtures/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "LICENSE"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: x86_64-pc-windows-msvc
+  # The C runtime goes into the exes, so they need no Visual C++
+  # redistributable.
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Fixtures and goldens are compared byte for byte.
+      - name: Keep line ends
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      # The repo's Rust version, without the phone targets
+      # rust-toolchain.toml also lists.
+      - name: Rust
+        run: |
+          $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "([0-9.]+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $channel --profile minimal --component clippy --target $env:TARGET --no-self-update
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "RUSTUP_TOOLCHAIN=$channel" >> $env:GITHUB_ENV
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # A release builds from scratch.
+          lookup-only: ${{ github.ref_type == 'tag' }}
+          save-if: ${{ github.ref_type == 'branch' }}
+      - name: cargo-nextest
+        env:
+          VERSION: 0.9.151
+          SHA256: ba35ee0ce14ace65cd8c7aaa9613adb7d2644b0fe3866e85131eb4c269786efb
+        run: |
+          $zip = "$env:RUNNER_TEMP\nextest.zip"
+          Invoke-WebRequest "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$env:VERSION/cargo-nextest-$env:VERSION-$env:TARGET.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:SHA256) { throw 'cargo-nextest: wrong checksum' }
+          Expand-Archive $zip "$env:RUNNER_TEMP\nextest"
+          "$env:RUNNER_TEMP\nextest" >> $env:GITHUB_PATH
+
+      - name: Clippy
+        run: >
+          cargo clippy --locked --target $env:TARGET --all-targets
+          -p iwilldo-core -p iwilldo-store -p iwilldo-config -p iwilldo-runtime
+          -p iwilldo-tui -p iwilldo-desktop
+          -- -D warnings
+      - name: Tests
+        run: >
+          cargo nextest run --locked --target $env:TARGET --no-fail-fast
+          -p iwilldo-core -p iwilldo-store -p iwilldo-config -p iwilldo-runtime
+          -p iwilldo-tui -p iwilldo-desktop
+
+      - name: Release build
+        run: cargo build --locked --release --target $env:TARGET -p iwilldo-tui -p iwilldo-desktop
+      - name: Check the programs
+        run: |
+          $vs = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vs -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -Last 1
+          if (-not $dumpbin) { throw 'no dumpbin' }
+          foreach ($exe in 'iwilldo.exe', 'iwilldo-desktop.exe') {
+            $path = "target\$env:TARGET\release\$exe"
+            $dlls = & $dumpbin /nologo /dependents $path | Select-String '^\s+(\S+\.dll)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+            "$exe needs: $($dlls -join ', ')"
+            if ($dlls -match '^(vcruntime|msvcp|ucrtbase|api-ms-win-crt)') { throw "$exe needs the Visual C++ runtime" }
+            $info = (Get-Item $path).VersionInfo
+            "$exe $($info.FileVersion): $($info.FileDescription)"
+            if ($info.ProductName -ne 'IWillDo') { throw "$exe has no version info" }
+          }
+          $gui = & $dumpbin /nologo /headers "target\$env:TARGET\release\iwilldo-desktop.exe" | Select-String 'subsystem \(Windows GUI\)'
+          if (-not $gui) { throw 'iwilldo-desktop.exe would open a console window' }
+      - name: Zip
+        run: |
+          $dir = "$env:RUNNER_TEMP\dist"
+          $files = "target\$env:TARGET\release\iwilldo.exe", "target\$env:TARGET\release\iwilldo-desktop.exe", 'LICENSE'
+          New-Item -ItemType Directory $dir | Out-Null
+          Compress-Archive $files "$dir\iwilldo-windows-x86_64.zip"
+          $hash = (Get-FileHash "$dir\iwilldo-windows-x86_64.zip" -Algorithm SHA256).Hash.ToLower()
+          # The format of sha256sum, which Scoop's autoupdate reads too.
+          [IO.File]::WriteAllText("$dir\iwilldo-windows-x86_64.zip.sha256", "$hash  iwilldo-windows-x86_64.zip`n")
+          Get-ChildItem $dir | Format-Table Name, Length
+
+      # From the zip, with the folders a user has pointed at a scratch place.
+      - name: Run the terminal app
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = "$env:RUNNER_TEMP\app"
+          Expand-Archive "$env:RUNNER_TEMP\dist\iwilldo-windows-x86_64.zip" $app
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local"
+          $env:APPDATA = "$env:RUNNER_TEMP\roaming"
+          function Run { $out = & "$app\iwilldo.exe" @args 2>&1 | Out-String; if ($LASTEXITCODE) { throw "iwilldo $args failed: $out" }; $out.Trim() }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          $said = Run --version
+          if ($said -ne "iwilldo $version") { throw "--version says '$said', Cargo.toml $version" }
+          Run --profile smoke dev seed-space Personal
+          Run --profile smoke add 'Water the plants @today !r'
+          Run --profile smoke status
+          $tasks = Run --profile smoke dev tasks
+          if ($tasks -notmatch 'Water the plants') { throw "the task is not there: $tasks" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\iwilldo\smoke\replica.db")) { throw 'the replica is not in LOCALAPPDATA' }
+      - name: Run the desktop app
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$env:RUNNER_TEMP\app\iwilldo-desktop.exe"
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local"
+          $env:APPDATA = "$env:RUNNER_TEMP\roaming"
+          $shots = "$env:RUNNER_TEMP\shots"
+          New-Item -ItemType Directory $shots | Out-Null
+          $said = (& $exe --version | Out-String).Trim()
+          if ($LASTEXITCODE -or $said -notmatch '^iwilldo-desktop \d') { throw "--version: '$said'" }
+          # What went wrong is said, not swallowed by the missing console.
+          $said = (& $exe --profile 'no such/profile' 2>&1 | Out-String).Trim()
+          if ($LASTEXITCODE -ne 2 -or $said -notmatch 'invalid profile name') { throw "bad profile: $LASTEXITCODE '$said'" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          # The runner has a desktop but no graphics card: Windows' software
+          # renderer draws.
+          foreach ($run in @{ name = 'app'; args = @() }, @{ name = 'quick-add'; args = @('--quick-add') }) {
+            $ready = "$env:RUNNER_TEMP\ready-$($run.name)"
+            $err = "$env:RUNNER_TEMP\stderr-$($run.name)"
+            $p = Start-Process $exe (@('--profile', 'smoke', '--ready-file', $ready) + $run.args) -PassThru -RedirectStandardError $err
+            $null = $p.Handle
+            $deadline = (Get-Date).AddSeconds(60)
+            while (-not (Test-Path $ready) -and -not $p.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+            Start-Sleep 1
+            $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bitmap = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+            [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+            $bitmap.Save("$shots\$($run.name).png")
+            $exited = $p.HasExited
+            if (-not $exited) { $p.Kill(); $p.WaitForExit() }
+            Get-Content $err
+            if ($exited) { throw "$($run.name): exited with $($p.ExitCode)" }
+            if (-not (Test-Path $ready)) { throw "$($run.name): nothing drawn within a minute" }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iwilldo-windows-x86_64
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error

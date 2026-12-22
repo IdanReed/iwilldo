@@ -9,6 +9,7 @@
 pub mod app;
 pub mod cli;
 pub mod edit;
+mod editor_process;
 pub mod external;
 pub mod forms;
 pub mod keys;

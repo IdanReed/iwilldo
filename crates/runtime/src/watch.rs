@@ -6,7 +6,8 @@
 //! WAL file before it publishes the new WAL index in shared memory (which
 //! inotify can't see), so a check right at the event can be too early: each
 //! event schedules a short burst of re-checks. A slow fallback poll covers a
-//! watcher that couldn't start or missed an event.
+//! watcher that couldn't start or missed an event; on Windows, where change
+//! notifications for an open file can come late, it does most of the work.
 
 use std::{
     ffi::OsString,
@@ -25,7 +26,13 @@ pub const RECHECKS: [Duration; 3] = [
     Duration::from_millis(600),
 ];
 /// The fallback poll interval when nothing is happening.
+#[cfg(not(windows))]
 pub const FALLBACK_POLL: Duration = Duration::from_secs(5);
+/// The fallback poll interval when nothing is happening. Short on Windows:
+/// NTFS may report a write to a file another process keeps open (the WAL)
+/// only when that process closes it, and the check is one SQLite pragma.
+#[cfg(windows)]
+pub const FALLBACK_POLL: Duration = Duration::from_millis(500);
 
 /// Keeps the inotify watch and the timer thread alive; dropping it stops
 /// both.

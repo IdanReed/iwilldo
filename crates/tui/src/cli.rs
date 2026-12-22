@@ -37,6 +37,10 @@ pub struct Cli {
     pub profile: Option<String>,
     /// Config file (default: ~/.config/iwilldo/config.toml).
     #[arg(long, global = true, value_name = "PATH")]
+    #[cfg_attr(
+        windows,
+        arg(help = "Config file (default: %APPDATA%\\iwilldo\\config.toml)")
+    )]
     pub config: Option<PathBuf>,
     #[command(subcommand)]
     pub command: Option<Command>,
