@@ -34,10 +34,10 @@ use std::{
 use iwilldo_core::{
     CommandId, Event, ViewModel,
     event::{
-        AppEvent, EditEvent, Modifiers, NavEvent, PlatformKind, PointerEvent, RowRef,
-        SettingsEvent, Source,
+        AppEvent, DialogEvent, DropAt, Edge, EditEvent, ListRef, Modifiers, NavEvent, PlatformKind,
+        PointerEvent, RowRef, RuleEnd, RuleFreq, RuleSpec, SettingsEvent, Source,
     },
-    view_model::{Phase, RowKind, SyncState},
+    view_model::{OverlayVm, Phase, RowKind, SyncState},
 };
 use iwilldo_dev_oidc::Alg;
 use iwilldo_domain::SpaceId;
@@ -829,5 +829,111 @@ impl Device {
 
     pub fn schedule_today(&self, title: &str) {
         self.command_on(title, CommandId::ScheduleToday);
+    }
+
+    /// Drags the task titled `title` onto the end of `date`'s list in the
+    /// plan (a move across days).
+    pub fn move_to_day(&self, title: &str, date: &str) {
+        let row = self.row(title);
+        self.send(Event::Pointer(PointerEvent::Drop {
+            rows: vec![row],
+            at: DropAt::List {
+                list: ListRef::Day {
+                    date: date.to_owned(),
+                },
+                edge: Edge::Bottom,
+            },
+        }));
+        self.settle();
+    }
+
+    /// Restores the trashed task titled `title` (the trash overlay's
+    /// restore), then closes the overlay.
+    pub fn restore(&self, title: &str) {
+        self.send(Event::Command {
+            command: CommandId::OpenTrash,
+        });
+        self.settle();
+        let Some(OverlayVm::Trash { rows, .. }) = self.view().overlay else {
+            panic!("{}/{}: the trash didn't open", self.user, self.name);
+        };
+        let row = rows
+            .into_iter()
+            .find(|r| r.title == title)
+            .unwrap_or_else(|| panic!("{}/{}: {title:?} isn't in the trash", self.user, self.name))
+            .row;
+        self.send(Event::Pointer(PointerEvent::Click {
+            row,
+            modifiers: Modifiers::default(),
+        }));
+        self.send(Event::Command {
+            command: CommandId::RestoreFromTrash,
+        });
+        self.send(Event::Command {
+            command: CommandId::Escape,
+        });
+        self.settle();
+    }
+
+    /// Makes the task titled `title` a recurring template (the repeat-rule
+    /// editor), starting today.
+    pub fn make_template(&self, title: &str, rule: RuleSpec) {
+        self.command_on(title, CommandId::ConvertToTemplate);
+        self.send(Event::Dialog(DialogEvent::Rule { rule }));
+        self.settle();
+    }
+
+    /// Edits the rule of the template titled `title` (its row in the
+    /// sources pane).
+    pub fn edit_template(&self, title: &str, rule: RuleSpec) {
+        let row = self.template_row(title);
+        self.send(Event::Pointer(PointerEvent::Click {
+            row,
+            modifiers: Modifiers::default(),
+        }));
+        self.send(Event::Command {
+            command: CommandId::ConvertToTemplate,
+        });
+        self.send(Event::Dialog(DialogEvent::Rule { rule }));
+        self.settle();
+    }
+
+    /// The row of the template titled `title` in the sources pane.
+    ///
+    /// # Panics
+    /// If nothing shows it.
+    pub fn template_row(&self, title: &str) -> RowRef {
+        self.view()
+            .sources
+            .lists
+            .iter()
+            .flat_map(|l| l.rows.iter().chain(&l.done))
+            .find(|r| r.kind == RowKind::Template && r.title == title)
+            .map(|r| r.row.clone())
+            .unwrap_or_else(|| panic!("{}/{}: no template {title:?}", self.user, self.name))
+    }
+}
+
+/// A daily rule (every `interval` days).
+pub fn daily(interval: u32) -> RuleSpec {
+    RuleSpec {
+        freq: RuleFreq::Daily,
+        interval,
+        weekdays: Vec::new(),
+        month_day: None,
+        month: None,
+        end: RuleEnd::Never,
+    }
+}
+
+/// A weekly rule on `weekdays` (0 = Monday … 6 = Sunday).
+pub fn weekly(weekdays: &[u32]) -> RuleSpec {
+    RuleSpec {
+        freq: RuleFreq::Weekly,
+        interval: 1,
+        weekdays: weekdays.to_vec(),
+        month_day: None,
+        month: None,
+        end: RuleEnd::Never,
     }
 }
