@@ -12,6 +12,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import com.idanreed.iwilldo.shared.NatureVm
@@ -118,6 +119,10 @@ fun presetColor(name: String?, dark: Boolean): Color? {
         }
     return Color(if (dark) night else light)
 }
+
+/** A selected row's background: the accent, lightly over the surface (clear in both themes, calm). */
+@Composable
+fun selectedTint(): Color = MaterialTheme.colorScheme.run { primary.copy(alpha = 0.16f).compositeOver(surface) }
 
 /** Small label text for chips and meta lines. */
 val ChipText: TextStyle

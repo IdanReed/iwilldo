@@ -2,9 +2,11 @@ package com.idanreed.iwilldo
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -190,6 +192,23 @@ class ShellEventsTest {
         assertEquals(emptyList<Event>(), takeSent())
         tap("select-close")
         assertEquals(listOf(Event.Nav(NavEvent.SelectMode(false))), takeSent())
+    }
+
+    /** In select mode the leading box is a selection check, not the done box (T5 D4): a tap on it selects. */
+    @Test
+    fun selectModeRowsShowTheirSelection() {
+        val vm = show("mobile__select_mode")
+        val rows = vm.plan.days.flatMap { it.list.rows }.filter { it.kind == RowKind.TASK }
+        val selected = rows.first { it.selected }
+        val other = rows.first { !it.selected }
+        for (row in listOf(selected, other)) {
+            assertTrue(row.title, compose.onAllNodesWithTag("check:${row.title}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
+        compose.onNodeWithTag("select:${selected.title}", useUnmergedTree = true).assertContentDescriptionEquals("Selected")
+        compose.onNodeWithTag("select:${other.title}", useUnmergedTree = true).assertContentDescriptionEquals("Not selected")
+        tap("select:${other.title}")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Click(other.row, Modifiers(range = false, toggle = false)))), takeSent())
+        // (Out of select mode the done box is there: planRowsReportTapsChecksSchedulesAndSwipes.)
     }
 
     /** Select mode's bar fits a phone: schedule, stash, move, trash and More are all on screen (T5 D1). */

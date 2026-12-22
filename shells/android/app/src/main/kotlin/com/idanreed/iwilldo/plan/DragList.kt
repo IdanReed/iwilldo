@@ -205,6 +205,7 @@ fun DragList(
                                 task = row.row,
                                 actions = actionsFor(row.row),
                                 slot = session != null && session.taskId == row.id && !session.settled,
+                                selectMode = selectMode,
                                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                             )
                         }
@@ -228,6 +229,7 @@ fun DragList(
                                     task = task,
                                     actions = actionsFor(task, movable = false),
                                     draggable = false,
+                                    selectMode = selectMode,
                                     modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                                 )
                             } else {
