@@ -270,7 +270,9 @@ fun ClipboardBanner(selection: SelectionVm, send: (Event) -> Unit, modifier: Mod
     val label = selection.clipboard ?: return
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 16.dp).height(40.dp),
+        // Neutral, not an error: a cut is a pending move.
+        modifier =
+            modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp).height(40.dp).testTag("clipboard-banner"),
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).testTag("clipboard"))
         TextButton(onClick = { send(Event.Command(CommandId.PASTE)) }, modifier = Modifier.testTag("paste")) { Text("Paste") }
