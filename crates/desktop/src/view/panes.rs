@@ -242,6 +242,7 @@ impl MainView {
             )
             .children(children)
             .when(hint_end, |d| d.child(drop_line(theme.primary)))
+            .children(self.tree_footer(&entries, cx))
             .on_drag_move(
                 cx.listener(move |this, event: &DragMoveEvent<DraggedRows>, _, cx| {
                     this.on_drag_move(index, event, cx);
@@ -251,6 +252,74 @@ impl MainView {
                 this.on_drop(index, drag, window.mouse_position(), cx);
             }))
             .into_any_element()
+    }
+
+    /// Under the tree: "+ New project" (the core's `NewBelow` on the Inbox
+    /// entry, which makes a top-level project, as `o` there does), and on a
+    /// first run a line saying there are none yet. Folders and the rest are
+    /// in each entry's menu (a right-click).
+    fn tree_footer(&self, entries: &[SourceEntryVm], cx: &mut Context<Self>) -> Option<AnyElement> {
+        let theme = cx.theme().clone();
+        let inbox = entries
+            .iter()
+            .find(|e| e.source == Some(Source::Inbox))?
+            .row
+            .clone();
+        let empty = !entries
+            .iter()
+            .any(|e| matches!(e.source, None | Some(Source::Project { .. })));
+        let button = self.tracked(
+            false,
+            "tree:new-project",
+            div()
+                .id("tree-new-project")
+                .h(ROW_HEIGHT)
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                // The icon and title line up with the entries' (a top-level
+                // entry: its padding, then a chevron's width).
+                .pl(px(4. + 14. + 6.))
+                .pr(px(6.))
+                .rounded(theme.radius)
+                .cursor_pointer()
+                .text_color(theme.muted_foreground)
+                .hover(|s| s.bg(theme.list_hover).text_color(theme.foreground))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(16.))
+                        .flex()
+                        .justify_center()
+                        .child(Icon::new(IconName::Plus).size(px(14.))),
+                )
+                .child("New project")
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    window.focus(&this.panes_focus, cx);
+                    this.send(Event::Pointer(PointerEvent::Run {
+                        row: inbox.clone(),
+                        command: CommandId::NewBelow,
+                    }));
+                })),
+        );
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .when(empty, |d| {
+                    d.child(
+                        div()
+                            .pl(px(4. + 14. + 6. + 16. + 6.))
+                            .pt_2()
+                            .pb_1()
+                            .text_size(px(11.))
+                            .text_color(theme.muted_foreground)
+                            .child("No projects yet"),
+                    )
+                })
+                .child(button)
+                .into_any_element(),
+        )
     }
 
     fn render_entry(
@@ -287,7 +356,6 @@ impl MainView {
         // Tasks land on the entry as a whole; tree nodes go between rows.
         let target = hint.is_some() && self.drag.kind == Some(DragKind::Tasks);
         let line = hint.filter(|_| self.drag.kind == Some(DragKind::Tree));
-        let tree_node = matches!(entry.source, None | Some(Source::Project { .. }));
         let color = chip_color(entry.color.as_deref(), dark);
         let icon: AnyElement = match (&entry.source, entry.icon.as_str()) {
             (_, icon) if !icon.is_empty() => div()
@@ -333,6 +401,7 @@ impl MainView {
         let layout_row = Rc::clone(&self.layout);
         let layout_chevron = Rc::clone(&self.layout);
         let click_row = entry.row.clone();
+        let menu_row = entry.row.clone();
         let element = div()
             .id(sid(&["entry", &slot.to_string()]))
             .relative()
@@ -463,8 +532,18 @@ impl MainView {
                         toggle: m.control || m.platform,
                     },
                 }));
-            }));
-        let element = if tree_node {
+            }))
+            // The entry's menu (a project's or folder's: edit, new project,
+            // sub-project, folder, section, move, delete).
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    window.focus(&this.panes_focus, cx);
+                    this.context_menu(&menu_row, false);
+                }),
+            );
+        let element = if entry.draggable {
             let drag = self.dragged(&as_row, &entry.title);
             element
                 .on_drag(drag, |drag, _, _, cx| {

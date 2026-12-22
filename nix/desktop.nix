@@ -17,7 +17,8 @@
 #   nix run .#desktop-wayland-e2e
 #       the real app driven with real Wayland input (wayvnc's virtual pointer
 #       and keyboard, scripted with vncdotool): a source click, a drag onto
-#       today's column, typing a capture, a key binding, the quick-add popup
+#       today's column, typing a capture, a key binding, the quick-add popup,
+#       a right-click's action menu
 #   nix develop .#desktop
 #       the headless tools; IWILLDO_DESKTOP_BIN=target/debug/iwilldo-desktop
 #       makes the scripts above run a cargo-built binary instead
@@ -544,9 +545,26 @@ let
       alive
       echo "PASS the quick-add popup captures, closes, and the window shows it"
       passed=$((passed + 1))
+
+      # 6. A right-click (button 3) on a row opens the core's action menu
+      #    for it; a click on an entry runs it on that row.
+      read -r rx ry < <(center "row plan alpha")
+      vnc move "$rx" "$ry" pause 0.1 click 3 pause 0.3
+      await_layout "button choice:Reset schedule"
+      alive
+      read -r mx my < <(center "button choice:Reset schedule")
+      vnc move "$mx" "$my" pause 0.1 click 1 pause 0.3
+      for _ in $(seq 50); do
+        if [ -z "$(field alpha 2)" ]; then break; fi
+        sleep 0.1
+      done
+      alive
+      [ -z "$(field alpha 2)" ] || fail "right-click: alpha is still on '$(field alpha 2)'"
+      echo "PASS a right-click opens the row's action menu, whose entry runs on it"
+      passed=$((passed + 1))
       kill "$vnc_pid" 2>/dev/null || true
 
-      echo "desktop-wayland-e2e: $passed/5 passed"
+      echo "desktop-wayland-e2e: $passed/6 passed"
     '';
   };
 

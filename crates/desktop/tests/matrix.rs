@@ -71,6 +71,57 @@ fn a_template_edits_its_rule_and_converts_back(cx: &mut TestAppContext) {
     assert_eq!(kind_of(&h, "Take out the trash"), Some(RowKind::Task));
 }
 
+/// The review's D3: projects, folders and sections by mouse. "+ New
+/// project" under the tree, and a right-click on a tree entry opens its
+/// menu (edit, new sub-project, folder, section, move, delete).
+#[gpui::test]
+fn the_tree_is_managed_by_mouse(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.click_button("tree:new-project");
+    assert_eq!(h.vm().editing.map(|e| e.kind), Some(EditKind::NewProject));
+    h.type_text("Garden");
+    h.keys("enter");
+    let garden = h
+        .vm()
+        .sources
+        .entries
+        .iter()
+        .find(|e| e.title == "Garden")
+        .cloned()
+        .expect("created");
+    assert_eq!(garden.depth, 0, "a top-level project");
+    assert!(h.has_row(Pane::Sources, "Garden"));
+    // A right-click on a folder: its menu, without selecting it.
+    let selected = h.vm().sources.selected;
+    h.right_click_row(Pane::Sources, "Areas");
+    let Some(DialogVm::Choose { title, .. }) = h.vm().dialog else {
+        panic!("the folder's menu");
+    };
+    assert_eq!(title, "Areas");
+    assert_eq!(h.vm().sources.selected, selected);
+    h.click_button("choice:New folder inside");
+    assert_eq!(h.vm().editing.map(|e| e.kind), Some(EditKind::NewFolder));
+    h.type_text("Errands");
+    h.keys("enter");
+    let errands = h
+        .vm()
+        .sources
+        .entries
+        .iter()
+        .find(|e| e.title == "Errands")
+        .cloned()
+        .expect("created");
+    assert!(errands.is_folder);
+    assert_eq!(errands.depth, 1, "inside Areas");
+    // A project's menu: Edit project… opens the form.
+    h.right_click_row(Pane::Sources, "Work");
+    h.click_button("choice:Edit project…");
+    assert!(matches!(
+        h.vm().dialog,
+        Some(DialogVm::Project { .. })
+    ));
+}
+
 #[gpui::test]
 fn projects_folders_and_sections_are_created_from_the_tree(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);

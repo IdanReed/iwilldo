@@ -155,6 +155,8 @@ impl MainView {
                 let slot = self.push_row(index, &as_row);
                 let layout = Rc::clone(&self.layout);
                 let click = r.row.clone();
+                let menu = r.row.clone();
+                let menu_selected = r.selected;
                 let restore = r.row.clone();
                 let purge = r.row.clone();
                 div()
@@ -246,6 +248,14 @@ impl MainView {
                             },
                         }));
                     }))
+                    .on_mouse_down(
+                        gpui::MouseButton::Right,
+                        cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            window.focus(&this.panes_focus, cx);
+                            this.context_menu(&menu, menu_selected);
+                        }),
+                    )
                     .into_any_element()
             })
             .collect();

@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AppContext, Bounds, ClickEvent, Context, DragMoveEvent, FontWeight, HighlightStyle,
+    MouseButton,
     Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, SharedString,
     StatefulInteractiveElement, Styled, StyledText, Window, canvas, div, prelude::FluentBuilder,
     px,
@@ -504,6 +505,8 @@ impl MainView {
         }
         let nature = self.nature_color(row.nature);
         let click_row = row.row.clone();
+        let menu_row = row.row.clone();
+        let menu_selected = row.selected;
         let toggle_row = row.row.clone();
         let layout_toggle = Rc::clone(&self.layout);
         let layout_row = Rc::clone(&self.layout);
@@ -727,7 +730,15 @@ impl MainView {
                         toggle: m.control || m.platform,
                     },
                 }));
-            }));
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    window.focus(&this.panes_focus, cx);
+                    this.context_menu(&menu_row, menu_selected);
+                }),
+            );
         let element = if row.draggable {
             let drag = self.dragged(row, &title_str);
             element
@@ -749,6 +760,25 @@ impl MainView {
                 d.child(drop_line(theme.primary))
             })
             .into_any_element()
+    }
+
+    /// A right-click on a row: the core's action menu, as a desktop's
+    /// context menu works. On a row of the selection it is the selection's
+    /// menu (as a drag of a selected row carries the selection, core.md
+    /// §Pointer gestures); any other row is clicked first (focused, the
+    /// selection cleared), then the menu opens for it.
+    ///
+    /// (`PointerEvent::Run { row, ActionMenu }` would keep the focus, but
+    /// the menu's command entries then run on the focus, not on the row
+    /// the menu was opened for: a request to the core in docs/desktop.md.)
+    pub(crate) fn context_menu(&self, row: &RowRef, selected: bool) {
+        if !(selected && self.vm.selection.count > 0) {
+            self.send(Event::Pointer(PointerEvent::Click {
+                row: row.clone(),
+                modifiers: Modifiers::default(),
+            }));
+        }
+        self.command(iwilldo_core::CommandId::ActionMenu);
     }
 
     /// Records a row in its list's layout slot; returns its index there.
