@@ -150,8 +150,9 @@ enum Msg {
     /// Run once no `Store` request is in flight.
     WhenStored(Box<dyn FnOnce() + Send>),
     View(Sender<ViewModel>),
-    /// Fire the held timers ([`Timers::Manual`]); replies how many.
-    FireTimers(Sender<Vec<u64>>),
+    /// Fire the held timers ([`Timers::Manual`]): all of them, or (true)
+    /// only those due by the clock; replies with their delays.
+    FireTimers(Sender<Vec<u64>>, bool),
     /// The held timers' delays.
     Timers(Sender<Vec<u64>>),
     Shutdown,
@@ -344,7 +345,23 @@ impl Runtime {
     pub fn fire_timers(&self) -> Vec<u64> {
         let (tx, rx) = mpsc::channel();
         self.tx
-            .send(Msg::FireTimers(tx))
+            .send(Msg::FireTimers(tx, false))
+            .expect("core thread is running");
+        rx.recv().expect("core thread is running")
+    }
+
+    /// With [`Timers::Manual`]: fires the held timers whose time has come
+    /// by the [`Clock`] (armed at least their delay ago, as the clock reads
+    /// now; a test moves a [`ManualClock`] forward, then calls this), in the
+    /// order they fall due, and returns their delays. Timers they arm wait
+    /// for the next call.
+    ///
+    /// # Panics
+    /// If the core thread has died.
+    pub fn fire_due_timers(&self) -> Vec<u64> {
+        let (tx, rx) = mpsc::channel();
+        self.tx
+            .send(Msg::FireTimers(tx, true))
             .expect("core thread is running");
         rx.recv().expect("core thread is running")
     }
@@ -393,7 +410,23 @@ impl Drop for Runtime {
 
 enum TimerMode {
     Real(time::TimerThread),
-    Manual(Vec<(u64, Request<TimeOperation>)>),
+    Manual(Vec<HeldTimer>),
+}
+
+/// A `Time::After` held by [`Timers::Manual`].
+struct HeldTimer {
+    millis: u64,
+    /// The clock's reading when it was armed.
+    armed_at: i64,
+    request: Request<TimeOperation>,
+}
+
+impl HeldTimer {
+    /// When the clock says it should fire.
+    fn due_at(&self) -> i64 {
+        self.armed_at
+            .saturating_add(i64::try_from(self.millis).unwrap_or(i64::MAX))
+    }
 }
 
 struct CoreThread {
@@ -507,21 +540,32 @@ impl CoreThread {
                 let _ = reply.send(self.core.view());
                 return false;
             }
-            Msg::FireTimers(reply) => {
-                let held = match &mut self.timers {
+            Msg::FireTimers(reply, due_only) => {
+                let now = self.clock.now().0;
+                let fire = match &mut self.timers {
+                    TimerMode::Manual(held) if due_only => {
+                        let (mut due, wait): (Vec<_>, Vec<_>) = std::mem::take(held)
+                            .into_iter()
+                            .partition(|t| t.due_at() <= now);
+                        *held = wait;
+                        // In the order they fall due.
+                        due.sort_by_key(HeldTimer::due_at);
+                        due
+                    }
+                    // In the order they were armed.
                     TimerMode::Manual(held) => std::mem::take(held),
                     TimerMode::Real(_) => Vec::new(),
                 };
-                let _ = reply.send(held.iter().map(|(ms, _)| *ms).collect());
+                let _ = reply.send(fire.iter().map(|t| t.millis).collect());
                 let mut effects = Vec::new();
-                for (_, mut request) in held {
-                    effects.extend(self.resolve(&mut request, TimeResult::Elapsed));
+                for mut timer in fire {
+                    effects.extend(self.resolve(&mut timer.request, TimeResult::Elapsed));
                 }
                 effects
             }
             Msg::Timers(reply) => {
                 let held = match &self.timers {
-                    TimerMode::Manual(held) => held.iter().map(|(ms, _)| *ms).collect(),
+                    TimerMode::Manual(held) => held.iter().map(|t| t.millis).collect(),
                     TimerMode::Real(_) => Vec::new(),
                 };
                 let _ = reply.send(held);
@@ -567,7 +611,11 @@ impl CoreThread {
                                 let _ = tx.send(Msg::Time(request, TimeResult::Elapsed));
                             });
                         }
-                        TimerMode::Manual(held) => held.push((millis, request)),
+                        TimerMode::Manual(held) => held.push(HeldTimer {
+                            millis,
+                            armed_at: self.clock.now().0,
+                            request,
+                        }),
                     },
                 },
                 Effect::Store(request) => {

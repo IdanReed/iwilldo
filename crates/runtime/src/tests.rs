@@ -315,6 +315,44 @@ fn manual_timers_wait_to_be_fired() {
     rt.flush();
 }
 
+/// `fire_due_timers` fires only what the (manual) clock says is due: the
+/// minute tick after a minute, the midnight timer once the clock passed
+/// local midnight in the clock's zone, whose offset follows the reading.
+#[test]
+fn manual_timers_fire_when_the_clock_says_so() {
+    use crate::{Clock, ManualClock};
+    const HOUR: i64 = 3_600_000;
+    let (_dir, replica) = seeded();
+    // 22:00 UTC, in a zone 2 h east (00:00 the next day there)... until
+    // 23:00 UTC, when it moves to 3 h east.
+    let switch = 23 * HOUR;
+    let zone: crate::time::Zone = Arc::new(move |ms| if ms < switch { 2 * HOUR } else { 3 * HOUR });
+    let clock = ManualClock::in_zone(22 * HOUR - 1_000, zone);
+    assert_eq!(clock.offset_ms(), 2 * HOUR);
+    let mut options = options(&replica);
+    options.clock = Clock::Manual(clock.clone());
+    let (rt, _rx) = start_with(options);
+    assert_eq!(
+        rt.fire_due_timers(),
+        Vec::<u64>::new(),
+        "nothing is due yet"
+    );
+    // 2 s later: local midnight (+1 s margin) has passed; the tick hasn't.
+    clock.advance(Duration::from_secs(2));
+    assert_eq!(rt.fire_due_timers(), [2_000]);
+    rt.flush();
+    clock.advance(Duration::from_secs(60));
+    assert_eq!(rt.fire_due_timers(), [60_000], "the minute tick");
+    rt.flush();
+    clock.set(switch + 1);
+    assert_eq!(
+        clock.offset_ms(),
+        3 * HOUR,
+        "the zone's offset at the reading"
+    );
+    assert_eq!(Clock::Manual(clock.clone()).now(), (switch + 1, 3 * HOUR));
+}
+
 type Syncs = Arc<Mutex<Vec<iwilldo_sync::SyncRequest>>>;
 
 /// Reads one HTTP request: (head, lowercased; body).

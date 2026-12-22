@@ -40,7 +40,10 @@ impl Clock {
                 let ms = system_ms();
                 (ms, local_offset_ms(ms))
             }
-            Clock::Manual(m) => (m.now_ms(), m.offset_ms()),
+            Clock::Manual(m) => {
+                let ms = m.now_ms();
+                (ms, m.offset_at(ms))
+            }
             Clock::Offset(by) => {
                 let ms = system_ms().saturating_add(*by);
                 (ms, local_offset_ms(ms))
@@ -49,11 +52,29 @@ impl Clock {
     }
 }
 
-/// A clock tests set and advance, with a fixed UTC offset.
-#[derive(Clone, Debug)]
+/// The UTC offset (ms, east positive) a zone has at an instant (Unix ms),
+/// e.g. from chrono-tz.
+pub type Zone = Arc<dyn Fn(i64) -> i64 + Send + Sync>;
+
+/// A clock tests set and advance, with a fixed UTC offset or a zone's (so
+/// it crosses DST transitions as a real device does).
+#[derive(Clone)]
 pub struct ManualClock {
     ms: Arc<AtomicI64>,
     offset_ms: Arc<AtomicI64>,
+    /// When set, every reading's offset is the zone's at that instant.
+    zone: Option<Zone>,
+}
+
+impl std::fmt::Debug for ManualClock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let ms = self.now_ms();
+        f.debug_struct("ManualClock")
+            .field("ms", &ms)
+            .field("offset_ms", &self.offset_at(ms))
+            .field("zoned", &self.zone.is_some())
+            .finish()
+    }
 }
 
 impl ManualClock {
@@ -61,6 +82,18 @@ impl ManualClock {
         ManualClock {
             ms: Arc::new(AtomicI64::new(epoch_ms)),
             offset_ms: Arc::new(AtomicI64::new(utc_offset_ms)),
+            zone: None,
+        }
+    }
+
+    /// At `epoch_ms` in a zone: each reading carries the offset `zone`
+    /// gives for its instant, so moving the clock across a DST transition
+    /// changes the offset as the system clock's would.
+    pub fn in_zone(epoch_ms: i64, zone: Zone) -> ManualClock {
+        ManualClock {
+            ms: Arc::new(AtomicI64::new(epoch_ms)),
+            offset_ms: Arc::new(AtomicI64::new(0)),
+            zone: Some(zone),
         }
     }
 
@@ -73,14 +106,24 @@ impl ManualClock {
         self.ms.load(Ordering::SeqCst)
     }
 
+    /// The UTC offset now.
     pub fn offset_ms(&self) -> i64 {
-        self.offset_ms.load(Ordering::SeqCst)
+        self.offset_at(self.now_ms())
+    }
+
+    /// The UTC offset at `epoch_ms`: the zone's, or the fixed one.
+    pub fn offset_at(&self, epoch_ms: i64) -> i64 {
+        match &self.zone {
+            Some(zone) => zone(epoch_ms),
+            None => self.offset_ms.load(Ordering::SeqCst),
+        }
     }
 
     pub fn set(&self, epoch_ms: i64) {
         self.ms.store(epoch_ms, Ordering::SeqCst);
     }
 
+    /// The fixed offset (ignored by a zoned clock).
     pub fn set_offset(&self, utc_offset_ms: i64) {
         self.offset_ms.store(utc_offset_ms, Ordering::SeqCst);
     }
