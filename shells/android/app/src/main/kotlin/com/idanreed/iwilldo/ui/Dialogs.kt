@@ -297,6 +297,27 @@ private val ShortDate = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
  */
 fun shortDate(iso: String): String = runCatching { LocalDate.parse(iso).format(ShortDate) }.getOrDefault(iso)
 
+/** A field of the rule editor an error can sit under. */
+enum class RuleField { INTERVAL, MONTH_DAY, MONTH, COUNT, UNTIL }
+
+/**
+ * The rule editor's field the core's error is about, by its words ("Day of
+ * month must be 1 to 31"), so it shows under that field; null for an error
+ * about the whole rule (it stays under the title). Only where to draw it:
+ * the core decides what is wrong (T5 D19; a field in the error would be
+ * the core's own way to say it, a contract request).
+ */
+fun ruleErrorField(error: String?): RuleField? =
+    when {
+        error == null -> null
+        error.startsWith("Repeat at least every") -> RuleField.INTERVAL
+        error.startsWith("Day of month") -> RuleField.MONTH_DAY
+        error.startsWith("Month") -> RuleField.MONTH
+        error.startsWith("Repeat at least once") -> RuleField.COUNT
+        error.startsWith("End date") -> RuleField.UNTIL
+        else -> null
+    }
+
 /** The weekday chips of the rule editor, Monday first (the core's 0 = Monday). */
 private val WEEKDAYS = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 
@@ -314,15 +335,30 @@ private fun RuleDialog(dialog: DialogVm.Rule, send: (Event) -> Unit, cancel: () 
     var month by remember(dialog.rule) { mutableStateOf(dialog.rule.month?.toString().orEmpty()) }
     var count by remember(dialog.rule) { mutableStateOf((dialog.rule.end as? RuleEnd.Count)?.count?.toString() ?: "10") }
     var until by remember(dialog.rule) { mutableStateOf((dialog.rule.end as? RuleEnd.Until)?.date ?: "") }
+    // The error goes under the field it names while that field is shown; else under the title.
+    val end = spec.end
+    val shown =
+        when (ruleErrorField(dialog.error)) {
+            RuleField.INTERVAL -> RuleField.INTERVAL
+            RuleField.MONTH_DAY -> RuleField.MONTH_DAY.takeIf { spec.freq == RuleFreq.MONTHLY || spec.freq == RuleFreq.YEARLY }
+            RuleField.MONTH -> RuleField.MONTH.takeIf { spec.freq == RuleFreq.YEARLY }
+            RuleField.COUNT -> RuleField.COUNT.takeIf { end is RuleEnd.Count }
+            RuleField.UNTIL -> RuleField.UNTIL.takeIf { end is RuleEnd.Until }
+            null -> null
+        }
+    fun errorAt(field: RuleField): String? = dialog.error.takeIf { shown == field }
     DialogFrame("dialog:rule", cancel) {
         Text(dialog.title, style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            dialog.text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (dialog.error != null) MaterialTheme.colorScheme.error else LocalExtraColors.current.muted,
-            modifier = Modifier.testTag("rule-text"),
-        )
+        // The rule in words; with an error at a field, the core's text is that error, shown there instead.
+        if (shown == null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                dialog.text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (dialog.error != null) MaterialTheme.colorScheme.error else LocalExtraColors.current.muted,
+                modifier = Modifier.testTag("rule-text"),
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -338,7 +374,7 @@ private fun RuleDialog(dialog: DialogVm.Rule, send: (Event) -> Unit, cancel: () 
                     }
                 }
             }
-            NumberField("Every", interval, { interval = it }, "rule-interval")
+            NumberField("Every", interval, { interval = it }, "rule-interval", errorAt(RuleField.INTERVAL))
             if (spec.freq == RuleFreq.WEEKLY) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     WEEKDAYS.forEachIndexed { i, label ->
@@ -355,16 +391,26 @@ private fun RuleDialog(dialog: DialogVm.Rule, send: (Event) -> Unit, cancel: () 
                     }
                 }
             }
-            if (spec.freq == RuleFreq.MONTHLY || spec.freq == RuleFreq.YEARLY) NumberField("Day of month", monthDay, { monthDay = it }, "rule-month-day")
-            if (spec.freq == RuleFreq.YEARLY) NumberField("Month (1–12)", month, { month = it }, "rule-month")
+            if (spec.freq == RuleFreq.MONTHLY || spec.freq == RuleFreq.YEARLY) {
+                NumberField("Day of month", monthDay, { monthDay = it }, "rule-month-day", errorAt(RuleField.MONTH_DAY))
+            }
+            if (spec.freq == RuleFreq.YEARLY) NumberField("Month (1–12)", month, { month = it }, "rule-month", errorAt(RuleField.MONTH))
             Text("Ends", style = MaterialTheme.typography.labelLarge)
-            val end = spec.end
             EndOption("Never", end is RuleEnd.Never, "rule-end:never") { spec = spec.copy(end = RuleEnd.Never) }
             EndOption("After a number of times", end is RuleEnd.Count, "rule-end:count") { spec = spec.copy(end = RuleEnd.Count(0u)) }
-            if (end is RuleEnd.Count) NumberField("Times", count, { count = it }, "rule-count")
+            if (end is RuleEnd.Count) NumberField("Times", count, { count = it }, "rule-count", errorAt(RuleField.COUNT))
             EndOption("On a date", end is RuleEnd.Until, "rule-end:until") { spec = spec.copy(end = RuleEnd.Until("")) }
             if (end is RuleEnd.Until) {
-                OutlinedTextField(until, { until = it }, label = { Text("Until (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("rule-until"))
+                val error = errorAt(RuleField.UNTIL)
+                OutlinedTextField(
+                    until,
+                    { until = it },
+                    label = { Text("Until (YYYY-MM-DD)") },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { e -> { Text(e, modifier = Modifier.testTag("rule-error")) } },
+                    modifier = Modifier.fillMaxWidth().testTag("rule-until"),
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -404,12 +450,14 @@ private fun EndOption(label: String, selected: Boolean, tag: String, onPick: () 
 }
 
 @Composable
-private fun NumberField(label: String, value: String, onChange: (String) -> Unit, tag: String) {
+private fun NumberField(label: String, value: String, onChange: (String) -> Unit, tag: String, error: String? = null) {
     OutlinedTextField(
         value = value,
         onValueChange = { v -> onChange(v.filter { it.isDigit() }.take(4)) },
         label = { Text(label) },
         singleLine = true,
+        isError = error != null,
+        supportingText = error?.let { e -> { Text(e, modifier = Modifier.testTag("rule-error")) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth().testTag(tag),
     )

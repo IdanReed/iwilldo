@@ -41,6 +41,8 @@ import com.idanreed.iwilldo.shared.ViewModel
 import com.idanreed.iwilldo.ui.AppContent
 import com.idanreed.iwilldo.ui.LocalInlineDialogs
 import com.idanreed.iwilldo.ui.canGoBack
+import com.idanreed.iwilldo.ui.RuleField
+import com.idanreed.iwilldo.ui.ruleErrorField
 import com.idanreed.iwilldo.ui.splitBulkActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -462,6 +464,36 @@ class ShellEventsTest {
             listOf(Event.Dialog(DialogEvent.Rule(RuleSpec(RuleFreq.WEEKLY, 1u, listOf(0u, 3u), null, null, RuleEnd.Count(5u))))),
             takeSent(),
         )
+    }
+
+    /** The rule editor's error sits under the field it names, not under the title (T5 D19). */
+    @Test
+    fun theRuleErrorSitsUnderItsField() {
+        val vm = show("dialog__rule_error")
+        val error = (vm.dialog as DialogVm.Rule).error!!
+        val shown = compose.onNodeWithTag("rule-error", useUnmergedTree = true).assertTextEquals(error).fetchSemanticsNode().boundsInRoot
+        val field = compose.onNodeWithTag("rule-month-day", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the error $shown is under the day-of-month field $field", shown.top >= field.top && shown.bottom <= field.bottom + 1f)
+        assertTrue(compose.onAllNodesWithTag("rule-text", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun ruleErrorsNameTheirField() {
+        // The core's words (crates/core/src/ui/dialogs.rs rule_error).
+        assertEquals(RuleField.INTERVAL, ruleErrorField("Repeat at least every 1"))
+        assertEquals(RuleField.MONTH_DAY, ruleErrorField("Day of month must be 1 to 31"))
+        assertEquals(RuleField.MONTH, ruleErrorField("Month must be 1 to 12"))
+        assertEquals(RuleField.COUNT, ruleErrorField("Repeat at least once"))
+        assertEquals(RuleField.UNTIL, ruleErrorField("End date must be YYYY-MM-DD"))
+        assertEquals(null, ruleErrorField("Unknown weekday"))
+        assertEquals(null, ruleErrorField(null))
+    }
+
+    @Test
+    fun withoutAnErrorTheRuleReadsUnderTheTitle() {
+        val vm = show("dialog__rule")
+        compose.onNodeWithTag("rule-text", useUnmergedTree = true).assertTextEquals((vm.dialog as DialogVm.Rule).text)
+        assertTrue(compose.onAllNodesWithTag("rule-error", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
