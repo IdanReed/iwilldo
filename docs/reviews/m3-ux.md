@@ -1,13 +1,19 @@
 # M3 T5 review: the shells' screenshot sets
 
-- **Scope:** the GUI (`iwilldo-desktop`) and Android (Roborazzi + emulator) screenshot sets on `main` at `0d56539`. **The TUI section is pending:** C1's T5 step isn't on `main` yet; the orchestrator sends the reviewer back for it.
-- **How the sets were made:** `nix run .#ux-shots` in a scratch worktree of `main` (`0d56539`). Exit 0, `ux-shots: 2 steps passed`:
-  - `android-ux-shots`: Roborazzi verified, then 127 Roborazzi + 25 emulator images (`target/ux-shots/android/{roborazzi,emulator}/`).
-  - `desktop-verify-t5`: 112 GUI images (`target/ux-shots/gui/`).
-  - The 112 GUI images and the 127 Roborazzi images are byte-identical to the goldens (`crates/desktop/goldens/`, `shells/android/app/src/test/screenshots/`).
-- **Method:** every image was looked at, light themes one by one and dark themes in 2×2 or 4-across montages (each still readable). I checked them against PLAN §5 (the matrix, layout, keyboard, mobile, quick capture and look), `docs/core.md`, `docs/desktop.md` and `docs/android.md`. Where an image left a doubt, I checked the fixture JSON or the shell's code; the defect says so when that happened.
+- **Scope:**
+  - The GUI (`iwilldo-desktop`) and Android (Roborazzi + emulator) screenshot sets on `main` at `0d56539`.
+  - The TUI set on `main` at `8008996`, after C1 merged. The TUI section was written in a second round.
+- **How the sets were made:**
+  - GUI and Android: `nix run .#ux-shots` in a scratch worktree of `main` (`0d56539`). Exit 0, `ux-shots: 2 steps passed`:
+    - `android-ux-shots`: Roborazzi verified, then 127 Roborazzi + 25 emulator images (`target/ux-shots/android/{roborazzi,emulator}/`).
+    - `desktop-verify-t5`: 112 GUI images (`target/ux-shots/gui/`).
+    - The 112 GUI images and the 127 Roborazzi images are byte-identical to the goldens (`crates/desktop/goldens/`, `shells/android/app/src/test/screenshots/`).
+  - TUI: `nix run .#tui-shots` alone, in the same scratch worktree updated to `main` (`8008996`). Exit 0, "117 images" (`target/ux-shots/tui/`). I didn't rerun the full `ux-shots`: the machine was loaded, and P2/P3 were using the emulator.
+    - Between the two rounds, F2 regenerated the fixtures. Where the TUI shows the same thing as the other shells, I compared against the current fixture JSON.
+- **Method:** every image was looked at. GUI and Android: light themes one by one, and dark themes in 2×2 or 4-across montages (each still readable). TUI: every fixture, full size or in 2×2 montages at 73 %, which is still readable. I looked at the dark (default) palette of every fixture and spot-checked the light one. I checked the images against PLAN §5 (the matrix, layout, keyboard, mobile, quick capture and look), `docs/core.md`, `docs/desktop.md`, `docs/android.md` and `docs/tui.md`. Where an image left a doubt, I checked the fixture JSON or the shell's code; the defect says so when that happened.
 - **Image names:**
   - GUI: `gui/<fixture>.<light|dark>.png`.
+  - TUI: `tui/<fixture>-<dark|light>.png` at 160×45 cells, and `tui/narrow__<fixture>-dark.png` at 80×30.
   - Roborazzi: `roborazzi/<fixture>[_dark|_phone].png`. A plain `app__*` name is the 1024×640 dp landscape tablet; `mobile__*`, `dialog__*`, `overlay__*` and `capture__*` are the 360×780 dp phone.
   - Emulator: `emulator/<scene>[-dark].png`. These are the real app on a seeded week, with today being Mon 21 Dec.
 - **Severity:**
@@ -22,8 +28,10 @@
 |---|---|---|---|---|
 | GUI | 0 | 3 | 10 | 10 |
 | Android | 0 | 1 | 10 | 9 |
-| Cross-shell (core text, consistency) | 0 | 0 | 4 | 6 |
-| TUI | pending | pending | pending | pending |
+| TUI | 0 | 1 | 4 | 9 |
+| Cross-shell (core text, consistency) | 0 | 0 | 5 | 8 |
+
+The cross-shell row grew in the TUI round: X12 is new (minor), and so are X11 and X13 (polish). X12 and X13 are the core side of GUI D8 and GUI D22.
 
 ---
 
@@ -255,44 +263,215 @@
 ## Cross-shell inconsistencies (same fixture, different shells, or core text)
 
 **X1 (minor, core): "Delete" on a day row means unschedule.**
-- **Images:** GUI `dialog__actions`, `app__selection` and `app__clipboard_cut` (bulk bar: "Delete" next to "Move to trash"); Android `dialog__actions_bulk` ("Delete 2 items").
+- **Images:** GUI `dialog__actions`, `app__selection` and `app__clipboard_cut` (bulk bar: "Delete" next to "Move to trash"); Android `dialog__actions_bulk` ("Delete 2 items"); TUI `tui/dialog__actions` ("Delete d / x / Backspace"), `tui/dialog__actions_bulk` and `tui/overlay__help` ("Delete: Remove from this list…").
 - **What's wrong:** `RemoveFromList` is labelled "Delete" whatever the list. On a day row it unschedules, which "Reset schedule" also does. The fork's label is "Remove from the day".
 - **Fix:** label it by list in the core: "Remove from day", "Unstash", "Delete" (section rows), "Delete forever" (trash).
 
-**X2 (minor, core): the capture preview contradicts itself.** Images: GUI `dialog__capture` (tail visible) and Android `roborazzi/dialog__capture`.
+**X2 (minor, core): the capture preview contradicts itself.** Images: GUI `dialog__capture` (tail visible), Android `roborazzi/dialog__capture` and TUI `tui/dialog__capture`, where all six lines show.
 - **What's wrong:** for "Buy paint @fri #home/month !r +stash #nowhere", the preview says "In: Home › Month" and then "No project matches 'nowhere'; the task goes to the Inbox". The title also keeps "#nowhere".
 - **Fix:** the warning should say the token was kept as text, for example "'#nowhere' matches no project; kept in the title".
 
-**X3 (minor): the unassigned value has three names.**
-- **Images:** the assignee dialog says "Anyone" (`dialog__assignee`, both shells). The project form's default assignee says "Shared" in the GUI (`dialog__project_form`) and "None" on Android (`roborazzi/dialog__project_form`).
+**X3 (minor): the unassigned value has four names.**
+- **Images:**
+  - The assignee dialog says "Anyone" (`dialog__assignee`, all three shells).
+  - The project form's default assignee says "Shared" in the GUI (`dialog__project_form`), "None" on Android (`roborazzi/dialog__project_form`) and "Nobody (shared)" in the TUI (`tui/dialog__project_form`).
 - **Fix:** take the label from the core and use "Anyone" everywhere.
 
 **X4 (minor, core): "Nothing planned" comes before the day's planned occurrences.**
-- **Images:** GUI `app__plan_next_week` and `app__loaded` (Mon 21: "Nothing planned", then "Take out th…"); Android `roborazzi/app__plan_next_week`.
+- **Images:**
+  - GUI `app__plan_next_week` and `app__loaded` (Mon 21: "Nothing planned", then "Take out th…").
+  - Android `roborazzi/app__plan_next_week`.
+  - TUI `tui/app__loaded` and `tui/app__plan_next_week` (Mon 21: "Nothing planned", then "↻ Take out the…"). In narrow columns the TUI already shortens the placeholder to "·" (`tui/app__detail_task`).
 - **What's wrong:** the placeholder says the day is empty right above a recurring occurrence.
 - **Fix:** when a day has upcoming occurrences, keep the placeholder as a drop target but give it no text, or the text "+ Add".
 
-**X5 (polish): nature names differ.** The GUI says "Must do / Nice to do / Clear nature" (help, bulk bar); Android's detail says "Must / Nice / Unsorted". Pick one set in the core.
+**X5 (polish): nature names differ.**
+- The GUI says "Must do / Nice to do / Clear nature" (help, bulk bar).
+- The TUI says the same in help (`tui/overlay__help`) and "nice to do" in the detail (`tui/app__detail_shared`).
+- Android's detail says "Must / Nice / Unsorted".
+- Pick one set in the core.
 
-**X6 (polish): the sync label contradicts itself.** "Synced just now · 1 change waiting" (`app__toast`, both shells). Something like "1 change waiting · last synced just now", or "Syncing…" while the 2 s debounce runs.
+**X6 (polish): the sync label contradicts itself.** "Synced just now · 1 change waiting" (`app__toast`, all three shells). Something like "1 change waiting · last synced just now", or "Syncing…" while the 2 s debounce runs.
 
-**X7 (polish): the Welcome screens differ.** The GUI has "Welcome to IWillDo / Sign in to sync your spaces with the server."; Android has "IWillDo / Plan your week, together. Sign in to sync your spaces." Both add "Sign in to sync" under the button. Same text everywhere, from the core.
+**X7 (polish): the Welcome screens differ, three ways now.**
+- GUI: "Welcome to IWillDo / Sign in to sync your spaces with the server."
+- Android: "IWillDo / Plan your week, together. Sign in to sync your spaces."
+- TUI: "Welcome to IWillDo / Sign in with your IWillDo account to sync your tasks." (`tui/app__welcome`). The account is an Authentik one, not an IWillDo one.
+- All three repeat "Sign in to sync" under the button or in the status line.
+- Fix: the same text everywhere, from the core.
 
-**X8 (polish): the purge button differs.** The GUI says "Delete forever" (`overlay__trash`) and Android says "Delete" (`roborazzi/overlay__trash`). Both confirm, but the row button should say "Delete forever" too.
+**X8 (polish): the purge button differs.** The GUI says "Delete forever" (`overlay__trash`), and so does the TUI's key line (`tui/overlay__trash`: "d / x / Backspace delete forever"). Android says "Delete" (`roborazzi/overlay__trash`). All three confirm, but Android's row button should say "Delete forever" too.
 
-**X9 (polish): the project form's title differs.** GUI "Edit “Home”" vs Android "Project" (`dialog__project_form`).
+**X9 (polish): the project form's title differs, three ways.** GUI "Edit “Home”", Android "Project", TUI "Edit project" (`dialog__project_form`).
 
-**X10 (polish): trash rows don't say where the task lived.** Images: `overlay__trash`, both shells ("Old idea · Deleted yesterday · 29 days left"). Add the home chip, so restoring isn't a guess.
+**X10 (polish): trash rows don't say where the task lived.** Images: `overlay__trash`, all three shells ("Old idea · Deleted yesterday · 29 days left"). Add the home chip, so restoring isn't a guess.
+
+**X11 (polish, core): the date picker's shortcuts carry ISO dates only.**
+- **Images:** `tui/dialog__date` ("Now on 2026-12-16", "1 Today 2026-12-16 … 6 Next Monday 2026-12-21") and Android `roborazzi/dialog__date` (Android D12).
+- **What's wrong:** `DialogVm::Date.quick[]` and `selected` are bare dates. The schedule sheet's `ChoiceVm.detail` carries "Wed 16 Dec" for the same days.
+- **Fix:** give the date dialog the sheet's short labels, so no shell formats dates itself.
+
+**X12 (minor, core): a list dialog's highlight starts on a disabled entry.**
+- **Images:** GUI `dialog__schedule_sheet` (GUI D8) and TUI `tui/dialog__schedule_sheet`: "Today" is struck through and highlighted, so Enter does nothing.
+- **Fix:** the core starts `highlighted` at the first enabled choice. One fix covers GUI D8 too.
+
+**X13 (polish, core): folders in "Move to…" have no icon.** Images: GUI `dialog__tree_parent` (GUI D22) and `tui/dialog__tree_parent`, where "Areas" looks like a project with no icon. The folder's `ChoiceVm.icon` is empty. Give it a folder marker in the core, or a kind the shells can draw.
 
 Behaviour that differs between shells and is listed in the shell sections:
-- **Roll to today:** Android has the button; the GUI has keys only (GUI D6).
-- **Done fold:** the GUI always shows the "Done · n" row; Android shows it only while folded (Android D6).
-- **Making a project:** neither shell has a visible entry point (GUI D3, Android D3).
-- **Nature in the detail:** Android has chips; the GUI has none (GUI D5).
-- **Profile colour:** Android ticks the current swatch; the GUI doesn't (GUI D12).
+- **Roll to today:** Android has the button. The GUI and the TUI have keys only (GUI D6; the TUI is keyboard-first, so it's fine there).
+- **Done fold:** the GUI always shows the "Done · n" row. Android shows it only while folded (Android D6), and the TUI's unfolded lists have no marker either (TUI D11).
+- **Making a project:** no shell has a visible entry point (GUI D3, Android D3, TUI D4).
+- **Nature in the detail:** Android has chips. The GUI has none (GUI D5). The TUI shows it only once set, and has no key hint for it (TUI D14).
+- **Profile colour:** Android ticks the current swatch; the GUI doesn't (GUI D12). The TUI names it ("Profile: Idan · blue").
 
 ---
 
-## TUI
+## TUI (`iwilldo`, 160×45 and 80×30)
 
-Pending: C1's T5 step (rendered buffers) isn't on `main` at `0d56539`. This section, and the cross-shell comparison with the TUI, will be added when the orchestrator sends the reviewer back.
+Reviewed on `main` at `8008996`, 117 images from `nix run .#tui-shots`: 56 fixtures × dark and light at 160×45, plus 5 narrow at 80×30. The `mobile__*` fixtures draw as the desktop panes, which is expected.
+
+### The matrix (`docs/tui.md`) against the shots
+
+Every row of the TUI column is visible in the set and reachable by keys:
+- **Sources and plan:** `app__inbox`, `stash`, `project` and `tree_collapsed`; `app__plan_today` and `plan_next_week`.
+- **Create, edit, complete, nature, assignee, checklists:** `app__editing_*`, `dialog__assignee`, `app__detail_*`.
+- **Moves by keys:** `dialog__date`, `projects`, `projects_filtered` and `schedule_sheet`.
+- **Selection and clipboard:** `app__selection`, `app__clipboard_cut`, `dialog__actions_bulk`.
+- **Undo:** the toast's "u / Ctrl-z: undo" (`app__toast`).
+- **Templates:** `dialog__rule`, `rule_error`, `app__detail_template`.
+- **Projects and folders:** `dialog__project_form`, `actions_project`, `tree_parent`, `confirm_delete`; `app__editing_new_project`.
+- **Search, trash, settings:** `overlay__search*`, `overlay__trash*`, `overlay__settings`.
+- **Sync status:** the status line in every shot.
+- **Quick capture:** `capture__*`, `dialog__capture`.
+- **Keymap:** `overlay__help`, "keys from your config.toml".
+
+So nothing is missing. The defects below are about reading and finding things.
+
+### What's good
+
+- The layout is §5's: sources | plan | detail.
+  - Monday-first rows of seven, with today bold and marked "•", and past days muted.
+  - No backgrounds, and only the terminal's palette.
+  - The focused pane's title is bright and the others are muted.
+- Rows are dense and calm:
+  - a `▍` nature marker;
+  - `○`/`✓`/`↻` for todo, done and template or upcoming;
+  - chips give way (the least important first) before the title does, so the plan never shows an assignee chip in place of a title (unlike GUI D1).
+- Shared spaces:
+  - the assignee is an initial in the member's colour (`app__shared`, `detail_shared`);
+  - "All"/"Yours" shows in the pane title and in the status line.
+- In-window quick add shows the core's full preview (`dialog__capture`), unlike GUI D2.
+- Dialogs show their keys at the bottom ("j/k · Enter pick · Esc close"), and action menus show this keymap's keys (F2's `ChoiceVm.command`). Destructive confirmations are red with "Enter/y" and "Esc/n" (`dialog__confirm_delete`, `overlay__trash_confirm_purge`).
+- The trash's empty note sits at the top (`overlay__trash_empty`), unlike Android D11.
+- The trash's key line says "delete forever".
+- Narrow terminals show one pane at a time and name it in the status line ("Plan pane", "Sources pane"). When there is room, the detail stacks under the plan (`narrow__app__detail_task`).
+- Both palettes are legible (light spot-checked on `app__loaded`, `app__detail_shared`, `app__shared`, `dialog__actions`, `dialog__project_form`, `overlay__settings` and `app__welcome`).
+
+### Defects
+
+**D1 (major): plan titles are cut to 6–9 characters whenever the plan has less than the whole width.**
+- **Images:**
+  - `tui/app__detail_task`, `app__detail_shared`, `app__detail_template` (detail open at 160 columns): "Fix the …", "Call the…", "Prepare …", "Review P…", "Expense …".
+  - `tui/narrow__app__loaded`, `narrow__app__detail_task` (80 columns): "Fix the…", "Call t…", "Prepar…", "Review…", "Water …".
+  - Even `tui/app__loaded`, with the sources pane only, cuts at about 13 characters: "Call the plu…", "Prepare slid…", "Expense repo…".
+- **What's wrong:**
+  - The two-weeks grid stays at seven columns down to `MIN_DAY_WIDTH = 9` cells (`crates/tui/src/ui/panes.rs`), and the side panes shrink only until the plan gets `7 × 12` cells.
+  - A 12-cell column leaves the title about 8 cells after the marker, the box and the ellipsis.
+  - The `v` detail (a daily key) and a half-screen terminal both land there, while each week row is more than half empty.
+  - The days-list fallback exists, but only takes over below 9-cell columns.
+  - This is the same symptom as GUI D1, though milder, because chips go first.
+- **What §5 asks:** a dense plan you can read, and `v` for the detail.
+- **Fix:**
+  - Switch to the days list (or one week of seven) when a day column would be under about 18 cells.
+  - Or wrap titles onto a second line in day columns; the rows are there.
+  - Narrowing the sources pane while the detail is open would also help.
+
+**D2 (minor): a new row's editor marks its anchor with ✎ and doesn't say where the new row goes.**
+- **Images:** `tui/app__editing_new_task` ("○ ✎ Call the p…" in both copies, and "New task:" on the bottom line) and `tui/app__editing_checklist` ("✓ ✎ Living room", and "Checklist item:").
+- **What's wrong:** ✎ on an existing row reads as "renaming this row", but the text goes into a new row below (or above) it.
+- **What §5 asks:** `o`/`O` new below/above and `c` checklist item.
+- **Fix:**
+  - F2's `EditingVm.above` now says which side. Draw a ghost row with ✎ on that side, and keep ✎ on the row itself only for `Title` and `ChecklistItem` edits.
+  - Name the target in the prompt: "New task (after Call the plumber, Wed 16):".
+  - Repeats GUI D4.
+
+**D3 (minor): an upcoming occurrence's detail invites an edit it can't take.**
+- **Image:** `tui/app__detail_upcoming`: "No description · e to write one" under a read-only projection, and no action keys.
+- **What's wrong:** the hint is drawn for any empty description (`panes.rs`), and nothing says the row is a preview of the template.
+- **Fix:**
+  - Skip the hint for `Upcoming` rows.
+  - Add "Upcoming · edit the template", with the key that opens it.
+  - Repeats GUI D9 and Android D9.
+
+**D4 (minor): nothing on screen says how to make a project, or what to do with a selection.**
+- **Images:** `tui/app__empty_space` (Today, Inbox and Stash, and nothing else), `tui/app__selection` and `app__clipboard_cut` (the status line says "2 selected", "2 cut" with no next key).
+- **What's wrong:**
+  - Projects come from `o` on a tree row (or `a`), but help describes `o` as "Add task after: Add a task after the focused one…" (`overlay__help`).
+  - In the empty space, nobody would guess that `o` on the Inbox entry makes a project.
+  - A selection doesn't hint at `a` for its actions.
+- **Fix:**
+  - Status-line hints in context: tree focused → "o new project · a actions"; a selection → "a actions · Esc clear".
+  - Give help's `o` entry the tree case.
+  - The same gap as GUI D3 and Android D3, in the TUI's form.
+
+**D5 (minor): dialog titles show raw Markdown.** Image: `tui/mobile__schedule_sheet`, titled "Read \*Dune\*". Rows render inline Markdown. Render dialog titles the same way. Repeats GUI D10.
+
+**D6 (polish, tooling): emoji are squeezed to one cell in the T5 images.**
+- **Images:**
+  - `tui/app__loaded` (the 🏠/💼 home chips in the sources' Today list);
+  - `tui/app__detail_template` (the bold "Home" tree row);
+  - `tui/dialog__project_form` (the icon field);
+  - `tui/dialog__projects`, `dialog__projects_filtered`, `dialog__actions_project` (highlighted rows, where the reverse-video bar also starts with a stray block).
+- **Cause:** `iwilldo dev render --format svg` gives a lone emoji span `textLength` of one cell (8.43), so resvg squeezes the glyph into it.
+- **This is the exporter, not the TUI:** the cell layout is right (two cells follow the glyph), and the text snapshots count emoji as two cells.
+- **Fix:** size spans by display width (`unicode-width`) in the SVG writer.
+
+**D7 (polish): help cuts every description at the column edge** (`tui/overlay__help`: "Focus the next row; past a list's end, the …", "Remove from this list: trash from a section, un…"). `?` is the TUI's main reference.
+- **Fix:** wrap descriptions onto a second indented line, or show the full text of the focused command at the bottom.
+
+**D8 (polish): the search box shows the query twice.**
+- **Images:** `tui/overlay__search` ("/ p" in the overlay and "/ p" on the bottom line), `overlay__search_empty`, `overlay__search_no_matches`.
+- The results also span the full width, with the title at the left and the chips at the right edge, as in GUI D21.
+- **Fix:** keep one input, and put the chips next to the title, or cap the width.
+
+**D9 (polish): signed-out is drawn as an error.** Image: `tui/app__welcome`: the status line's "Sign in to sync" is red under a welcome box that already says to sign in. Use the muted colour for the signed-out state, and keep red for failures. See also X7.
+
+**D10 (polish): member lines in Settings don't look actionable** (`tui/overlay__settings`).
+- Owner actions are bold ("Rename…", "Invite by username…"), but "N Noa noa@example.com" is plain, and Enter on it removes Noa (after a confirmation).
+- **Fix:** add "remove…" to the line, or make it bold like the other actions.
+
+**D11 (polish): unfolded done tasks have no marker.**
+- **Images:** `tui/app__project` (Week: "✓ Water the plants" follows the template with no "Done · 1"), and the Wed 16 column of `tui/app__loaded`.
+- The fold row is drawn only while folded (`rows.rs`, `if list.done_folded`), so nothing shows that `D` folds them.
+- **Fix:** draw a muted "▾ n done" line before unfolded done rows, like the GUI's "Done · n". Same as Android D6.
+
+**D12 (polish, tooling): some shots can't show typed text.**
+- `tui/app__editing_error`: "Title: Call the plumber" next to "Title can't be empty".
+- `tui/dialog__capture` and `capture__preview`: a placeholder field above a filled preview.
+- Same as GUI D18; `dev render` could take the typed text.
+
+**D13 (polish): green on the light palette is faint.** Images: `tui/app__loaded-light` ("Home › Week"), `tui/app__detail_shared-light` ("nice to do"). The T5 light palette is a stand-in, but many light terminal themes have a bright green. Consider a darker default for `nice` and green chips when the terminal background is light (OSC 11 query), or say so in `docs/tui.md`.
+
+**D14 (polish): the detail doesn't show nature until it's set, and its key list leaves out 1/2/3.** Image: `tui/app__detail_task` (Vacuum: no nature line, and the action keys stop at "Ctrl-Backspace Move to trash"). The keys work and help lists them. Add "1/2/3 nature" to the detail's key list (it comes from `DetailVm.actions`, which has no nature entries; compare GUI D5).
+
+### GUI and Android findings that the TUI repeats or avoids
+
+- **Repeats:**
+  - GUI D1, milder (TUI D1);
+  - GUI D3 and Android D3 (TUI D4);
+  - GUI D4 (TUI D2);
+  - GUI D8 (X12);
+  - GUI D9 and Android D9 (TUI D3);
+  - GUI D10 (TUI D5);
+  - GUI D18 (TUI D12);
+  - GUI D21 (TUI D8);
+  - GUI D22 (X13);
+  - Android D6 (TUI D11);
+  - Android D12 (X11).
+- **Avoids:**
+  - GUI D2: the preview is complete.
+  - GUI D17: one ↻ per template.
+  - GUI D19: "Starting…" with no icon.
+  - Android D11: the empty-trash note is at the top.
+  - Android D5: the keys shown are the keymap's own.
+- **Not applicable** (no mouse or touch, by design, `docs/tui.md`): GUI D3's mouse half, D7, D11–D16, D23, and Android D1, D2, D4, D7, D8 and D10.
