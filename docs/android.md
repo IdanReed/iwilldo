@@ -153,24 +153,26 @@ The release key doesn't exist yet: creating it is the user's step. Keep it **out
 `docs/deploy.md` "Android releases" leaves open whether IWillDo gets its own key or reuses Idid's. One key per app limits the damage of a leak, so the default is a new one, made in `nix develop .#android` (keytool comes with the JDK):
 
 ```sh
-install -d -m 700 ~/.config/iwilldo-release      # any directory outside the repo
+umask 077
+mkdir -p ~/.config/iwilldo-release               # any directory outside the repo
 cd ~/.config/iwilldo-release
 keytool -genkeypair -keystore iwilldo-release.jks -storetype PKCS12 \
   -keyalg RSA -keysize 4096 -validity 11000 -alias iwilldo \
   -dname "CN=IWillDo, O=idanreed"                  # asks for the password
-cat > release.properties <<'EOF'
+```
+
+Then write `release.properties` beside it with an editor (mode 600; a backslash in a password is written `\\`):
+
+```properties
 storeFile=iwilldo-release.jks
 storePassword=<the password>
 keyAlias=iwilldo
 keyPassword=<the same password: a PKCS12 key has the store's>
-EOF
-chmod 600 iwilldo-release.jks release.properties
-keytool -list -v -keystore iwilldo-release.jks -alias iwilldo | grep 'SHA256:'
 ```
 
 To reuse Idid's key instead, point `IWILLDO_RELEASE_PROPERTIES` at Idid's properties file (its `docs/android.md` "The keystore") and pin Idid's fingerprint.
 
-**Pin the fingerprint.** Put the certificate's SHA-256 in `nix/android.nix` as `releaseCertSha256` (lowercase hex without colons; it is `null` until then), and its colon form below and in `docs/install.md`, in one commit. From then on `android-release` refuses any other key, before building and again on the APK. Until then it accepts any key but the debug key and warns, and the release workflow refuses to run (`IWILLDO_RELEASE_REQUIRE_PIN=1`).
+**Pin the fingerprint.** `keytool -exportcert -keystore iwilldo-release.jks -alias iwilldo | sha256sum` prints the certificate's SHA-256 in the pin's form (lowercase hex without colons; `keytool -list -v` shows the same value with colons). Put it in `nix/android.nix` as `releaseCertSha256` (it is `null` until then), and its colon form below and in `docs/install.md`, in one commit. From then on `android-release` refuses any other key, before building and again on the APK. Until then it accepts any key but the debug key and warns, and the release workflow refuses to run (`IWILLDO_RELEASE_REQUIRE_PIN=1`).
 
 ```
 SHA-256: [CONFIRM] once the key exists
