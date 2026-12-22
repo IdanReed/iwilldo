@@ -79,7 +79,7 @@ Keyboard:
 | Month | reorder; past the end, the same weekday in the previous / next week | the next day, running on from Sunday to the next Monday | the previous day; from the first day, unschedule |
 
 - A keyboard move never changes a task's project. `MoveToProject` (`m`) does.
-- Scheduling from the left keeps the task in its section, and focus stays on the left on the next row (the fork's removed-row rule isn't needed: the row is still there), so `Ctrl-l` `j` `Ctrl-l` plans several in a row.
+- Scheduling from the left keeps the task in its section, and focus stays on that row (the row is still there), so `Ctrl-l` `j` `Ctrl-l` plans several in a row. A stash row can leave its list: then focus goes to the next row.
 - A stash row that is scheduled leaves the stash, as a drag does.
 - Pointer drops keep the domain's rules on every list, day and tree entry.
 
