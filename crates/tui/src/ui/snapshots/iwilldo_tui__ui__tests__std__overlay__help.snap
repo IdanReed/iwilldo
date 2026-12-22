@@ -26,7 +26,7 @@ expression: terminal.backend()
 "│  i                   Edit title  Edit the focused task's title.                 w                   Next plan view  Step the plan through today, week, 2 we… │"
 "│  e                   Edit description  Edit the focused task's description (…   g d                 Plan: today  Plan today (with what is overdue).          │"
 "│  c                   Add checklist item  Add a checklist item to the focused…   g w                 Plan: week  Plan one week.                               │"
-"│  Ctrl-a              Quick add  Capture a task in one line: title @date #pro…   g 2                 Plan: 2 weeks  Plan two weeks.                           │"
+"│  Ctrl-a              Quick add  Name a task, then place it: arrows pick the …   g 2                 Plan: 2 weeks  Plan two weeks.                           │"
 "│                                                                                 g m                 Plan: month  Plan a month.                               │"
 "│Task                                                                             |                   Split side by side / stacked  Put the plan beside the s… │"
 "│  Space               Toggle done  Mark the task done, or not done.              <                   Grow the plan  Give the plan more of the window.         │"

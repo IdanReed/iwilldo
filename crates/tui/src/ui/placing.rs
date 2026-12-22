@@ -172,43 +172,35 @@ pub fn spot_at(app: &App, at: Position) -> Option<Spot> {
 }
 
 /// The bottom line: where the task goes, and the keys that place it, from
-/// the keymap. The last ones give way on a narrow terminal.
+/// the keymap.
 pub fn bottom_line(app: &App, p: &Palette, placing: &PlacingVm, width: usize) -> Line<'static> {
     let keymap = &app.config.keymap;
     let folder = placing.destination.is_empty();
-    let place = if folder {
-        vec![Span::styled(" Pick a project in this folder", p.accent())]
-    } else {
-        vec![
-            Span::raw(" Add to "),
-            Span::styled(placing.destination.clone(), p.accent()),
-        ]
-    };
-    let mut parts: Vec<Vec<Span<'static>>> = Vec::new();
-    let mut part = |keys: String, label: &str| {
-        if !keys.is_empty() {
-            parts.push(vec![
-                Span::styled(keys, p.bold()),
-                Span::styled(format!(" {label}"), p.muted()),
-            ]);
+    let mut keys: Vec<Span<'static>> = Vec::new();
+    for (hint, label) in [
+        (
+            keymap.hint(CommandId::Open),
+            if folder { "open or close" } else { "add" },
+        ),
+        (keymap.hint(CommandId::ScheduleToday), "today"),
+        (moves(app), "move"),
+        (keymap.hint(CommandId::Escape), "rename"),
+    ] {
+        if !hint.is_empty() {
+            keys.push(Span::styled(" · ", p.muted()));
+            keys.push(Span::styled(hint, p.bold()));
+            keys.push(Span::styled(format!(" {label}"), p.muted()));
         }
-    };
-    let open = if folder { "open or close" } else { "add" };
-    part(keymap.hint(CommandId::Open), open);
-    part(keymap.hint(CommandId::ScheduleToday), "add to today");
-    part(moves(app), "move");
-    part(keymap.hint(CommandId::Escape), "back to the name");
-    let mut line = place;
-    let mut used = spans_width(&line);
-    for part in parts {
-        let w = spans_width(&part) + 3;
-        if used + w > width {
-            break;
-        }
-        used += w;
-        line.push(Span::styled(" · ", p.muted()));
-        line.extend(part);
     }
+    let mut line = if folder {
+        vec![Span::styled(" Pick a project", p.accent())]
+    } else {
+        // A long name gives way to the keys.
+        let room = width.saturating_sub(spans_width(&keys) + 8).max(12);
+        let destination = text::truncate(&placing.destination, room);
+        vec![Span::raw(" Add to "), Span::styled(destination, p.accent())]
+    };
+    line.extend(keys);
     Line::from(text::fit(line, width))
 }
 

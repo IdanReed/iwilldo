@@ -22,7 +22,7 @@ expression: terminal.backend()
 "                                        │ │Stashed                                                                   │                                          "
 "                                        │ │No project matches “nowhere”; the task goes to the Inbox                  │                                          "
 "                                        │ │                                                                          │                                          "
-"                                        │ │Enter add · Esc cancel                                                    │                                          "
+"                                        │ │Enter pick its list · Esc cancel                                          │                                          "
 "                                        │ └──────────────────────────────────────────────────────────────────────────┘                                          "
 "                                        │                                                                      ┃                                                "
 "                                        │                                                                      ┃                                                "

@@ -26,7 +26,7 @@ expression: terminal.backend()
 "│  i                   Edit title  Edit the focused task's title.              │"
 "│  e                   Edit description  Edit the focused task's description … │"
 "│  c                   Add checklist item  Add a checklist item to the focuse… │"
-"│  Ctrl-a              Quick add  Capture a task in one line: title @date #pr… │"
+"│  Ctrl-a              Quick add  Name a task, then place it: arrows pick the… │"
 "│                                                                              │"
 "│Task                                                                          │"
 "│j/k: scroll · keys from your config.toml (iwilldo keys lists them) · Esc: clos│"
