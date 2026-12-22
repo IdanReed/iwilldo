@@ -2,33 +2,33 @@
 source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
-"┌ 14 – 27 Dec 2026 ────────────────────────────────────────────────────────────┐"
-"│Monday, 14 December                                                     1 left│"
-"│▍○ Fix the sink                                                 🏠 Home › Week│" Hidden by multi-width symbols: [(66, " ")]
-"│                                                                              │"
-"│Tuesday, 15 December                                                          │"
-"│ Nothing planned                                                              │"
-"│                                                                              │"
-"│Wednesday, 16 December                                                  2 left│"
-"│ ○ Call the plumber                                                      Inbox│"
-"│▍○ Prepare slides                                             💼 Work › Week ≡│" Hidden by multi-width symbols: [(64, " ")]
-"│ ✓ Expense report                                               💼 Work › Week│" Hidden by multi-width symbols: [(66, " ")]
-"│ ✓ Water the plants                                             🏠 Home › Week│" Hidden by multi-width symbols: [(66, " ")]
-"│                                                                              │"
-"│Thursday, 17 December                                                   1 left│"
-"│ ○ Vacuum                                                   1/3 🏠 Home › Week│" Hidden by multi-width symbols: [(66, " ")]
-"│  ↓ 33 more                                                                   │"
-"└──────────────────────────────────────────────────────────────────────────────┘"
-"┌ Details ─────────────────────────────────────────────────────────────────────┐"
-"│○ Vacuum                                                                      │"
-"│Home › Week · Tomorrow                                                        │"
-"│                                                                              │"
-"│No description · e to write one                                               │"
-"│                                                                              │"
-"│Checklist                                                                  1/3│"
-"│ ○ Bedroom                                                                    │"
-"│ ○ Hallway                                                                    │"
-"│ ✓ Living room                                                                │"
-"│  ↓ 6 more                                                                    │"
-"└──────────────────────────────────────────────────────────────────────────────┘"
+" Today Week [2 weeks] Month                                          ‹ [  .  ] ›"
+" 14 – 27 Dec 2026                                          1 overdue R: to today"
+"Mon 14 ────────────────────────── 1 left│Mon 21 ────────────────────────────────"
+"▍○ Fix the sink           🏠 Home › Week│ Nothing planned                       " Hidden by multi-width symbols: [(27, " ")]
+"Tue 15 ─────────────────────────────────│ ↻ Take out the trash    🏠 Home › Week" Hidden by multi-width symbols: [(67, " ")]
+" Nothing planned                        │Tue 22 ────────────────────────────────"
+"Wed 16 • ──────────────────────── 2 left│ Nothing planned                       "
+" ○ Call the plumber                Inbox│Wed 23 ────────────────────────────────"
+" +3 more                                │ Nothing planned                       "
+"Thu 17 ────────────────────────── 1 left│Thu 24 ────────────────────────────────"
+" ○ Vacuum             1/3 🏠 Home › Week│ Nothing planned                       " Hidden by multi-width symbols: [(27, " ")]
+"Fri 18 ────────────────────────── 1 left│Fri 25 ────────────────────────────────"
+" ○ Review PR #42    stash 💼 Work › Week│ Nothing planned                       " Hidden by multi-width symbols: [(27, " ")]
+"Sat 19 ─────────────────────────────────│Sat 26 ────────────────────────────────"
+" Nothing planned                        │ Nothing planned                       "
+"Sun 20 ─────────────────────────────────│Sun 27 ────────────────────────────────"
+" Nothing planned                        │ Nothing planned                       "
+"────────────────────────────────────────────────────────────────────────────────"
+" Details                                                                        "
+"○ Vacuum                                                                        "
+"Home › Week · Tomorrow                                                          "
+"                                                                                "
+"No description · e to write one                                                 "
+"                                                                                "
+"Checklist ────────────────────────────────────────────────────────────────── 1/3"
+" ○ Bedroom                                                                      "
+" ○ Hallway                                                                      "
+" ✓ Living room                                                                  "
+"                                                                                "
 "Plan pane                                      Synced just now · ? help · q quit"

@@ -207,7 +207,7 @@ impl App {
         out
     }
 
-    /// `[layout]`'s start panes and plan mode, as commands.
+    /// `[layout]`'s start panes, plan mode and split.
     fn start_layout(&self) -> Vec<Action> {
         let layout = &self.config.layout;
         let mut out = Vec::new();
@@ -225,6 +225,9 @@ impl App {
         }
         if let Some(mode) = layout.plan.filter(|m| *m != self.vm.plan.mode) {
             out.push(Action::Send(Event::Nav(NavEvent::SetPlanMode { mode })));
+        }
+        if let Some(split) = layout.split.filter(|s| *s != self.vm.layout.split) {
+            out.push(Action::Send(Event::Nav(NavEvent::SetSplit { split })));
         }
         out
     }

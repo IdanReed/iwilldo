@@ -2,33 +2,33 @@
 source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
-"┌ 14 – 27 Dec 2026 ────────────────────────────────────────────────────────────┐"
-"│Monday, 14 December                                                     1 left│"
-"│▍○ Fix the sink                                                 🏠 Home › Week│" Hidden by multi-width symbols: [(66, " ")]
-"│                                                                              │"
-"│Tuesday, 15 December                                                          │"
-"│ Nothing planned                                                              │"
-"│                                                                              │"
-"│Wednesday, 16 December                                                  2 left│"
-"│ ○ Call the plumber                                                      Inbox│"
-"│▍○ Prepare slides                                             💼 Work › Week ≡│" Hidden by multi-width symbols: [(64, " ")]
-"│ ✓ Expense report                                               💼 Work › Week│" Hidden by multi-width symbols: [(66, " ")]
-"│ ✓ Water the plants                                             🏠 Home › Week│" Hidden by multi-width symbols: [(66, " ")]
-"│                                                                              │"
-"│Thursday, 17 December                                                   1 left│"
-"│ ○ Vacuum                                                   1/3 🏠 Home › Week│" Hidden by multi-width symbols: [(66, " ")]
-"│ ↻ Take out the trash                                           🏠 Home › Week│" Hidden by multi-width symbols: [(66, " ")]
-"│                                                                              │"
-"│Friday, 18 December                                                     1 left│"
-"│ ○ Review PR #42                                          stash 💼 Work › Week│" Hidden by multi-width symbols: [(66, " ")]
-"│                                                                              │"
-"│Saturday, 19 December                                                         │"
-"│ Nothing planned                                                              │"
-"│                                                                              │"
-"│Sunday, 20 December                                                           │"
-"│ Nothing planned                                                              │"
-"│                                                                              │"
-"│Monday, 21 December                                                           │"
-"│  ↓ 21 more                                                                   │"
-"└──────────────────────────────────────────────────────────────────────────────┘"
+" [Today] Week 2 weeks Month   Today, Wed 16 Dec                                 "
+"Overdue ───────────────────────────────────────────────────────────────── 1 task"
+"▍○ Fix the sink                                        overdue 2d 🏠 Home › Week" Hidden by multi-width symbols: [(67, " ")]
+"                                                                                "
+"Wed 16 • ──────────────────────────────────────────────────────────────── 2 left"
+" ○ Call the plumber                                                        Inbox"
+"▍○ Prepare slides                                               💼 Work › Week ≡" Hidden by multi-width symbols: [(65, " ")]
+" ✓ Expense report                                                 💼 Work › Week" Hidden by multi-width symbols: [(67, " ")]
+" ✓ Water the plants                                               🏠 Home › Week" Hidden by multi-width symbols: [(67, " ")]
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
 "Plan pane                                      Synced just now · ? help · q quit"
