@@ -21,6 +21,7 @@ use super::edit;
 use super::format;
 use super::host::{Host, commit_with};
 use super::period;
+use super::placing;
 use super::rows::{self, Item, ListKey, Row, TaskList, row_ref};
 use super::screen::{self, Dir, MoveTo, Pos, Screen};
 use super::state::{
@@ -57,6 +58,9 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     if h.ui().dialog.is_some() {
         return dialogs::command(h, command);
     }
+    if h.ui().placing.is_some() {
+        return placing::command(h, command);
+    }
     // Available everywhere, overlays included.
     match command {
         Undo => return undo(h, false),
@@ -83,7 +87,7 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
             return h.refresh_settings();
         }
         QuickAdd => {
-            edit::open_capture(h);
+            edit::open_capture(h, "");
             return Cmd::done();
         }
         Escape => return escape(h),
@@ -654,6 +658,12 @@ fn toggle_stash(h: &mut dyn Host) {
         return;
     }
     set_flag(h, keys::STASH_PANE, true);
+    show_sources(h);
+}
+
+/// Opens the left side of the split: a hidden sources pane, a zen view.
+pub(crate) fn show_sources(h: &mut dyn Host) {
+    let p = prefs(h);
     if !p.sources_pane {
         set_flag(h, keys::SOURCES_PANE, true);
     }
@@ -741,12 +751,7 @@ pub(crate) fn go_to_task(h: &mut dyn Host, id: Id) {
         },
     );
     select_source(h, source);
-    if prefs(h).zen {
-        set_flag(h, keys::ZEN, false);
-    }
-    if !prefs(h).sources_pane {
-        set_flag(h, keys::SOURCES_PANE, true);
-    }
+    show_sources(h);
     let row = row_ref(ListKey::Section(section), Item::Task(id));
     let ui = h.ui_mut();
     ui.selection.clear();

@@ -8,6 +8,7 @@ use super::commands::{change_plan_mode, close_overlay, open_overlay, select_sour
 use super::edit;
 use super::host::Host;
 use super::period;
+use super::placing;
 use super::screen;
 use super::state::{
     Focus, Overlay, Pane, keys, prefs, set_flag, set_mobile_tab, set_pane_size, set_plan_share,
@@ -29,6 +30,13 @@ pub(crate) fn open_search(h: &mut dyn Host) {
 }
 
 pub(crate) fn handle(h: &mut dyn Host, event: NavEvent) -> Cmd {
+    let event = match h.ui().placing {
+        Some(_) if h.data_confirm().is_none() => match placing::nav(h, event) {
+            Ok(cmd) => return cmd,
+            Err(event) => event,
+        },
+        _ => event,
+    };
     match event {
         NavEvent::SelectSource { source } => {
             let source = match h.space() {
@@ -75,6 +83,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: NavEvent) -> Cmd {
         }
         NavEvent::SetMobileTab { tab } => set_mobile_tab(h, tab),
         NavEvent::SetPaneSize { pane, permille } => set_pane_size(h, pane, permille),
+        // Nothing is being placed.
         NavEvent::PlaceIn { .. } => {}
     }
     Cmd::done()
@@ -102,7 +111,7 @@ fn search(h: &mut dyn Host, query: String) {
 }
 
 /// System back: the editor → the dialog → select mode → the overlay → the
-/// detail pane.
+/// detail pane. (While placing, `placing::nav` goes back to the name.)
 fn back(h: &mut dyn Host) -> Cmd {
     if h.data_confirm().is_some() {
         return h.answer_confirm(false);

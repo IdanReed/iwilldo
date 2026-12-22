@@ -11,6 +11,7 @@ use crate::event::{Flow, MobileTab, PaneId, PlanMode, RowRef, Source, SplitDirec
 use crate::view_model::{EditKind, PaneSizesVm};
 
 use super::host::Host;
+use super::placing::Placing;
 
 /// What isn't persisted: focus, selection, the open editor, dialog and
 /// overlay, the clipboard, the plan's period.
@@ -24,6 +25,8 @@ pub struct Ui {
     pub(crate) select_mode: bool,
     pub(crate) editing: Option<Editing>,
     pub(crate) dialog: Option<Dialog>,
+    /// Quick add's named task, until it has a place.
+    pub(crate) placing: Option<Placing>,
     pub(crate) overlay: Option<Overlay>,
     pub(crate) clipboard: Option<Clipboard>,
     /// The task, template or occurrence the detail pane shows: the last one
