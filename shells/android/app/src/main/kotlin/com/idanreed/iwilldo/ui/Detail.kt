@@ -51,6 +51,8 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.run { red + green + blue } < 1.5f
     fun command(id: CommandId) = send(Event.Command(id))
+    // An upcoming occurrence is a read-only projection of its template (T5 D9).
+    val editable = detail.kind != RowKind.UPCOMING
     Column(modifier.fillMaxSize().testTag("detail")) {
         Surface(color = colors.surface) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp)) {
@@ -91,7 +93,21 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
                             .testTag("detail-title"),
                 )
             }
-            Text(detail.home, style = MaterialTheme.typography.labelMedium, color = LocalExtraColors.current.muted, modifier = Modifier.clickable { command(CommandId.MOVETOPROJECT) }.testTag("detail-home"))
+            Text(
+                detail.home,
+                style = MaterialTheme.typography.labelMedium,
+                color = LocalExtraColors.current.muted,
+                modifier = Modifier.clickable(enabled = editable) { command(CommandId.MOVETOPROJECT) }.testTag("detail-home"),
+            )
+            if (!editable) {
+                Spacer8()
+                Text(
+                    "Upcoming: a preview of a recurring template. Change the template to change it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalExtraColors.current.muted,
+                    modifier = Modifier.testTag("detail-upcoming-note"),
+                )
+            }
             Spacer8()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NatureVm.entries.forEach { n ->
@@ -104,6 +120,7 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
                     FilterChip(
                         selected = detail.nature == n,
                         onClick = { command(id) },
+                        enabled = editable,
                         label = { Text(label) },
                         leadingIcon = natureColor(n)?.let { c -> { NatureDot(c) } },
                         modifier = Modifier.testTag("nature:${n.name.lowercase()}"),
@@ -113,6 +130,7 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(
                     onClick = { command(CommandId.PICKDATE) },
+                    enabled = editable,
                     label = { Text(detail.day ?: "No day") },
                     leadingIcon = { Icon(Icons.Event, null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("detail-day"),
@@ -129,6 +147,7 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
                 detail.recurrence?.let { rule ->
                     AssistChip(
                         onClick = { command(CommandId.CONVERTTOTEMPLATE) },
+                        enabled = editable,
                         label = { Text(rule) },
                         leadingIcon = { Icon(Icons.Repeat, null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.testTag("detail-recurrence"),
@@ -138,31 +157,42 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
             Spacer8()
             HorizontalDivider()
             Spacer8()
-            // The description: rendered Markdown; a tap edits it as text.
-            Column(Modifier.fillMaxWidth().clickable(enabled = detail.kind != RowKind.UPCOMING) { command(CommandId.EDITDESCRIPTION) }.testTag("detail-description")) {
-                if (detail.description.isEmpty()) {
-                    Text("Add a description", style = MaterialTheme.typography.bodyMedium, color = LocalExtraColors.current.muted)
-                } else {
-                    MarkdownText(detail.description)
+            // The description: rendered Markdown; a tap edits it as text. An
+            // occurrence shows its template's, and nothing to add.
+            if (editable || detail.description.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().clickable(enabled = editable) { command(CommandId.EDITDESCRIPTION) }.testTag("detail-description")) {
+                    if (detail.description.isEmpty()) {
+                        Text("Add a description", style = MaterialTheme.typography.bodyMedium, color = LocalExtraColors.current.muted)
+                    } else {
+                        MarkdownText(detail.description)
+                    }
+                }
+                Spacer8()
+                HorizontalDivider()
+            }
+            // The checklist (an occurrence's empty one isn't drawn).
+            val items = detail.checklist.rows + detail.checklist.done
+            if (editable || items.any { it.kind != RowKind.PLACEHOLDER }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(detail.checklist.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(detail.checklist.subtitle, style = ChipText, color = LocalExtraColors.current.muted)
+                    if (editable) {
+                        TextButton(onClick = { command(CommandId.ADDCHECKLISTITEM) }, modifier = Modifier.testTag("checklist-add")) { Text("Add item") }
+                    }
                 }
             }
-            Spacer8()
-            HorizontalDivider()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(detail.checklist.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Text(detail.checklist.subtitle, style = ChipText, color = LocalExtraColors.current.muted)
-                if (detail.kind != RowKind.UPCOMING) {
-                    TextButton(onClick = { command(CommandId.ADDCHECKLISTITEM) }, modifier = Modifier.testTag("checklist-add")) { Text("Add item") }
-                }
-            }
-            for (item in detail.checklist.rows + detail.checklist.done) {
+            for (item in items) {
                 if (item.kind == RowKind.PLACEHOLDER) continue
                 TaskRow(
                     item,
-                    RowActions(
-                        toggle = { send(Event.Pointer(PointerEvent.ToggleDone(item.row))) },
-                        tap = { send(Event.Pointer(PointerEvent.Activate(item.row))) },
-                    ),
+                    if (editable) {
+                        RowActions(
+                            toggle = { send(Event.Pointer(PointerEvent.ToggleDone(item.row))) },
+                            tap = { send(Event.Pointer(PointerEvent.Activate(item.row))) },
+                        )
+                    } else {
+                        RowActions()
+                    },
                     tag = "checklist:${item.title}",
                     draggable = false,
                 )
@@ -170,9 +200,10 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
             Spacer8()
             HorizontalDivider()
             Spacer8()
-            // The core's own actions for this row, with their enabled flags.
+            // The core's own actions for this row, with their enabled flags,
+            // less those the controls above already are (T5 D14).
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (action in detail.actions) {
+                for (action in detailButtons(detail, shared)) {
                     SuggestionChip(
                         onClick = { command(action.command) },
                         enabled = action.enabled,
@@ -185,6 +216,36 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
             Text(detail.created, style = MaterialTheme.typography.labelSmall, color = LocalExtraColors.current.muted)
         }
     }
+}
+
+/**
+ * The commands the detail's own controls run (the done box, the title, the
+ * nature chips, the day chip, the assignee chip in a shared space, the
+ * repeat chip, the description, "Add item"): its buttons leave them out
+ * rather than repeat them.
+ */
+fun inlineCommands(detail: DetailVm, shared: Boolean): Set<CommandId> {
+    if (detail.kind == RowKind.UPCOMING) return emptySet()
+    val inline =
+        mutableSetOf(
+            CommandId.EDITTITLE,
+            CommandId.NATURERED,
+            CommandId.NATUREGREEN,
+            CommandId.NATUREUNKNOWN,
+            CommandId.PICKDATE,
+            CommandId.EDITDESCRIPTION,
+            CommandId.ADDCHECKLISTITEM,
+        )
+    if (detail.kind == RowKind.TASK) inline += CommandId.TOGGLEDONE
+    if (shared) inline += CommandId.ASSIGN
+    if (detail.recurrence != null) inline += CommandId.CONVERTTOTEMPLATE
+    return inline
+}
+
+/** The detail's buttons: the core's actions for its row that no control above runs. */
+fun detailButtons(detail: DetailVm, shared: Boolean): List<com.idanreed.iwilldo.shared.ActionVm> {
+    val inline = inlineCommands(detail, shared)
+    return detail.actions.filterNot { it.command in inline }
 }
 
 @Composable

@@ -44,6 +44,8 @@ import com.idanreed.iwilldo.ui.LocalInlineDialogs
 import com.idanreed.iwilldo.ui.canGoBack
 import com.idanreed.iwilldo.ui.RuleField
 import com.idanreed.iwilldo.ui.choiceDetail
+import com.idanreed.iwilldo.ui.detailButtons
+import com.idanreed.iwilldo.ui.inlineCommands
 import com.idanreed.iwilldo.ui.ruleErrorField
 import com.idanreed.iwilldo.ui.splitBulkActions
 import org.junit.Assert.assertEquals
@@ -395,7 +397,9 @@ class ShellEventsTest {
         assertEquals(listOf(Event.Pointer(PointerEvent.ToggleDone(item.row))), takeSent())
         tapIn("checklist:${item.title}")
         assertEquals(listOf(Event.Pointer(PointerEvent.Activate(item.row))), takeSent())
-        for (action in detail.actions.filter { it.enabled }) {
+        // The buttons: the core's other actions (the ones above are the controls already tapped).
+        val buttons = detailButtons(detail, shared = false)
+        for (action in buttons.filter { it.enabled }) {
             compose.onNodeWithTag("action:${action.label}").performScrollTo().performClick()
             compose.waitForIdle()
             assertEquals(action.label, listOf(command(action.command)), takeSent())
@@ -403,6 +407,46 @@ class ShellEventsTest {
         compose.onNodeWithTag("action:Assign to…").performScrollTo().assertIsNotEnabled()
         tap("detail-back")
         assertEquals(listOf(Event.Nav(NavEvent.Back)), takeSent())
+    }
+
+    /** The detail's buttons don't repeat its controls; every action is still one or the other (T5 D14). */
+    @Test
+    fun theDetailsButtonsDontRepeatItsControls() {
+        val vm = show("mobile__detail")
+        val detail = vm.detail!!
+        val repeated = listOf(CommandId.TOGGLEDONE, CommandId.PICKDATE, CommandId.ADDCHECKLISTITEM, CommandId.EDITDESCRIPTION)
+        for (action in detail.actions.filter { it.command in repeated }) {
+            assertTrue(action.label, compose.onAllNodesWithTag("action:${action.label}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
+        // Each hidden action has its control (tapped in theDetailEditsThroughTheCoresCommands).
+        val controls = mapOf(
+            CommandId.TOGGLEDONE to "detail-done",
+            CommandId.PICKDATE to "detail-day",
+            CommandId.ADDCHECKLISTITEM to "checklist-add",
+            CommandId.EDITDESCRIPTION to "detail-description",
+            CommandId.EDITTITLE to "detail-title",
+        )
+        for (action in detail.actions.filter { it.command in inlineCommands(detail, shared = false) }) {
+            val control = controls[action.command] ?: "nature:" + action.command.name.removePrefix("NATURE").lowercase()
+            compose.onNodeWithTag(control, useUnmergedTree = true).assertExists()
+        }
+        assertTrue(detailButtons(detail, shared = false).any { it.command == CommandId.MOVETOPROJECT })
+    }
+
+    /** An upcoming occurrence's detail is read-only and says so (T5 D9). */
+    @Test
+    fun anUpcomingDetailIsReadOnly() {
+        show("app__detail_upcoming")
+        compose.onNodeWithTag("detail-upcoming-note", useUnmergedTree = true).assertIsDisplayed()
+        for (tag in listOf("nature:red", "nature:green", "nature:unknown", "detail-day", "detail-recurrence")) {
+            compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().assertIsNotEnabled().performClick()
+        }
+        for (tag in listOf("detail-title", "detail-home")) compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<Event>(), takeSent())
+        for (tag in listOf("checklist-add", "detail-description")) {
+            assertTrue(tag, compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
     }
 
     @Test
