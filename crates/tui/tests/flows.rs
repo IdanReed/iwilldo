@@ -173,9 +173,9 @@ fn tasks_move_from_the_left_to_the_plan() {
     assert_eq!(day_of(&t, "Alpha"), Some(today.clone()));
     assert!(t.list_titles("Inbox").contains(&"Alpha".to_owned()));
     assert!(t.in_sources(), "focus stays on the left");
+    assert_eq!(t.focused().as_deref(), Some("Alpha"));
     // Several in a row.
-    t.focus("Bravo");
-    t.keys("ctrl-l");
+    t.keys("j ctrl-l");
     let planned: Vec<&str> = t.vm().plan.days[0]
         .list
         .rows
