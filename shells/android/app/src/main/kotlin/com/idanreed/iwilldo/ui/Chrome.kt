@@ -80,7 +80,7 @@ fun ToastBar(toast: ToastVm?, send: (Event) -> Unit, modifier: Modifier = Modifi
  * search, and the menu (undo, redo, select, sync, trash, settings, help).
  */
 @Composable
-fun MainTopBar(vm: ViewModel, send: (Event) -> Unit, navigation: (@Composable () -> Unit)? = null) {
+fun MainTopBar(vm: ViewModel, send: (Event) -> Unit, navigation: (@Composable () -> Unit)? = null, add: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surface, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(56.dp).padding(horizontal = 4.dp)) {
@@ -103,6 +103,7 @@ fun MainTopBar(vm: ViewModel, send: (Event) -> Unit, navigation: (@Composable ()
                     modifier = Modifier.padding(horizontal = 4.dp).testTag("yours"),
                 )
             }
+            if (add) AddButton(send, Modifier.padding(horizontal = 4.dp))
             IconButton(onClick = { send(Event.Nav(NavEvent.OpenSearch)) }, modifier = Modifier.testTag("search")) {
                 Icon(Icons.Search, contentDescription = "Search")
             }

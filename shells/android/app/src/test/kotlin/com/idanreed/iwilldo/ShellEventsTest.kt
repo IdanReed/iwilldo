@@ -294,6 +294,17 @@ class ShellEventsTest {
         assertEquals(listOf(command(CommandId.QUICKADD)), takeSent())
     }
 
+    /** The + is in the tab bar, under the list, so it covers no row's calendar button or grip (T5 D7). */
+    @Test
+    fun theAddButtonCoversNoRow() {
+        show("mobile__plan")
+        val add = compose.onNodeWithTag("add", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val tabs = compose.onNodeWithTag("tabs", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val list = compose.onNodeWithTag("plan-list", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("+ $add is in the tab bar $tabs", add.top >= tabs.top && add.bottom <= tabs.bottom)
+        assertTrue("+ $add is below the list $list", add.top >= list.bottom)
+    }
+
     @Test
     fun theClipboardPastesOnTheFocusedRow() {
         show("app__clipboard_cut")

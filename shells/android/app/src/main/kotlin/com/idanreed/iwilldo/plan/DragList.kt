@@ -104,7 +104,7 @@ fun DragList(
     headers: Map<String, HeaderInfo> = emptyMap(),
     selectMode: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
-    bottomPadding: androidx.compose.ui.unit.Dp = 88.dp,
+    bottomPadding: androidx.compose.ui.unit.Dp = 24.dp,
 ) {
     val controller = remember(listState) { PlanDragController(listState) }
     val panes = LocalPaneDrag.current

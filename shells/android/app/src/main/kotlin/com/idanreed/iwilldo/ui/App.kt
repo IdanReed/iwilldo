@@ -21,6 +21,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,18 +91,33 @@ fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifi
 }
 
 /**
- * How far above the bottom the toast sits: over the bottom bars and clear
- * of the + button, so its Undo is never under the finger that adds a task.
+ * How far above the bottom the toast sits: over the bottom bar (the tabs and
+ * the + button on a phone, select mode's actions), so its Undo is never
+ * under the finger that adds a task. Wide layouts have the + in the top bar.
  */
 fun toastLift(vm: ViewModel, wide: Boolean): androidx.compose.ui.unit.Dp {
     val ready = vm.phase == Phase.READY && vm.space != null && vm.overlay == null && vm.editing == null
     return when {
         !ready -> 0.dp
         !wide && vm.layout.detailVisible && vm.detail != null -> 0.dp
-        vm.layout.selectMode -> 64.dp
-        // The + button (56 dp, 16 dp margin) above the tabs (64 dp) on a phone.
-        wide -> 80.dp
-        else -> 144.dp
+        vm.layout.selectMode -> BottomBarHeight
+        wide -> 0.dp
+        else -> BottomBarHeight
+    }
+}
+
+/** The phone's tab bar (with the + button) and select mode's action bar. */
+val BottomBarHeight = 64.dp
+
+/** The + button: the core's capture editor with its live preview. */
+@Composable
+fun AddButton(send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    FloatingActionButton(
+        onClick = { send(Event.Command(CommandId.QUICKADD)) },
+        elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+        modifier = modifier.size(48.dp).testTag("add"),
+    ) {
+        Icon(Icons.Add, contentDescription = "Add a task")
     }
 }
 
@@ -199,27 +216,24 @@ private fun Phone(vm: ViewModel, send: (Event) -> Unit) {
                 } else {
                     PlanPane(vm, send, Modifier.fillMaxSize())
                 }
-                if (!vm.layout.selectMode && vm.editing == null) {
-                    FloatingActionButton(
-                        onClick = { send(Event.Command(CommandId.QUICKADD)) },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("add"),
-                    ) {
-                        Icon(Icons.Add, contentDescription = "Add a task")
-                    }
-                }
             }
             if (vm.layout.selectMode) {
                 SelectActions(vm.selection, send)
             } else {
-                Tabs(vm.layout.mobileTab, send)
+                Tabs(vm.layout.mobileTab, send, add = vm.editing == null)
             }
         }
     }
 }
 
+/**
+ * The phone's bottom bar: the two destinations and the + button. The + sits
+ * in the bar rather than floating over the list, so it never covers a row's
+ * calendar button or grip (T5 D7).
+ */
 @Composable
-private fun Tabs(tab: MobileTab, send: (Event) -> Unit) {
-    NavigationBar(Modifier.height(64.dp)) {
+private fun Tabs(tab: MobileTab, send: (Event) -> Unit, add: Boolean) {
+    NavigationBar(Modifier.height(BottomBarHeight).testTag("tabs")) {
         NavigationBarItem(
             selected = tab == MobileTab.PLAN,
             onClick = { send(Event.Nav(NavEvent.SetMobileTab(MobileTab.PLAN))) },
@@ -234,6 +248,9 @@ private fun Tabs(tab: MobileTab, send: (Event) -> Unit) {
             label = { Text("Sources") },
             modifier = Modifier.testTag("tab:sources"),
         )
+        if (add) {
+            Box(Modifier.fillMaxHeight().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) { AddButton(send) }
+        }
     }
 }
 
@@ -271,7 +288,12 @@ private fun WidePanes(
         },
     ) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (vm.layout.selectMode) SelectTopBar(vm.selection, send) else MainTopBar(vm, send)
+            if (vm.layout.selectMode) {
+                SelectTopBar(vm.selection, send)
+            } else {
+                // The + is in the top bar here, so it covers no pane (T5 D7).
+                MainTopBar(vm, send, add = vm.editing == null)
+            }
             ClipboardBanner(vm.selection, send)
             Box(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxSize()) {
@@ -303,14 +325,6 @@ private fun WidePanes(
                         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(360.dp).fillMaxHeight()) {
                             DetailPane(detail, vm.space?.shared == true, send)
                         }
-                    }
-                }
-                if (!vm.layout.selectMode && vm.editing == null) {
-                    FloatingActionButton(
-                        onClick = { send(Event.Command(CommandId.QUICKADD)) },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("add"),
-                    ) {
-                        Icon(Icons.Add, contentDescription = "Add a task")
                     }
                 }
                 PaneDragOverlay(panes)
