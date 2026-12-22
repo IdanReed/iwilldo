@@ -3,7 +3,7 @@
 
 use iwilldo_core::{
     ViewModel,
-    event::{ItemRef, ListRef, PlanMode, RowRef, Source, SplitDirection},
+    event::{Flow, ItemRef, ListRef, PlanMode, RowRef, Source, SplitDirection},
     view_model::{
         ChipVm, DayVm, ListVm, NatureVm, Phase, RowKind, RowVm, SourceEntryVm, SpaceVm, SyncState,
     },
@@ -207,9 +207,14 @@ pub fn set_mode(vm: &mut ViewModel, mode: PlanMode) {
     };
 }
 
-/// Splits the window in `direction`, at the default share.
+/// Splits the window in `direction`, with the default share and flows.
 pub fn set_split(vm: &mut ViewModel, direction: SplitDirection) {
     vm.layout.split = direction;
+    vm.layout.sources_flow = Flow::Across;
+    vm.layout.plan_flow = match direction {
+        SplitDirection::SideBySide => Flow::Down,
+        SplitDirection::Stacked => Flow::Across,
+    };
     set_mode(vm, vm.plan.mode);
 }
 

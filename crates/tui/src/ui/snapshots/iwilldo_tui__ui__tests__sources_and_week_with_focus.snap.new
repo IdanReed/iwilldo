@@ -1,0 +1,29 @@
+---
+source: crates/tui/src/ui/tests.rs
+assertion_line: 76
+expression: terminal.backend()
+---
+" Personal                             │ Week                 3 left│ Month            1 left 1›┃ Today [Week] 2 weeks Month                          ‹ [  .  ] ›"
+"  Inbox                              1│▍○ Fix the sink   overdue 3d│ ○ Replace the smoke alarm ┃ 21 – 27 Dec 2026                          1 overdue R: to today"
+"  Stash                              2│▍○ Call the plumber      1/3│   batteries               ┃ Mon 21 • ─────────────────────────────────────────────── 2 left"
+"  🏠 Home                            6│ ○ Paint the hallway before │                           ┃▍○ Call the plumber                                          1/3" Hidden by multi-width symbols: [(3, " ")]
+"  🌱 Garden                      12 !1│   the guests arrive        │                           ┃ ○ Collect the receipts for the tax return                      " Hidden by multi-width symbols: [(3, " ")]
+"                                      │                            │                           ┃ ✓ Buy milk                                                     "
+"                                      │                            │                           ┃ Tue 22 ────────────────────────────────────────────────────────"
+"                                      │                            │                           ┃                                                                "
+"                                      │                            │                           ┃                                                                "
+"                                      │                            │                           ┃ Wed 23 ───────────────────────────────────────────────── 4 left"
+"                                      │                            │                           ┃ ○ Wrap the presents                                            "
+"                                      │                            │                           ┃ ○ Order the groceries for Christmas dinner                     "
+"                                      │                            │                           ┃ ○ Pick up Noa at the airport                                   "
+"                                      │                            │                           ┃ ○ Clean the oven                                               "
+"                                      │                            │                           ┃ Thu 24 ────────────────────────────────────────────────────────"
+"                                      │                            │                           ┃                                                                "
+"                                      │                            │                           ┃ Fri 25 ────────────────────────────────────────────────────────"
+"                                      │                            │                           ┃                                                                "
+"                                      │                            │                           ┃ ↻ Water the plants                                             "
+"                                      │                            │                           ┃ Sat 26 ────────────────────────────────────────────────────────"
+"                                      │                            │                           ┃                                                                "
+"                                      │                            │                           ┃ Sun 27 ────────────────────────────────────────────────────────"
+"                                      │                            │                           ┃                                                                "
+"                                                                                                                               Synced just now · ? help · q quit"

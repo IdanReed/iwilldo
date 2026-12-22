@@ -101,14 +101,15 @@ fn shows_panes(app: &App) -> bool {
     app.vm.phase == Phase::Ready && app.vm.overlay.is_none() && app.vm.dialog.is_none()
 }
 
-/// The divider on a terminal of this `area`, while a drag could reach it.
-pub fn split(app: &App, area: Rect) -> Option<geometry::Split> {
+/// The panes on a terminal of this `area`, while the mouse could reach
+/// them.
+pub fn live_panes(app: &App, area: Rect) -> Option<geometry::Panes> {
     if !shows_panes(app) {
         return None;
     }
     let notices = app.notices.len() + usize::from(app.vm.toast.is_some());
     let [body, ..] = screen_areas(area, notices);
-    geometry::panes(app, body).split
+    Some(geometry::panes(app, body))
 }
 
 pub fn draw(frame: &mut Frame, app: &App) {

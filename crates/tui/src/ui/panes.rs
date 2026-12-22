@@ -6,7 +6,7 @@
 
 use iwilldo_core::{
     CommandId,
-    event::{PlanMode, Source, SplitDirection},
+    event::{Flow, PaneId, PlanMode, Source},
     view_model::{DayVm, DetailVm, ListVm, RowKind},
 };
 use ratatui::{
@@ -19,13 +19,13 @@ use ratatui::{
 
 use super::{
     LeftColumn, Pane, focused_left, focused_pane,
-    geometry::{self, DAY_MIN},
+    geometry::{self, DAY_ACROSS_MIN, DAY_COLUMN_MIN, DAY_MIN, SectionColumn},
     list_focused,
     rows::{Drawn, EditSpot, Fit, entry_line, list_lines, restyle, row_line, rule_line},
     text::{self, inline, left_right},
     theme::Palette,
 };
-use crate::app::{App, Slot};
+use crate::app::{App, Divider, Slot};
 
 /// Lines that fit in `height`, scrolled so `focus` is visible (with a line
 /// of context under it), with "↓ N more" when some are cut below.
@@ -130,23 +130,32 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     for rule in &panes.rules {
         draw_rule(frame, *rule, "│", "─", p.muted());
     }
+    let dragged = app.dragging();
+    let style = |held: bool| if held { p.accent() } else { p.muted() };
     if let Some(split) = &panes.split {
-        let style = if app.dragging() {
-            p.accent()
-        } else {
-            p.muted()
-        };
-        draw_rule(frame, split.divider, "┃", "━", style);
+        let held = dragged == Some(Divider::Plan);
+        draw_rule(frame, split.divider, "┃", "━", style(held));
     }
     if let Some(area) = panes.tree {
         draw_tree(frame, app, p, area);
     }
     if let Some(area) = panes.lists {
-        draw_lists(frame, app, p, area);
+        draw_lists(frame, app, p, &panes.sections, area);
+    }
+    // Over the panes: they own no divider's cells but the section columns'.
+    for edge in &panes.edges {
+        let held = match dragged {
+            // The section columns move together.
+            Some(Divider::Pane(PaneId::Section, _)) => edge.pane == PaneId::Section,
+            Some(Divider::Pane(pane, _)) => edge.pane == pane,
+            _ => false,
+        };
+        draw_rule(frame, edge.line, "│", "─", style(held));
     }
     if let (Some(area), Some(stash)) = (panes.stash, &app.vm.sources.stash) {
         let focused = focused_left(&app.vm) == Some(LeftColumn::Stash);
-        draw_list_column(frame, app, p, stash, None, focused, area);
+        let column = Column::whole(area);
+        draw_list_column(frame, app, p, stash, column, focused);
     }
     if let Some(area) = panes.plan {
         draw_plan(frame, app, p, area);
@@ -240,45 +249,31 @@ fn draw_tree(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     frame.render_widget(Paragraph::new(lines), body);
 }
 
-/// The selected source's lists: its one list, a project's sections one
-/// under the other, or (stacked) each in a column of its own.
-fn draw_lists(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
+/// The selected source's lists: its one list, or a project's sections, each
+/// in a column of its own (`sections`) or one under the other.
+fn draw_lists(frame: &mut Frame, app: &App, p: &Palette, sections: &[SectionColumn], area: Rect) {
     let vm = &app.vm;
     let lists = &vm.sources.lists;
     let focused = lists.iter().position(list_focused);
     let source = vm.sources.selected.clone();
     if !matches!(source, Source::Project { .. }) {
         if let Some(list) = lists.first() {
-            draw_list_column(frame, app, p, list, None, focused.is_some(), area);
+            let column = Column::whole(area);
+            draw_list_column(frame, app, p, list, column, focused.is_some());
         }
         return;
     }
-    if vm.layout.split == SplitDirection::Stacked {
-        draw_section_columns(frame, app, p, area);
+    if !sections.is_empty() {
+        // Without the tree, the columns leave a line for the project.
+        if sections.iter().all(|c| c.area.y > area.y) {
+            let header = project_header(app, p, focused.is_some(), area.width.into());
+            draw_header(frame, header, area);
+        }
+        draw_section_columns(frame, app, p, sections);
         return;
     }
     let width = area.width as usize;
-    let mut title = vec![Span::raw(" ")];
-    let mut count = String::new();
-    if let Some(entry) = vm.sources.entries.iter().find(|e| e.selected) {
-        if !entry.icon.is_empty() {
-            title.push(Span::raw(format!("{} ", entry.icon)));
-        }
-        title.push(Span::styled(
-            entry.title.clone(),
-            title_style(p, focused.is_some()),
-        ));
-        count.clone_from(&entry.count);
-    }
-    if !count.is_empty() {
-        count.push_str(" left");
-    }
-    let header = left_right(
-        title,
-        vec![Span::styled(count, p.muted())],
-        width,
-        Style::new(),
-    );
+    let header = project_header(app, p, focused.is_some(), width);
     let body = draw_header(frame, header, area);
     let edit = EditSpot::of(vm);
     let mut drawn = Drawn::new();
@@ -300,49 +295,88 @@ fn draw_lists(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     frame.render_widget(Paragraph::new(lines), body);
 }
 
-/// A project's sections side by side, as many as fit, scrolled to the
-/// focused one; the first and last shown count the hidden ones.
-fn draw_section_columns(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
+/// The selected project's name, with its count.
+fn project_header(app: &App, p: &Palette, focused: bool, width: usize) -> Line<'static> {
+    let mut title = vec![Span::raw(" ")];
+    let mut count = String::new();
+    if let Some(entry) = app.vm.sources.entries.iter().find(|e| e.selected) {
+        if !entry.icon.is_empty() {
+            title.push(Span::raw(format!("{} ", entry.icon)));
+        }
+        title.push(Span::styled(entry.title.clone(), title_style(p, focused)));
+        count.clone_from(&entry.count);
+    }
+    if !count.is_empty() {
+        count.push_str(" left");
+    }
+    let count = vec![Span::styled(count, p.muted())];
+    left_right(title, count, width, Style::new())
+}
+
+/// A project's sections side by side; the first and last whole ones count
+/// the hidden ones.
+fn draw_section_columns(frame: &mut Frame, app: &App, p: &Palette, sections: &[SectionColumn]) {
     let lists = &app.vm.sources.lists;
-    let focused = lists.iter().position(list_focused);
-    let columns = {
-        let mut scroll = app.scroll.borrow_mut();
-        let offset = scroll
-            .entry(Slot::Sections(app.vm.sources.selected.clone()))
-            .or_default();
-        geometry::section_columns(area, lists.len(), focused, offset)
-    };
-    let shown = columns.len();
-    for (at, (i, rect)) in columns.into_iter().enumerate() {
-        let hidden = Hidden {
-            before: if at == 0 { i } else { 0 },
-            after: if at + 1 == shown {
-                lists.len() - i - 1
-            } else {
-                0
+    let shown = sections.iter().filter(|c| c.whole()).count();
+    for (at, column) in sections.iter().enumerate() {
+        let list = &lists[column.index];
+        let column = Column {
+            area: column.area,
+            width: column.width.into(),
+            hidden: Hidden {
+                before: if at == 0 { column.index } else { 0 },
+                after: if at + 1 == shown {
+                    lists.len() - column.index - 1
+                } else {
+                    0
+                },
             },
         };
-        if at + 1 < shown {
-            let rule = Rect::new(rect.right(), rect.y, 1, rect.height);
+        draw_list_column(frame, app, p, list, column, list_focused(list));
+        if at + 1 < sections.len() {
+            let area = column.area;
+            let rule = Rect::new(area.right(), area.y, 1, area.height);
             draw_rule(frame, rule, "│", "─", p.muted());
         }
-        draw_list_column(
-            frame,
-            app,
-            p,
-            &lists[i],
-            Some(hidden),
-            focused == Some(i),
-            rect,
-        );
+    }
+}
+
+/// A list's column: its place, its whole width (more than its place's when
+/// the pane's edge cuts it off) and the columns hidden beside it.
+#[derive(Clone, Copy, Debug)]
+struct Column {
+    area: Rect,
+    width: usize,
+    hidden: Hidden,
+}
+
+impl Column {
+    fn whole(area: Rect) -> Column {
+        Column {
+            area,
+            width: area.width.into(),
+            hidden: Hidden::default(),
+        }
     }
 }
 
 /// Columns scrolled out of view on either side of one.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Hidden {
     before: usize,
     after: usize,
+}
+
+impl Hidden {
+    /// "‹2" before a title.
+    fn before(self, p: &Palette) -> Option<Span<'static>> {
+        (self.before > 0).then(|| Span::styled(format!("‹{}", self.before), p.muted()))
+    }
+
+    /// "3›" at the end of a header.
+    fn after(self) -> Option<String> {
+        (self.after > 0).then(|| format!("{}›", self.after))
+    }
 }
 
 /// One list as a column: its title as the pane's header, its rows below.
@@ -351,28 +385,25 @@ fn draw_list_column(
     app: &App,
     p: &Palette,
     list: &ListVm,
-    hidden: Option<Hidden>,
+    column: Column,
     focused: bool,
-    area: Rect,
 ) {
-    let width = area.width as usize;
+    let Column {
+        area,
+        width,
+        hidden,
+    } = column;
     let edit = EditSpot::of(&app.vm);
-    let hidden = hidden.unwrap_or(Hidden {
-        before: 0,
-        after: 0,
-    });
     let mut title = Vec::new();
-    if hidden.before > 0 {
-        title.push(Span::styled(format!("‹{}", hidden.before), p.muted()));
-    }
+    title.extend(hidden.before(p));
     title.push(Span::raw(" "));
     if edit.as_ref().is_some_and(|e| e.renames_list(list)) {
         title.push(Span::styled("✎ ", p.accent()));
     }
     title.extend(inline(&list.title, title_style(p, focused)));
     let mut right = vec![Span::styled(list.subtitle.clone(), p.muted())];
-    if hidden.after > 0 {
-        right.push(Span::styled(format!(" {}›", hidden.after), p.muted()));
+    if let Some(after) = hidden.after() {
+        right.push(Span::styled(format!(" {after}"), p.muted()));
     }
     let body = draw_header(frame, left_right(title, right, width, Style::new()), area);
     let drawn = list_lines(p, list, &[], width, false, Fit::Column, edit.as_ref());
@@ -492,19 +523,95 @@ fn draw_plan(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     let days = &app.vm.plan.days;
     let edit = EditSpot::of(&app.vm);
     let edit = edit.as_ref();
+    let across = app.vm.layout.plan_flow == Flow::Across;
+    let weeks = || days.chunks(7).map(|w| w.iter().collect()).collect();
+    let weekdays = || {
+        (0..days.len().min(7))
+            .map(|i| days.iter().skip(i).step_by(7).collect())
+            .collect()
+    };
+    let grid = |columns, kind| Grid { columns, kind };
     match app.vm.plan.mode {
+        PlanMode::Today if across => draw_today_across(frame, app, p, edit, body),
         PlanMode::Today => draw_today(frame, app, p, edit, body),
+        PlanMode::Week | PlanMode::TwoWeeks if across => {
+            draw_days(
+                frame,
+                app,
+                p,
+                edit,
+                &grid(weekdays(), GridKind::Across),
+                body,
+            );
+        }
         PlanMode::Week | PlanMode::TwoWeeks => {
-            let weeks: Vec<Vec<&DayVm>> = days.chunks(7).map(|w| w.iter().collect()).collect();
-            draw_days(frame, app, p, edit, &weeks, Fit::Column, body);
+            draw_days(frame, app, p, edit, &grid(weeks(), GridKind::Down), body);
         }
         PlanMode::Month => {
-            let weekdays: Vec<Vec<&DayVm>> = (0..7)
-                .map(|i| days.iter().skip(i).step_by(7).collect())
-                .collect();
-            draw_days(frame, app, p, edit, &weekdays, Fit::Compact, body);
+            draw_days(
+                frame,
+                app,
+                p,
+                edit,
+                &grid(weekdays(), GridKind::Calendar),
+                body,
+            );
         }
     }
+}
+
+/// The overdue group in a column left of today; today alone fills the
+/// width.
+fn draw_today_across(
+    frame: &mut Frame,
+    app: &App,
+    p: &Palette,
+    edit: Option<&EditSpot>,
+    area: Rect,
+) {
+    let plan = &app.vm.plan;
+    let mut cells: Vec<Cell> = plan.overdue.iter().map(Cell::Overdue).collect();
+    cells.extend(plan.days.iter().map(Cell::Day));
+    let focused = cells.iter().position(|c| match c {
+        Cell::Overdue(list) => list_focused(list),
+        Cell::Day(day) => day_focused(day),
+    });
+    // Without room for both, today.
+    let focused = focused.or(cells.len().checked_sub(1));
+    let columns = geometry::columns(area, cells.len(), DAY_COLUMN_MIN, focused, &mut 0);
+    let count = columns.len();
+    for (at, (i, rect)) in columns.into_iter().enumerate() {
+        let width = rect.width.into();
+        let (header, rows, list) = match cells[i] {
+            Cell::Overdue(list) => {
+                let title = inline(&list.title, p.bold());
+                (
+                    rule_line(p, title, &list.subtitle, width),
+                    list_lines(p, list, &[], width, false, Fit::Column, edit),
+                    &list.list,
+                )
+            }
+            Cell::Day(day) => (
+                day_header(p, day, width, Hidden::default()),
+                day_rows(p, day, width, Fit::Column, edit),
+                &day.list.list,
+            ),
+        };
+        let body = draw_header(frame, header, rect);
+        let slot = Slot::List(list.clone());
+        let lines = clip_slot(app, slot, rows, body.height.into(), p);
+        frame.render_widget(Paragraph::new(lines), body);
+        if at + 1 < count {
+            let rule = Rect::new(rect.right(), rect.y, 1, rect.height);
+            draw_rule(frame, rule, "│", "─", p.muted());
+        }
+    }
+}
+
+/// A column of Today mode's row.
+enum Cell<'a> {
+    Overdue(&'a ListVm),
+    Day(&'a DayVm),
 }
 
 /// The overdue group, then today, in one scrolling column.
@@ -517,44 +624,62 @@ fn draw_today(frame: &mut Frame, app: &App, p: &Palette, edit: Option<&EditSpot>
         drawn.push(Line::from(""), false);
     }
     for day in &plan.days {
-        drawn.push(day_header(p, day, width), false);
+        drawn.push(day_header(p, day, width, Hidden::default()), false);
         drawn.extend(day_rows(p, day, width, Fit::Column, edit));
     }
     let lines = clip_slot(app, Slot::Plan(plan.mode), drawn, area.height.into(), p);
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-/// The narrowest a column of days gets before the plan shows fewer of them
-/// (the ones around the focus).
-const DAY_COLUMN_MIN: u16 = 18;
 const CELL_MIN: u16 = 6;
 
-/// Columns of days: a week's or two weeks' (`Fit::Column`), each sharing its
-/// height between its own days, or a calendar's weekdays (`Fit::Compact`),
-/// whose weeks are as high in every column.
+/// How a grid of days uses its room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GridKind {
+    /// A column per week, each sharing its height between its own days.
+    Down,
+    /// A row per week: a column per weekday, a row as high in every column,
+    /// scrolling sideways.
+    Across,
+    /// A month: like a row per week, all of it in view, in small cells.
+    Calendar,
+}
+
+struct Grid<'a> {
+    columns: Vec<Vec<&'a DayVm>>,
+    kind: GridKind,
+}
+
+/// Columns of days.
 fn draw_days(
     frame: &mut Frame,
     app: &App,
     p: &Palette,
     edit: Option<&EditSpot>,
-    columns: &[Vec<&DayVm>],
-    fit: Fit,
+    grid: &Grid,
     area: Rect,
 ) {
-    let calendar = fit == Fit::Compact;
-    let focused = columns
-        .iter()
-        .position(|c| c.iter().any(|d| day_focused(d)));
-    let min = if calendar { CELL_MIN } else { DAY_COLUMN_MIN };
-    let shown = geometry::columns(
-        area,
-        columns.len(),
-        min,
-        focused,
+    let Grid { columns, kind } = grid;
+    let (min, fit) = match kind {
+        GridKind::Down => (DAY_COLUMN_MIN, Fit::Column),
+        GridKind::Across => (DAY_ACROSS_MIN, Fit::Column),
+        GridKind::Calendar => (CELL_MIN, Fit::Compact),
+    };
+    let find = |f: fn(&DayVm) -> bool| columns.iter().position(|c| c.iter().any(|d| f(d)));
+    let focused = find(day_focused);
+    let mode = app.vm.plan.mode;
+    let shown = if *kind == GridKind::Across {
+        let mut scroll = app.scroll.borrow_mut();
+        // At first, today is in view.
+        let start = !scroll.contains_key(&Slot::Days(mode));
+        let show = focused.or_else(|| find(|d| d.is_today).filter(|_| start));
+        let offset = scroll.entry(Slot::Days(mode)).or_default();
+        geometry::columns(area, columns.len(), min, show, offset)
+    } else {
         // Which weeks or weekdays show follows the focus alone: with nothing
         // focused, from Monday.
-        &mut 0,
-    );
+        geometry::columns(area, columns.len(), min, focused, &mut 0)
+    };
     let height = area.height as usize;
     let mut wants: Vec<Vec<usize>> = shown
         .iter()
@@ -565,7 +690,7 @@ fn draw_days(
                 .collect()
         })
         .collect();
-    if calendar {
+    if *kind != GridKind::Down {
         let weeks = wants.iter().map(Vec::len).max().unwrap_or(0);
         let most: Vec<usize> = (0..weeks)
             .map(|w| wants.iter().filter_map(|c| c.get(w)).max().copied())
@@ -578,21 +703,43 @@ fn draw_days(
     let mut scroll = app
         .scroll
         .borrow()
-        .get(&Slot::Plan(app.vm.plan.mode))
+        .get(&Slot::Plan(mode))
         .copied()
         .unwrap_or_default();
     let count = shown.len();
     for (at, ((i, rect), wants)) in shown.into_iter().zip(&wants).enumerate() {
         let heights = geometry::share_heights(wants, height);
+        let hidden = match kind {
+            GridKind::Across => Hidden {
+                before: if at == 0 { i } else { 0 },
+                after: if at + 1 == count {
+                    columns.len() - i - 1
+                } else {
+                    0
+                },
+            },
+            _ => Hidden::default(),
+        };
         let mut drawn = Drawn::new();
         for (day, h) in columns[i].iter().zip(&heights) {
             drawn.rows.push(drawn.lines.len());
-            drawn
-                .lines
-                .extend(day_cell(app, p, edit, day, rect.width.into(), *h, fit));
+            let cell = DayCell {
+                day,
+                width: rect.width.into(),
+                height: *h,
+                fit,
+                // A day of a row is a column of its own: it scrolls rather
+                // than cut its titles.
+                scrolls: *kind == GridKind::Across,
+                hidden,
+            };
+            drawn.lines.extend(day_cell(app, p, edit, &cell));
         }
         drawn.focus = segment.map(|s| (s + 1) * DAY_MIN - 1);
-        let unit = if calendar { "weeks" } else { "days" };
+        let unit = match kind {
+            GridKind::Down => "days",
+            GridKind::Across | GridKind::Calendar => "weeks",
+        };
         let lines = clip(drawn, height, &mut scroll, unit, p.muted());
         frame.render_widget(Paragraph::new(lines), rect);
         if at + 1 < count {
@@ -600,9 +747,7 @@ fn draw_days(
             draw_rule(frame, rule, "│", "─", p.muted());
         }
     }
-    app.scroll
-        .borrow_mut()
-        .insert(Slot::Plan(app.vm.plan.mode), scroll);
+    app.scroll.borrow_mut().insert(Slot::Plan(mode), scroll);
 }
 
 fn day_focused(day: &DayVm) -> bool {
@@ -610,8 +755,8 @@ fn day_focused(day: &DayVm) -> bool {
 }
 
 /// A day's header: today stands out, past days and the neighbouring months'
-/// are muted.
-fn day_header(p: &Palette, day: &DayVm, width: usize) -> Line<'static> {
+/// are muted. At the ends of a row of days it counts the `hidden` ones.
+fn day_header(p: &Palette, day: &DayVm, width: usize, hidden: Hidden) -> Line<'static> {
     let style = if day.is_today {
         p.accent()
     } else if day.is_past || !day.in_period {
@@ -628,7 +773,18 @@ fn day_header(p: &Palette, day: &DayVm, width: usize) -> Line<'static> {
     } else {
         &day.list.subtitle
     };
-    rule_line(p, vec![Span::styled(label, style)], subtitle, width)
+    let label = vec![Span::styled(label, style)];
+    let after = hidden.after();
+    let subtitle = after.as_deref().unwrap_or(subtitle);
+    let mut line = rule_line(p, label, subtitle, width);
+    if let Some(before) = hidden.before(p) {
+        // In the place of the space before the label.
+        line.spans[0] = before;
+        line.spans.insert(1, Span::raw(" "));
+        let spans = text::fit(std::mem::take(&mut line.spans), width);
+        line = Line::from(spans);
+    }
+    line
 }
 
 /// A day's rows, upcoming occurrences and done rows.
@@ -644,26 +800,31 @@ fn day_rows(p: &Palette, day: &DayVm, width: usize, fit: Fit, edit: Option<&Edit
     drawn
 }
 
-/// One day in exactly `height` lines: its header, then as many rows as fit
-/// (on one line each when they don't all fit whole), scrolled to the focus.
-fn day_cell(
-    app: &App,
-    p: &Palette,
-    edit: Option<&EditSpot>,
-    day: &DayVm,
+/// A day's place in a grid.
+struct DayCell<'a> {
+    day: &'a DayVm,
     width: usize,
     height: usize,
     fit: Fit,
-) -> Vec<Line<'static>> {
-    let mut lines = vec![day_header(p, day, width)];
-    let room = height.saturating_sub(1);
-    let mut rows = day_rows(p, day, width, fit, edit);
-    if rows.lines.len() > room {
-        rows = day_rows(p, day, width, fit.one_line(), edit);
+    /// Rows keep their lines when they don't all fit.
+    scrolls: bool,
+    hidden: Hidden,
+}
+
+/// One day in exactly its cell's height: its header, then as many rows as
+/// fit (on one line each when they don't all fit whole), scrolled to the
+/// focus.
+fn day_cell(app: &App, p: &Palette, edit: Option<&EditSpot>, cell: &DayCell) -> Vec<Line<'static>> {
+    let DayCell { day, width, .. } = *cell;
+    let mut lines = vec![day_header(p, day, width, cell.hidden)];
+    let room = cell.height.saturating_sub(1);
+    let mut rows = day_rows(p, day, width, cell.fit, edit);
+    if rows.lines.len() > room && !cell.scrolls {
+        rows = day_rows(p, day, width, cell.fit.one_line(), edit);
     }
     let slot = Slot::List(day.list.list.clone());
     lines.extend(clip_slot(app, slot, rows, room, p));
-    lines.resize(height, Line::from(""));
+    lines.resize(cell.height, Line::from(""));
     lines
 }
 

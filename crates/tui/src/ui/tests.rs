@@ -693,7 +693,13 @@ fn the_mouse_grabs_only_the_divider() {
     let up = MouseEventKind::Up(MouseButton::Left);
     let vm = fixture("app__plan_week");
     let mut app = app_with(vm.clone());
-    let at = |app: &App| super::split(app, area).expect("a divider").divider.x;
+    let at = |app: &App| {
+        super::live_panes(app, area)
+            .and_then(|p| p.split)
+            .expect("a divider")
+            .divider
+            .x
+    };
     let start = at(&app);
 
     // Off the divider: nothing to drag.

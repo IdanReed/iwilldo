@@ -2,19 +2,19 @@
 source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
-" Personal                   │ 🏠 Home                          6 left┃ Today Week 2 weeks [Month]   December 2026                                                     1 overdue R: to today  ‹ [  .  ] ›" Hidden by multi-width symbols: [(31, " ")]
-"  Inbox                    1│ Week ─────────────────────────── 3 left┃ Mon 30 ──────────│ Tue 1 ───────────│ Wed 2 ───────────│ Thu 3 ───────────│ Fri 4 ───────────│ Sat 5 ──────────│ Sun 6 ──────────"
-"  Stash                    2│▍○ Fix the sink               overdue 3d┃ ·                │ ·                │ ·                │ ·                │ ·                │ ·               │ ·               "
-"  🏠 Home                  6│▍○ Call the plumber            1/3 Today┃                  │                  │                  │                  │                  │                 │                 " Hidden by multi-width symbols: [(3, " ")]
-"  🌱 Garden            12 !1│ ○ Paint the hallway before the guests  ┃                  │                  │                  │                  │                  │                 │                 " Hidden by multi-width symbols: [(3, " ")]
-"                            │   arrive                               ┃                  │                  │                  │                  │                  │                 │                 "
+" Personal                   │ Week                          3 left 2›┃ Today Week 2 weeks [Month]   December 2026                                                     1 overdue R: to today  ‹ [  .  ] ›"
+"  Inbox                    1│▍○ Fix the sink               overdue 3d┃ Mon 30 ──────────│ Tue 1 ───────────│ Wed 2 ───────────│ Thu 3 ───────────│ Fri 4 ───────────│ Sat 5 ──────────│ Sun 6 ──────────"
+"  Stash                    2│▍○ Call the plumber            1/3 Today┃ ·                │ ·                │ ·                │ ·                │ ·                │ ·               │ ·               "
+"  🏠 Home                  6│ ○ Paint the hallway before the guests  ┃                  │                  │                  │                  │                  │                 │                 " Hidden by multi-width symbols: [(3, " ")]
+"  🌱 Garden            12 !1│   arrive                               ┃                  │                  │                  │                  │                  │                 │                 " Hidden by multi-width symbols: [(3, " ")]
 "                            │                                        ┃                  │                  │                  │                  │                  │                 │                 "
-"                            │ Month ────────────────────────── 1 left┃                  │                  │                  │                  │                  │                 │                 "
-"                            │ ○ Replace the smoke alarm batteries    ┃                  │                  │                  │                  │                  │                 │                 "
 "                            │                                        ┃                  │                  │                  │                  │                  │                 │                 "
-"                            │ Ideas ────────────────────────── 2 left┃                  │                  │                  │                  │                  │                 │                 "
-"                            │ ○ Bookshelf for the study              ┃ Mon 7 ───────────│ Tue 8 ───────────│ Wed 9 ───────────│ Thu 10 ──────────│ Fri 11 ──────────│ Sat 12 ─────────│ Sun 13 ─────────"
-"                            │ ○ Heat pump                            ┃ ·                │ ·                │ ·                │ ·                │ ·                │ ·               │ ·               "
+"                            │                                        ┃                  │                  │                  │                  │                  │                 │                 "
+"                            │                                        ┃                  │                  │                  │                  │                  │                 │                 "
+"                            │                                        ┃                  │                  │                  │                  │                  │                 │                 "
+"                            │                                        ┃                  │                  │                  │                  │                  │                 │                 "
+"                            │                                        ┃ Mon 7 ───────────│ Tue 8 ───────────│ Wed 9 ───────────│ Thu 10 ──────────│ Fri 11 ──────────│ Sat 12 ─────────│ Sun 13 ─────────"
+"                            │                                        ┃ ·                │ ·                │ ·                │ ·                │ ·                │ ·               │ ·               "
 "                            │                                        ┃                  │                  │                  │                  │                  │                 │                 "
 "                            │                                        ┃                  │                  │                  │                  │                  │                 │                 "
 "                            │                                        ┃                  │                  │                  │                  │                  │                 │                 "
