@@ -54,6 +54,8 @@
         ./nix/tui.nix
         ./nix/server.nix
         ./nix/wbd.nix
+        ./nix/e2e.nix
+        ./nix/bench.nix
       ];
       modules = map (f: import f ctx) (
         [
