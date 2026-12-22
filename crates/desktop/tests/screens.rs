@@ -185,7 +185,7 @@ fn the_plan_moves_by_week_and_switches_to_today(cx: &mut TestAppContext) {
     h.keys(".");
     assert_eq!(h.vm().plan.title, "14 – 27 Dec 2026");
     // Today mode: one column, wider rows with whole chips.
-    h.click_button("plan-mode");
+    h.click_button("plan-mode:today");
     assert_eq!(h.vm().plan.mode, PlanMode::Today);
     let days = h
         .layout()
@@ -302,6 +302,52 @@ fn clicks_select_ranges_and_toggles_and_bulk_actions_apply(cx: &mut TestAppConte
     // Clearing from the bar.
     h.click_button("clear-selection");
     assert!(selected(&h.vm()).is_empty());
+}
+
+/// The review's D6: "roll overdue to today" is one click, on the Overdue
+/// group's header.
+#[gpui::test]
+fn the_overdue_header_rolls_overdue_to_today(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    assert_eq!(source_titles(&h.vm(), "Overdue"), ["Fix the sink"]);
+    h.take_events();
+    h.click_button("roll-overdue");
+    assert_eq!(
+        h.events(),
+        [debug(Event::Command {
+            command: CommandId::RollOverdue
+        })]
+    );
+    assert!(source_titles(&h.vm(), "Overdue").is_empty());
+    assert!(day(&h.vm(), &support::seed::date(0)).contains(&"Fix the sink".to_owned()));
+    assert!(!h.has_button("roll-overdue"), "no overdue group, no button");
+}
+
+/// The review's D16: the plan's mode is a two-way switch, and the week
+/// navigation shows only in the two-week grid.
+#[gpui::test]
+fn the_plan_mode_is_a_switch_and_today_has_no_weeks(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    for name in [
+        "plan-mode:two-weeks",
+        "plan-mode:today",
+        "prev-week",
+        "this-week",
+        "next-week",
+    ] {
+        assert!(h.has_button(name), "{name}");
+    }
+    // The pressed half does nothing.
+    h.take_events();
+    h.click_button("plan-mode:two-weeks");
+    assert!(h.events().is_empty());
+    h.click_button("plan-mode:today");
+    assert_eq!(h.vm().plan.mode, PlanMode::Today);
+    for name in ["prev-week", "this-week", "next-week"] {
+        assert!(!h.has_button(name), "{name} in Today mode");
+    }
+    h.click_button("plan-mode:two-weeks");
+    assert_eq!(h.vm().plan.mode, PlanMode::TwoWeeks);
 }
 
 #[gpui::test]

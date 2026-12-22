@@ -178,7 +178,10 @@ pub(crate) struct SettingsForm {
     pub(crate) new_space: Entity<InputState>,
     pub(crate) invite: Entity<InputState>,
     pub(crate) profile_name: Entity<InputState>,
+    /// A custom profile colour (`#rrggbb`); empty when a preset is picked.
     pub(crate) profile_color: Entity<InputState>,
+    /// The picked preset swatch (`blue`), when the field is empty.
+    pub(crate) profile_preset: Option<String>,
     pub(crate) token_name: Entity<InputState>,
 }
 
@@ -733,6 +736,13 @@ impl MainView {
             }
             _ => (String::new(), String::new()),
         };
+        // A preset shows as its ringed swatch; the field holds only a
+        // custom `#rrggbb` (review D12).
+        let (profile_preset, custom) = if theme::PRESETS.contains(&color.as_str()) {
+            (Some(color), String::new())
+        } else {
+            (None, color)
+        };
         let space = settings
             .space
             .as_ref()
@@ -750,7 +760,8 @@ impl MainView {
             new_space: self.field("", "New space name", window, cx),
             invite: self.field("", "Authentik username", window, cx),
             profile_name: self.field(&name, "Your name", window, cx),
-            profile_color: self.field(&color, "Colour (preset or #rrggbb)", window, cx),
+            profile_color: self.field(&custom, "#rrggbb", window, cx),
+            profile_preset,
             token_name: self.field("", "Token name (e.g. Claude Code)", window, cx),
         }
     }

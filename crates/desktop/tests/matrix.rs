@@ -116,10 +116,7 @@ fn the_tree_is_managed_by_mouse(cx: &mut TestAppContext) {
     // A project's menu: Edit project… opens the form.
     h.right_click_row(Pane::Sources, "Work");
     h.click_button("choice:Edit project…");
-    assert!(matches!(
-        h.vm().dialog,
-        Some(DialogVm::Project { .. })
-    ));
+    assert!(matches!(h.vm().dialog, Some(DialogVm::Project { .. })));
 }
 
 #[gpui::test]

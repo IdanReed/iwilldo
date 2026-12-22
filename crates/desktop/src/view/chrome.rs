@@ -8,16 +8,15 @@ use gpui::{
     StatefulInteractiveElement, Styled, deferred, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, IconName, Sizable,
-    button::{Button, ButtonVariants},
-    input::Input,
+    ActiveTheme, Disableable, Icon, IconName, Sizable, button::Button, input::Input,
 };
 use iwilldo_core::{
     CommandId,
-    view_model::{DialogVm, EditKind, SyncState},
+    view_model::{DialogVm, EditKind, OverlayVm, Phase, SyncState},
 };
 
 use super::{LineMode, MainView};
+use crate::icons;
 
 impl MainView {
     pub(crate) fn render_top_bar(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -152,32 +151,33 @@ impl MainView {
             .child(div().w(px(8.)))
             .child(line)
             .child(div().w(px(8.)))
-            .child(self.command_button(
+            // The pane toggles are drawn pressed while what they toggle is
+            // on (review D15).
+            .child(self.toggle_button(
                 "toggle-sources",
-                Some(IconName::PanelLeft),
+                Some(Icon::new(IconName::PanelLeft)),
                 None,
                 CommandId::ToggleSources,
                 "Sources pane",
+                vm.layout.sources_visible && !vm.layout.zen,
                 cx,
             ))
-            .child(self.command_button(
+            .child(self.toggle_button(
                 "toggle-detail",
-                Some(IconName::PanelRight),
+                Some(Icon::new(IconName::PanelRight)),
                 None,
                 CommandId::ToggleDetail,
                 "Detail pane",
+                vm.layout.detail_visible && !vm.layout.zen,
                 cx,
             ))
-            .child(self.command_button(
+            .child(self.toggle_button(
                 "zen",
-                Some(if vm.layout.zen {
-                    IconName::Minimize
-                } else {
-                    IconName::Maximize
-                }),
+                Some(Icon::new(IconName::Maximize)),
                 None,
                 CommandId::ToggleZen,
                 "Zen",
+                vm.layout.zen,
                 cx,
             ))
             .child(self.command_button(
@@ -204,28 +204,31 @@ impl MainView {
                 "Redo",
                 cx,
             ))
-            .child(self.command_button(
+            .child(self.toggle_button(
                 "trash",
-                Some(IconName::Delete),
+                Some(icons::named(icons::TRASH)),
                 None,
                 CommandId::OpenTrash,
                 "Trash",
+                matches!(vm.overlay, Some(OverlayVm::Trash { .. })),
                 cx,
             ))
-            .child(self.command_button(
+            .child(self.toggle_button(
                 "settings",
-                Some(IconName::Settings),
+                Some(Icon::new(IconName::Settings)),
                 None,
                 CommandId::OpenSettings,
                 "Settings",
+                matches!(vm.overlay, Some(OverlayVm::Settings(_))),
                 cx,
             ))
-            .child(self.command_button(
+            .child(self.toggle_button(
                 "help",
-                Some(IconName::Info),
+                Some(icons::named(icons::KEYBOARD)),
                 None,
                 CommandId::Help,
                 "Keys",
+                matches!(vm.overlay, Some(OverlayVm::Help { .. })),
                 cx,
             ))
             .into_any_element()
@@ -249,7 +252,7 @@ impl MainView {
                             "bulk-{}",
                             super::panes::serde_name(command)
                         )))
-                        .ghost()
+                        .outline()
                         .xsmall()
                         .label(a.label.clone())
                         .tooltip(if hint.is_empty() {
@@ -296,11 +299,14 @@ impl MainView {
                     cx,
                 ))
         });
+        // No state icon until the replica has loaded: "synced" next to
+        // "Starting…" says something untrue (review D19).
         let sync_icon = match vm.sync.state {
-            SyncState::Idle => IconName::CircleCheck,
-            SyncState::Syncing => IconName::RefreshCw,
-            SyncState::Offline | SyncState::SignedOut => IconName::CircleX,
-            SyncState::Error => IconName::TriangleAlert,
+            _ if vm.phase == Phase::Loading => None,
+            SyncState::Idle => Some(IconName::CircleCheck),
+            SyncState::Syncing => Some(IconName::RefreshCw),
+            SyncState::Offline | SyncState::SignedOut => Some(IconName::CircleX),
+            SyncState::Error => Some(IconName::TriangleAlert),
         };
         let sync_color = match vm.sync.state {
             SyncState::Error => theme.danger,
@@ -355,7 +361,7 @@ impl MainView {
                     .items_center()
                     .gap_1()
                     .text_color(sync_color)
-                    .child(Icon::new(sync_icon).size(px(12.)))
+                    .children(sync_icon.map(|i| Icon::new(i).size(px(12.))))
                     .child(vm.sync.label.clone()),
             )
             .when_some(vm.selection.clipboard.clone(), |d, c| d.child(c))

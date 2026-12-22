@@ -6,10 +6,9 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AppContext, Bounds, ClickEvent, Context, DragMoveEvent, FontWeight, HighlightStyle,
-    MouseButton,
-    Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, Window, canvas, div, prelude::FluentBuilder,
-    px,
+    Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Render,
+    SharedString, StatefulInteractiveElement, Styled, StyledText, Window, canvas, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{ActiveTheme, Icon, IconName, Sizable};
 use iwilldo_core::{

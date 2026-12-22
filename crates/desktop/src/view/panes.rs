@@ -10,7 +10,7 @@ use gpui::{
     div, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, IconName, Sizable,
+    ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
     text::TextView,
 };
@@ -100,12 +100,8 @@ impl MainView {
                         })),
                 ),
             )
-            .child(
-                div()
-                    .text_color(theme.muted_foreground)
-                    .text_size(px(11.))
-                    .child(self.vm.sync.label.clone()),
-            )
+            // The sync label ("Sign in to sync") is in the status bar; under
+            // the button it said the subtitle a third time (review D20).
             .into_any_element()
     }
 
@@ -123,7 +119,31 @@ impl MainView {
             .lists
             .iter()
             .map(|l| {
-                let header = self.list_header(&l.title, &l.subtitle, cx);
+                // The overdue group's one action: roll it all to today
+                // (PLAN §5 "roll overdue to today" as one action).
+                let action = (l.list == ListRef::Overdue).then(|| {
+                    let hint = self.config.keymap.hint(CommandId::RollOverdue);
+                    self.tracked(
+                        false,
+                        "roll-overdue",
+                        Button::new("cmd-roll-overdue")
+                            .outline()
+                            .xsmall()
+                            .label("Roll to today")
+                            .tooltip(if hint.is_empty() {
+                                "Roll overdue to today".to_owned()
+                            } else {
+                                format!("Roll overdue to today ({hint})")
+                            })
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                window.focus(&this.panes_focus, cx);
+                                this.command(CommandId::RollOverdue);
+                            })),
+                    )
+                    .flex_none()
+                    .into_any_element()
+                });
+                let header = self.list_header_with(&l.title, &l.subtitle, action, cx);
                 self.render_list(
                     Pane::Sources,
                     l,
@@ -177,17 +197,30 @@ impl MainView {
         subtitle: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.list_header_with(title, subtitle, None, cx)
+    }
+
+    /// A list's header: its title, its subtitle, and an optional button
+    /// after them.
+    pub(crate) fn list_header_with(
+        &self,
+        title: &str,
+        subtitle: &str,
+        action: Option<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme().clone();
         div()
             .flex()
             .items_baseline()
-            .justify_between()
             .gap_2()
             .px(px(6.))
             .pt_1()
             .h(ROW_HEIGHT)
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
                     .font_weight(FontWeight::SEMIBOLD)
                     .truncate()
                     .child(title.to_owned()),
@@ -199,6 +232,7 @@ impl MainView {
                     .text_color(theme.muted_foreground)
                     .child(subtitle.to_owned()),
             )
+            .children(action)
             .into_any_element()
     }
 
@@ -586,6 +620,43 @@ impl MainView {
     fn render_plan(&self, columns: super::rows::Density, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let plan = self.vm.plan.clone();
+        let two_weeks = plan.mode == PlanMode::TwoWeeks;
+        // The mode is a two-way switch with the current mode pressed; the
+        // week navigation only where there are weeks (review D16).
+        let hint = self.config.keymap.hint(CommandId::TogglePlanMode);
+        let segment = |name: &str, label: &str, on: bool, cx: &mut Context<Self>| {
+            self.tracked(
+                false,
+                format!("plan-mode:{name}"),
+                Button::new(SharedString::from(format!("plan-mode-{name}")))
+                    .ghost()
+                    .small()
+                    .selected(on)
+                    .label(label.to_owned())
+                    .tooltip(if hint.is_empty() {
+                        "Two weeks ⇄ Today".to_owned()
+                    } else {
+                        format!("Two weeks ⇄ Today ({hint})")
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        window.focus(&this.panes_focus, cx);
+                        if !on {
+                            this.command(CommandId::TogglePlanMode);
+                        }
+                    })),
+            )
+            .into_any_element()
+        };
+        let modes = div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .p(px(1.))
+            .rounded(theme.radius)
+            .border_1()
+            .border_color(theme.border)
+            .child(segment("two-weeks", "Two weeks", two_weeks, cx))
+            .child(segment("today", "Today", !two_weeks, cx));
         let header = div()
             .flex()
             .items_center()
@@ -601,42 +672,34 @@ impl MainView {
                     .mr_2()
                     .child(plan.title.clone()),
             )
-            .child(self.command_button(
-                "prev-week",
-                Some(IconName::ChevronLeft),
-                None,
-                CommandId::PrevWeek,
-                "Previous week",
-                cx,
-            ))
-            .child(self.command_button(
-                "this-week",
-                None,
-                Some("This week"),
-                CommandId::ThisWeek,
-                "This week",
-                cx,
-            ))
-            .child(self.command_button(
-                "next-week",
-                Some(IconName::ChevronRight),
-                None,
-                CommandId::NextWeek,
-                "Next week",
-                cx,
-            ))
+            .when(two_weeks, |d| {
+                d.child(self.command_button(
+                    "prev-week",
+                    Some(IconName::ChevronLeft),
+                    None,
+                    CommandId::PrevWeek,
+                    "Previous week",
+                    cx,
+                ))
+                .child(self.command_button(
+                    "this-week",
+                    None,
+                    Some("This week"),
+                    CommandId::ThisWeek,
+                    "This week",
+                    cx,
+                ))
+                .child(self.command_button(
+                    "next-week",
+                    Some(IconName::ChevronRight),
+                    None,
+                    CommandId::NextWeek,
+                    "Next week",
+                    cx,
+                ))
+            })
             .child(div().flex_1())
-            .child(self.command_button(
-                "plan-mode",
-                Some(IconName::LayoutDashboard),
-                Some(match plan.mode {
-                    PlanMode::TwoWeeks => "Two weeks",
-                    PlanMode::Today => "Today",
-                }),
-                CommandId::TogglePlanMode,
-                "Two weeks ⇄ Today",
-                cx,
-            ));
+            .child(modes);
         let body: AnyElement = match plan.mode {
             PlanMode::Today => {
                 let columns: Vec<AnyElement> = plan
@@ -835,13 +898,17 @@ impl MainView {
                     this.on_detail_row(&edit_row, CommandId::EditDescription);
                 })),
         );
-        let checklist_header =
-            self.list_header(&detail.checklist.title, &detail.checklist.subtitle, cx);
+        // A checklist with no rows at all (not even the "No items" slot to
+        // add one) is read-only and empty, as an upcoming occurrence's:
+        // no heading over nothing (review D9).
+        let checklist_header = (!detail.checklist.rows.is_empty()
+            || !detail.checklist.done.is_empty())
+        .then(|| self.list_header(&detail.checklist.title, &detail.checklist.subtitle, cx));
         let start = self.lists_painted();
         let checklist = self.render_list(
             Pane::Detail,
             &detail.checklist,
-            Some(checklist_header),
+            checklist_header,
             &[],
             super::rows::Density::Full,
             cx,
@@ -858,7 +925,7 @@ impl MainView {
                     false,
                     format!("detail:{}", serde_name(command)),
                     Button::new(sid(&["detail-action", &serde_name(command)]))
-                        .ghost()
+                        .outline()
                         .xsmall()
                         .label(a.label.clone())
                         .tooltip(if hint.is_empty() {
@@ -995,6 +1062,30 @@ impl MainView {
         tooltip: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.toggle_button(
+            name,
+            icon.map(Icon::new),
+            label,
+            command,
+            tooltip,
+            false,
+            cx,
+        )
+    }
+
+    /// A toolbar button that runs a core command, drawn pressed (`on`)
+    /// when what it toggles is on (a pane shown, zen, the plan's mode).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn toggle_button(
+        &self,
+        name: &str,
+        icon: Option<Icon>,
+        label: Option<&str>,
+        command: CommandId,
+        tooltip: &str,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let hint = self.config.keymap.hint(command);
         let tooltip = if hint.is_empty() {
             tooltip.to_owned()
@@ -1004,6 +1095,7 @@ impl MainView {
         let mut button = Button::new(SharedString::from(format!("cmd-{name}")))
             .ghost()
             .small()
+            .selected(on)
             .tooltip(tooltip)
             .on_click(cx.listener(move |this, _, window, cx| {
                 window.focus(&this.panes_focus, cx);

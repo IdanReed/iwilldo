@@ -108,11 +108,13 @@ impl MainView {
                         .rounded(theme.radius_lg)
                         .shadow_lg()
                         .overflow_y_scroll()
+                        // Titles name rows, whose titles are inline Markdown
+                        // (review D10).
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_size(px(15.))
-                                .child(title),
+                                .child(super::rows::title_text(&title, theme.muted)),
                         )
                         .child(body)
                         .children(footer),
@@ -473,8 +475,9 @@ impl MainView {
         cx: &mut Context<Self>,
         edit: impl Fn(&mut iwilldo_core::event::RuleSpec) + 'static,
     ) -> AnyElement {
+        // The dialog's normal button size (review D11).
         let button = Button::new(SharedString::from(name.replace(':', "-")))
-            .xsmall()
+            .small()
             .label(label)
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(Form {

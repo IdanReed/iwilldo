@@ -155,6 +155,23 @@ pub fn apply(
         if let Some(danger) = danger {
             theme.danger = danger;
         }
+        // A destructive button is a solid danger fill with white text: the
+        // theme's own is a pale tint that reads as disabled (review D7).
+        // (At most half lightness, so white text keeps a 4.5:1 contrast.)
+        let fill = Hsla {
+            l: theme.danger.l.min(0.5),
+            ..theme.danger
+        };
+        theme.button_danger = fill;
+        theme.button_danger_hover = Hsla {
+            l: fill.l * 0.9,
+            ..fill
+        };
+        theme.button_danger_active = Hsla {
+            l: fill.l * 0.8,
+            ..fill
+        };
+        theme.button_danger_foreground = gpui::white();
     });
 }
 
