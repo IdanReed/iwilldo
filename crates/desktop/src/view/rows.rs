@@ -90,22 +90,28 @@ impl Render for DragPreview {
 /// How rows of a list are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Density {
-    /// A narrow plan day (the detail pane is open beside the grid): as
-    /// `Compact`, with the day header's short label.
+    /// A month's cell: one small line with the title alone, and a checkbox
+    /// where the cell is wide enough for one (`checkbox`).
+    Cell { checkbox: bool },
+    /// A very narrow column: the checkbox and chips on a line of their own,
+    /// the title wrapping under them.
     Tight,
-    /// A plan day of the two-week grid: the title wraps (up to three
-    /// lines) over the column's whole width, and the chips, in their
-    /// short form, go on a line of their own under it.
+    /// A narrow column: the title wraps (up to three lines) over the
+    /// column's whole width, and the chips, in their short form, go on a
+    /// line of their own under it.
     Compact,
-    /// One line: the title, then the chips (the sources' lists, the
-    /// detail's checklist, Today mode).
+    /// A column with room for the chips beside the title, which still
+    /// wraps when it is long.
+    Wide,
+    /// One line: the title, then the chips (search, the detail's
+    /// checklist).
     Full,
 }
 
 impl Density {
-    /// Rows stack their chips under a wrapping title.
-    pub(crate) fn stacked(self) -> bool {
-        self != Density::Full
+    /// Chips are in their short form: they compete with the title.
+    fn short_chips(self) -> bool {
+        matches!(self, Density::Tight | Density::Compact)
     }
 }
 
@@ -116,16 +122,58 @@ pub const LINE_HEIGHT: Pixels = px(18.);
 pub const TITLE_LINES: usize = 3;
 
 impl Density {
-    /// The density of a two-week day column `width` logical pixels wide:
-    /// always stacked (seven columns are never wide enough for a title and
-    /// its chips on one line); narrow ones shorten the day headers.
+    /// The density of a column of tasks `width` logical pixels wide.
     pub(crate) fn for_width(width: f32) -> Density {
         if width < 130. {
             Density::Tight
-        } else {
+        } else if width < 380. {
             Density::Compact
+        } else {
+            Density::Wide
         }
     }
+
+    /// The density of a month cell `width` logical pixels wide.
+    pub(crate) fn cell(width: f32) -> Density {
+        Density::Cell {
+            checkbox: width >= 150.,
+        }
+    }
+}
+
+/// The height of a month cell's rows.
+pub(crate) const CELL_ROW: Pixels = px(19.);
+
+/// How a list's rows sit under its header.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Body {
+    /// They take the height they need (the list is in a scrolling pane).
+    #[default]
+    Flow,
+    /// They scroll under the header, in the scroll container of this name;
+    /// the list is as high as its place allows.
+    Scroll(String),
+    /// Only this many fit; the rest are a "+N more".
+    Limit(usize),
+}
+
+/// How [`MainView::render_list`] draws a list.
+pub(crate) struct Style<'a> {
+    pub(crate) header: Option<AnyElement>,
+    /// Read-only rows after the list's own (a day's upcoming occurrences).
+    pub(crate) upcoming: &'a [RowVm],
+    pub(crate) density: Density,
+    pub(crate) body: Body,
+}
+
+/// Every task list on screen, left to right.
+pub(crate) fn task_lists(vm: &iwilldo_core::ViewModel) -> impl Iterator<Item = &ListVm> {
+    vm.sources
+        .lists
+        .iter()
+        .chain(&vm.sources.stash)
+        .chain(&vm.plan.overdue)
+        .chain(vm.plan.days.iter().map(|d| &d.list))
 }
 
 /// Where the open one-line editor acts, as a row shows it.
@@ -141,13 +189,8 @@ pub(crate) enum EditMark {
 
 /// Whether some painted copy of `row` is the focused one.
 pub(crate) fn focused_anywhere(vm: &iwilldo_core::ViewModel, row: &RowRef) -> bool {
-    let lists = vm
-        .sources
-        .lists
-        .iter()
-        .chain(vm.plan.days.iter().map(|d| &d.list))
-        .chain(vm.detail.iter().map(|d| &d.checklist));
-    let in_lists = lists
+    let in_lists = task_lists(vm)
+        .chain(vm.detail.iter().map(|d| &d.checklist))
         .flat_map(|l| l.rows.iter().chain(&l.done))
         .chain(vm.plan.days.iter().flat_map(|d| &d.upcoming))
         .any(|r| r.row == *row && r.focused);
@@ -264,7 +307,9 @@ impl MainView {
             bounds: Bounds::default(),
             rows: Vec::with_capacity(rows),
             accepts_drops: accepts,
-            scroll: None,
+            scrolls: Vec::new(),
+            clip: None,
+            hidden: 0,
         });
         layout.lists.len() - 1
     }
@@ -276,18 +321,32 @@ impl MainView {
         &self,
         pane: Pane,
         list: &ListVm,
-        header: Option<AnyElement>,
-        upcoming: &[RowVm],
-        density: Density,
+        style: Style,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let theme = cx.theme().clone();
-        let rows: Vec<&RowVm> = list.rows.iter().chain(upcoming).collect();
-        let done: Vec<&RowVm> = if list.done_folded {
+        let Style {
+            header,
+            upcoming,
+            density,
+            body,
+        } = style;
+        let mut rows: Vec<&RowVm> = list.rows.iter().chain(upcoming).collect();
+        let mut done: Vec<&RowVm> = if list.done_folded {
             Vec::new()
         } else {
             list.done.iter().collect()
         };
+        let cell = matches!(density, Density::Cell { .. });
+        let mut hidden: Vec<&RowVm> = Vec::new();
+        if let Body::Limit(limit) = body
+            && rows.len() + done.len() > limit
+        {
+            // "+N more" takes a row's place.
+            let keep = limit.saturating_sub(1);
+            hidden = rows.split_off(keep.min(rows.len()));
+            hidden.extend(done.split_off(keep.saturating_sub(rows.len()).min(done.len())));
+        }
         let index = self.new_list_slot(
             pane,
             &list.list,
@@ -300,19 +359,48 @@ impl MainView {
             .iter()
             .map(|row| self.render_row(index, row, density, cx))
             .collect();
-        let fold = (!list.done.is_empty()).then(|| self.render_done_fold(list, cx));
+        // A month cell has no line to spare for the fold.
+        let fold = (!list.done.is_empty() && !cell).then(|| self.render_done_fold(list, cx));
         let done_rows: Vec<AnyElement> = done
             .iter()
             .map(|row| self.render_row(index, row, density, cx))
             .collect();
+        let more = hidden.first().map(|first| {
+            self.layout.borrow_mut().lists[index].hidden = hidden.len();
+            self.render_more(&list_key(&list.list), hidden.len(), first, cx)
+        });
         let layout = Rc::clone(&self.layout);
+        // A task being dragged can go to any day: every day says so, and
+        // the one under the pointer is filled.
+        let target =
+            pane == Pane::Plan && list.accepts_drops && self.drag.kind == Some(DragKind::Tasks);
+        let hovered = target && self.hovers(&list.list);
+        let content: Vec<AnyElement> = hint_top
+            .then(|| drop_line(theme.primary).into_any_element())
+            .into_iter()
+            .chain(children)
+            .chain(more)
+            .chain(hint_end.then(|| drop_line(theme.primary).into_any_element()))
+            .chain(fold)
+            .chain(done_rows)
+            .collect();
+        let content: Vec<AnyElement> = match body {
+            Body::Flow | Body::Limit(_) => content,
+            Body::Scroll(name) => {
+                self.layout.borrow_mut().lists[index]
+                    .scrolls
+                    .push(name.clone());
+                vec![self.scrolling(index, &name, content)]
+            }
+        };
         div()
             .id(sid(&["list", pane.name(), &list_key(&list.list)]))
             .relative()
             .flex()
             .flex_col()
             .min_h(ROW_HEIGHT)
-            .pb_1()
+            .when(!cell, |d| d.pb_1())
+            .when(hovered, |d| d.bg(theme.drop_target))
             .child(
                 canvas(
                     move |bounds, _, _| {
@@ -328,11 +416,23 @@ impl MainView {
                 .size_full(),
             )
             .children(header)
-            .when(hint_top, |d| d.child(drop_line(theme.primary)))
-            .children(children)
-            .when(hint_end, |d| d.child(drop_line(theme.primary)))
-            .children(fold)
-            .children(done_rows)
+            .children(content)
+            .when(target, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .inset(px(2.))
+                        .rounded(theme.radius)
+                        .border_1()
+                        .map(|d| {
+                            if hovered {
+                                d.border_color(theme.primary)
+                            } else {
+                                d.border_dashed().border_color(theme.primary.opacity(0.45))
+                            }
+                        }),
+                )
+            })
             .on_drag_move(
                 cx.listener(move |this, event: &DragMoveEvent<DraggedRows>, _, cx| {
                     this.on_drag_move(index, event, cx);
@@ -341,6 +441,112 @@ impl MainView {
             .on_drop(cx.listener(move |this, drag: &DraggedRows, window, cx| {
                 this.on_drop(index, drag, window.mouse_position(), cx);
             }))
+    }
+
+    /// Rows that scroll under their list's header.
+    fn scrolling(&self, index: usize, name: &str, content: Vec<AnyElement>) -> AnyElement {
+        let layout = Rc::clone(&self.layout);
+        let handle = self.scroll(name);
+        div()
+            .relative()
+            .flex_auto()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            // Outer containers scroll only once this one is at its end.
+            .on_scroll(move |_, _, cx| {
+                let (y, max) = (handle.offset().y, handle.max_offset().y);
+                if px(0.) > y && y > -max {
+                    cx.stop_propagation();
+                }
+            })
+            .child(
+                canvas(
+                    move |bounds, _, _| {
+                        if let Some(slot) = layout.borrow_mut().lists.get_mut(index) {
+                            slot.clip = Some(bounds);
+                        }
+                    },
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+            .child(
+                div()
+                    .id(sid(&["scroll", name]))
+                    .flex_auto()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll(name))
+                    .children(content),
+            )
+            .into_any_element()
+    }
+
+    /// A month cell's "+N more": focuses the first row it stands for, and
+    /// the focused cell scrolls.
+    fn render_more(
+        &self,
+        list: &str,
+        count: usize,
+        first: &RowVm,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme().clone();
+        let row = first.row.clone();
+        let name = format!("more:{list}");
+        self.tracked(
+            false,
+            name.clone(),
+            div()
+                .id(SharedString::from(name))
+                .h(CELL_ROW)
+                .flex()
+                .items_center()
+                .px(px(6.))
+                .rounded(theme.radius)
+                .text_size(px(11.))
+                .text_color(theme.muted_foreground)
+                .cursor_pointer()
+                .hover(|s| s.bg(theme.list_hover).text_color(theme.foreground))
+                .child(format!("+{count} more"))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    window.focus(&this.panes_focus, cx);
+                    this.send(Event::Pointer(PointerEvent::Click {
+                        row: row.clone(),
+                        modifiers: Modifiers::default(),
+                    }));
+                })),
+        )
+        .into_any_element()
+    }
+
+    /// Whether a drop would land in `list` now.
+    pub(crate) fn hovers(&self, list: &ListRef) -> bool {
+        match &self.drag.hint {
+            Some(DropAt::Row { row, .. }) => row.list == *list,
+            Some(DropAt::List { list: l, .. }) => l == list,
+            _ => false,
+        }
+    }
+
+    /// Whether `at` is where list `index` shows: inside every container it
+    /// scrolls in, not over what those cut off.
+    fn shows_at(&self, index: usize, at: Point<Pixels>) -> bool {
+        let layout = self.layout.borrow();
+        let Some(list) = layout.lists.get(index) else {
+            return false;
+        };
+        list.scrolls.iter().all(|name| {
+            // A list's own rows scroll under its header, which shows.
+            list.bounds.contains(&at) && list.clip.is_some() && list.scrolls.first() == Some(name)
+                || self.scroll(name).bounds().contains(&at)
+        })
     }
 
     fn list_hint(&self, list: &ListRef, edge: Edge) -> bool {
@@ -403,13 +609,7 @@ impl MainView {
         };
         let mut rows: Vec<RowRef> = Vec::new();
         if row.selected {
-            let lists = self
-                .vm
-                .sources
-                .lists
-                .iter()
-                .chain(self.vm.plan.days.iter().map(|d| &d.list));
-            for r in lists.flat_map(|l| l.rows.iter().chain(&l.done)) {
+            for r in task_lists(&self.vm).flat_map(|l| l.rows.iter().chain(&l.done)) {
                 if r.selected && !rows.contains(&r.row) {
                     rows.push(r.row.clone());
                 }
@@ -432,7 +632,8 @@ impl MainView {
         cx: &mut Context<Self>,
     ) {
         let kind = event.drag(cx).kind;
-        let inside = event.bounds.contains(&event.event.position);
+        let inside = event.bounds.contains(&event.event.position)
+            && self.shows_at(index, event.event.position);
         let hint = inside
             .then(|| {
                 let layout = self.layout.borrow();
@@ -511,7 +712,7 @@ impl MainView {
         } else {
             row.title.clone()
         };
-        let stacked = density.stacked();
+        let cell = matches!(density, Density::Cell { .. });
         let muted = theme.muted_foreground;
         let mut meta: Vec<AnyElement> = Vec::new();
         // A template's ↻ is its leading marker; other recurring rows (the
@@ -529,7 +730,11 @@ impl MainView {
             meta.push(meta_text(checklist.clone(), muted));
         }
         // A plan day doesn't repeat its own date.
-        if let Some(day) = row.day.as_ref().filter(|_| !stacked) {
+        if let Some(day) = row
+            .day
+            .as_ref()
+            .filter(|_| !matches!(row.row.list, ListRef::Day { .. }))
+        {
             let overdue = day.starts_with("overdue");
             meta.push(meta_text(
                 day.clone(),
@@ -537,7 +742,7 @@ impl MainView {
             ));
         }
         if let Some(home) = &row.home {
-            meta.push(home_chip(home, stacked, dark, cx));
+            meta.push(home_chip(home, density.short_chips(), dark, cx));
         }
         if let Some(chip) = &row.assignee {
             meta.push(assignee_chip(chip, dark, cx).into_any_element());
@@ -565,7 +770,7 @@ impl MainView {
                 .into_any_element()
         };
         let mut markers: Vec<AnyElement> = Vec::new();
-        if is_task {
+        if is_task && density != (Density::Cell { checkbox: false }) {
             markers.push(lead(
                 div()
                     .id(sid(&["toggle", &list.to_string(), &slot.to_string()]))
@@ -657,6 +862,35 @@ impl MainView {
                 body.extend(meta);
                 body
             }
+            Density::Cell { .. } => {
+                let mut body = markers;
+                body.push(title.flex_1().truncate().into_any_element());
+                body
+            }
+            Density::Wide => {
+                let mut body = markers;
+                body.push(
+                    title
+                        .flex_1()
+                        .line_height(LINE_HEIGHT)
+                        .line_clamp(TITLE_LINES)
+                        .text_ellipsis()
+                        .into_any_element(),
+                );
+                if !meta.is_empty() {
+                    body.push(
+                        div()
+                            .flex_none()
+                            .h(LINE_HEIGHT)
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .children(meta)
+                            .into_any_element(),
+                    );
+                }
+                body
+            }
             Density::Compact => {
                 let mut body = markers;
                 body.push(
@@ -718,7 +952,15 @@ impl MainView {
             .gap(px(6.))
             .map(|d| match density {
                 Density::Full => d.px(px(6.)).h(ROW_HEIGHT).items_center(),
-                Density::Compact => d.px(px(6.)).min_h(ROW_HEIGHT).py(px(3.)).items_start(),
+                Density::Cell { .. } => d
+                    .px(px(4.))
+                    .gap(px(4.))
+                    .h(CELL_ROW)
+                    .text_size(px(12.))
+                    .items_center(),
+                Density::Wide | Density::Compact => {
+                    d.px(px(6.)).min_h(ROW_HEIGHT).py(px(3.)).items_start()
+                }
                 Density::Tight => d.px(px(4.)).min_h(ROW_HEIGHT).py(px(3.)).items_start(),
             })
             .rounded(theme.radius)

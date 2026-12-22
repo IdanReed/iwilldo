@@ -27,9 +27,17 @@ mod chrome;
 mod dialogs;
 mod overlays;
 mod panes;
+mod plan;
 mod rows;
+mod share;
+mod split;
 
-use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    path::PathBuf,
+    rc::Rc,
+};
 
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver};
 use gpui::{
@@ -211,6 +219,12 @@ pub struct MainView {
     /// The core moved the focus: bring it into view after the next paint.
     reveal_focus: bool,
     pub(crate) drag: DragState,
+    /// The divider while it is dragged.
+    pub(crate) divider: Option<split::Divider>,
+    /// Where the split was last painted.
+    pub(crate) split_bounds: Rc<Cell<gpui::Bounds<gpui::Pixels>>>,
+    /// The height of the bars around the panes, as last painted.
+    pub(crate) chrome: Rc<Cell<f32>>,
     /// The open editor's row is focused in some pane (its mark goes on
     /// that copy; else on the first copy painted).
     pub(crate) edit_anchor_focused: bool,
@@ -296,6 +310,10 @@ impl MainView {
             scrolls: Rc::default(),
             reveal_focus: false,
             drag: DragState::default(),
+            divider: None,
+            split_bounds: Rc::default(),
+            // The top bar and the status bar, until they are painted.
+            chrome: Rc::new(Cell::new(64.)),
             edit_anchor_focused: false,
             edit_mark_drawn: std::cell::Cell::new(false),
             notices,
@@ -453,6 +471,8 @@ impl MainView {
     /// Takes a new view model: the theme, the text line and the dialog's
     /// fields follow it.
     pub fn set_view(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
+        // The core has the divider's new share.
+        self.divider = self.divider.filter(|d| d.held);
         if self.applied_dark != Some(vm.theme.dark) {
             theme::apply(
                 vm.theme.dark,
@@ -981,11 +1001,11 @@ impl MainView {
     }
 
     /// Marks the lists painted since `start` (a `layout.lists` length) as
-    /// inside the scroll container `name`.
+    /// inside the scroll container `name`: inner containers first.
     pub(crate) fn mark_scroll(&self, start: usize, name: &str) {
         let mut layout = self.layout.borrow_mut();
         for list in layout.lists.iter_mut().skip(start) {
-            list.scroll.get_or_insert_with(|| name.to_owned());
+            list.scrolls.push(name.to_owned());
         }
     }
 
@@ -1007,27 +1027,49 @@ impl MainView {
                 let layout = layout.borrow();
                 layout.lists.iter().find_map(|list| {
                     let row = list.rows.iter().find(|r| r.focused)?;
-                    Some((list.scroll.clone()?, row.bounds))
+                    Some((list.scrolls.clone(), row.bounds, list.bounds))
                 })
             };
-            let Some((name, row)) = target else {
+            let Some((names, mut row, mut list)) = target else {
                 return;
             };
-            let Some(handle) = scrolls.borrow().get(&name).cloned() else {
-                return;
-            };
-            let view = handle.bounds();
-            let offset = handle.offset();
-            let mut y = offset.y;
-            if row.top() < view.top() {
-                y += view.top() - row.top();
-            } else if row.bottom() > view.bottom() {
-                y -= row.bottom() - view.bottom();
+            let mut moved = false;
+            for (i, name) in names.iter().enumerate() {
+                let Some(handle) = scrolls.borrow().get(name).cloned() else {
+                    continue;
+                };
+                let view = handle.bounds();
+                let offset = handle.offset();
+                let max = handle.max_offset();
+                // An outer container brings the row's whole list into view
+                // where it fits (its header, its column's width).
+                let goal = if i > 0 { list } else { row };
+                let y = reveal(
+                    (row.top(), row.bottom()),
+                    (goal.top(), goal.bottom()),
+                    (view.top(), view.bottom()),
+                );
+                let x = reveal(
+                    (row.left(), row.right()),
+                    (goal.left(), goal.right()),
+                    (view.left(), view.right()),
+                );
+                let zero = gpui::px(0.);
+                let to = point(
+                    (offset.x + x).min(zero).max(-max.x),
+                    (offset.y + y).min(zero).max(-max.y),
+                );
+                if to != offset {
+                    let by = to - offset;
+                    row.origin += by;
+                    if i > 0 {
+                        list.origin += by;
+                    }
+                    handle.set_offset(to);
+                    moved = true;
+                }
             }
-            let max = handle.max_offset().y;
-            let y = y.min(gpui::px(0.)).max(-max);
-            if y != offset.y {
-                handle.set_offset(point(offset.x, y));
+            if moved {
                 window.refresh();
             }
         });
@@ -1055,6 +1097,28 @@ impl MainView {
                 }
             });
         });
+    }
+}
+
+/// How far to scroll (along one axis) to show `goal` in `view`; just `row`
+/// where the whole goal doesn't fit.
+fn reveal(
+    row: (gpui::Pixels, gpui::Pixels),
+    goal: (gpui::Pixels, gpui::Pixels),
+    view: (gpui::Pixels, gpui::Pixels),
+) -> gpui::Pixels {
+    let (start, end) = if goal.1 - goal.0 <= view.1 - view.0 {
+        goal
+    } else {
+        row
+    };
+    if start < view.0 {
+        view.0 - start
+    } else if end > view.1 {
+        // A row wider or higher than the view shows its start.
+        (view.1 - end).max(view.0 - start)
+    } else {
+        gpui::px(0.)
     }
 }
 

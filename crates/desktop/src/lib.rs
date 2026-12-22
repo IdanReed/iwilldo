@@ -8,6 +8,7 @@
 //! screenshot goldens. The guide is `docs/desktop.md`.
 
 pub mod dates;
+pub mod geometry;
 pub mod icons;
 pub mod keymap;
 pub mod layout;
