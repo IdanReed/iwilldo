@@ -187,6 +187,41 @@ fn escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// The arms (up, down, left, right) of a light box-drawing character.
+fn box_arms(symbol: &str) -> Option<[bool; 4]> {
+    Some(match symbol {
+        "│" => [true, true, false, false],
+        "─" => [false, false, true, true],
+        "┌" => [false, true, false, true],
+        "┐" => [false, true, true, false],
+        "└" => [true, false, false, true],
+        "┘" => [true, false, true, false],
+        "├" => [true, true, false, true],
+        "┤" => [true, true, true, false],
+        "┬" => [false, true, true, true],
+        "┴" => [true, false, true, true],
+        "┼" => [true, true, true, true],
+        _ => return None,
+    })
+}
+
+/// A path from the cell's centre out through each arm.
+fn box_path(x0: f32, y0: f32, [up, down, left, right]: [bool; 4]) -> String {
+    let (cx, cy) = (x0 + CELL_W / 2.0, y0 + CELL_H / 2.0);
+    let mut d = String::new();
+    for (on, (x, y)) in [
+        (up, (cx, y0)),
+        (down, (cx, y0 + CELL_H)),
+        (left, (x0, cy)),
+        (right, (x0 + CELL_W, cy)),
+    ] {
+        if on {
+            let _ = write!(d, "M{cx:.2} {cy:.2}L{x:.2} {y:.2}");
+        }
+    }
+    d
+}
+
 /// Cell size in px for the SVG (DejaVu Sans Mono at 14 px).
 const CELL_W: f32 = 8.43;
 const CELL_H: f32 = 18.0;
@@ -237,7 +272,28 @@ pub fn svg(buffer: &Buffer, scheme: Scheme) -> String {
                     r#"<rect x="{x0:.2}" y="{y0:.2}" width="{width:.2}" height="{CELL_H}" fill="{bg}"/>"#
                 );
             }
-            let run: String = (x..end).map(|i| buffer[(i, y)].symbol()).collect();
+            // Box-drawing cells are drawn as strokes through the cell (a
+            // font's glyphs leave gaps between rows); the rest as text.
+            let mut run = String::new();
+            for i in x..end {
+                let symbol = buffer[(i, y)].symbol();
+                match box_arms(symbol) {
+                    Some(arms) => {
+                        let opacity = if cell.modifier.contains(Modifier::DIM) {
+                            r#" stroke-opacity="0.55""#
+                        } else {
+                            ""
+                        };
+                        let _ = write!(
+                            out,
+                            r#"<path d="{}" stroke="{fg}" stroke-width="1"{opacity}/>"#,
+                            box_path(f32::from(i) * CELL_W, y0, arms)
+                        );
+                        run.push(' ');
+                    }
+                    None => run.push_str(symbol),
+                }
+            }
             if !run.trim().is_empty() {
                 let m = cell.modifier;
                 let mut attrs = String::new();
