@@ -1,12 +1,12 @@
 {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Task manager for a household: week plan, projects and quick capture, as a desktop app and a terminal app that work offline and sync",
     "homepage": "https://github.com/IdanReed/iwilldo",
     "license": "AGPL-3.0-or-later",
     "notes": "Tasks and the sign-in are kept in %LOCALAPPDATA%\\iwilldo, settings in %APPDATA%\\iwilldo. Uninstalling leaves both.",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/IdanReed/iwilldo/releases/download/desktop-v0.1.0/iwilldo-windows-x86_64.zip",
+            "url": "https://github.com/IdanReed/iwilldo/releases/download/desktop-v0.2.0/iwilldo-windows-x86_64.zip",
             "hash": "0000000000000000000000000000000000000000000000000000000000000000"
         }
     },
