@@ -8,16 +8,25 @@
 //!
 //! What the shell keeps for itself is what a GUI widget would: the cursor in
 //! a text field, the focused field of a form, the highlighted line of the
-//! settings screen and the date picker's shortcuts, and the help overlay's
-//! scroll.
+//! settings screen and the date picker's shortcuts, the panes' scroll, and
+//! the divider while it is dragged.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
+use crossterm::event::{
+    KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use iwilldo_config::{Config, Resolved, Sequencer};
 use iwilldo_core::{
     CommandId, Event,
-    event::{DialogEvent, EditEvent, NavEvent, RowRef},
+    event::{DialogEvent, EditEvent, ListRef, NavEvent, PlanMode, RowRef, Source},
     view_model::{DialogVm, EditKind, OverlayVm, Phase, ViewModel},
 };
+use ratatui::layout::{Position, Rect};
 
 use crate::{
     edit::{Edited, LineEditor},
@@ -102,7 +111,45 @@ pub struct App {
     seen_settings: bool,
     /// The config's start layout was applied.
     started: bool,
+    /// The divider while it is dragged, and until the core answers.
+    drag: Option<Drag>,
+    /// The last press on the divider that didn't move it (for the double
+    /// click).
+    pressed: Option<Instant>,
+    /// Where each pane is scrolled to. Drawing moves it when the focus
+    /// leaves the view, and leaves it alone otherwise.
+    pub scroll: RefCell<HashMap<Slot, usize>>,
 }
+
+/// Something that scrolls on its own.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Slot {
+    Tree,
+    /// The selected source's lists, one under the other.
+    Lists(Source),
+    /// The stacked split's row of section columns (in columns).
+    Sections(Source),
+    /// One list in a column or cell of its own.
+    List(ListRef),
+    /// The whole plan: today's lists, or the weeks when the days are at
+    /// their smallest.
+    Plan(PlanMode),
+    Detail(RowRef),
+}
+
+/// The divider being dragged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Drag {
+    /// The plan's share, in percent, under the pointer.
+    share: u32,
+    /// It left the place it was pressed at.
+    moved: bool,
+    /// The button is up; the core has the new share.
+    released: bool,
+}
+
+/// Two presses within this are a double click.
+const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 impl App {
     pub fn new(config: Config, notices: Vec<String>) -> App {
@@ -124,6 +171,9 @@ impl App {
             seen_dialog: None,
             seen_settings: false,
             started: false,
+            drag: None,
+            pressed: None,
+            scroll: RefCell::default(),
         }
     }
 
@@ -133,6 +183,7 @@ impl App {
     /// and a description to edit externally.
     pub fn set_view(&mut self, vm: ViewModel) -> Vec<Action> {
         self.vm = vm;
+        self.drag = self.drag.filter(|d| !d.released);
         let mut out = Vec::new();
         if !self.started && self.vm.phase == Phase::Ready && self.vm.space.is_some() {
             self.started = true;
@@ -303,6 +354,76 @@ impl App {
         self.external_editor = false;
         self.notices
             .push(format!("{why}; editing here instead (Alt-Enter: new line)"));
+    }
+
+    /// The plan's share of the split, in percent: the divider's place under
+    /// a drag, else the core's.
+    pub fn plan_share(&self) -> u32 {
+        self.drag.map_or(self.vm.layout.plan_share, |d| d.share)
+    }
+
+    /// Whether the divider is being dragged.
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some_and(|d| !d.released)
+    }
+
+    /// The mouse, on a terminal of this `area`. Dragging the divider resizes
+    /// the plan (the core hears of it on release), double-clicking it resets
+    /// the split. The wheel is the arrow keys, as terminals make it for
+    /// programs that don't take the mouse.
+    pub fn on_mouse(&mut self, event: MouseEvent, area: Rect, now: Instant) -> Vec<Action> {
+        let at = Position::new(event.column, event.row);
+        match event.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                let grabbed = crate::ui::split(self, area).filter(|s| s.grabs(at));
+                if grabbed.is_none() {
+                    self.pressed = None;
+                    return Vec::new();
+                }
+                let double = self
+                    .pressed
+                    .take()
+                    .is_some_and(|t| now.duration_since(t) <= DOUBLE_CLICK);
+                if double {
+                    self.drag = None;
+                    return vec![command(CommandId::ResetSplit)];
+                }
+                self.pressed = Some(now);
+                self.drag = Some(Drag {
+                    share: self.vm.layout.plan_share,
+                    moved: false,
+                    released: false,
+                });
+                Vec::new()
+            }
+            MouseEventKind::Drag(MouseButton::Left) if self.dragging() => {
+                if let (Some(split), Some(drag)) = (crate::ui::split(self, area), &mut self.drag) {
+                    drag.share = split.share_at(at);
+                    drag.moved = true;
+                    self.pressed = None;
+                }
+                Vec::new()
+            }
+            MouseEventKind::Up(MouseButton::Left) if self.dragging() => {
+                // The share of the divider as drawn: past a pane's minimum
+                // the pointer goes on, the divider doesn't.
+                let share = crate::ui::split(self, area)
+                    .map(|s| s.share_at(s.divider.as_position()))
+                    .filter(|_| self.drag.is_some_and(|d| d.moved));
+                self.drag = share.map(|share| Drag {
+                    share,
+                    moved: true,
+                    released: true,
+                });
+                share
+                    .map(|percent| Action::Send(Event::Nav(NavEvent::SetPlanShare { percent })))
+                    .into_iter()
+                    .collect()
+            }
+            MouseEventKind::ScrollDown => self.on_key(KeyCode::Down.into()),
+            MouseEventKind::ScrollUp => self.on_key(KeyCode::Up.into()),
+            _ => Vec::new(),
+        }
     }
 
     /// Text pasted into the terminal (bracketed paste).

@@ -33,8 +33,44 @@ fn screen(terminal: &Terminal<TestBackend>) -> String {
         .join("\n")
 }
 
+/// The sample in every plan mode and both splits, with and without the
+/// stash, at three terminal sizes.
 #[test]
-fn sources_and_two_weeks_with_focus() {
+fn the_layout_at_three_sizes() {
+    use iwilldo_core::event::SplitDirection;
+    let mut cases = Vec::new();
+    for (direction, d) in [
+        (SplitDirection::SideBySide, "side"),
+        (SplitDirection::Stacked, "stacked"),
+    ] {
+        for (mode, m) in [
+            (PlanMode::Today, "today"),
+            (PlanMode::Week, "week"),
+            (PlanMode::TwoWeeks, "two_weeks"),
+            (PlanMode::Month, "month"),
+        ] {
+            let mut vm = sample::ready();
+            sample::set_mode(&mut vm, mode);
+            sample::set_split(&mut vm, direction);
+            // The stash opens beside the project in half of them.
+            if matches!(mode, PlanMode::Today | PlanMode::TwoWeeks) {
+                sample::open_stash(&mut vm);
+            }
+            for (w, h) in [(80, 24), (120, 40), (200, 50)] {
+                cases.push((
+                    format!("layout__{d}_{m}_{w}x{h}"),
+                    app_with(vm.clone()),
+                    w,
+                    h,
+                ));
+            }
+        }
+    }
+    snapshot_all(cases);
+}
+
+#[test]
+fn sources_and_week_with_focus() {
     let app = app_with(sample::ready());
     let terminal = render(&app, 160, 24);
     insta::assert_snapshot!(terminal.backend());

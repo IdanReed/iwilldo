@@ -1,13 +1,14 @@
-//! Drawing the core's view model (PLAN §5 "Layout"): the sources pane, the
-//! plan (two rows of seven day columns, Monday first, or today alone) and
-//! the detail pane side by side, sized from `[layout]`; one pane at a time
-//! (the focused one) on a narrow terminal; overlays over the panes, dialogs
+//! Drawing the core's view model (`docs/layout.md`): the left side (tree,
+//! lists, stash) and the plan on either side of the divider, the detail
+//! pane beside them; one pane at a time (the focused one) on a narrow
+//! terminal; overlays over the panes, dialogs
 //! over everything; then the notices, the toast and the status or input
 //! line. Colours follow the terminal palette unless `[theme]` says
 //! otherwise. Nothing here decides anything: every label, count and flag
 //! comes pre-formatted from the core.
 
 pub mod dialogs;
+pub mod geometry;
 mod overlays;
 mod panes;
 pub mod rows;
@@ -15,7 +16,7 @@ pub mod text;
 pub mod theme;
 
 use iwilldo_core::{
-    CommandId,
+    CommandId, ViewModel,
     view_model::{DialogVm, EditKind, ListVm, Phase},
 };
 use ratatui::{
@@ -41,10 +42,32 @@ fn list_focused(list: &ListVm) -> bool {
     list.rows.iter().chain(&list.done).any(|r| r.focused)
 }
 
+/// A column of the left side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeftColumn {
+    Tree,
+    Lists,
+    Stash,
+}
+
+/// The left column holding the focus.
+pub fn focused_left(vm: &ViewModel) -> Option<LeftColumn> {
+    let s = &vm.sources;
+    if s.entries.iter().any(|e| e.focused) {
+        Some(LeftColumn::Tree)
+    } else if s.lists.iter().any(list_focused) {
+        Some(LeftColumn::Lists)
+    } else if s.stash.iter().any(list_focused) {
+        Some(LeftColumn::Stash)
+    } else {
+        None
+    }
+}
+
 /// The pane holding the focus (the plan when nothing is focused).
 pub fn focused_pane(app: &App) -> Pane {
     let vm = &app.vm;
-    if vm.sources.entries.iter().any(|e| e.focused) || vm.sources.lists.iter().any(list_focused) {
+    if focused_left(vm).is_some() {
         Pane::Sources
     } else if vm
         .detail
@@ -60,6 +83,32 @@ pub fn focused_pane(app: &App) -> Pane {
 /// Whether the terminal is too narrow for the panes side by side.
 pub fn narrow(app: &App, width: u16) -> bool {
     width < app.config.layout.narrow_below
+}
+
+/// The screen in rows: the panes, `notices` lines, the status or input line.
+fn screen_areas(area: Rect, notices: usize) -> [Rect; 3] {
+    Layout::vertical([
+        Constraint::Min(3),
+        Constraint::Length(u16::try_from(notices).unwrap_or(u16::MAX)),
+        Constraint::Length(1),
+    ])
+    .areas(area)
+}
+
+/// Whether the panes are what the screen shows (not an overlay, a dialog,
+/// the welcome screen or a capture line).
+fn shows_panes(app: &App) -> bool {
+    app.vm.phase == Phase::Ready && app.vm.overlay.is_none() && app.vm.dialog.is_none()
+}
+
+/// The divider on a terminal of this `area`, while a drag could reach it.
+pub fn split(app: &App, area: Rect) -> Option<geometry::Split> {
+    if !shows_panes(app) {
+        return None;
+    }
+    let notices = app.notices.len() + usize::from(app.vm.toast.is_some());
+    let [body, ..] = screen_areas(area, notices);
+    geometry::panes(app, body).split
 }
 
 pub fn draw(frame: &mut Frame, app: &App) {
@@ -80,12 +129,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
         }
         notices.push(Line::from(spans));
     }
-    let [body, notice_area, bottom] = Layout::vertical([
-        Constraint::Min(3),
-        Constraint::Length(u16::try_from(notices.len()).unwrap_or(u16::MAX)),
-        Constraint::Length(1),
-    ])
-    .areas(area);
+    let [body, notice_area, bottom] = screen_areas(area, notices.len());
 
     match app.vm.phase {
         Phase::Loading => {

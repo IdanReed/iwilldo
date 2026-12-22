@@ -1,0 +1,28 @@
+---
+source: crates/tui/src/ui/tests.rs
+expression: terminal.backend()
+---
+" Today Week [2 weeks] Month                                          ‹ [  .  ] ›"
+" 21 Dec 2026 – 3 Jan 2027                                  1 overdue R: to today"
+"Mon 21 • ──────────────────────── 2 left│Mon 28 ────────────────────────────────"
+"▍○ Call the plumber                  1/3│                                       "
+" ○ Collect the receipts for the tax     │                                       "
+"   return                               │Tue 29 ───────────────────────── 1 left"
+" ✓ Buy milk                             │ ○ Dentist                             "
+"Tue 22 ─────────────────────────────────│                                       "
+"                                        │Wed 30 ────────────────────────────────"
+"Wed 23 ────────────────────────── 4 left│                                       "
+" ○ Wrap the presents                    │                                       "
+" ○ Order the groceries for Christmas di…│Thu 31 ────────────────────────────────"
+" ○ Pick up Noa at the airport           │                                       "
+" ○ Clean the oven                       │                                       "
+"Thu 24 ─────────────────────────────────│Fri 1 ─────────────────────────────────"
+"                                        │                                       "
+"Fri 25 ─────────────────────────────────│                                       "
+"                                        │Sat 2 ─────────────────────────────────"
+" ↻ Water the plants                     │                                       "
+"Sat 26 ─────────────────────────────────│                                       "
+"                                        │Sun 3 ─────────────────────────────────"
+"Sun 27 ─────────────────────────────────│                                       "
+"                                        │                                       "
+"Plan pane                                      Synced just now · ? help · q quit"
