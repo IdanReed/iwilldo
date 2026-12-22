@@ -9,7 +9,7 @@ The orchestrator keeps this file up to date. It's the resume point after compact
 - **Not verified:** a real sign-in. Only the user can make it.
 - **Windows:** tag `desktop-v0.2.0` is released and in the Scoop bucket `IdanReed/scoop-bucket` (docs/windows.md "Releases").
 - **Layout:** the projects-left / plan-right layout (docs/layout.md) is on main for every shell. The SwiftUI views are only parsed: no SDK.
-- **Open, T3 `e2e-multi-device` is red** (branch `drag`): a GUI drag onto a day is sometimes lost (also before the layout), Android misses the 3000 ms live-update limit (2.9–3.8 s), and the GUI driver must switch to 2 weeks first.
+- T3 `e2e-multi-device`: green 5 of 5 on a cold emulator, 13 checks each (branch `drag`, merged into `feedback`). A drag now moves the task it was pressed on when a sync changes the list; the driver scrolls to its row and looks before it presses; live updates are timed once the phone has signed in, limit unchanged. The whole `verify-e2e` has not run since.
 - **Waiting for the user's explicit go:** copying live Ido data (M4 dry run, M5 migration), switching Claude Code's MCP, retiring Ido, the Xcode SDK, the Android signing key.
 
 ## Goal (2026-12-20)
