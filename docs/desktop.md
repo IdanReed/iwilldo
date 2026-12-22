@@ -112,8 +112,8 @@ M2's four are in (F2): `ChoiceVm.command` and `hint` (the action menu shows this
 1. **A menu opened by `PointerEvent::Run { row, ActionMenu }` runs its command entries on that row.** Today `Action::Command` runs on the focus and selection at pick time, so a right-click menu has to click the row first (moving the focus). With the fix the GUI would send `Run` and keep the focus.
 2. **`ActionMenu` in the trash overlay.** `dialogs::trash_menu` exists, but the overlay's command filter drops `ActionMenu`, so a right-click on a trash row opens nothing (the rows' Restore and Delete forever buttons are the mouse path).
 3. **A top-level "New folder" (and "New project" appended at the end)** that needs no anchor row: "+ New project" under the tree runs `NewBelow` on the Inbox entry (first at the top level); a folder needs an entry's menu.
-4. **A list dialog's `highlighted` starts on its first enabled choice** (review D8: the schedule sheet highlights a disabled Today).
-5. **Folders marked in "Move to…"** (an icon or a kind on their `ChoiceVm`; review D22): a folder and a project without icon or colour look the same.
+4. **A list dialog's `highlighted` starts on its first enabled choice** (review D8, X12: the schedule sheet highlights a disabled Today).
+5. **Folders marked in "Move to…"** (an icon or a kind on their `ChoiceVm`; review D22, X13): a folder and a project without icon or colour look the same.
 6. **An upcoming occurrence's detail says what it is** ("Upcoming · from the template …") with an "Open template" action (review D9; the GUI hides the empty checklist heading).
 7. **Labels the GUI still writes**: the nature switch's tooltips ("Must do", "Nice to do", "Clear nature"), "Roll to today", "No projects yet", the plan's "Two weeks" / "Today", "Anyone" (X3, X5).
 
