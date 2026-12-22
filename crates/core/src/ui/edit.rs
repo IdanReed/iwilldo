@@ -16,6 +16,7 @@ use crate::view_model::EditKind;
 
 use super::commands::{self, set_focus};
 use super::host::{Host, commit_with};
+use super::placing;
 use super::rows::{self, Item, ListKey, Row, TaskList, row_ref};
 use super::screen::{self, Screen};
 use super::state::{Dialog, EditTarget, Editing, Focus, NewTaskAt, Pane, keys, prefs, set_flag};
@@ -450,8 +451,9 @@ pub(crate) fn add_checklist_item(h: &mut dyn Host, screen: &Screen) {
     );
 }
 
-/// `Ctrl-a`: the quick-add line with its live preview.
-pub(crate) fn open_capture(h: &mut dyn Host) {
+/// `Ctrl-a`: the quick-add line with its live preview; `text` when placing
+/// went back to it.
+pub(crate) fn open_capture(h: &mut dyn Host, text: &str) {
     let row = RowRef {
         list: ListRef::Tree,
         item: ItemRef::Placeholder,
@@ -461,12 +463,12 @@ pub(crate) fn open_capture(h: &mut dyn Host) {
         h,
         EditKind::Capture,
         row,
-        String::new(),
+        text.to_owned(),
         EditTarget::Capture,
         pane,
     );
     h.ui_mut().dialog = Some(Dialog::Capture {
-        text: String::new(),
+        text: text.to_owned(),
     });
 }
 
@@ -508,7 +510,7 @@ pub(crate) fn check<T>(
         .map_err(|e| sentence(&e.message))
 }
 
-fn sentence(message: &str) -> String {
+pub(crate) fn sentence(message: &str) -> String {
     match message {
         "title is empty" | "Title is empty" => "Title can't be empty".to_owned(),
         other => {
@@ -838,7 +840,8 @@ fn focus_new(h: &mut dyn Host, row: RowRef) {
 
 // ───────────────────────────── capture ─────────────────────────────
 
-/// Quick capture (PLAN §5 syntax): `Event::Capture` or the capture editor.
+/// Quick capture (PLAN §5 syntax): `Event::Capture` adds the task at once;
+/// the capture editor goes on to placing it, where there are panes to.
 pub(crate) fn capture(h: &mut dyn Host, text: &str) -> Cmd {
     let editor = h
         .ui()
@@ -860,13 +863,17 @@ pub(crate) fn capture(h: &mut dyn Host, text: &str) -> Cmd {
         }
     };
     let title = parsed.title.clone();
-    let new = parsed.into_new_task();
+    let new = parsed.clone().into_new_task();
     let probe = new.clone();
     if let Err(message) = check(h, move |s, c| ops::create_task(s, c, probe)) {
         if editor {
             return fail(h, message);
         }
         h.toast(message);
+        return Cmd::done();
+    }
+    if editor && placing::available(h) {
+        placing::start(h, text, &parsed);
         return Cmd::done();
     }
     let label = format!("Added “{title}”");

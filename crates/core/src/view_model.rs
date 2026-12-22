@@ -95,11 +95,16 @@ pub struct PaletteVm {
     pub nice: String,
 }
 
-/// The task being placed by quick add.
+/// The task being placed by quick add: `ListVm::target` and
+/// `SourceEntryVm::target` mark where. The arrows, Enter, `t` and Escape are
+/// ordinary commands; a click on a row or a tree entry is an ordinary click,
+/// and one on a list's header, its empty space or a day is
+/// `NavEvent::PlaceIn`.
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PlacingVm {
     pub title: String,
-    /// Where Enter puts it: "Home › Week".
+    /// Where Enter puts it: "Home › Week". Empty on a folder, which Enter
+    /// opens or closes.
     pub destination: String,
 }
 

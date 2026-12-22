@@ -21,6 +21,7 @@ use crate::event::{DropAt, Edge, PlanMode, RowRef, Source, SplitDirection};
 
 use super::host::Host;
 use super::period;
+use super::placing::{self, Target};
 use super::rows::{self, Item, ListKey, Row, row_ref};
 use super::state::{Focus, Overlay, Pane, Prefs, prefs};
 
@@ -166,6 +167,8 @@ pub(crate) struct Screen {
     /// Search hits or trashed tasks, while that overlay is open.
     pub overlay_rows: Vec<RowRef>,
     pub columns: Vec<Column>,
+    /// Where the task being placed would go.
+    pub target: Target,
     pub capture_only: bool,
 }
 
@@ -189,7 +192,14 @@ impl Filter {
 }
 
 pub(crate) fn build(h: &dyn Host) -> Screen {
-    let prefs = prefs(h);
+    let mut prefs = prefs(h);
+    // Placing needs the left side, and shows what the target is in.
+    if let Some(placing) = &h.ui().placing {
+        prefs.source = placing.source.clone();
+        prefs.sources_pane = true;
+        prefs.zen = false;
+    }
+    let prefs = prefs;
     let today = h.today();
     let me = h.me();
     let ui = h.ui();
@@ -209,6 +219,7 @@ pub(crate) fn build(h: &dyn Host) -> Screen {
         checklist: None,
         overlay_rows: Vec::new(),
         columns: Vec::new(),
+        target: Target::default(),
         capture_only,
         prefs,
     };
@@ -262,6 +273,9 @@ pub(crate) fn build(h: &dyn Host) -> Screen {
         _ => Vec::new(),
     };
     screen.columns = columns(&screen, ui.overlay.as_ref());
+    if let Some(placing) = &ui.placing {
+        screen.target = placing::target(placing, &screen);
+    }
     screen
 }
 

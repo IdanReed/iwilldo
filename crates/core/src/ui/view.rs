@@ -21,6 +21,7 @@ use super::Ui;
 use super::dialogs::{self, COLORS, choices, rule_words};
 use super::format;
 use super::host::Host;
+use super::placing;
 use super::rows::{self, Item, ListKey, Row, TaskList, row_ref};
 use super::screen::{self, Counts, Entry, ListModel, Screen};
 use super::state::{ClipMode, Dialog, EditTarget, Overlay, Pane, RuleTarget};
@@ -132,6 +133,7 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
         .collect();
     vm.sources.stash = screen.stash.as_ref().map(|l| list_vm(&c, l, Pane::Sources));
     vm.plan = plan_vm(&c, &counts);
+    vm.placing = ui.placing.as_ref().map(|p| placing::vm(p, &screen, space));
     if vm.layout.detail_visible {
         vm.detail = detail_vm(h, &c);
     }
@@ -160,21 +162,9 @@ fn assignee_chip(c: &Ctx, assignee: Assignee) -> Option<ChipVm> {
     }
 }
 
-/// "Home › Week" (the inbox: "Inbox").
-fn home_label(space: &SpaceData, section: Id) -> String {
-    match (
-        space.sections.get(&section),
-        space.project_of_section(section),
-    ) {
-        (Some(_), Some(p)) if p.inbox => p.title.clone(),
-        (Some(s), Some(p)) => format!("{} › {}", p.title, s.title),
-        _ => "Inbox".to_owned(),
-    }
-}
-
 fn home_chip(space: &SpaceData, section: Id) -> ChipVm {
     let project = space.project_of_section(section);
-    let label = home_label(space, section);
+    let label = format::home(space, section);
     let short = match project {
         Some(p) if !p.icon.is_empty() => p.icon.clone(),
         _ => label.chars().next().map(String::from).unwrap_or_default(),
@@ -366,7 +356,7 @@ fn list_vm(c: &Ctx, list: &ListModel, pane: Pane) -> ListVm {
             list.key,
             ListKey::Section(_) | ListKey::Day(_) | ListKey::Stash | ListKey::Checklist(_)
         ),
-        target: false,
+        target: c.screen.target.list == Some(list.key),
     }
 }
 
@@ -448,7 +438,7 @@ fn entry_vm(c: &Ctx, entry: &Entry, counts: &Counts) -> SourceEntryVm {
             Row::Project(id) => space.projects.get(&id).is_some_and(|p| !p.inbox),
             _ => true,
         },
-        target: false,
+        target: c.screen.target.entry == Some(entry.row),
     }
 }
 
@@ -560,7 +550,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 done,
                 nature: nature_vm(t.nature),
                 assignee: assignee_chip(c, t.assignee),
-                home: home_label(space, space.home_section(&t.home)),
+                home: format::home(space, space.home_section(&t.home)),
                 day: t
                     .day
                     .as_ref()
@@ -605,7 +595,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 done: false,
                 nature: nature_vm(t.nature),
                 assignee: assignee_chip(c, t.assignee),
-                home: home_label(space, space.home_section(&t.home)),
+                home: format::home(space, space.home_section(&t.home)),
                 day: None,
                 stashed: false,
                 recurrence: Some(rule_text(&t.rule)),
@@ -631,7 +621,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 done: false,
                 nature: nature_vm(t.nature),
                 assignee: assignee_chip(c, screen::upcoming_assignee(space, template)),
-                home: home_label(space, space.home_section(&t.home)),
+                home: format::home(space, space.home_section(&t.home)),
                 day: Some(format::row_day(date, c.today, false)),
                 stashed: false,
                 recurrence: Some(rule_text(&t.rule)),

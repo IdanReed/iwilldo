@@ -14,6 +14,7 @@
 //! - `screen`: what every pane shows, in order, and the focus geometry
 //!   (columns of stacked lists) computed from it; the view model and the
 //!   commands both read it, so focus moves over exactly what is shown.
+//! - `placing`: quick add's second step, a target moved over the lists.
 //! - `commands`, `edit`, `dialogs`, `pointer`, `nav`: the event handlers.
 //! - `view`, `format`: the view model.
 
@@ -24,6 +25,7 @@ pub(crate) mod format;
 mod host;
 mod nav;
 mod period;
+mod placing;
 mod pointer;
 mod rows;
 mod screen;
