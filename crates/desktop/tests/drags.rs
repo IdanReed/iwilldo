@@ -6,12 +6,12 @@
 
 mod support;
 
-use gpui::{Modifiers, TestAppContext, point, px};
+use gpui::{Bounds, Modifiers, Pixels, TestAppContext, point, px};
 use iwilldo_core::{
     Event,
     event::{DropAt, Edge, ItemRef, ListRef, PlanMode, PointerEvent, RowRef},
 };
-use iwilldo_desktop::Pane;
+use iwilldo_desktop::{CoreLink, Pane};
 use support::{seed::date, *};
 
 /// The one `Drop` a gesture sent.
@@ -333,4 +333,85 @@ fn a_press_without_a_move_is_a_click_not_a_drag(cx: &mut TestAppContext) {
             modifiers: Default::default()
         }))]
     );
+}
+
+/// Presses on `title`, lets the lists change under the pointer (`change`,
+/// as an edit from another device does), then drags it where `to` says.
+fn drag_while(
+    h: &mut Harness,
+    (pane, title): (Pane, &str),
+    change: impl FnOnce(&mut Harness),
+    to: impl FnOnce(&mut Harness) -> Bounds<Pixels>,
+) -> Vec<RowRef> {
+    let none = Modifiers::none();
+    let (_, from) = h.row(pane, title);
+    h.cx.simulate_mouse_down(from.center(), gpui::MouseButton::Left, none);
+    change(h);
+    h.settle();
+    h.take_events();
+    let to = to(h).center();
+    for p in [from.center() + point(px(5.), px(0.)), to] {
+        h.cx.simulate_mouse_move(p, gpui::MouseButton::Left, none);
+    }
+    h.settle();
+    h.cx.simulate_mouse_up(to, gpui::MouseButton::Left, none);
+    h.settle();
+    the_drop(h).0
+}
+
+fn finish(h: &mut Harness, row: RowRef) {
+    h.core
+        .send(Event::Pointer(PointerEvent::ToggleDone { row }));
+}
+
+#[gpui::test]
+fn the_pressed_task_is_dragged_when_a_row_above_it_leaves(cx: &mut TestAppContext) {
+    let mut h = Harness::plan(cx, PlanMode::Week);
+    h.click_row(Pane::Sources, "Inbox");
+    let titles = source_titles(&h.vm(), "Inbox");
+    let last = titles.last().unwrap();
+    let (first, _) = h.row(Pane::Sources, &titles[0]);
+    let (pressed, _) = h.row(Pane::Sources, last);
+    let dragged = drag_while(
+        &mut h,
+        (Pane::Sources, last),
+        |h| finish(h, first),
+        |h| h.day_column(3).bounds,
+    );
+    assert_eq!(dragged, [pressed]);
+}
+
+#[gpui::test]
+fn the_pressed_task_is_dragged_when_the_next_row_takes_its_place(cx: &mut TestAppContext) {
+    let mut h = Harness::plan(cx, PlanMode::Week);
+    h.click_row(Pane::Sources, "Inbox");
+    let titles = source_titles(&h.vm(), "Inbox");
+    let (first, _) = h.row(Pane::Sources, &titles[0]);
+    let (pressed, _) = h.row(Pane::Sources, &titles[1]);
+    let dragged = drag_while(
+        &mut h,
+        (Pane::Sources, &titles[1]),
+        |h| finish(h, first),
+        |h| h.day_column(3).bounds,
+    );
+    assert_eq!(dragged, [pressed]);
+}
+
+#[gpui::test]
+fn the_pressed_task_is_dragged_when_a_list_above_it_leaves(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    let overdue = h.vm().plan.overdue.expect("the overdue group").rows;
+    let pressed = h.vm().plan.days[0].list.rows[0].clone();
+    let dragged = drag_while(
+        &mut h,
+        (Pane::Plan, &pressed.title),
+        |h| {
+            for row in overdue {
+                finish(h, row.row);
+            }
+            assert_eq!(h.vm().plan.overdue, None);
+        },
+        |h| h.row(Pane::Sources, "Stash").1,
+    );
+    assert_eq!(dragged, [pressed.row]);
 }

@@ -28,7 +28,10 @@ use super::{
     },
     sid,
 };
-use crate::{geometry::Geometry, layout::Pane};
+use crate::{
+    geometry::Geometry,
+    layout::{Pane, item_key},
+};
 
 impl MainView {
     /// The area under the top bar: the panes, an overlay, or the welcome
@@ -540,7 +543,7 @@ impl MainView {
         let click_row = entry.row.clone();
         let menu_row = entry.row.clone();
         let element = div()
-            .id(sid(&["entry", &slot.to_string()]))
+            .id(sid(&["entry", &item_key(&entry.row.item)]))
             .relative()
             .h(ROW_HEIGHT)
             .flex()
@@ -588,7 +591,7 @@ impl MainView {
             )
             .child(match chevron_id {
                 Some(id) => div()
-                    .id(sid(&["chevron", &slot.to_string()]))
+                    .id(sid(&["chevron", &item_key(&entry.row.item)]))
                     .relative()
                     .flex_none()
                     .size(px(14.))

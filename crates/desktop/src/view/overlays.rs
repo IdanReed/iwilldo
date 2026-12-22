@@ -26,7 +26,10 @@ use super::{
     rows::{Body, Density, ROW_HEIGHT, Style, assignee_chip},
     sid,
 };
-use crate::{layout::Pane, theme};
+use crate::{
+    layout::{Pane, item_key},
+    theme,
+};
 
 impl MainView {
     pub(crate) fn render_overlay(
@@ -174,7 +177,7 @@ impl MainView {
                 let restore = r.row.clone();
                 let purge = r.row.clone();
                 div()
-                    .id(sid(&["trash", &slot.to_string()]))
+                    .id(sid(&["trash", &item_key(&r.row.item)]))
                     .relative()
                     .h(px(30.))
                     .flex()
@@ -227,7 +230,7 @@ impl MainView {
                         self.tracked(
                             false,
                             format!("trash:restore:{}", r.title),
-                            Button::new(sid(&["restore", &slot.to_string()]))
+                            Button::new(sid(&["restore", &item_key(&r.row.item)]))
                                 .ghost()
                                 .xsmall()
                                 .label("Restore")
@@ -241,7 +244,7 @@ impl MainView {
                         self.tracked(
                             false,
                             format!("trash:purge:{}", r.title),
-                            Button::new(sid(&["purge", &slot.to_string()]))
+                            Button::new(sid(&["purge", &item_key(&r.row.item)]))
                                 .ghost()
                                 .xsmall()
                                 .label("Delete forever")
