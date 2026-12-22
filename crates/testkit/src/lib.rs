@@ -375,7 +375,28 @@ impl TestEnv {
             match self.divergence(devices) {
                 None => return,
                 Some(problem) if Instant::now() > deadline => {
-                    panic!("not converged after {PATIENCE:?}: {problem}")
+                    let states: Vec<String> = devices
+                        .iter()
+                        .map(|d| {
+                            let snap = d.snapshot();
+                            format!(
+                                "{}/{}: {:?}; cursors {:?}; requests {:?}; held timers {:?}",
+                                d.user,
+                                d.name,
+                                d.view().sync,
+                                snap.spaces
+                                    .iter()
+                                    .map(|(s, h)| (s.to_string(), h.cursor))
+                                    .collect::<Vec<_>>(),
+                                d.network().stats().requests(),
+                                d.runtime.held_timers(),
+                            )
+                        })
+                        .collect();
+                    panic!(
+                        "not converged after {PATIENCE:?}: {problem}\n{}",
+                        states.join("\n")
+                    )
                 }
                 Some(_) => {}
             }

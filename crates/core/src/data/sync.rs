@@ -254,10 +254,23 @@ fn is_current(tag: RoundTag, model: &Model) -> bool {
         && data.sync.round.as_ref().is_some_and(|r| r.tag == tag)
 }
 
+/// A reply that can't go on: its round ended, or the account or the
+/// replica it started with was replaced (a reload's `Store::Load` answered
+/// between two of its steps). In the last case it is still the running
+/// round, and nothing else will end it: it ends here and runs again for the
+/// current account and replica.
+fn abandon(tag: RoundTag, model: &mut Model) -> Cmd {
+    if model.data.sync.round.as_ref().is_some_and(|r| r.tag == tag) {
+        model.data.sync.round = None;
+        return trigger(model);
+    }
+    Command::done()
+}
+
 /// The clock is fresh: get a valid token, then go on.
 pub(crate) fn start_round(tag: RoundTag, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     if model.data.account.session.is_none() {
         model.data.sync.round = None;
@@ -270,7 +283,7 @@ pub(crate) fn start_round(tag: RoundTag, model: &mut Model) -> Cmd {
 /// a refresh.
 pub(crate) fn resume(tag: RoundTag, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     let built = model
         .data
@@ -294,7 +307,7 @@ fn read_request(tag: RoundTag) -> Cmd {
 
 pub(crate) fn on_request(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     let StoreResult::Request(request, up_to) = result else {
         return fail(
@@ -418,7 +431,7 @@ fn drifted(tag: RoundTag, server_ms: i64, model: &mut Model) -> Cmd {
 /// hold values, not stamps), then build and send the request again.
 pub(crate) fn on_restamped(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     if !matches!(result, StoreResult::Loaded(_)) {
         return fail(
@@ -448,7 +461,7 @@ pub(crate) fn on_response(
     model: &mut Model,
 ) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     if let Some(server_ms) = date {
         check_skew(server_ms, model);
@@ -509,7 +522,7 @@ fn persist_response(tag: RoundTag, response: SyncResponse, model: &mut Model) ->
 
 pub(crate) fn on_applied(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     let outcome = match result {
         StoreResult::Responded(outcome) => outcome,
@@ -651,7 +664,7 @@ fn merge_response(response: SyncResponse, outcome: &ResponseOutcome, model: &mut
 
 pub(crate) fn on_acked(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     if let StoreResult::Error(e) = result {
         return fail(Problem::Failed(e), model);
@@ -732,7 +745,7 @@ fn fail(problem: Problem, model: &mut Model) -> Cmd {
 /// A refresh for the round failed (offline, a server error).
 pub(crate) fn fail_round(tag: RoundTag, problem: Problem, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     fail(problem, model)
 }
