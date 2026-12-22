@@ -295,10 +295,14 @@ pub fn svg(buffer: &Buffer, scheme: Scheme) -> String {
         while x < area.width {
             let cell = &buffer[(x, y)];
             let style = (cell.fg, cell.bg, cell.modifier);
-            let mut end = x + 1;
-            while end < area.width {
+            // A wide glyph is its own run over the cells it covers; the blank
+            // cell the buffer keeps behind it is never drawn, as in a terminal.
+            let wide = cell.symbol().width() > 1;
+            let covers = u16::try_from(cell.symbol().width().max(1)).unwrap_or(1);
+            let mut end = (x + covers).min(area.width);
+            while !wide && end < area.width {
                 let next = &buffer[(end, y)];
-                if (next.fg, next.bg, next.modifier) != style {
+                if (next.fg, next.bg, next.modifier) != style || next.symbol().width() > 1 {
                     break;
                 }
                 end += 1;
@@ -319,7 +323,7 @@ pub fn svg(buffer: &Buffer, scheme: Scheme) -> String {
             // Box-drawing cells are drawn as strokes through the cell (a
             // font's glyphs leave gaps between rows); the rest as text.
             let mut run = String::new();
-            for i in x..end {
+            for i in x..if wide { x + 1 } else { end } {
                 let symbol = buffer[(i, y)].symbol();
                 match box_arms(symbol) {
                     Some(arms) => {
@@ -402,5 +406,28 @@ mod tests {
         }
         assert_ne!(svg(&buffer, Scheme::Dark), svg(&buffer, Scheme::Light));
         assert_eq!(escape("<a & \"b\">"), "&lt;a &amp; &quot;b&quot;&gt;");
+    }
+
+    /// The title after an emoji starts where the terminal draws it, whether
+    /// or not the blank cell behind the glyph has the row's style.
+    #[test]
+    fn a_wide_glyph_covers_its_two_cells() {
+        use ratatui::{layout::Rect, style::Style};
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 10, 1));
+        buffer.set_string(0, 0, "🏠 Home", Style::new().fg(Color::Red));
+        let mut styled = buffer.clone();
+        styled.set_style(styled.area, Style::new().fg(Color::Red));
+        for buffer in [buffer, styled] {
+            let image = svg(&buffer, Scheme::Dark);
+            let two = format!(r#"textLength="{:.2}""#, 2.0 * CELL_W);
+            let glyph = image.split("<text").find(|t| t.contains("🏠")).unwrap();
+            assert!(glyph.contains(&two) && glyph.contains(">🏠<"), "{glyph}");
+            let title = image.split("<text").find(|t| t.contains("Home")).unwrap();
+            let at = format!(r#" x="{:.2}""#, 2.0 * CELL_W);
+            assert!(
+                title.starts_with(&at) && title.contains("> Home"),
+                "{title}"
+            );
+        }
     }
 }
