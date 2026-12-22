@@ -164,15 +164,15 @@ fn main() -> ExitCode {
     };
     match result {
         Ok(out) => {
-            print!("{out}");
+            print!("{}", cli::terminal_safe(&out));
             ExitCode::SUCCESS
         }
         Err(CliError::Usage(e)) => {
-            eprintln!("iwilldo-server: {e}");
+            eprintln!("iwilldo-server: {}", cli::terminal_safe(&e));
             ExitCode::from(2)
         }
         Err(CliError::Failed(e)) => {
-            eprintln!("iwilldo-server: {e}");
+            eprintln!("iwilldo-server: {}", cli::terminal_safe(&e));
             ExitCode::FAILURE
         }
     }

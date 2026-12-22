@@ -139,7 +139,9 @@ fn id(segment: &str, what: &str) -> Answer<iwilldo_domain::Id> {
         .map_err(|_| ApiFailure::bad_request("bad_request", format!("not a {what} id")).into())
 }
 
-/// Trimmed, non-empty, at most `max` bytes.
+/// Trimmed, non-empty, at most `max` bytes, one line without control
+/// characters: names reach other members' screens, Claude's MCP text and the
+/// admin's terminal (review S1 #8).
 fn text(value: &str, what: &str, max: usize) -> Answer<String> {
     let value = value.trim();
     if value.is_empty() {
@@ -149,6 +151,13 @@ fn text(value: &str, what: &str, max: usize) -> Answer<String> {
         return Err(ApiFailure::bad_request(
             "bad_request",
             format!("{what} is longer than {max} bytes"),
+        )
+        .into());
+    }
+    if value.chars().any(char::is_control) {
+        return Err(ApiFailure::bad_request(
+            "bad_request",
+            format!("{what} contains a control character or a line break"),
         )
         .into());
     }

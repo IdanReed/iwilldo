@@ -1,0 +1,176 @@
+//! Regression tests for the M4 server security review (S1,
+//! `docs/reviews/m4-security.md`): each reviewer scenario, inverted, so it
+//! now passes only while the fix holds. The memory bound of finding #1 is in
+//! `memory.rs` (it measures the whole process), the timeouts of #3 in
+//! `timeouts.rs` and the limits of #4 in `limits.rs`.
+
+mod common;
+
+use std::process::Command;
+
+use common::*;
+use iwilldo_dev_oidc::Alg;
+use reqwest::StatusCode;
+use serde_json::{Value, json};
+
+// ───────────────────── #7: the 503 names nothing ─────────────────────
+
+/// The JWKS can't be fetched (nothing listens at the configured, internal
+/// URL): the 503 says only that the identity provider is unavailable; the
+/// URL and the fetch error go to the log.
+#[tokio::test]
+async fn the_503_names_neither_the_jwks_url_nor_the_error() {
+    let env = env_with(Alg::RS256, |c| {
+        c.oidc.jwks_url = Some("http://127.0.0.1:9/internal/jwks/".into());
+    })
+    .await;
+    let token = env.token("alice");
+    let (status, body) = env.get(&token, "/api/v1/me").await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        body,
+        json!({"code": "auth_unavailable", "message": "identity provider unavailable"})
+    );
+
+    // MCP passes the same text on as its JSON-RPC error.
+    let resp = env
+        .http
+        .post(env.url("/api/mcp"))
+        .bearer_auth(&token)
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .body(r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let text = resp.text().await.unwrap();
+    assert_eq!(
+        text,
+        r#"{"jsonrpc":"2.0","error":{"code":-32603,"message":"identity provider unavailable"},"id":null}"#
+    );
+}
+
+// ─────────────── #8: names without control characters ───────────────
+
+const ESCAPES: &str = "Claude\u{1b}]0;owned\u{7}\u{1b}[2J";
+
+/// Every user-visible name the management API takes refuses control
+/// characters and line breaks with 400; nothing is stored.
+#[tokio::test]
+async fn names_with_control_characters_are_refused() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let space = env.create_space(&alice, "Home").await.id;
+    for bad in [
+        ESCAPES,
+        "Al\u{1b}[31mice",
+        "two\nlines",
+        "tab\there",
+        "nul\0",
+        "c1\u{9b}2J",
+    ] {
+        let cases: [(&str, reqwest::Method, String, Value); 5] = [
+            (
+                "agent",
+                reqwest::Method::POST,
+                "/api/v1/agents".into(),
+                json!({ "name": bad }),
+            ),
+            (
+                "profile",
+                reqwest::Method::PUT,
+                "/api/v1/me/profile".into(),
+                json!({ "name": bad }),
+            ),
+            (
+                "new space",
+                reqwest::Method::POST,
+                "/api/v1/spaces".into(),
+                json!({ "name": bad }),
+            ),
+            (
+                "space rename",
+                reqwest::Method::PATCH,
+                format!("/api/v1/spaces/{space}"),
+                json!({ "name": bad }),
+            ),
+            (
+                "invite",
+                reqwest::Method::POST,
+                format!("/api/v1/spaces/{space}/invites"),
+                json!({ "username": bad }),
+            ),
+        ];
+        for (what, method, path, body) in cases {
+            let (status, answer) = env
+                .request(method, Some(&alice.token), &path, Some(body))
+                .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{what} {bad:?}: {answer}");
+            assert_eq!(answer["code"], "bad_request", "{what}");
+        }
+    }
+    // Nothing of it was stored.
+    let (_, agents) = env.get(&alice.token, "/api/v1/agents").await;
+    assert_eq!(agents, json!([]));
+    let me: iwilldo_sync::api::Me = env.get_ok(&alice.token, "/api/v1/me").await;
+    assert_eq!(me.profile.name, "alice");
+    let spaces = env.state().store().spaces_of(alice.id).unwrap();
+    assert_eq!(spaces.len(), 1);
+    assert_eq!(spaces[0].name, "Home");
+    assert!(env.state().store().invites(space).unwrap().is_empty());
+    // Other scripts and spaces inside a name are fine.
+    let (status, _) = env
+        .put(
+            &alice.token,
+            "/api/v1/me/profile",
+            json!({ "name": "Ålice  עליס 🌱" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+/// `iwilldo-server agent list` escapes what the database holds (a name
+/// stored before this fix, or written by hand), so it can't retitle or clear
+/// the admin's terminal or fake a row; `agent create` refuses such a name.
+#[test]
+fn the_cli_escapes_what_it_prints() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("iwilldo.db");
+    let mut store = iwilldo_store::ServerStore::open(&db).unwrap();
+    let user = store
+        .upsert_user("sub-alice", "alice", "alice@example.com", true)
+        .unwrap();
+    let name = format!("{ESCAPES}\nfake\trow");
+    store
+        .create_agent(user.id, &name, iwilldo_server::auth::token_hash("t"), 1)
+        .unwrap();
+    drop(store);
+
+    let out = iwilldo_server::cli::agent_list(dir.path(), "alice").unwrap();
+    assert!(!out.contains('\u{1b}') && !out.contains('\u{7}'), "{out:?}");
+    assert_eq!(out.lines().count(), 1, "{out:?}");
+    assert!(
+        out.contains(r"Claude\u{1b}]0;owned\u{7}\u{1b}[2J\nfake\trow"),
+        "{out:?}"
+    );
+
+    let bin = env!("CARGO_BIN_EXE_iwilldo-server");
+    let run = |args: &[&str]| {
+        Command::new(bin)
+            .args(args)
+            .env("IWILLDO_DATA_DIR", dir.path())
+            .output()
+            .unwrap()
+    };
+    let listed = run(&["agent", "list", "--user", "alice"]);
+    assert!(listed.status.success());
+    assert!(!listed.stdout.contains(&0x1b), "{listed:?}");
+    let created = run(&["agent", "create", "--user", "alice", ESCAPES]);
+    assert_eq!(created.status.code(), Some(2), "{created:?}");
+    assert!(!created.stderr.contains(&0x1b));
+    // An unknown user named with escapes is echoed escaped.
+    let unknown = run(&["agent", "list", "--user", "\u{1b}[2J"]);
+    assert_eq!(unknown.status.code(), Some(1));
+    assert!(!unknown.stderr.contains(&0x1b), "{unknown:?}");
+}

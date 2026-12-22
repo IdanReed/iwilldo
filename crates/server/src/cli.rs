@@ -33,6 +33,37 @@ impl From<StoreError> for CliError {
 
 pub type CliResult = Result<String, CliError>;
 
+/// `text` with every control character escaped (`\u{1b}`, `\n`, `\t`), for
+/// names the CLI prints from the database: a stored name can't drive the
+/// admin's terminal or break a row of a listing (review S1 #8).
+pub fn printable(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_control() {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Everything the CLI prints, on top of [`printable`] names: control
+/// characters other than line breaks and tabs are escaped, so no line of a
+/// report (the import report quotes the fork's names) reaches the terminal
+/// raw.
+pub fn terminal_safe(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_control() && c != '\n' && c != '\t' {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Opens an existing database; opening a missing path would create an empty
 /// one, so that is refused.
 fn open_existing(data_dir: &Path) -> Result<(PathBuf, ServerStore), CliError> {
@@ -149,13 +180,19 @@ pub fn agent_create(data_dir: &Path, user: &str, name: &str, now_ms: i64) -> Cli
     if name.is_empty() {
         return Err(CliError::Usage("the agent's name is empty".into()));
     }
+    if name.chars().any(char::is_control) {
+        return Err(CliError::Usage(
+            "the agent's name contains a control character or a line break".into(),
+        ));
+    }
     let (_, mut store) = open_existing(data_dir)?;
     let user = find_user(&store, user)?;
     let token = auth::new_agent_token();
     let agent = store.create_agent(user, name, auth::token_hash(&token), now_ms)?;
     Ok(format!(
         "agent {} ({}) for user {user}\ntoken: {token}\n(shown once; the server keeps only its SHA-256)\n",
-        agent.id, agent.name
+        agent.id,
+        printable(&agent.name)
     ))
 }
 
@@ -169,7 +206,7 @@ pub fn agent_list(data_dir: &Path, user: &str) -> CliResult {
             out,
             "{}\t{}\t{}\t{}",
             a.id,
-            a.name,
+            printable(&a.name),
             a.created_at,
             if a.revoked { "revoked" } else { "live" }
         );
@@ -182,4 +219,19 @@ pub fn agent_revoke(data_dir: &Path, agent: AgentId) -> CliResult {
     let (_, mut store) = open_existing(data_dir)?;
     store.revoke_agent(agent)?;
     Ok(format!("agent {agent} revoked\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_is_escaped() {
+        assert_eq!(printable("a\u{1b}[2J\nb\tc"), "a\\u{1b}[2J\\nb\\tc");
+        assert_eq!(printable("Ålice 🌱"), "Ålice 🌱");
+        assert_eq!(
+            terminal_safe("a\u{1b}b\nc\td\re\u{9b}"),
+            "a\\u{1b}b\nc\td\\re\\u{9b}"
+        );
+    }
 }

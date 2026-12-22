@@ -380,11 +380,16 @@ impl From<iwilldo_domain::DomainError> for ApiFailure {
 impl From<AuthError> for ApiFailure {
     fn from(e: AuthError) -> Self {
         match e {
-            AuthError::Unavailable(_) => ApiFailure::unavailable(e.to_string()),
+            // The JWKS URL and the fetch error stay in the log (`auth.rs`
+            // warns with them); callers learn only to retry (review S1 #7).
+            AuthError::Unavailable(_) => ApiFailure::unavailable(IDP_UNAVAILABLE),
             AuthError::Missing | AuthError::Invalid(_) => ApiFailure::unauthorized(e.to_string()),
         }
     }
 }
+
+/// The 503 message: fixed, so it names no internal address.
+pub const IDP_UNAVAILABLE: &str = "identity provider unavailable";
 
 /// Authenticates a request (401 without valid credentials of an accepted
 /// kind; 503 when the issuer's JWKS can't be fetched). A user is upserted
