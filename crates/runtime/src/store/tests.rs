@@ -119,14 +119,14 @@ fn prefs_feed_and_reset() {
     apply_local(&mut store, 1, "one", NOW);
     apply_local(&mut store, 2, "two", NOW + 1);
 
-    let StoreResult::Feed(seq, changes, reload) =
+    let StoreResult::Feed(seq, changes, reload, _) =
         store.execute(&StoreOperation::ChangesSince { local_seq: 0 })
     else {
         panic!("feed");
     };
     assert!(!reload);
     assert_eq!(changes.len(), 6);
-    let StoreResult::Feed(same, none, false) =
+    let StoreResult::Feed(same, none, false, _) =
         store.execute(&StoreOperation::ChangesSince { local_seq: seq })
     else {
         panic!("feed");
@@ -139,7 +139,7 @@ fn prefs_feed_and_reset() {
     };
     assert!(after.spaces.is_empty());
     assert_eq!(after.prefs.get("theme").map(String::as_str), Some("dark"));
-    let StoreResult::Feed(_, changes, reload) =
+    let StoreResult::Feed(_, changes, reload, _) =
         store.execute(&StoreOperation::ChangesSince { local_seq: seq })
     else {
         panic!("feed");

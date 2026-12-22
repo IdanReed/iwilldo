@@ -9,7 +9,7 @@
 //! |---|---|
 //! | `Render` | the shell's [`Shell::render`] gets the new [`ViewModel`] |
 //! | `Store` | [`store`]: `iwilldo_store::DeviceStore` on the profile's shared replica |
-//! | `Http` | [`http`]: reqwest (rustls); sync POSTs hold `sync.lock` |
+//! | `Http` | [`http`]: reqwest (rustls); a sync round holds `sync.lock` from building its request to its ack |
 //! | `Time` | [`time`]: the [`Clock`] and timers |
 //! | `Auth` | [`auth`]: OIDC + PKCE on a loopback redirect; the session in [`session`] |
 //! | `Platform` | [`Shell::platform`] first, then [`platform`] (clipboard, `xdg-open`) and [`sse`] |
@@ -139,6 +139,9 @@ enum Msg {
     Event(Event),
     Store(Request<StoreOperation>, StoreResult),
     Http(Request<HttpRequest>, HttpResult, Option<SyncLock>),
+    /// `sync.lock` was taken (or the wait gave up) for a round's
+    /// `Store::SyncRequest`, which can run now.
+    Locked(Request<StoreOperation>, Option<SyncLock>),
     Time(Request<TimeOperation>, TimeResult),
     Auth(Request<AuthOperation>, AuthResult),
     /// Run once every request made so far (and everything it led to) has
@@ -195,8 +198,10 @@ impl Runtime {
             .build()
             .map_err(|e| RuntimeError::Net(e.to_string()))?;
         let http_client = http::client().map_err(|e| RuntimeError::Net(e.to_string()))?;
+        // Every process of the profile shares the stored session.
         let auth = auth::AuthHandler::new(options.auth.clone())
-            .map_err(|e| RuntimeError::Net(e.to_string()))?;
+            .map_err(|e| RuntimeError::Net(e.to_string()))?
+            .with_lock_dir(options.profile.session_dir().to_path_buf());
 
         let profile = options.profile.clone();
         let store = store::StoreHandler::open(&profile.replica, &profile.files_dir);
@@ -251,7 +256,8 @@ impl Runtime {
                         shell: Box::new(shell),
                         events: None,
                         lock_dir,
-                        sync_lock: None,
+                        round_lock: None,
+                        locking: false,
                         in_flight: 0,
                         store_in_flight: 0,
                         idle: Vec::new(),
@@ -403,8 +409,12 @@ struct CoreThread {
     /// The open event stream (`ListenEvents`).
     events: Option<sse::Listener>,
     lock_dir: PathBuf,
-    /// A sync POST's lock, until its response goes to the store.
-    sync_lock: Option<SyncLock>,
+    /// `sync.lock`, held from a round's `Store::SyncRequest` (taken before
+    /// the request is built from the replica) until its `Store::Ack` has
+    /// run, or released when the POST fails or the core goes idle.
+    round_lock: Option<SyncLock>,
+    /// A round's request is waiting for `sync.lock`.
+    locking: bool,
     /// Store, HTTP and auth requests not answered yet.
     in_flight: usize,
     store_in_flight: usize,
@@ -434,6 +444,9 @@ impl CoreThread {
                 }
             }
             if self.in_flight == 0 {
+                // No round can be waiting on anything: whatever ended it
+                // (an error, a stale reply, a reload), the lock goes.
+                self.round_lock = None;
                 for f in self.idle.drain(..) {
                     f();
                 }
@@ -457,13 +470,25 @@ impl CoreThread {
             }
             Msg::Http(mut request, result, lock) => {
                 self.in_flight -= 1;
-                let effects = self.resolve(&mut request, result);
-                // Released when its response is applied (see `route`), or
-                // now if the core applies none.
-                self.sync_lock = lock;
-                let render = self.run(effects);
-                self.sync_lock = None;
-                return render;
+                if http::is_sync_post(&request.operation) {
+                    let ok = matches!(&result, HttpResult::Ok(r) if (200..300).contains(&r.status));
+                    if lock.is_some() {
+                        self.round_lock = lock;
+                    } else if !ok {
+                        // The core applies no response: the round is over
+                        // (a 401's retry re-posts the same request).
+                        self.round_lock = None;
+                    }
+                }
+                self.resolve(&mut request, result)
+            }
+            Msg::Locked(request, lock) => {
+                self.locking = false;
+                if lock.is_some() {
+                    self.round_lock = lock;
+                }
+                let _ = self.store.send(StoreJob::Op(request, None));
+                return false;
             }
             Msg::Auth(mut request, result) => {
                 self.in_flight -= 1;
@@ -548,26 +573,48 @@ impl CoreThread {
                 Effect::Store(request) => {
                     self.in_flight += 1;
                     self.store_in_flight += 1;
-                    let lock = if matches!(request.operation, StoreOperation::ApplyResponse { .. })
-                    {
-                        self.sync_lock.take()
-                    } else {
-                        None
-                    };
-                    let _ = self.store.send(StoreJob::Op(request, lock));
+                    match request.operation {
+                        // Single-flight sync: the round takes `sync.lock`
+                        // before its request is built from the replica, so
+                        // it sees what another process's round pushed,
+                        // pulled and acked (current cursors, a smaller
+                        // outbox). Other operations don't wait meanwhile.
+                        StoreOperation::SyncRequest { .. }
+                            if self.round_lock.is_none() && !self.locking =>
+                        {
+                            self.locking = true;
+                            let tx = self.tx.clone();
+                            let dir = self.lock_dir.clone();
+                            self.net.spawn(async move {
+                                let lock = http::acquire_file(dir, lock::LOCK_FILE).await;
+                                let _ = tx.send(Msg::Locked(request, lock));
+                            });
+                        }
+                        // The round's last step: the lock goes once it ran.
+                        StoreOperation::Ack { .. } => {
+                            let lock = self.round_lock.take();
+                            let _ = self.store.send(StoreJob::Op(request, lock));
+                        }
+                        _ => {
+                            let _ = self.store.send(StoreJob::Op(request, None));
+                        }
+                    }
                 }
                 Effect::Http(request) => {
                     self.in_flight += 1;
                     let tx = self.tx.clone();
                     let client = self.http.clone();
-                    let lock_dir =
-                        http::is_sync_post(&request.operation).then(|| self.lock_dir.clone());
+                    // A token refresh goes through the shared session.
+                    let refresh = http::is_refresh_post(&request.operation)
+                        .then(|| (Arc::clone(&self.auth), self.clock.now().0));
                     self.net.spawn(async move {
-                        let (result, lock) = match lock_dir {
-                            Some(dir) => http::perform_sync(&client, &request.operation, dir).await,
-                            None => (http::perform(&client, &request.operation).await, None),
+                        let result = match refresh {
+                            Some((auth, now_ms)) => {
+                                auth.refresh(&client, &request.operation, now_ms).await
+                            }
+                            None => http::perform(&client, &request.operation).await,
                         };
-                        let _ = tx.send(Msg::Http(request, result, lock));
+                        let _ = tx.send(Msg::Http(request, result, None));
                     });
                 }
                 Effect::Auth(request) => {
@@ -609,6 +656,7 @@ impl CoreThread {
             }
             PlatformOperation::ListenEvents { url, bearer } => {
                 let tx = self.tx.clone();
+                let refused = self.tx.clone();
                 // Replaces (and so closes) the previous stream.
                 self.events = Some(sse::listen(
                     self.net.handle(),
@@ -619,6 +667,11 @@ impl CoreThread {
                             space: hint.space.to_string(),
                             seq: hint.seq,
                         })));
+                    },
+                    // The token went stale (the server ends a stream at its
+                    // expiry): the core refreshes and listens again.
+                    move || {
+                        let _ = refused.send(Msg::Event(Event::App(AppEvent::EventsRefused)));
                     },
                 ));
             }

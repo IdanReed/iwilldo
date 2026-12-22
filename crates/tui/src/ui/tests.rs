@@ -75,6 +75,9 @@ fn a_list_dialog_over_the_panes() {
         color: None,
         enabled,
         checked: false,
+        id: String::new(),
+        command: None,
+        hint: String::new(),
     };
     vm.dialog = Some(DialogVm::Choose {
         title: "Actions".into(),
@@ -136,6 +139,7 @@ fn the_editor_line_shows_the_typed_text_and_the_error() {
         multiline: false,
         placeholder: "Title…".into(),
         error: Some("Title can't be empty".into()),
+        above: false,
     });
     let mut app = app_with(vm);
     app.input.as_mut().unwrap().text = "Call the plumber".into();

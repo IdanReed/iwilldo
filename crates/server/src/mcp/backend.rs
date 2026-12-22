@@ -7,7 +7,7 @@ use std::future::Future;
 
 use axum::http::HeaderMap;
 use iwilldo_domain::ops::Ctx;
-use iwilldo_domain::{DomainResult, LocalDate, SpaceData, SpaceId, Write};
+use iwilldo_domain::{DomainResult, LocalDate, SpaceData, SpaceId, SpaceInfo, Write};
 
 use crate::{Accept, ApiFailure, AppState, Caller};
 
@@ -33,7 +33,7 @@ pub trait Backend: Send + Sync + 'static {
     fn spaces_of(
         &self,
         caller: &Caller,
-    ) -> impl Future<Output = Result<Vec<SpaceId>, ApiFailure>> + Send;
+    ) -> impl Future<Output = Result<Vec<SpaceInfo>, ApiFailure>> + Send;
 
     fn read_space(
         &self,
@@ -63,7 +63,7 @@ impl Backend for AppState {
     fn spaces_of(
         &self,
         caller: &Caller,
-    ) -> impl Future<Output = Result<Vec<SpaceId>, ApiFailure>> + Send {
+    ) -> impl Future<Output = Result<Vec<SpaceInfo>, ApiFailure>> + Send {
         crate::spaces_of(self, caller)
     }
 

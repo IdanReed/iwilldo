@@ -25,7 +25,7 @@ pub mod mcp;
 pub mod rest;
 pub mod space;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -154,9 +154,6 @@ pub(crate) struct Inner {
     hlc: Mutex<HlcClock>,
     /// When each space last had its throttled upkeep (generation, purge).
     upkept_at: Mutex<HashMap<SpaceId, i64>>,
-    /// Spaces seen since start (sync responses, reads, writes, creation):
-    /// the purge job's worklist (`docs/server.md` §Jobs).
-    known: Mutex<BTreeSet<SpaceId>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -193,17 +190,9 @@ impl Inner {
         }
     }
 
-    pub(crate) fn remember(&self, spaces: impl IntoIterator<Item = SpaceId>) {
-        lock(&self.known).extend(spaces);
-    }
-
+    /// A space that no longer exists: drop its upkeep throttle.
     pub(crate) fn forget(&self, space: SpaceId) {
-        lock(&self.known).remove(&space);
         lock(&self.upkept_at).remove(&space);
-    }
-
-    pub(crate) fn known(&self) -> Vec<SpaceId> {
-        lock(&self.known).iter().copied().collect()
     }
 }
 
@@ -222,7 +211,6 @@ impl AppState {
                 node,
                 hlc: Mutex::new(HlcClock::new(node)),
                 upkept_at: Mutex::new(HashMap::new()),
-                known: Mutex::new(BTreeSet::new()),
             }),
             verifier: Verifier::new(config.oidc.clone()),
             config,
@@ -460,19 +448,17 @@ pub(crate) async fn authenticate_user(
     Ok((user.id, identity))
 }
 
-/// The caller's spaces (for MCP/REST tools that span spaces).
-pub async fn spaces_of(state: &AppState, caller: &Caller) -> Result<Vec<SpaceId>, ApiFailure> {
+/// The caller's spaces with their names and members (for MCP/REST tools
+/// that span spaces), without reading their data.
+pub async fn spaces_of(
+    state: &AppState,
+    caller: &Caller,
+) -> Result<Vec<iwilldo_domain::SpaceInfo>, ApiFailure> {
     let user = caller.user();
     state
         .blocking(move |inner| {
-            let ids: Vec<SpaceId> = inner
-                .store()
-                .spaces_of(user)?
-                .into_iter()
-                .map(|s| s.id)
-                .collect();
-            inner.remember(ids.iter().copied());
-            Ok(ids)
+            let spaces = inner.store().spaces_of(user)?;
+            Ok(spaces)
         })
         .await
 }
@@ -486,13 +472,13 @@ pub async fn read_space(
     space: SpaceId,
 ) -> Result<SpaceData, ApiFailure> {
     let user = caller.user();
-    let (data, upkeep) = state
-        .blocking(move |inner| space::read(inner, user, space))
+    let outcome = state
+        .blocking(move |inner| Ok(space::read(inner, user, space)))
         .await?;
-    if let Some(seq) = upkeep {
+    if let Some(seq) = outcome.seq {
         state.notify(space, seq);
     }
-    Ok(data)
+    outcome.result
 }
 
 /// The server's notion of now for a space operation: (Unix ms, local date
@@ -523,13 +509,15 @@ pub async fn write_space<T: Send + 'static>(
     + 'static,
 ) -> Result<T, ApiFailure> {
     let caller = caller.clone();
-    let (value, seq) = state
-        .blocking(move |inner| space::write(inner, &caller, space, op))
+    let outcome = state
+        .blocking(move |inner| Ok(space::write(inner, &caller, space, op)))
         .await?;
-    if let Some(seq) = seq {
+    // The upkeep commits before the operation runs: announce it even when
+    // the operation then fails.
+    if let Some(seq) = outcome.seq {
         state.notify(space, seq);
     }
-    Ok(value)
+    outcome.result
 }
 
 /// The whole HTTP surface: B2's routes plus `mcp::router` at `/api/mcp` and

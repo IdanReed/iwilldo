@@ -23,7 +23,7 @@ use iwilldo_store::{ServerStore, SyncError, UserRecord};
 use iwilldo_sync::api::{
     Agent, AgentBody, Invite, InviteBody, Me, NewAgent, ProfileBody, SpaceNameBody,
 };
-use iwilldo_sync::{API_VERSION, EventHint, MAX_TITLE_LEN, SyncRequest, SyncResponse};
+use iwilldo_sync::{API_VERSION, EventHint, MAX_TITLE_LEN, SyncRequest};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use tokio::sync::broadcast::error::RecvError;
@@ -216,7 +216,7 @@ async fn sync(
     State(state): State<SharedState>,
     UserCaller(user): UserCaller,
     body: Result<Bytes, BytesRejection>,
-) -> Answer<Json<SyncResponse>> {
+) -> Answer<Response> {
     let bytes = body_bytes(body)?;
     let bad = |code: &str, msg: String| Fail(ApiFailure::bad_request(code, msg));
     // The version before the shape: a future version may not parse as v1.
@@ -241,6 +241,25 @@ async fn sync(
         .map(|s| s.space)
         .collect();
     let pushed_count: usize = req.spaces.iter().map(|s| s.changes.len()).sum();
+    // A device clock running more than a day fast: say so, with the
+    // server's time, so the device re-stamps and sends again (review M1 #2).
+    let (now_ms, _) = state.inner.now();
+    if req
+        .spaces
+        .iter()
+        .flat_map(|s| &s.changes)
+        .any(|c| c.drifted(now_ms))
+    {
+        tracing::info!(%user, "sync refused: the device's clock is ahead");
+        let body = iwilldo_sync::api::ClockDrift {
+            code: iwilldo_sync::api::CLOCK_DRIFT.to_owned(),
+            message: format!(
+                "changes are stamped more than a day ahead of the server's clock ({now_ms} ms)"
+            ),
+            server_time: now_ms,
+        };
+        return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
+    }
     let resp = state
         .blocking(move |inner| {
             let (now_ms, _) = inner.now();
@@ -257,7 +276,6 @@ async fn sync(
                     ),
                     SyncError::Store(e) => e.into(),
                 })?;
-            inner.remember(resp.memberships.iter().map(|s| s.id));
             Ok(resp)
         })
         .await
@@ -274,7 +292,7 @@ async fn sync(
         spaces = resp.spaces.len(),
         "sync"
     );
-    Ok(Json(resp))
+    Ok(Json(resp).into_response())
 }
 
 // ─────────────────────────────── events ───────────────────────────────
@@ -332,7 +350,6 @@ async fn heads(state: &AppState, user: UserId) -> Result<Vec<EventHint>, ApiFail
                     seq,
                 });
             }
-            inner.remember(out.iter().map(|h| h.space));
             Ok(out)
         })
         .await

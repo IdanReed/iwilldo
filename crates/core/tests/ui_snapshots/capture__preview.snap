@@ -34,7 +34,8 @@ source: crates/core/tests/ui_fixtures.rs
     "text": "",
     "multiline": false,
     "placeholder": "Task @today #project/section !r +stash",
-    "error": null
+    "error": null,
+    "above": false
   },
   "dialog": {
     "capture": {
@@ -62,7 +63,7 @@ source: crates/core/tests/ui_fixtures.rs
   },
   "sync": {
     "state": "idle",
-    "label": "Synced just now",
+    "label": "Not synced yet",
     "pending": 0
   },
   "toast": null,

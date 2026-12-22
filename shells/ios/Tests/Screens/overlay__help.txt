@@ -59,4 +59,4 @@ overlay: help
   Plan: Schedule date (s), Schedule today (t), Reset schedule (r), Stash (S), Move to project (m), Convert to template (T), Assign to (@), Roll overdue to today (R)
   Remove: Delete (d), Move to trash (Ctrl-Backspace), Restore (U)
   Clipboard and history: Copy (Ctrl-c), Cut (Ctrl-x), Paste (Ctrl-v), Undo (u), Redo (Ctrl-r)
-  Views: Search (/), Action menu (a), Keyboard shortcuts (?), Toggle stash (\), Toggle details (v), Toggle sources (P), Zen mode (z), 2 weeks / Today (w), Previous week ([), Next week (]), This week (.), Yours / All (Y), Trash (g t), Settings (g s), Sync now (Ctrl-s)
+  Views: Search (/), Action menu (a), Keyboard shortcuts (?), Toggle stash (\), Toggle details (v), Toggle sources (P), Zen mode (z), 2 weeks / Today (w), Previous week ([), Next week (]), This week (.), Yours / All (Y), Trash (g t), Settings (g s), Sync now (Ctrl-s), Fold done tasks (D)

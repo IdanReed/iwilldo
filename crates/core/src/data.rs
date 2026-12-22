@@ -95,12 +95,19 @@ pub enum DataInternal {
         account::RefreshTag,
         Box<cmd::HttpOutcome<account::TokenResponse>>,
     ),
+    /// The stored session, read after the identity provider refused this
+    /// refresh token (the refused token travels along).
+    RefusalLoaded(account::RefreshTag, String, Box<effects::AuthResult>),
     /// A sync round's steps.
     RequestRead(sync::RoundTag, effects::StoreResult),
     SyncAnswered(
         sync::RoundTag,
         Box<cmd::HttpOutcome<iwilldo_sync::SyncResponse>>,
+        /// The response's `Date` header (the server's clock), Unix ms.
+        Option<i64>,
     ),
+    /// `Store::Restamp` answered (after a `clock_drift`).
+    Restamped(sync::RoundTag, effects::StoreResult),
     ResponseApplied(sync::RoundTag, effects::StoreResult),
     Acked(sync::RoundTag, effects::StoreResult),
     /// `Store::ChangesSince` (another desktop process wrote the replica).
@@ -167,6 +174,10 @@ fn app_event(event: AppEvent, model: &mut Model) -> Cmd {
             }
             sync::trigger(model)
         }
+        // Before the replica is ready nothing listens yet: startup opens
+        // the stream with a fresh token.
+        AppEvent::EventsRefused if !is_ready(model) => Command::done(),
+        AppEvent::EventsRefused => account::events_refused(model),
     }
 }
 
@@ -207,8 +218,14 @@ fn internal_event(event: DataInternal, model: &mut Model) -> Cmd {
         DataInternal::SignedOut(epoch, _) => account::on_signed_out(epoch, model),
         DataInternal::ResetDone(epoch, result) => account::on_reset(epoch, result, model),
         DataInternal::Refreshed(tag, outcome) => account::on_refreshed(tag, *outcome, model),
+        DataInternal::RefusalLoaded(tag, refused, result) => {
+            account::on_refusal_loaded(tag, &refused, *result, model)
+        }
         DataInternal::RequestRead(tag, result) => sync::on_request(tag, result, model),
-        DataInternal::SyncAnswered(tag, outcome) => sync::on_response(tag, *outcome, model),
+        DataInternal::SyncAnswered(tag, outcome, date) => {
+            sync::on_response(tag, *outcome, date, model)
+        }
+        DataInternal::Restamped(tag, result) => sync::on_restamped(tag, result, model),
         DataInternal::ResponseApplied(tag, result) => sync::on_applied(tag, result, model),
         DataInternal::Acked(tag, result) => sync::on_acked(tag, result, model),
         DataInternal::Feed(epoch, result) => lifecycle::on_feed(epoch, result, model),

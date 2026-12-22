@@ -104,9 +104,16 @@ impl StoreHandler {
                         })
                     })
             }
-            StoreOperation::ChangesSince { local_seq } => store
-                .changes_since(*local_seq)
-                .map(|feed| StoreResult::Feed(feed.local_seq, feed.changes, feed.reload)),
+            // Re-stamp, then a fresh load (the core installs it).
+            StoreOperation::Restamp { server_now_ms } => store
+                .restamp(*server_now_ms)
+                .and_then(|_| store.load())
+                .map(loaded),
+            StoreOperation::ChangesSince { local_seq } => {
+                store.changes_since(*local_seq).map(|feed| {
+                    StoreResult::Feed(feed.local_seq, feed.changes, feed.reload, feed.outbox_items)
+                })
+            }
             StoreOperation::SetPref { key, value } => {
                 store.set_pref(key, value).map(|()| StoreResult::Done)
             }
@@ -153,6 +160,7 @@ fn loaded(s: DeviceSnapshot) -> StoreResult {
         profiles: s.profiles,
         agents: s.agents,
         outbox_len: s.outbox_len,
+        outbox_items: s.outbox_items,
         local_seq: s.local_seq,
         prefs: s.prefs,
     }))

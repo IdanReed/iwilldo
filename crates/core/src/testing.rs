@@ -131,6 +131,26 @@ pub fn status_response(status: u16) -> HttpResult {
     })
 }
 
+/// An RFC 9110 `Date` header value for `ms` ("Sun, 20 Dec 2026 12:00:00
+/// GMT").
+pub fn http_date(ms: i64) -> String {
+    const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let date = LocalDate::from_utc_ms(ms).expect("a date in range");
+    let (y, m, d) = date.ymd();
+    let secs = (ms - date.utc_midnight_ms()) / 1000;
+    format!(
+        "{}, {d:02} {} {y} {:02}:{:02}:{:02} GMT",
+        DAYS[date.weekday() as usize],
+        MONTHS[m as usize - 1],
+        secs / 3600,
+        secs / 60 % 60,
+        secs % 60
+    )
+}
+
 /// The request never completed (offline).
 pub fn transport_error() -> HttpResult {
     HttpResult::Err(HttpError::Io("network unreachable".to_owned()))
@@ -291,11 +311,15 @@ impl FakeStore {
                     v.sort_by_key(|(seq, _, _)| *seq);
                     v.into_iter().map(|(_, s, c)| (s, c)).collect()
                 };
-                StoreResult::Feed(self.local_seq, changes, reload)
+                StoreResult::Feed(self.local_seq, changes, reload, self.outbox_items())
             }
             StoreOperation::SetPref { key, value } => {
                 self.prefs.insert(key.clone(), value.clone());
                 StoreResult::Done
+            }
+            StoreOperation::Restamp { server_now_ms } => {
+                self.restamp(*server_now_ms);
+                StoreResult::Loaded(Box::new(self.snapshot()))
             }
             StoreOperation::Reset => {
                 self.spaces.clear();
@@ -332,9 +356,74 @@ impl FakeStore {
             profiles: self.profiles.clone(),
             agents: self.agents.clone(),
             outbox_len: self.outbox.len(),
+            outbox_items: self.outbox_items(),
             local_seq: self.local_seq,
             prefs: self.prefs.clone(),
         }
+    }
+
+    /// `DeviceStore::restamp`'s rules: every stamp more than a day ahead of
+    /// `server_now_ms` (outbox and registers) gets a fresh one from a clock
+    /// reset to it, in order; the clock goes back; a reload point.
+    fn restamp(&mut self, server_now_ms: i64) {
+        let limit = server_now_ms + iwilldo_sync::MAX_CLOCK_DRIFT_MS;
+        let ahead = |h: Hlc| !h.is_generated() && h.wall_ms > limit;
+        let registers: Vec<Change> = self
+            .spaces
+            .values()
+            .flat_map(|(_, r)| r.to_changes())
+            .collect();
+        let mut old: Vec<Hlc> = self
+            .outbox
+            .iter()
+            .map(|(_, _, c)| c.hlc)
+            .chain(registers.iter().map(|c| c.hlc))
+            .filter(|h| ahead(*h))
+            .collect();
+        old.sort();
+        old.dedup();
+        if old.is_empty() {
+            return;
+        }
+        let kept = registers
+            .iter()
+            .map(|c| c.hlc.wall_ms)
+            .filter(|w| *w <= limit)
+            .max()
+            .unwrap_or(0);
+        let base = server_now_ms.max(kept);
+        let mut clock = iwilldo_sync::HlcClock::restore(Hlc {
+            wall_ms: base,
+            counter: 0,
+            node: self.node,
+        });
+        let fresh: BTreeMap<Hlc, Hlc> = old.into_iter().map(|h| (h, clock.tick(base))).collect();
+        let restamp = |c: &mut Change| {
+            if let Some(new) = fresh.get(&c.hlc) {
+                c.hlc = *new;
+            }
+        };
+        for (_, _, change) in &mut self.outbox {
+            restamp(change);
+        }
+        for (space, (_, replica)) in &mut self.spaces {
+            let mut changes = replica.to_changes();
+            changes.iter_mut().for_each(restamp);
+            let mut rebuilt = SpaceReplica::new(*space);
+            rebuilt.apply_all(&changes);
+            *replica = rebuilt;
+        }
+        self.last_hlc = clock.last();
+        self.mark_reload();
+    }
+
+    /// `DeviceStore`'s count of entities with changes in the outbox.
+    pub fn outbox_items(&self) -> usize {
+        self.outbox
+            .iter()
+            .map(|(_, space, change)| (*space, change.id))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
     }
 
     fn mark_reload(&mut self) {
@@ -824,7 +913,7 @@ impl Shell {
             if self.http.is_empty() {
                 return;
             }
-            server.now_ms = self.now_ms;
+            server.now_ms = self.now_ms + server.clock_offset_ms;
             self.resolve_http(|r| server.handle(r));
         }
         panic!("the core kept requesting");
@@ -932,6 +1021,9 @@ pub struct FakeServer {
     pub syncs: Vec<SyncRequest>,
     /// Answers for the next requests, before the normal handling.
     pub script: Vec<HttpResult>,
+    /// How far the server's clock is ahead of the shell's ([`Shell::serve`]
+    /// sets `now_ms` from the shell's clock plus this).
+    pub clock_offset_ms: i64,
     next_id: u128,
 }
 
@@ -965,6 +1057,7 @@ impl FakeServer {
             now_ms,
             syncs: Vec::new(),
             script: Vec::new(),
+            clock_offset_ms: 0,
             next_id: 0x9000,
         }
     }
@@ -1192,12 +1285,19 @@ impl FakeServer {
     fn sync(&mut self, user: UserId, body: &[u8]) -> HttpResult {
         let request: SyncRequest = serde_json::from_slice(body).expect("a SyncRequest body");
         assert_eq!(request.api_version, iwilldo_sync::API_VERSION);
-        for space in &request.spaces {
-            for change in &space.changes {
-                if change.validate(self.now_ms).is_err() {
-                    return Self::error(400, "invalid change");
-                }
-            }
+        let changes = || request.spaces.iter().flat_map(|s| &s.changes);
+        if changes().any(|c| c.drifted(self.now_ms)) {
+            return json_response(
+                400,
+                &iwilldo_sync::api::ClockDrift {
+                    code: iwilldo_sync::api::CLOCK_DRIFT.to_owned(),
+                    message: "stamped more than a day ahead".to_owned(),
+                    server_time: self.now_ms,
+                },
+            );
+        }
+        if changes().any(|c| c.validate(self.now_ms).is_err()) {
+            return Self::error(400, "invalid change");
         }
         self.syncs.push(request.clone());
         // The server's identity rules (docs/sync.md): a request for another
@@ -1264,7 +1364,7 @@ impl FakeServer {
             .filter(|p| users.contains(&p.user))
             .cloned()
             .collect();
-        json_response(
+        let mut answer = json_response(
             200,
             &SyncResponse {
                 server_id: self.server_id.clone(),
@@ -1274,6 +1374,13 @@ impl FakeServer {
                 profiles,
                 agents: Vec::new(),
             },
-        )
+        );
+        if let HttpResult::Ok(response) = &mut answer {
+            response.headers.push(crux_http::protocol::HttpHeader {
+                name: "date".to_owned(),
+                value: http_date(self.now_ms),
+            });
+        }
+        answer
     }
 }

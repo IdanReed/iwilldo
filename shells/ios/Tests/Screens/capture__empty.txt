@@ -1,5 +1,5 @@
 root: ready · tab: plan · theme: light
-bar: Personal · sync idle “Synced just now”
+bar: Personal · sync idle “Not synced yet”
 plan: twoWeeks “”
 sources: today
 editor: Quick add “” placeholder “Task @today #project/section !r +stash”

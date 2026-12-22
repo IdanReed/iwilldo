@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use iwilldo_domain::{
-    Field, Kind, MemberProfile, ProjectField, Role, SpaceInfo, TaskField, TemplateField,
+    Field, Id, Kind, MemberProfile, ProjectField, Role, SpaceInfo, TaskField, TemplateField,
 };
 use iwilldo_store::{
     DEVICE_SCHEMA_VERSION, DeviceStore, ExportedChange, LocalFeed, ServerStore, StoreError,
@@ -384,6 +384,9 @@ fn two_stores_on_one_file_see_each_others_writes() {
         add.changes_since(seq2).unwrap(),
         LocalFeed {
             local_seq: seq2,
+            // One task waits in the shared outbox (F2: the count of
+            // entities, for the pending label of every process).
+            outbox_items: 1,
             ..LocalFeed::default()
         }
     );
@@ -789,6 +792,93 @@ fn an_edit_is_stamped_after_the_register_it_overwrites() {
             "{op}"
         );
     }
+}
+
+/// Review M1 #2: a device whose clock ran 3 days fast stamped edits the
+/// server refuses (the whole request), and fixing the clock didn't help
+/// because the stored clock kept the skew. `restamp` with the server's time
+/// re-stamps exactly what the server would refuse, in order, keeps what it
+/// accepts, lowers the stored clock, marks a reload for other processes,
+/// and the next round goes through.
+#[test]
+fn restamping_from_the_server_time_unblocks_a_device_that_ran_fast() {
+    let mut s = setup();
+    let dir = scratch_dir();
+    let mut device = DeviceStore::open(&dir.path().join("replica.db")).unwrap();
+    let node = device.load().unwrap().node;
+    let space = s.private;
+    round(&mut s.server, s.alice, &mut device, dir.path());
+    // An edit within the day the server allows, then two batches 3 days
+    // ahead (the second overwriting the first's title).
+    let near = at(NOW + 3_600_000, node);
+    let a = id(0xa1);
+    device
+        .apply_local(space, &create_task(a, "near", near), near)
+        .unwrap();
+    let fast = NOW + 3 * 86_400_000;
+    let b = id(0xb1);
+    let first = at(fast, node);
+    device
+        .apply_local(space, &create_task(b, "fast", first), first)
+        .unwrap();
+    let second = at(fast + 10, node);
+    device
+        .apply_local(space, &[title(b, "fast, renamed", second)], second)
+        .unwrap();
+    let (req, _) = device.sync_request(usize::MAX).unwrap();
+    assert!(
+        s.server.sync(s.alice, &req, NOW).is_err(),
+        "the server refuses the request"
+    );
+    let before = device.load().unwrap();
+    assert!(before.last_hlc.wall_ms >= fast);
+
+    let restamped = device.restamp(NOW).unwrap();
+    assert!(restamped > 0);
+    let after = device.load().unwrap();
+    assert!(
+        after.last_hlc.wall_ms < NOW + 3_600_000 + 1_000,
+        "the clock came back"
+    );
+    assert!(after.local_seq > before.local_seq);
+    let feed = device.changes_since(before.local_seq).unwrap();
+    assert!(feed.reload, "other processes reload");
+    // Only the refused stamps changed, the near one stayed, the order holds.
+    let outbox = device.outbox(usize::MAX).unwrap();
+    assert!(outbox.iter().all(|e| !e.change.drifted(NOW)));
+    let stamp_of = |t: Id, f: &str| {
+        outbox
+            .iter()
+            .filter(|e| e.change.id == t && e.change.field.key().name == f)
+            .map(|e| e.change.hlc)
+            .max()
+            .unwrap()
+    };
+    assert_eq!(stamp_of(a, "title"), near);
+    assert!(stamp_of(b, "title") > stamp_of(b, "created_at"));
+    assert!(stamp_of(b, "created_at") > near);
+    let replica = replica_of(&device, space);
+    let register = replica
+        .get(b, Field::Task(TaskField::Title(String::new())).key())
+        .unwrap();
+    assert_eq!(
+        register.field,
+        Field::Task(TaskField::Title("fast, renamed".into()))
+    );
+    assert_eq!(
+        register.hlc,
+        stamp_of(b, "title"),
+        "register and change agree"
+    );
+    // Nothing left to re-stamp.
+    assert_eq!(device.restamp(NOW).unwrap(), 0);
+
+    let (resp, _) = round(&mut s.server, s.alice, &mut device, dir.path());
+    assert!(resp.spaces.iter().all(|sp| !sp.forbidden));
+    assert!(device.outbox(usize::MAX).unwrap().is_empty());
+    let on_server = s.server.space_replica(space).unwrap().materialize();
+    assert_eq!(on_server.tasks[&b].title, "fast, renamed");
+    assert_eq!(on_server.tasks[&a].title, "near");
 }
 
 #[test]

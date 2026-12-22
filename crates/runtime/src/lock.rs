@@ -1,7 +1,10 @@
-//! Single-flight sync across the processes sharing a replica: `sync.lock`
-//! next to the replica, held with `flock` (std's `File::lock`) from a sync
-//! POST until its response is applied to the replica (see
-//! [`crate::http`]).
+//! Locks across the processes of one profile, held with `flock` (std's
+//! `File::lock`):
+//! - `sync.lock` next to the replica: single-flight sync (see
+//!   [`crate::http`]);
+//! - `session.lock` next to the session file: one token refresh at a time,
+//!   so processes sharing the stored session never present a refresh token
+//!   another one already rotated (see [`crate::auth`]).
 
 use std::{
     fs::{File, OpenOptions, TryLockError},
@@ -10,6 +13,8 @@ use std::{
 };
 
 pub const LOCK_FILE: &str = "sync.lock";
+/// Serialises token refreshes and session writes across processes.
+pub const SESSION_LOCK_FILE: &str = "session.lock";
 
 /// Held while this process syncs; released on drop (or when the process
 /// dies, since the kernel drops `flock` locks with the file description).
@@ -21,8 +26,12 @@ pub struct SyncLock {
 
 impl SyncLock {
     fn open(dir: &Path) -> io::Result<(File, PathBuf)> {
+        Self::open_file(dir, LOCK_FILE)
+    }
+
+    fn open_file(dir: &Path, name: &str) -> io::Result<(File, PathBuf)> {
         std::fs::create_dir_all(dir)?;
-        let path = dir.join(LOCK_FILE);
+        let path = dir.join(name);
         let file = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -50,7 +59,16 @@ impl SyncLock {
     /// # Errors
     /// If the lock file can't be created or locked.
     pub fn acquire(dir: &Path) -> io::Result<SyncLock> {
-        let (file, path) = Self::open(dir)?;
+        Self::acquire_file(dir, LOCK_FILE)
+    }
+
+    /// Takes the lock file `name` in `dir` (e.g. [`SESSION_LOCK_FILE`]),
+    /// waiting for another holder to let go.
+    ///
+    /// # Errors
+    /// If the lock file can't be created or locked.
+    pub fn acquire_file(dir: &Path, name: &str) -> io::Result<SyncLock> {
+        let (file, path) = Self::open_file(dir, name)?;
         file.lock()?;
         Ok(SyncLock { _file: file, path })
     }

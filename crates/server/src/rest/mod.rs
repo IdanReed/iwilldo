@@ -270,25 +270,22 @@ pub async fn list_spaces<B: Backend>(backend: &B, headers: &HeaderMap) -> Answer
         Ok(caller) => caller,
         Err(f) => return from_failure(&f, "Failed to list spaces"),
     };
-    let mut ids = match backend.spaces_of(&caller).await {
-        Ok(ids) => ids,
+    let mut infos = match backend.spaces_of(&caller).await {
+        Ok(infos) => infos,
         Err(f) => return from_failure(&f, "Failed to list spaces"),
     };
-    ids.sort_by_key(|id| id.to_string());
+    infos.sort_by_key(|s| s.id.to_string());
     let mut spaces = Vec::new();
-    for id in ids {
-        let data = match backend.read_space(&caller, id).await {
-            Ok(data) => data,
-            Err(f) => return from_failure(&f, "Failed to list spaces"),
-        };
-        let owner = data
+    for info in infos {
+        let id = info.id;
+        let owner = info
             .members
             .iter()
             .any(|m| m.user == caller.user() && m.role == iwilldo_domain::Role::Owner);
         let created = space_created(id);
         spaces.push(PublicSpace {
             id: id.to_string(),
-            name: data.name,
+            name: info.name,
             role: if owner { "owner" } else { "member" },
             created_at: created.clone(),
             updated_at: created,
@@ -318,7 +315,7 @@ async fn space_access<B: Backend>(
         .spaces_of(caller)
         .await
         .map_err(|f| from_failure(&f, "Failed to prepare space data"))?;
-    if spaces.contains(&id) {
+    if spaces.iter().any(|s| s.id == id) {
         return Ok(id);
     }
     Err(match backend.read_space(caller, id).await {
@@ -509,6 +506,11 @@ async fn schedule_task<B: Backend>(
                 Ok(at) => at,
                 Err(_) => return fail(conflict(ANCHOR)),
             };
+            // No placement and already on that day: it stays where it is;
+            // an explicit placement moves it (the fork's REST).
+            if placement.is_none() && t.day.as_ref().is_some_and(|d| d.date == date) {
+                return (Ok(t.id), Vec::new());
+            }
             match iwilldo_domain::ops::schedule(data, ctx, &[t.id], date, at) {
                 Ok(writes) => (Ok(t.id), writes),
                 Err(e) => fail(domain_answer(e)),

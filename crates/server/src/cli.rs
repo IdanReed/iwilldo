@@ -58,16 +58,28 @@ pub fn rotate_server_id(data_dir: &Path) -> CliResult {
 }
 
 /// `reset-dataset`: empties every space (users, spaces, members and agents
-/// stay) under a new dataset id; devices discard their replicas and pull
-/// again without re-sending.
-pub fn reset_dataset(data_dir: &Path) -> CliResult {
+/// stay) under a new dataset id, and writes every space's inbox again at
+/// once (with this server's node), so a device pulling the new dataset gets
+/// it; devices discard their replicas and pull again without re-sending.
+pub fn reset_dataset(data_dir: &Path, now_ms: i64) -> CliResult {
     let (path, mut store) = open_existing(data_dir)?;
     let old = store.dataset_id()?;
     let new = store.reset_dataset()?;
+    let mut clock = iwilldo_sync::HlcClock::new(server_node(&store.server_id()?));
+    let spaces = store.space_ids()?;
+    for &space in &spaces {
+        let hlc = clock.tick(now_ms);
+        let changes: Vec<iwilldo_sync::Change> =
+            iwilldo_domain::ops::ensure_inbox(&iwilldo_domain::SpaceData::new(space), now_ms)
+                .into_iter()
+                .map(|w| iwilldo_sync::Change::stamp(w, hlc))
+                .collect();
+        store.apply_server_changes(space, &changes)?;
+    }
     Ok(format!(
-        "{}: every space emptied; dataset id {old} -> {new}\n\
-         Inboxes come back at each space's next use (the apps and the server's upkeep write them).\n",
-        path.display()
+        "{}: every space emptied; dataset id {old} -> {new}; {} inboxes written again\n",
+        path.display(),
+        spaces.len()
     ))
 }
 
@@ -118,17 +130,27 @@ pub fn import_wbd(
     Ok(out)
 }
 
-/// `agent create --user <user-id> <name>`: prints the new agent and its
+/// A user by Authentik username (`user_by_username`), or by id when
+/// `user` is a UUID.
+fn find_user(store: &ServerStore, user: &str) -> Result<UserId, CliError> {
+    let found = match user.parse::<UserId>() {
+        Ok(id) => store.user(id)?,
+        Err(_) => store.user_by_username(user)?,
+    };
+    found
+        .map(|u| u.id)
+        .ok_or_else(|| CliError::Failed(format!("no user {user}")))
+}
+
+/// `agent create --user <username> <name>`: prints the new agent and its
 /// token, which is shown only this once.
-pub fn agent_create(data_dir: &Path, user: UserId, name: &str, now_ms: i64) -> CliResult {
+pub fn agent_create(data_dir: &Path, user: &str, name: &str, now_ms: i64) -> CliResult {
     let name = name.trim();
     if name.is_empty() {
         return Err(CliError::Usage("the agent's name is empty".into()));
     }
     let (_, mut store) = open_existing(data_dir)?;
-    if store.user(user)?.is_none() {
-        return Err(CliError::Failed(format!("no user {user}")));
-    }
+    let user = find_user(&store, user)?;
     let token = auth::new_agent_token();
     let agent = store.create_agent(user, name, auth::token_hash(&token), now_ms)?;
     Ok(format!(
@@ -137,9 +159,10 @@ pub fn agent_create(data_dir: &Path, user: UserId, name: &str, now_ms: i64) -> C
     ))
 }
 
-/// `agent list --user <user-id>`: id, name, creation time and state.
-pub fn agent_list(data_dir: &Path, user: UserId) -> CliResult {
+/// `agent list --user <username>`: id, name, creation time and state.
+pub fn agent_list(data_dir: &Path, user: &str) -> CliResult {
     let (_, store) = open_existing(data_dir)?;
+    let user = find_user(&store, user)?;
     let mut out = String::new();
     for a in store.agents_of(user)? {
         let _ = writeln!(

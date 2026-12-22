@@ -585,9 +585,11 @@ pub fn toggle_done(space: &SpaceData, ctx: &mut Ctx, ids: &[Id]) -> DomainResult
         .collect())
 }
 
-/// Schedules each task to `date` at `position` (in order); a task already on
-/// `date` doesn't move unless `position` names an anchor. Keeps the stash
-/// ("scheduling never unstashes"). Done tasks may be scheduled.
+/// Schedules each task to `date` at `position` (in order), also a task
+/// already on `date` (the fork's REST: `last` on its own day moves it to the
+/// end; callers with no position in mind leave such a task alone, as MCP and
+/// REST without a placement do). Keeps the stash ("scheduling never
+/// unstashes"). Done tasks may be scheduled.
 pub fn schedule(
     space: &SpaceData,
     ctx: &mut Ctx,
@@ -602,13 +604,6 @@ pub fn schedule(
     }
     let mut batch = Batch::new(space);
     for id in batch_order(&ids, position) {
-        let on_date = batch.work.tasks[&id]
-            .day
-            .as_ref()
-            .is_some_and(|d| d.date == date);
-        if on_date && matches!(position, Position::First | Position::Last) {
-            continue;
-        }
         let to = day_index(&batch.work, id, date, position)?;
         let writes = day_writes(&batch.work, id, date, to);
         batch.push(writes);
@@ -1326,6 +1321,34 @@ fn tree_key_w(space: &SpaceData, id: Id, key: String) -> Write {
 /// A project with the default sections `Week`, `Month`, `Ideas`. Title
 /// trimmed and required; the colour must be a preset key or `#rrggbb`.
 pub fn create_project(space: &SpaceData, ctx: &mut Ctx, new: NewProject) -> DomainResult<Created> {
+    let Created { id, mut writes } = create_bare_project(space, ctx, new)?;
+    let mut key = None::<String>;
+    for name in ["Week", "Month", "Ideas"] {
+        let section = ctx.ids.next_id();
+        let next = key_between(key.as_deref(), None).expect("an open end has room");
+        writes.extend([
+            section_w(section, SectionField::CreatedAt(ctx.now_ms)),
+            section_w(section, SectionField::Project(id)),
+            section_w(section, SectionField::Title(name.to_owned())),
+            section_w(section, SectionField::Key(next.clone())),
+        ]);
+        if ctx.actor != Creator::default() {
+            writes.push(section_w(section, SectionField::CreatedBy(ctx.actor)));
+        }
+        key = Some(next);
+    }
+    Ok(Created { id, writes })
+}
+
+/// [`create_project`] without the default sections ("Week", "Month",
+/// "Ideas"): for callers that give the project sections of their own (MCP's
+/// `create_project` with `sections`, which replace the defaults), followed
+/// by [`create_section`]s.
+pub fn create_bare_project(
+    space: &SpaceData,
+    ctx: &mut Ctx,
+    new: NewProject,
+) -> DomainResult<Created> {
     let title = title(&new.title)?;
     let icon = icon(&new.icon)?;
     check_color(&new.color)?;
@@ -1354,21 +1377,6 @@ pub fn create_project(space: &SpaceData, ctx: &mut Ctx, new: NewProject) -> Doma
         } else {
             tree_key_w(space, node, key)
         });
-    }
-    let mut key = None::<String>;
-    for name in ["Week", "Month", "Ideas"] {
-        let section = ctx.ids.next_id();
-        let next = key_between(key.as_deref(), None).expect("an open end has room");
-        writes.extend([
-            section_w(section, SectionField::CreatedAt(ctx.now_ms)),
-            section_w(section, SectionField::Project(id)),
-            section_w(section, SectionField::Title(name.to_owned())),
-            section_w(section, SectionField::Key(next.clone())),
-        ]);
-        if ctx.actor != Creator::default() {
-            writes.push(section_w(section, SectionField::CreatedBy(ctx.actor)));
-        }
-        key = Some(next);
     }
     Ok(Created { id, writes })
 }

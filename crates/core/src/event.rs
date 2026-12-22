@@ -215,6 +215,9 @@ pub enum CommandId {
     OpenTrash,
     OpenSettings,
     Sync,
+    /// Fold or unfold the focused section's done tasks (what
+    /// `PointerEvent::ToggleExpanded` with the section's id does).
+    ToggleDoneFold,
 }
 
 impl CommandId {
@@ -274,6 +277,7 @@ impl CommandId {
         CommandId::OpenTrash,
         CommandId::OpenSettings,
         CommandId::Sync,
+        CommandId::ToggleDoneFold,
     ];
 
     /// The default keymap (keys in `iwilldo-config` syntax: `ctrl-`,
@@ -337,6 +341,7 @@ impl CommandId {
             OpenTrash => &["g t"],
             OpenSettings => &["g s"],
             Sync => &["ctrl-s"],
+            ToggleDoneFold => &["D"],
         }
     }
 }
@@ -419,6 +424,10 @@ pub enum AppEvent {
     ReplicaChanged,
     /// Background sync (WorkManager, BGAppRefresh, a desktop timer).
     BackgroundSync,
+    /// The event stream (`Platform::ListenEvents`) was refused (401/403):
+    /// its token went stale (the server ends a stream when its token
+    /// expires). The core refreshes the token and listens again.
+    EventsRefused,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -439,6 +448,9 @@ pub enum PointerEvent {
     Swipe { row: RowRef },
     /// Collapse or expand a folder or a project in the tree.
     ToggleExpanded { id: String },
+    /// Run `command` on `row` without moving the focus or touching the
+    /// selection (mobile context menus, the detail's buttons).
+    Run { row: RowRef, command: CommandId },
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -622,6 +634,9 @@ pub enum SettingsEvent {
         theme: ThemeChoice,
     },
     SyncNow,
+    /// Put the just-minted token (`SettingsVm.new_token`) on the clipboard
+    /// (`Platform::CopyText`).
+    CopyToken,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]

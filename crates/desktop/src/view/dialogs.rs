@@ -278,6 +278,7 @@ impl MainView {
             selected,
             today,
             quick,
+            ..
         }) = self.vm.dialog.clone()
         else {
             unreachable!()

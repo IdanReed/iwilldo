@@ -235,6 +235,13 @@ impl Change {
         self.validate_shape()
     }
 
+    /// Whether the stamp is more than [`MAX_CLOCK_DRIFT_MS`] ahead of
+    /// `now_ms` (what [`Change::validate`] refuses first): the writer's clock
+    /// runs fast. Generated stamps never are.
+    pub fn drifted(&self, now_ms: i64) -> bool {
+        !self.hlc.is_generated() && self.hlc.wall_ms > now_ms.saturating_add(MAX_CLOCK_DRIFT_MS)
+    }
+
     /// [`Change::validate`] without the drift check (a device's own clock
     /// may be the skewed one; the server already checked drift).
     pub fn validate_shape(&self) -> Result<(), InvalidChange> {

@@ -61,12 +61,19 @@ pub enum StoreOperation {
         response: Box<SyncResponse>,
         last_hlc: Hlc,
     },
-    /// `DeviceStore::changes_since` (the desktop's shared replica).
+    /// `DeviceStore::changes_since`: the desktop's shared replica, and on
+    /// every platform the outbox's item count after the core's own writes
+    /// and acks.
     ChangesSince { local_seq: u64 },
     /// `DeviceStore::set_pref`.
     SetPref { key: String, value: String },
     /// `DeviceStore::reset`, then a fresh `Load`.
     Reset,
+    /// `DeviceStore::restamp(server_now_ms)`, then a fresh `Load`: the
+    /// server refused this device's stamps as more than a day ahead of its
+    /// clock (`clock_drift`), so what the fast clock wrote is re-stamped
+    /// from the server's time. Answers `Loaded` (review M1 #2).
+    Restamp { server_now_ms: i64 },
 }
 
 /// `iwilldo_store::DeviceSnapshot` in core types.
@@ -82,6 +89,9 @@ pub struct Snapshot {
     pub profiles: Vec<MemberProfile>,
     pub agents: Vec<AgentProfile>,
     pub outbox_len: usize,
+    /// `DeviceSnapshot::outbox_items`: entities the outbox holds changes
+    /// for (the pending count).
+    pub outbox_items: usize,
     pub local_seq: u64,
     pub prefs: BTreeMap<String, String>,
 }
@@ -106,8 +116,9 @@ pub enum StoreResult {
     /// response), if any.
     Request(Box<SyncRequest>, Option<i64>),
     Responded(ResponseOutcome),
-    /// `(new local_seq, changes, reload)`.
-    Feed(u64, Vec<(SpaceId, Change)>, bool),
+    /// `(new local_seq, changes, reload, outbox items)`: the last is
+    /// `LocalFeed::outbox_items`, the outbox as every process left it.
+    Feed(u64, Vec<(SpaceId, Change)>, bool, usize),
     /// `apply_local`'s new `local_seq`.
     Applied(u64),
     Done,

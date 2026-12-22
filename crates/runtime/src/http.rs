@@ -6,13 +6,15 @@
 //! status (the core reads 4xx/5xx itself); a transport failure answers
 //! `HttpResult::Err`.
 //!
-//! **Single-flight sync.** A `POST …/api/v1/sync` first takes the profile's
-//! `sync.lock` (waiting for another process's round to finish), and the
-//! lock travels back with the response: the runtime releases it once the
-//! store has applied that response (or right away if the core doesn't
-//! apply one). Two processes on one replica therefore never interleave
-//! their rounds, and each builds its request from the file
-//! (`Store::SyncRequest`) after the other's response landed.
+//! **Single-flight sync** (review M2 #8). A round takes the profile's
+//! `sync.lock` before its `Store::SyncRequest` runs (waiting for another
+//! process's round to finish) and keeps it through the POST, applying the
+//! response and the ack; a POST that fails releases it (the core applies
+//! nothing), and so does the core going idle. Two processes on one replica
+//! therefore never interleave their rounds, and each builds its request
+//! from the file after the other's round acked: current cursors, and only
+//! what is still in the outbox. [`perform_sync`] is the per-POST variant
+//! (the lock taken for the POST alone).
 
 use std::{
     path::{Path, PathBuf},
@@ -45,6 +47,32 @@ pub fn client() -> Result<reqwest::Client, reqwest::Error> {
         .connect_timeout(Duration::from_secs(10))
         .user_agent(USER_AGENT)
         .build()
+}
+
+/// Whether `request` is a token refresh (RFC 6749 §6: a form POST with
+/// `grant_type=refresh_token`): it goes through [`crate::auth::AuthHandler::refresh`].
+pub fn is_refresh_post(request: &HttpRequest) -> bool {
+    request.method.eq_ignore_ascii_case("POST")
+        && form(&request.body)
+            .iter()
+            .any(|(k, v)| k == "grant_type" && v == "refresh_token")
+}
+
+/// A form-encoded body's fields (empty if it isn't one).
+pub fn form(body: &[u8]) -> Vec<(String, String)> {
+    let Ok(text) = std::str::from_utf8(body) else {
+        return Vec::new();
+    };
+    reqwest::Url::parse(&format!("http://form.invalid/?{text}"))
+        .map(|u| u.query_pairs().into_owned().collect())
+        .unwrap_or_default()
+}
+
+/// `fields` form-encoded.
+pub fn encode_form(fields: &[(String, String)]) -> Vec<u8> {
+    let mut url = reqwest::Url::parse("http://form.invalid/").expect("a valid URL");
+    url.query_pairs_mut().extend_pairs(fields);
+    url.query().unwrap_or_default().as_bytes().to_vec()
 }
 
 /// Whether `request` is a sync round's POST.
@@ -112,7 +140,13 @@ pub async fn perform_sync(
 /// wedged process must not stop this one from syncing; the protocol is
 /// safe without the lock, just wasteful).
 async fn acquire(dir: PathBuf) -> Option<SyncLock> {
-    let waiting = tokio::task::spawn_blocking(move || SyncLock::acquire(&dir));
+    acquire_file(dir, crate::lock::LOCK_FILE).await
+}
+
+/// Takes the lock file `name` in `dir` on a blocking thread, giving up
+/// after [`LOCK_WAIT`].
+pub async fn acquire_file(dir: PathBuf, name: &'static str) -> Option<SyncLock> {
+    let waiting = tokio::task::spawn_blocking(move || SyncLock::acquire_file(&dir, name));
     match tokio::time::timeout(LOCK_WAIT, waiting).await {
         Ok(Ok(Ok(lock))) => Some(lock),
         _ => None,

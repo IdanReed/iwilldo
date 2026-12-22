@@ -27,6 +27,9 @@ pub enum Clock {
     #[default]
     System,
     Manual(ManualClock),
+    /// The system clock moved by this many ms (a device whose clock is
+    /// set wrong; tests).
+    Offset(i64),
 }
 
 impl Clock {
@@ -38,6 +41,10 @@ impl Clock {
                 (ms, local_offset_ms(ms))
             }
             Clock::Manual(m) => (m.now_ms(), m.offset_ms()),
+            Clock::Offset(by) => {
+                let ms = system_ms().saturating_add(*by);
+                (ms, local_offset_ms(ms))
+            }
         }
     }
 }

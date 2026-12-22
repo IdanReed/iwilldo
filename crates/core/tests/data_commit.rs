@@ -191,7 +191,8 @@ fn a_batch_is_one_tick_persisted_and_queued() {
     assert_eq!(shell.space().tasks[&task].title, "Buy milk");
     assert_eq!(
         data::sync_vm(&shell.model).pending as usize,
-        shell.store.outbox.len()
+        // The entities waiting, not their registers (one task).
+        shell.store.outbox_items()
     );
     assert_consistent(&shell);
 }
@@ -470,6 +471,260 @@ fn undo_and_redo_projects_sections_and_folders() {
     round_trip(&mut shell, "Project \"Home\" was deleted", |d, c| {
         ops::delete_projects(d, c, &[home]).map(|w| ((), w))
     });
+}
+
+/// Another device's edit, made with the domain's operations on what this
+/// device shows and stamped a minute later, arriving through the shared
+/// replica's feed (as a sync would merge it).
+fn remote<T>(
+    shell: &mut Shell,
+    op: impl FnOnce(&SpaceData, &mut ops::Ctx) -> iwilldo_domain::DomainResult<(T, Vec<Write>)>,
+) -> T {
+    struct Ids(u128);
+    impl iwilldo_domain::IdSource for Ids {
+        fn next_id(&mut self) -> Id {
+            self.0 += 1;
+            fixture_id(self.0)
+        }
+    }
+    let at = shell.now_ms + 60_000;
+    let mut ids = Ids(0x8_0000 + u128::from(shell.store.local_seq) * 100);
+    let mut ctx = ops::Ctx {
+        now_ms: at,
+        today: data::today(&shell.model),
+        actor: iwilldo_domain::Creator {
+            user: Some(partner_id()),
+            agent: None,
+        },
+        ids: &mut ids,
+    };
+    let (value, writes) = op(shell.space(), &mut ctx).expect("the remote edit applies");
+    let space = shell.space_id();
+    for change in stamp(writes, at) {
+        shell.store.local_seq += 1;
+        let seq = shell.store.local_seq;
+        shell.store.feed.push((seq, space, change.clone()));
+        shell.store.spaces.get_mut(&space).unwrap().1.apply(&change);
+    }
+    shell.send(iwilldo_core::event::Event::App(
+        iwilldo_core::event::AppEvent::ReplicaChanged,
+    ));
+    value
+}
+
+fn add_task_in(shell: &mut Shell, section: Id, title: &str) -> Id {
+    let new = NewTask {
+        section: Some(section),
+        ..new_task(title)
+    };
+    remote(shell, |d, c| {
+        ops::create_task(d, c, new).map(|c| (c.id, c.writes))
+    })
+}
+
+fn add_template_in(shell: &mut Shell, section: Id) -> Id {
+    let task = add_task_in(shell, section, "Water");
+    remote(shell, |d, c| {
+        ops::convert_to_template(d, c, task, "FREQ=DAILY").map(|c| (c.id, c.writes))
+    })
+}
+
+/// Undoing a project's creation after a partner put a task in it deletes it
+/// by the domain's rules: the task goes to the trash instead of being left
+/// in no list (review M2 #3, the reviewer's scenario through the server).
+#[test]
+fn undoing_a_project_creation_trashes_a_partners_task_in_it() {
+    let now = noon(test_today());
+    let shared = fixture_id(0x5_0002);
+    let mut server = FakeServer::new(now);
+    server.add_space(shared, "Home", &[me_id(), partner_id()]);
+    let mut shell = Shell::new().with_shared_space("Home").signed_in().start();
+    shell.serve(&mut server);
+    let trip = shell
+        .commit(Some("Created"), |d, c| {
+            let new = NewProject {
+                title: "Trip".into(),
+                icon: String::new(),
+                color: None,
+                placement: TreePlacement::Under {
+                    parent: None,
+                    last: true,
+                },
+            };
+            ops::create_project(d, c, new).map(|c| (c.id, c.writes))
+        })
+        .unwrap();
+    shell.send(iwilldo_core::event::Event::Settings(
+        iwilldo_core::event::SettingsEvent::SyncNow,
+    ));
+    shell.serve(&mut server);
+    let section = query::project_sections(shell.space(), trip)[0];
+    // The partner adds a task to it; this device pulls it.
+    struct Ids(u128);
+    impl iwilldo_domain::IdSource for Ids {
+        fn next_id(&mut self) -> Id {
+            self.0 += 1;
+            fixture_id(self.0)
+        }
+    }
+    let partners = {
+        let data = server.data(shared);
+        let mut ids = Ids(0x8100);
+        let mut ctx = ops::Ctx {
+            now_ms: now + 1000,
+            today: test_today(),
+            actor: iwilldo_domain::Creator {
+                user: Some(partner_id()),
+                agent: None,
+            },
+            ids: &mut ids,
+        };
+        let new = NewTask {
+            section: Some(section),
+            ..new_task("Book flights")
+        };
+        let created = ops::create_task(&data, &mut ctx, new).unwrap();
+        server.write(shared, &stamp(created.writes, now + 1000));
+        created.id
+    };
+    shell.send(iwilldo_core::event::Event::App(
+        iwilldo_core::event::AppEvent::ServerHint {
+            space: shared.to_string(),
+            seq: 1_000,
+        },
+    ));
+    shell.serve(&mut server);
+    assert!(shell.space().tasks.contains_key(&partners));
+
+    shell.undo();
+    assert_eq!(shell.toast().as_deref(), Some("Undone: Created"));
+    let space = shell.space();
+    assert!(!space.projects.contains_key(&trip));
+    assert!(!space.sections.contains_key(&section));
+    assert!(
+        space.tasks[&partners].trashed_at.is_some(),
+        "the partner's task is in the trash, not lost in no list"
+    );
+    assert!(query::trash_list(space).contains(&partners));
+    assert_consistent(&shell);
+    // Redo brings the project back, empty (the task stays in the trash).
+    shell.redo();
+    let trip = data::current_id(&shell.model, trip);
+    assert!(shell.space().projects.contains_key(&trip));
+    assert!(shell.space().tasks[&partners].trashed_at.is_some());
+}
+
+/// A project holding a template can't be deleted (del-1), so undoing its
+/// creation is refused while one is in it: the step stays, and runs once
+/// the template is gone.
+#[test]
+fn undoing_a_project_creation_is_refused_while_it_holds_a_template() {
+    let mut shell = shell();
+    let trip = project(&mut shell, "Trip");
+    let section = query::project_sections(shell.space(), trip)[0];
+    let template = add_template_in(&mut shell, section);
+    let depth = shell.undo_depth();
+    shell.undo();
+    let toast = shell.toast().unwrap();
+    assert!(
+        toast.starts_with("Couldn't undo: project \"Trip\" has recurring templates"),
+        "{toast}"
+    );
+    assert!(shell.space().projects.contains_key(&trip));
+    assert!(shell.space().templates.contains_key(&template));
+    assert_eq!(shell.undo_depth(), depth, "the step is kept");
+    assert_consistent(&shell);
+
+    remote(&mut shell, |d, c| {
+        ops::delete_templates(d, c, &[template]).map(|w| ((), w))
+    });
+    shell.undo();
+    assert!(!shell.space().projects.contains_key(&trip));
+    assert_consistent(&shell);
+}
+
+/// Undoing a section's creation trashes what others put in it.
+#[test]
+fn undoing_a_section_creation_trashes_what_others_put_in_it() {
+    let mut shell = shell();
+    let trip = project(&mut shell, "Trip");
+    let section = shell
+        .commit(Some("Added a section"), |d, c| {
+            ops::create_section(d, c, trip, "Packing", Position::Last).map(|c| (c.id, c.writes))
+        })
+        .unwrap();
+    let task = add_task_in(&mut shell, section, "Socks");
+    shell.undo();
+    assert!(!shell.space().sections.contains_key(&section));
+    assert!(shell.space().tasks[&task].trashed_at.is_some());
+    assert!(shell.space().projects.contains_key(&trip));
+    assert_consistent(&shell);
+}
+
+/// Undoing a folder's creation lifts what others moved into it.
+#[test]
+fn undoing_a_folder_creation_lifts_what_others_moved_into_it() {
+    let mut shell = shell();
+    let work = project(&mut shell, "Work");
+    let folder = shell
+        .commit(Some("Added a folder"), |d, c| {
+            let placement = TreePlacement::Under {
+                parent: None,
+                last: true,
+            };
+            ops::create_folder(d, c, "Life", placement).map(|c| (c.id, c.writes))
+        })
+        .unwrap();
+    remote(&mut shell, |d, c| {
+        let placement = TreePlacement::Under {
+            parent: Some(folder),
+            last: true,
+        };
+        ops::move_tree_node(d, c, work, placement).map(|w| ((), w))
+    });
+    assert_eq!(shell.space().projects[&work].parent, Some(folder));
+    shell.undo();
+    assert!(!shell.space().folders.contains_key(&folder));
+    assert_eq!(shell.space().projects[&work].parent, None, "lifted");
+    assert!(
+        query::tree(shell.space()).iter().any(|n| n.id == work),
+        "still in the tree"
+    );
+    assert_consistent(&shell);
+}
+
+/// Redoing a deletion after others put things in the container undo brought
+/// back: their tasks go to the trash too; a template refuses the redo.
+#[test]
+fn redoing_a_project_deletion_follows_the_delete_rules() {
+    let mut shell = shell();
+    let trip = project(&mut shell, "Trip");
+    shell.commit(Some("Deleted"), |d, c| {
+        ops::delete_projects(d, c, &[trip]).map(|w| ((), w))
+    });
+    shell.undo();
+    let trip = data::current_id(&shell.model, trip);
+    let section = query::project_sections(shell.space(), trip)[0];
+    let task = add_task_in(&mut shell, section, "Passport");
+    shell.redo();
+    assert_eq!(shell.toast().as_deref(), Some("Redone: Deleted"));
+    assert!(!shell.space().projects.contains_key(&trip));
+    assert!(shell.space().tasks[&task].trashed_at.is_some());
+    assert_consistent(&shell);
+
+    // Again, with a template this time: refused, and the step stays.
+    shell.undo();
+    let trip = data::current_id(&shell.model, trip);
+    let section = query::project_sections(shell.space(), trip)[0];
+    let template = add_template_in(&mut shell, section);
+    let depth = shell.undo_depth();
+    shell.redo();
+    let toast = shell.toast().unwrap();
+    assert!(toast.starts_with("Couldn't redo: project"), "{toast}");
+    assert!(shell.space().projects.contains_key(&trip));
+    assert!(shell.space().templates.contains_key(&template));
+    assert_eq!(shell.undo_depth(), depth, "the step is kept");
+    assert_consistent(&shell);
 }
 
 #[test]

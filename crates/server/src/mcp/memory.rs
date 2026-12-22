@@ -184,14 +184,21 @@ impl Backend for Memory {
             })
     }
 
-    async fn spaces_of(&self, caller: &Caller) -> Result<Vec<SpaceId>, ApiFailure> {
+    async fn spaces_of(
+        &self,
+        caller: &Caller,
+    ) -> Result<Vec<iwilldo_domain::SpaceInfo>, ApiFailure> {
         Ok(self
             .spaces
             .lock()
             .unwrap()
             .values()
             .filter(|s| s.members.iter().any(|m| m.user == caller.user()))
-            .map(|s| s.id)
+            .map(|s| iwilldo_domain::SpaceInfo {
+                id: s.id,
+                name: s.name.clone(),
+                members: s.members.clone(),
+            })
             .collect())
     }
 

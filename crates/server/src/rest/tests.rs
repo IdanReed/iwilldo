@@ -416,6 +416,58 @@ async fn schedules_positions_and_reschedules_a_task() {
     );
 }
 
+/// Scheduling a task to the day it is already on (the fork's REST; F2,
+/// deviation sched-1 removed): `last` and `first` move it there, no
+/// placement leaves it where it is.
+#[tokio::test]
+async fn scheduling_to_its_own_day_moves_it_only_with_a_placement() {
+    let m = Memory::new(today());
+    let f = fixture(&m).await;
+    let schedule = |task: &str, body: Value| {
+        let task = task.to_owned();
+        let m = &m;
+        async move { route(m, Some("owner"), Route::Schedule { task }, None, body).await }
+    };
+    let day = || async {
+        let date = "2026-07-22".to_owned();
+        ids(
+            &route(
+                &m,
+                Some("owner"),
+                Route::DayItems { date },
+                None,
+                Value::Null,
+            )
+            .await,
+            "items",
+        )
+    };
+    for t in [&f.a, &f.c] {
+        schedule(t, json!({"date": "2026-07-22"})).await;
+    }
+    assert_eq!(day().await, [f.a.clone(), f.c.clone()]);
+    let stays = schedule(&f.a, json!({"date": "2026-07-22"})).await;
+    assert_eq!(stays.status, 200, "{}", stays.body);
+    assert_eq!(
+        day().await,
+        [f.a.clone(), f.c.clone()],
+        "no placement: stays"
+    );
+    let last = schedule(
+        &f.a,
+        json!({"date": "2026-07-22", "placement": {"kind": "last"}}),
+    )
+    .await;
+    assert_eq!(last.status, 200, "{}", last.body);
+    assert_eq!(day().await, [f.c.clone(), f.a.clone()], "last: moved");
+    schedule(
+        &f.a,
+        json!({"date": "2026-07-22", "placement": {"kind": "first"}}),
+    )
+    .await;
+    assert_eq!(day().await, [f.a.clone(), f.c.clone()], "first: moved");
+}
+
 /// `e2e/tasks.test.ts:307`: the project's default assignee is applied when
 /// a task first gets a day, and the schedule response shows it (deviation
 /// `rest-2`: the fork's response shows the task as it was before).

@@ -92,17 +92,18 @@ enum Command {
 enum AgentCommand {
     /// Create an agent for a user and print its token (once).
     Create {
-        /// The user's id (`GET /api/v1/me`, or Settings in an app).
+        /// The user's Authentik username (or their id, from `GET /api/v1/me`).
         #[arg(long)]
-        user: Id,
+        user: String,
         name: String,
         #[command(flatten)]
         data_dir: DataDir,
     },
     /// List a user's agents.
     List {
+        /// The user's Authentik username (or their id).
         #[arg(long)]
-        user: Id,
+        user: String,
         #[command(flatten)]
         data_dir: DataDir,
     },
@@ -149,15 +150,15 @@ fn main() -> ExitCode {
             data_dir,
         } => tz(zone)
             .and_then(|tz| cli::import_wbd(&data_dir.get(), &db_dir, &archive, tz, now_ms())),
-        Command::ResetDataset { data_dir } => cli::reset_dataset(&data_dir.get()),
+        Command::ResetDataset { data_dir } => cli::reset_dataset(&data_dir.get(), now_ms()),
         Command::RotateServerId { data_dir } => cli::rotate_server_id(&data_dir.get()),
         Command::Agent { command } => match command {
             AgentCommand::Create {
                 user,
                 name,
                 data_dir,
-            } => cli::agent_create(&data_dir.get(), user, &name, now_ms()),
-            AgentCommand::List { user, data_dir } => cli::agent_list(&data_dir.get(), user),
+            } => cli::agent_create(&data_dir.get(), &user, &name, now_ms()),
+            AgentCommand::List { user, data_dir } => cli::agent_list(&data_dir.get(), &user),
             AgentCommand::Revoke { agent, data_dir } => cli::agent_revoke(&data_dir.get(), agent),
         },
     };

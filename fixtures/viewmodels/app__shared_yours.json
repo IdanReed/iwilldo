@@ -33,7 +33,8 @@
         "count": "1",
         "overdue": "1",
         "selected": true,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -55,7 +56,8 @@
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -77,7 +79,8 @@
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -99,7 +102,8 @@
         "count": "4",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -125,7 +129,8 @@
         "count": "2",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -151,7 +156,8 @@
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -177,7 +183,8 @@
         "count": "",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -203,7 +210,8 @@
         "count": "1",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       }
     ],
     "selected": "today",

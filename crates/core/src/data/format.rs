@@ -22,6 +22,38 @@ pub(crate) fn month_short(month: u32) -> &'static str {
     MONTHS[(month.clamp(1, 12) - 1) as usize]
 }
 
+/// An HTTP `Date` header (RFC 9110 IMF-fixdate, "Sun, 06 Nov 1994
+/// 08:49:37 GMT") as Unix ms.
+pub(crate) fn parse_http_date(s: &str) -> Option<i64> {
+    let parts: Vec<&str> = s.split_whitespace().collect();
+    let [_, day, month, year, time, "GMT"] = parts.as_slice() else {
+        return None;
+    };
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let month = MONTHS.iter().position(|m| m == month)? as u32 + 1;
+    let date = LocalDate::from_ymd(year.parse().ok()?, month, day.parse().ok()?)?;
+    let hms: Vec<i64> = time
+        .split(':')
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let [h, m, sec] = hms.as_slice() else {
+        return None;
+    };
+    Some(date.utc_midnight_ms() + ((h * 60 + m) * 60 + sec) * 1000)
+}
+
+/// "3 hours", "1 hour".
+pub(crate) fn hours(n: i64) -> String {
+    if n == 1 {
+        "1 hour".to_owned()
+    } else {
+        format!("{n} hours")
+    }
+}
+
 /// "Sun 20 Dec".
 pub(crate) fn short_date(date: LocalDate) -> String {
     let (_, m, d) = date.ymd();

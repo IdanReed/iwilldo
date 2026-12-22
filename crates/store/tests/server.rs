@@ -677,6 +677,94 @@ fn the_inbox_can_never_be_tombstoned() {
     assert!(st.server.space_replica(st.shared).unwrap().is_tombstoned(t));
 }
 
+/// The inbox's other registers (F2): the inbox project can't be made a
+/// plain project, nor its section moved to another project, on any write
+/// path; an import can't do it either. Moving the section within the inbox
+/// (its own project) and renaming it stay fine.
+#[test]
+fn the_inbox_stays_the_inbox() {
+    use iwilldo_domain::SectionField;
+    use iwilldo_domain::ids::{inbox_project_id, inbox_section_id};
+    let mut st = setup();
+    let inbox_writes = |space| {
+        iwilldo_domain::ops::ensure_inbox(&iwilldo_domain::SpaceData::new(space), NOW)
+            .into_iter()
+            .map(|w| Change::stamp(w, at(NOW, 1)))
+            .collect::<Vec<_>>()
+    };
+    st.server
+        .apply_server_changes(st.shared, &inbox_writes(st.shared))
+        .unwrap();
+    let before = st.server.log_since(st.shared, 0).unwrap();
+    let other = id(0x99);
+    let refused = [
+        Change {
+            id: inbox_project_id(st.shared),
+            field: Field::Project(ProjectField::Inbox(false)),
+            hlc: at(NOW + 1, 1),
+        },
+        Change {
+            id: inbox_section_id(st.shared),
+            field: Field::Section(SectionField::Project(other)),
+            hlc: at(NOW + 1, 1),
+        },
+    ];
+    for change in refused {
+        let req = request(vec![(st.shared, 0, vec![change.clone()])]);
+        let err = st.server.sync(st.alice, &req, NOW);
+        assert!(
+            matches!(err, Err(SyncError::Invalid(ref e)) if e.id == change.id),
+            "{err:?}"
+        );
+        let err = st
+            .server
+            .apply_server_changes(st.shared, std::slice::from_ref(&change));
+        assert!(matches!(err, Err(StoreError::Invalid(_))), "{err:?}");
+        let mut device = iwilldo_store::DeviceStore::open_in_memory().unwrap();
+        device
+            .apply_local(st.shared, &inbox_writes(st.shared), at(NOW, 2))
+            .unwrap();
+        let err = device.apply_local(st.shared, std::slice::from_ref(&change), at(NOW + 1, 2));
+        assert!(matches!(err, Err(StoreError::Invalid(_))), "{err:?}");
+        // An import holding it is refused before anything is replaced.
+        let import = iwilldo_store::ImportData {
+            spaces: vec![(
+                iwilldo_domain::SpaceInfo {
+                    id: st.shared,
+                    name: "Shared".into(),
+                    members: Vec::new(),
+                },
+                [inbox_writes(st.shared), vec![change.clone()]].concat(),
+            )],
+            ..Default::default()
+        };
+        let err = st.server.import_dataset(&import);
+        assert!(matches!(err, Err(StoreError::Invalid(_))), "{err:?}");
+    }
+    assert_eq!(st.server.log_since(st.shared, 0).unwrap(), before);
+    // Still fine: the section within its own project, renamed.
+    let fine = vec![
+        Change {
+            id: inbox_section_id(st.shared),
+            field: Field::Section(SectionField::Project(inbox_project_id(st.shared))),
+            hlc: at(NOW + 2, 1),
+        },
+        Change {
+            id: inbox_section_id(st.shared),
+            field: Field::Section(SectionField::Title("Inbox, renamed".into())),
+            hlc: at(NOW + 2, 1),
+        },
+        Change {
+            id: inbox_project_id(st.shared),
+            field: Field::Project(ProjectField::Inbox(true)),
+            hlc: at(NOW + 2, 1),
+        },
+    ];
+    st.server
+        .sync(st.alice, &request(vec![(st.shared, 0, fine)]), NOW)
+        .unwrap();
+}
+
 #[test]
 fn replays_mint_no_seq_and_resend_nothing() {
     // changes.test.ts:1893 "does not rebroadcast a creation whose response

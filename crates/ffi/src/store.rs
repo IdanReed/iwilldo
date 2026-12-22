@@ -79,14 +79,22 @@ impl Store {
                         })
                     })
             }
-            StoreOperation::ChangesSince { local_seq } => db
-                .changes_since(*local_seq)
-                .map(|feed| StoreResult::Feed(feed.local_seq, feed.changes, feed.reload)),
+            StoreOperation::ChangesSince { local_seq } => {
+                db.changes_since(*local_seq).map(|feed| {
+                    StoreResult::Feed(feed.local_seq, feed.changes, feed.reload, feed.outbox_items)
+                })
+            }
             StoreOperation::SetPref { key, value } => {
                 db.set_pref(key, value).map(|()| StoreResult::Done)
             }
             // Reset, then a fresh load (the core installs it).
             StoreOperation::Reset => db.reset().and_then(|()| db.load()).map(loaded),
+            // Re-stamp from the server's time, then a fresh load (F2,
+            // review M1 #2).
+            StoreOperation::Restamp { server_now_ms } => db
+                .restamp(*server_now_ms)
+                .and_then(|_| db.load())
+                .map(loaded),
         };
         result.unwrap_or_else(|e| StoreResult::Error(e.to_string()))
     }
@@ -108,6 +116,7 @@ fn loaded(s: DeviceSnapshot) -> StoreResult {
         profiles: s.profiles,
         agents: s.agents,
         outbox_len: s.outbox_len,
+        outbox_items: s.outbox_items,
         local_seq: s.local_seq,
         prefs: s.prefs,
     }))

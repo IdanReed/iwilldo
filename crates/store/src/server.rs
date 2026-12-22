@@ -796,9 +796,11 @@ pub(crate) fn import_dataset(
     conn: &mut Connection,
     data: &ImportData,
 ) -> StoreResult<ImportReport> {
-    for (_, changes) in &data.spaces {
+    for (info, changes) in &data.spaces {
         for change in changes {
             change.validate_shape().map_err(StoreError::Invalid)?;
+            // The inbox rules hold for imported data too (F2).
+            registers::check_inbox(info.id, change).map_err(StoreError::Invalid)?;
         }
     }
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;

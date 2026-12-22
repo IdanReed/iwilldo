@@ -320,8 +320,10 @@ pub(crate) fn drop_target(
 /// there (focus follows moved rows).
 pub(crate) fn landing(space: &SpaceData, target: DropTarget) -> Option<ListKey> {
     Some(match target {
-        DropTarget::Task(id) => ListKey::Section(space.tasks.get(&id)?.home.section),
-        DropTarget::Template(id) => ListKey::Section(space.templates.get(&id)?.home.section),
+        DropTarget::Task(id) => ListKey::Section(space.home_section(&space.tasks.get(&id)?.home)),
+        DropTarget::Template(id) => {
+            ListKey::Section(space.home_section(&space.templates.get(&id)?.home))
+        }
         DropTarget::DayEntry(id) => ListKey::Day(space.tasks.get(&id)?.day.as_ref()?.date),
         DropTarget::StashEntry(_) | DropTarget::Stash => ListKey::Stash,
         DropTarget::Checklist(id) => ListKey::Checklist(space.checklist.get(&id)?.parent.id()),

@@ -42,6 +42,42 @@ fn new_project(space: &mut SpaceData, env: &mut Env, title: &str) -> (Id, Id) {
     (created.id, first)
 }
 
+/// `create_bare_project` (F2): the project as `create_project` writes it,
+/// without the default sections, minting no ids for them; sections added
+/// after it are the project's only ones.
+#[test]
+fn a_bare_project_has_no_default_sections() {
+    let mut env = Env::default();
+    let new = || NewProject {
+        title: "Trip".into(),
+        icon: "🧳".into(),
+        color: Some("blue".into()),
+        placement: TreePlacement::Under {
+            parent: None,
+            last: true,
+        },
+    };
+    let mut full = SpaceData::new(id("space"));
+    let with = create_project(&full, &mut env.ctx(), new()).unwrap();
+    full.apply(&with.writes);
+    assert_eq!(project_sections(&full, with.id).len(), 3);
+
+    let mut env = Env::default();
+    let mut space = SpaceData::new(id("space"));
+    let bare = iwilldo_domain::ops::create_bare_project(&space, &mut env.ctx(), new()).unwrap();
+    assert_eq!(bare.id, with.id, "the same id, minted first");
+    assert!(bare.writes.iter().all(|w| w.id == bare.id));
+    let project_writes: Vec<&Write> = with.writes.iter().filter(|w| w.id == with.id).collect();
+    assert_eq!(bare.writes.iter().collect::<Vec<_>>(), project_writes);
+    space.apply(&bare.writes);
+    assert_eq!(space.projects[&bare.id].title, "Trip");
+    assert!(project_sections(&space, bare.id).is_empty());
+    let packing =
+        create_section(&space, &mut env.ctx(), bare.id, "Packing", Position::Last).unwrap();
+    space.apply(&packing.writes);
+    assert_eq!(project_sections(&space, bare.id), [packing.id]);
+}
+
 fn new_task(space: &mut SpaceData, env: &mut Env, section: Id, title: &str) -> Id {
     let created = create_task(
         space,

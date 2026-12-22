@@ -133,7 +133,15 @@ async fn an_invalid_change_rejects_the_whole_request() {
             .sync_raw(&alice.token, &serde_json::to_value(&req).unwrap())
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{what}: {body}");
-        assert_eq!(body["code"], "invalid_change", "{what}");
+        // A stamp too far ahead is the device's clock: the answer says so,
+        // with the server's time to re-stamp from (review M1 #2).
+        if what == "HLC two days ahead" {
+            assert_eq!(body["code"], "clock_drift", "{what}: {body}");
+            let server_time = body["server_time"].as_i64().expect("the server's time");
+            assert_eq!(server_time, env.clock.now_ms());
+        } else {
+            assert_eq!(body["code"], "invalid_change", "{what}");
+        }
     }
     // Nothing was applied, not even the valid change before the bad one.
     assert_eq!(env.state().store().log_since(home.id, 0).unwrap(), before);

@@ -27,6 +27,7 @@ runtime.send(Event::Command { command });                           // from the 
 | session file | `$XDG_STATE_HOME/iwilldo/<profile>/session.json` (`~/.local/state`) | `PATH.session.json` |
 | `files_dir` (exports) | the replica's directory | the replica's directory |
 | `sync.lock` | the replica's directory | the replica's directory |
+| `session.lock` | the session file's directory | the replica's directory |
 
 The profile is `--profile`, else `IWILLDO_PROFILE`, else `default`; a name that could escape the directory is refused.
 
@@ -36,7 +37,7 @@ The profile is `--profile`, else `IWILLDO_PROFILE`, else `default`; a name that 
 |---|---|---|
 | `Render` | `Shell::render` | |
 | `Store` | `store::StoreHandler` on `iwilldo_store::DeviceStore` | One-to-one with `DeviceStore` (ADR 0002): `Load → Loaded`, `ApplyLocal → Applied`, `Outbox`, `SyncRequest → Request`, `Ack → Done`, `ApplyResponse → Responded` (exports go to `files_dir`), `ChangesSince → Feed`, `SetPref → Done`, `Reset → Loaded` (reset, then a fresh load). Any failure answers `Error(message)`. A replica that can't be opened answers every request with an error, so the core runs in memory and says so (`Runtime::replica_error` has the reason). |
-| `Http` | `http` (reqwest, rustls) | Every completed exchange answers `Ok`, whatever the status (the core reads 4xx/5xx); a transport failure answers `Err(Io/Url/Timeout)`. Requests time out after 30 s (10 s to connect): the core has no timeout of its own. A `POST …/api/v1/sync` takes `sync.lock` first (below). |
+| `Http` | `http` (reqwest, rustls) | Every completed exchange answers `Ok`, whatever the status (the core reads 4xx/5xx); a transport failure answers `Err(Io/Url/Timeout)`. Requests time out after 30 s (10 s to connect): the core has no timeout of its own. A sync round holds `sync.lock` from building its request to its ack (below); a token refresh goes through the shared session (Login). |
 | `Time` | `time` | `Now` = the `Clock`'s `(epoch_ms, utc_offset_ms)`: the system clock and the local zone's current offset (`TZ`, else `/etc/localtime`), or a `ManualClock` tests set. `After` fires on the timer thread, or is held (`Timers::Manual`) until `Runtime::fire_timers`. The core never cancels timers; stale ones are ignored by generation. |
 | `Auth` | `auth` + `session` | See Login. |
 | `Platform` | the shell, then `platform` / `sse` | `OpenUrl`: `xdg-open`. `CopyText`: `wl-copy` on Wayland, else `xclip` or `xsel` (they keep serving the selection after a short-lived process exits). `ListenEvents { url, bearer }`: the SSE client (replaces any open stream). `StopEvents`: closes it. `Haptic`: nothing. `CloseWindow`: only the shell can. |
@@ -46,7 +47,7 @@ The wrapped binaries (`nix/desktop.nix`) put `xdg-utils`, `wl-clipboard`, `xclip
 
 ### The event stream (`sse`)
 
-`GET <url>` with `Authorization: Bearer <token>` and `Accept: text/event-stream`; each `data:` line is an `EventHint {space, seq}` JSON, sent to the core as `AppEvent::ServerHint`. Comments (the server's keep-alives) and other fields are ignored. A dropped or silent (90 s) connection reconnects with backoff (1 s doubling to 60 s; reset once a connection delivers). A 401 or 403 ends the stream: the token is no longer good, and the core re-issues `ListenEvents` after every refresh and on foreground.
+`GET <url>` with `Authorization: Bearer <token>` and `Accept: text/event-stream`; each `data:` line is an `EventHint {space, seq}` JSON, sent to the core as `AppEvent::ServerHint`. Comments (the server's keep-alives) and other fields are ignored. A dropped or silent (90 s) connection reconnects with backoff (1 s doubling to 60 s; reset once a connection delivers). A 401 or 403 ends the stream and is reported to the core as `AppEvent::EventsRefused` (the server ends a stream when its token expires, and the reconnection still carries that token): the core refreshes the token and re-issues `ListenEvents`. It also refreshes ahead of expiry on a timer while it listens, so the stream rarely gets that far (review M2 #2).
 
 ## The shared replica
 
@@ -54,7 +55,7 @@ Every process of a profile opens the same `replica.db` (PLAN §1 "Desktop replic
 
 - **Noticing other processes' writes.** `notify` (inotify) watches the replica's directory. Any non-read event on `replica.db*` makes the store worker read the replica's `local_seq`; when it moved, the core gets `AppEvent::ReplicaChanged`, reads `Store::ChangesSince` from its own `local_seq` and merges the feed (or reloads when the feed says `reload`). Because a commit publishes the WAL index through shared memory, which inotify can't see, each event also schedules re-checks at +25, +150 and +600 ms. A 5 s poll covers a watcher that failed to start (`Runtime::watcher_degraded` says so).
 - **Our own writes come back too.** `local_seq` moves for every write by any process; the core advances its own `local_seq` only from feeds, so it re-reads its own changes once (a no-op merge) and can never skip another process's. (The M0 spike's "load racing our own write" guard is gone: the real core merges per register instead of replacing rows.)
-- **Single-flight sync.** A sync POST waits for `sync.lock` (`flock`, released by the kernel if a process dies; after 60 s it goes ahead without, as the protocol is safe without it, only wasteful). The lock travels back with the response and is released once the store has applied it (`ApplyResponse`), or at once if the core applies none (an error status, a stale round). Each round builds its request from the file (`Store::SyncRequest`), so the second process sends current cursors and only what is still in the outbox.
+- **Single-flight sync** (review M2 #8). A round takes `sync.lock` (`flock`, released by the kernel if a process dies; after 60 s it goes ahead without, as the protocol is safe without it, only wasteful) before its `Store::SyncRequest` runs, and holds it through the POST, applying the response and the `Ack`; a POST that fails releases it at once (the core applies nothing), and so does the core going idle (a round dropped as stale, a reload). The request is built from the file once the lock is held, so a second process's round sends the cursors and the outbox the first one's round left: no batch is pushed twice and nothing is pulled twice. While a round waits for the lock, the process's other store operations go on (only the request waits).
 - **Ids.** All processes share the replica's HLC node; each process gets a random `process_node` for the ids it mints (`PlatformInfo`).
 - Numbers (`crates/tui/tests/shared_replica.rs`, debug build): `iwilldo add` spawn → a running runtime's view: worst 17 ms over 20 runs; 5 rounds of 30 captures in A while 6 `iwilldo add` run: converged 9 ms after the last exit, 180 tasks, none lost; `iwilldo add` → drawn by the real TUI in a pty: worst 20 ms.
 
@@ -69,6 +70,15 @@ Every process of a profile opens the same `replica.db` (PLAN §1 "Desktop replic
 5. the code is exchanged with the verifier, the ID token's `nonce` checked, and the session built: `token_endpoint` from discovery, the tokens, `expires_at` = now + `expires_in`, `subject`/`username`/`email` from the ID token's `sub`, `preferred_username`, `email`.
 
 The session is stored before `SignIn` answers. `Load`, `Store` (a refreshed session; the core refreshes tokens itself with `Http`) and `SignOut` read, replace and forget it.
+
+**One session per profile, shared by its processes** (review M2 #1). Authentik rotates refresh tokens, so two processes refreshing their own copies would present a revoked token and sign each other out. The runtime therefore routes the core's refresh POST (a form with `grant_type=refresh_token`) through `AuthHandler::refresh`, under `session.lock` (`flock`, next to the session file; at most 60 s of waiting):
+
+1. it reads the stored session again (after waiting for the lock, if it did);
+2. if that holds another refresh token (another process rotated the one presented), it answers with that process's access token when it is still good for a minute, without asking the issuer; otherwise it refreshes with the stored refresh token;
+3. it stores the new session before releasing the lock, and its answer always names the refresh token in use, so the core keeps it;
+4. a refresh token the issuer refuses is forgotten only if the stored session still holds it (compare and delete, under the lock).
+
+`Auth::Store` also takes the lock and never replaces a newer session of the same user (a later `expires_at`, another refresh token) with an older one. The core, for its part, reads the stored session after a refusal and adopts another refresh token of the same user, and re-reads it on foreground after an expiry (another process may have signed in again). **Capture-only processes** (`iwilldo add`, `--quick-add`) never sync, listen, poll or refresh: they write the replica and exit, and the running app (or the next start) syncs the capture.
 
 **Where the session lives** (`session::SessionStorage`): `Auto` keeps it in the Secret Service through `secret-tool` (attributes `application=iwilldo profile=<profile>`) when a session bus is present and the keyring answers, and removes any file copy; otherwise in the 0600 file (directory 0700, written atomically). `File` and `Memory` (tests, testkit) are the other choices. No D-Bus stack is linked.
 
@@ -115,7 +125,7 @@ Both render the core's view model and nothing else; M3 (C1, C2) builds the full 
 - Helpers: `capture`, `toggle_done`, `rename`, `trash`, `schedule_today`, `command_on(title, CommandId)`, `invite`, `switch_space(id)`, `select(Source)`, `sync` (`SyncNow`, then wait), `restart` (a new process on the same replica and session), `second_process` (another process on the same replica), `snapshot` (the replica as another process loads it), `exports` (files of unsynced changes after a dataset change).
 - Server control: `snapshot_server` (an online backup), `restore_server(snapshot)` (stop, start on a copy: a new server id), `reset_dataset` (stop, `reset_dataset`, start).
 - `env.converge(devices)` syncs everyone until `assert_converged` holds: each device's replica file equals the server's per space, register for register; its outbox is empty; it knows the server's server and dataset ids; its core shows the current space's tasks as the server has them; and its pending count is zero (checked where one process holds the replica; see the gaps).
-- Scenarios (`crates/testkit/tests/scenarios.rs`): two users sharing a space by invite plus a second device (the M2 gate); offline edits on both devices then sync, with a restart while offline; a server restored from backup (the devices re-send what it lacks); a dataset reset (devices discard and re-pull without re-sending; the unsynced edit is exported); two processes on one replica syncing through `sync.lock` while a phone converges.
+- Scenarios (`crates/testkit/tests/scenarios.rs`, `sessions.rs`): two users sharing a space by invite plus a second device (the M2 gate); offline edits on both devices then sync, with a restart while offline; a server restored from backup (the devices re-send what it lacks); a dataset reset (devices discard and re-pull without re-sending; the unsynced edit is exported); two processes on one replica syncing through `sync.lock` while a phone converges.
 
 ## Verification
 

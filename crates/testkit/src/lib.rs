@@ -68,6 +68,16 @@ impl TestEnv {
     /// # Panics
     /// If either can't start.
     pub fn start() -> TestEnv {
+        TestEnv::start_with(|_| {})
+    }
+
+    /// [`TestEnv::start`] with the server's configuration adjusted first
+    /// (e.g. no JWT leeway, so short-lived tokens expire on the server as
+    /// soon as on the device).
+    ///
+    /// # Panics
+    /// If either can't start.
+    pub fn start_with(tweak: impl FnOnce(&mut Config)) -> TestEnv {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(4)
             .thread_name("testkit")
@@ -81,7 +91,7 @@ impl TestEnv {
         let issuer = oidc.url().to_owned();
         let audience = oidc.issuer.audience().to_owned();
         let data = dir.path().join("server-0").to_string_lossy().into_owned();
-        let config = Config::from_lookup(|k| match k {
+        let mut config = Config::from_lookup(|k| match k {
             "IWILLDO_OIDC_ISSUER" => Some(issuer.clone()),
             "IWILLDO_OIDC_AUDIENCE" => Some(audience.clone()),
             "IWILLDO_LISTEN" => Some("127.0.0.1:0".into()),
@@ -91,6 +101,7 @@ impl TestEnv {
             _ => None,
         })
         .expect("server config");
+        tweak(&mut config);
         let server = rt
             .block_on(start_server(config.clone()))
             .expect("server starts");
@@ -125,6 +136,13 @@ impl TestEnv {
     /// once. Its first sync creates the user's "Personal" space if they
     /// have none.
     pub fn device(&self, user: &str, name: &str) -> Device {
+        self.device_with_clock(user, name, 0)
+    }
+
+    /// [`TestEnv::device`] on a device whose clock is `offset_ms` off (the
+    /// system clock moved by it; the server and the issuer keep the real
+    /// time).
+    pub fn device_with_clock(&self, user: &str, name: &str, offset_ms: i64) -> Device {
         let dir = self
             .dir
             .path()
@@ -139,6 +157,11 @@ impl TestEnv {
             SessionStorage::memory(None),
             Arc::new(()),
             Some(self.oidc.url()),
+            &|o: &mut Options| {
+                if offset_ms != 0 {
+                    o.clock = iwilldo_runtime::Clock::Offset(offset_ms);
+                }
+            },
         );
         device.wait_until("signed in with a space", |vm| {
             vm.phase == Phase::Ready && vm.space.is_some() && vm.sync.state == SyncState::Idle
@@ -273,11 +296,9 @@ impl TestEnv {
                 }
             }
             let vm = d.view();
-            // The core counts the outbox from its own writes and acks, so
-            // with two processes on one replica each one's count misses the
-            // other's (a contract request in B4's report); the file's
-            // outbox, checked above, is the truth there.
-            if d.sole_process() && vm.sync.pending != 0 {
+            // The pending count is the store's, carried by the local feed
+            // (F2), so it is right with several processes on one replica.
+            if vm.sync.pending != 0 {
                 return Some(format!(
                     "{name}: the core counts {} pending",
                     vm.sync.pending
@@ -331,6 +352,8 @@ pub struct Device {
 }
 
 impl Device {
+    // Every argument is a different part of a device.
+    #[allow(clippy::too_many_arguments)]
     fn open(
         name: &str,
         user: &str,
@@ -339,6 +362,7 @@ impl Device {
         sessions: SessionStorage,
         processes: Arc<()>,
         sign_in_at: Option<&str>,
+        tweak: &dyn Fn(&mut Options),
     ) -> Device {
         let mut options = Options::new(Profile::at_replica(replica), PlatformKind::Tui);
         options.debug = true;
@@ -349,6 +373,7 @@ impl Device {
                 login_hint: user.to_owned(),
             },
         );
+        tweak(&mut options);
         let runtime = Runtime::start(options, |_| {}).expect("the runtime starts");
         runtime.start_core();
         runtime.send(Event::App(AppEvent::Foreground));
@@ -386,7 +411,27 @@ impl Device {
             self.sessions.clone(),
             Arc::clone(&self.processes),
             None,
+            &|_| {},
         )
+    }
+
+    /// A capture-only process on this device's replica and session, as
+    /// `iwilldo add` and the quick-add popup run: it captures `text` and
+    /// exits once the capture is in the replica (never waiting for the
+    /// network: it doesn't use it).
+    pub fn capture_process(&self, text: &str) {
+        let process = Device::open(
+            "capture",
+            &self.user,
+            &self.replica,
+            Arc::clone(&self.proxy),
+            self.sessions.clone(),
+            Arc::clone(&self.processes),
+            None,
+            &|o: &mut Options| o.capture_only = true,
+        );
+        process.capture(text);
+        process.runtime.flush_store();
     }
 
     /// App restart: a new process on the same replica and session.
@@ -402,7 +447,16 @@ impl Device {
         } = self;
         runtime.flush_store();
         drop(runtime);
-        Device::open(&name, &user, &replica, proxy, sessions, processes, None)
+        Device::open(
+            &name,
+            &user,
+            &replica,
+            proxy,
+            sessions,
+            processes,
+            None,
+            &|_| {},
+        )
     }
 
     pub fn view(&self) -> ViewModel {

@@ -5,7 +5,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use iwilldo_domain::{AgentProfile, MemberProfile, SpaceId, SpaceInfo};
-use iwilldo_sync::{API_VERSION, Applied, Change, Hlc, SpaceSyncRequest, SyncRequest};
+use iwilldo_sync::{API_VERSION, Applied, Change, Hlc, HlcClock, SpaceSyncRequest, SyncRequest};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -86,6 +86,81 @@ pub(crate) fn store_last_hlc(conn: &Connection, last: Hlc) -> StoreResult<()> {
     Ok(())
 }
 
+/// [`crate::DeviceStore::restamp`]'s body.
+pub(crate) fn restamp(conn: &Connection, node: u64, server_now_ms: i64) -> StoreResult<usize> {
+    let limit = server_now_ms.saturating_add(iwilldo_sync::MAX_CLOCK_DRIFT_MS);
+    let ahead = |h: Hlc| !h.is_generated() && h.wall_ms > limit;
+    let entries = outbox(conn, usize::MAX)?;
+    let mut stmt = conn.prepare(
+        "SELECT space, id, field, hlc_wall, hlc_counter, hlc_node FROM registers
+         WHERE hlc_wall > ?1",
+    )?;
+    let mut rows = stmt.query(params![limit])?;
+    let mut registers = Vec::new();
+    while let Some(r) = rows.next()? {
+        let hlc = crate::registers::hlc_from_row(r.get(3)?, r.get(4)?, r.get(5)?)?;
+        if ahead(hlc) {
+            let key: (String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
+            registers.push((key, hlc));
+        }
+    }
+    drop(rows);
+    drop(stmt);
+    // Every stamp to replace, oldest first; one fresh stamp each, so
+    // batches keep their order and a change and its register stay equal.
+    let mut old: Vec<Hlc> = entries
+        .iter()
+        .map(|e| e.change.hlc)
+        .filter(|h| ahead(*h))
+        .chain(registers.iter().map(|(_, h)| *h))
+        .collect();
+    old.sort();
+    old.dedup();
+    if old.is_empty() {
+        return Ok(0);
+    }
+    let kept: i64 = conn.query_row(
+        "SELECT COALESCE(MAX(hlc_wall), 0) FROM registers WHERE hlc_wall <= ?1",
+        params![limit],
+        |r| r.get(0),
+    )?;
+    let base = server_now_ms.max(kept);
+    let mut clock = HlcClock::restore(Hlc {
+        wall_ms: base,
+        counter: 0,
+        node,
+    });
+    let fresh: BTreeMap<Hlc, Hlc> = old.into_iter().map(|h| (h, clock.tick(base))).collect();
+    let mut count = 0;
+    for entry in entries.iter().filter(|e| ahead(e.change.hlc)) {
+        let mut change = entry.change.clone();
+        change.hlc = fresh[&change.hlc];
+        conn.execute(
+            "UPDATE outbox SET change = ?1 WHERE id = ?2",
+            params![serde_json::to_string(&change)?, entry.id],
+        )?;
+        count += 1;
+    }
+    let mut seq = meta(conn)?.local_seq;
+    for ((space, id, field), hlc) in registers {
+        let (wall, counter, node) = crate::registers::hlc_cols(fresh[&hlc]);
+        seq += 1;
+        conn.execute(
+            "UPDATE registers SET hlc_wall = ?1, hlc_counter = ?2, hlc_node = ?3, seq = ?4
+             WHERE space = ?5 AND id = ?6 AND field = ?7",
+            params![wall, counter, node, seq, space, id, field],
+        )?;
+        count += 1;
+    }
+    set_local_seq(conn, seq)?;
+    let last = clock.last();
+    conn.execute(
+        "UPDATE meta SET hlc_wall = ?1, hlc_counter = ?2 WHERE id = 1",
+        params![last.wall_ms, i64::from(last.counter)],
+    )?;
+    Ok(count)
+}
+
 pub(crate) fn set_local_seq(conn: &Connection, seq: i64) -> StoreResult<()> {
     conn.execute("UPDATE meta SET local_seq = ?1 WHERE id = 1", params![seq])?;
     Ok(())
@@ -162,6 +237,17 @@ pub(crate) fn outbox(conn: &Connection, limit: usize) -> StoreResult<Vec<OutboxE
 
 pub(crate) fn outbox_len(conn: &Connection) -> StoreResult<usize> {
     let n: i64 = conn.query_row("SELECT count(*) FROM outbox", [], |r| r.get(0))?;
+    Ok(n as usize)
+}
+
+/// How many entities the outbox holds changes for (what a user calls
+/// "changes waiting": one capture is one, not one per register).
+pub(crate) fn outbox_items(conn: &Connection) -> StoreResult<usize> {
+    let n: i64 = conn.query_row(
+        "SELECT count(*) FROM (SELECT DISTINCT space, json_extract(change, '$.id') FROM outbox)",
+        [],
+        |r| r.get(0),
+    )?;
     Ok(n as usize)
 }
 

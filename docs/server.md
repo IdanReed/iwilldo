@@ -79,6 +79,7 @@ The wire types are in `crates/sync/src/lib.rs` (sync) and `crates/sync/src/api.r
 |---|---|---|
 | 400 | `invalid_body` | Not JSON or not the expected shape; sync: missing `api_version` |
 | 400 | `unsupported_api_version` | Sync: `api_version` ≠ 1 (read before the shape, so a future version still gets this) |
+| 400 | `clock_drift` | Sync: a change is stamped more than a day ahead of the server's clock (nothing is applied). The body also carries `server_time` (Unix ms): the device re-stamps its unsynced changes from it and sends them again (`docs/sync.md`, review M1 #2) |
 | 400 | `invalid_change` | Sync: some change fails `Change::validate` (nothing is applied); a server-side write the bounds refuse |
 | 400 | `bad_request` | An empty or overlong name, a bad colour, a path id that isn't a UUID; a domain `Invalid` error |
 | 401 | `unauthorized` | No or malformed bearer, bad signature, wrong `iss`/`aud`/`azp`, expired, unknown key, an ID token, an unknown or revoked agent token, an agent token on a user-only route |
@@ -91,7 +92,7 @@ The wire types are in `crates/sync/src/lib.rs` (sync) and `crates/sync/src/api.r
 
 ### `POST /api/v1/sync`
 
-ADR 0002 §Sync protocol; the store does the work (`ServerStore::sync`, `docs/sync.md`). Order of checks: bearer (before the body is read) → body size → `api_version` → shape → every change's `Change::validate(now)` → one store transaction. The response covers every space the caller is a member of (from 0 when not asked for), marks requested spaces they aren't in as `forbidden` (nothing applied there), and carries `memberships`, `profiles` (everyone sharing a space with the caller, former members included) and `agents`. Every space the request pushed to gets an SSE hint with its new `seq`.
+ADR 0002 §Sync protocol; the store does the work (`ServerStore::sync`, `docs/sync.md`). Order of checks: bearer (before the body is read) → body size → `api_version` → shape → a stamp more than a day ahead (`clock_drift`, with `server_time`) → every change's `Change::validate(now)` → one store transaction. The response covers every space the caller is a member of (from 0 when not asked for), marks requested spaces they aren't in as `forbidden` (nothing applied there), and carries `memberships`, `profiles` (everyone sharing a space with the caller, former members included) and `agents`. Every space the request pushed to gets an SSE hint with its new `seq`.
 
 ### `GET /api/v1/events`
 
@@ -110,7 +111,7 @@ Server-Sent Events, one `data: {"space": "<uuid>", "seq": N}` per change to a sp
 
 `crates/server/src/lib.rs`. B3's handlers authenticate with `authenticate(state, headers, Accept::UserOrAgent)` and touch spaces only through:
 
-- `spaces_of(state, caller)`: the caller's space ids.
+- `spaces_of(state, caller)`: the caller's spaces (`SpaceInfo`: id, name, members), without reading their data.
 - `read_space(state, caller, space)` → `SpaceData`, with `name`, `members`, and the `profiles` and `agents` of the space's members and of everyone its rows name (assignees, default assignees, creators).
 - `write_space(state, caller, space, op)`: runs a domain operation on the current data and applies its writes. The `Ctx` has `now_ms`, `today` in `IWILLDO_TZ`, the caller as actor (`Creator { user, agent }`), and uuidv7 ids from the server clock and OS randomness. All the writes get **one HLC tick** on the server's node, newer than every register the space holds, so a server edit always wins over what it read. They must pass `Change::validate` (else 400 `invalid_change`, nothing applied); an operation's `DomainError` becomes 404/400/409 with its message; an operation that returns no writes writes nothing. Generated instances must not be returned as writes (they need `Hlc::generated` stamps): generation is the upkeep's.
 - `now(state)` → `(Unix ms, today in IWILLDO_TZ)`.
@@ -123,7 +124,7 @@ Both run on a blocking thread with the store locked, so a read-modify-write is a
 
 ## Jobs
 
-- **Trash purge**, every `IWILLDO_PURGE_INTERVAL_SECS` (15 min): `ops::purge_expired` (trashed more than 30 days ago, strictly) in every space the server has seen since it started, written with the server's node; devices receive the tombstones like any change. "Seen" means named in a sync response, read or written through the seam, created, or listed by an event stream: every device syncs at start, so a space in use is seen within minutes. This mirrors the fork, whose server purges every space database loaded in the process every 15 minutes (`docs/fork/trash-search-undo.md` §1.4); `ServerStore` has no "every space" query yet. The upkeep above purges a space before MCP/REST reads too.
+- **Trash purge**, every `IWILLDO_PURGE_INTERVAL_SECS` (15 min): `ops::purge_expired` (trashed more than 30 days ago, strictly) in every space the database holds (`ServerStore::space_ids`), written with the server's node; devices receive the tombstones like any change. The upkeep above purges a space before MCP/REST reads too.
 - **Recurring generation** needs no job: devices generate on their own, and the upkeep generates before MCP/REST access.
 - **Server identity**: `begin_serving` at start (a database not stopped cleanly, or a restored copy of a running one, gets a new server id; the log says so), `end_serving` on a clean stop (SIGTERM, SIGINT).
 
@@ -136,10 +137,10 @@ Both run on a blocking thread with the store locked, so a read-modify-write is a
 | `serve` (default) | Runs the server. |
 | `healthcheck [ADDR]` | Exits 0 iff `GET /api/health` answers 200 (`ADDR` defaults to `IWILLDO_LISTEN`; a wildcard probes loopback). The image's healthcheck. |
 | `import-wbd <db-dir> --archive <dir> [--tz ZONE]` | The migration (PLAN §3, `docs/migration.md`): reads the fork's storage dump, writes the legacy archive to `<dir>` (absent or empty; if that fails nothing is imported), then replaces **everything** with the import under a new dataset id, stamped with this server's node. Prints the import report. `--tz` defaults to `IWILLDO_TZ`. Run it with the server stopped. |
-| `reset-dataset` | Empties every space under a new dataset id (users, spaces, members and agents stay). Devices export their unsynced edits, discard their replicas and pull again without re-sending. |
+| `reset-dataset` | Empties every space under a new dataset id (users, spaces, members and agents stay) and writes each space's inbox again at once. Devices export their unsynced edits, discard their replicas and pull again without re-sending. |
 | `rotate-server-id` | A new server id: devices re-send their whole state. After restoring the database from a copy taken while the server was stopped. |
-| `agent create --user <user-id> <name>` | A new agent token for a user, printed once. The user id is in `GET /api/v1/me` (`profile.user`). |
-| `agent list --user <user-id>` | `id`, name, created (Unix ms), `live`/`revoked`. |
+| `agent create --user <username> <name>` | A new agent token for a user (their Authentik username, or their id from `GET /api/v1/me`), printed once. |
+| `agent list --user <username>` | `id`, name, created (Unix ms), `live`/`revoked`. |
 | `agent revoke <agent-id>` | Its tokens stop working at once. |
 
 In the container the arguments go to the entrypoint: `docker compose run --rm iwilldo agent list --user …` (stop the service first for `import-wbd`, `reset-dataset` and `rotate-server-id`). There is no shell.

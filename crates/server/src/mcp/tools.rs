@@ -10,8 +10,7 @@ use std::collections::BTreeMap;
 
 use iwilldo_domain::ops::{self, Ctx, Position, TaskPatch, TreePlacement};
 use iwilldo_domain::{
-    Assignee, ChecklistParent, Field, Id, IdSource, LocalDate, Nature, SpaceData, SpaceId,
-    TaskState, Write, query,
+    Assignee, ChecklistParent, Id, LocalDate, Nature, SpaceData, SpaceId, TaskState, Write, query,
 };
 use serde_json::Value;
 
@@ -73,25 +72,21 @@ pub async fn open_space<B: Backend>(
         .spaces_of(caller)
         .await
         .map_err(|f| failure_text(&f))?;
-    spaces.sort_by_key(|s| s.to_string());
+    spaces.sort_by_key(|s| s.id.to_string());
     match space_id {
         Some(raw) => raw
             .parse::<Id>()
             .ok()
-            .filter(|id| spaces.contains(id))
+            .filter(|id| spaces.iter().any(|s| s.id == *id))
             .ok_or_else(|| "Space not found".to_owned()),
         None => match spaces.as_slice() {
             [] => Err("This account has no spaces".to_owned()),
-            [only] => Ok(*only),
+            [only] => Ok(only.id),
             several => {
-                let mut named = Vec::new();
-                for id in several {
-                    let name = match backend.read_space(caller, *id).await {
-                        Ok(data) => data.name,
-                        Err(f) => return Err(failure_text(&f)),
-                    };
-                    named.push(format!("{name} ({id})"));
-                }
+                let named: Vec<String> = several
+                    .iter()
+                    .map(|s| format!("{} ({})", s.name, s.id))
+                    .collect();
                 Err(format!(
                     "Pass spaceId. This account has several spaces: {}",
                     named.join(", ")
@@ -263,37 +258,25 @@ fn create_one_project(
         ),
         (None, None) => None,
     };
-    let created = ops::create_project(
-        &work.space,
-        ctx,
-        ops::NewProject {
-            title: draft.title.clone(),
-            icon: draft.icon.clone().unwrap_or_default(),
-            color: None,
-            placement: TreePlacement::Under { parent, last },
-        },
-    )
+    let new = ops::NewProject {
+        title: draft.title.clone(),
+        icon: draft.icon.clone().unwrap_or_default(),
+        color: None,
+        placement: TreePlacement::Under { parent, last },
+    };
+    let sections = draft.sections.as_deref().unwrap_or_default();
+    // Given sections replace the defaults.
+    let created = if sections.is_empty() {
+        ops::create_project(&work.space, ctx, new)
+    } else {
+        ops::create_bare_project(&work.space, ctx, new)
+    }
     .map_err(|e| entry_error(&entry, e))?;
     let project = created.id;
-    let sections = draft.sections.as_deref().unwrap_or_default();
+    work.push(created.writes);
     if sections.is_empty() {
-        work.push(created.writes);
         return Ok(project);
     }
-    // Given sections replace the defaults: leave the default sections out
-    // of the creation altogether instead of creating and deleting them.
-    let defaults: Vec<Id> = {
-        let mut scratch = work.space.clone();
-        scratch.apply(&created.writes);
-        query::project_sections(&scratch, project)
-    };
-    work.push(
-        created
-            .writes
-            .into_iter()
-            .filter(|w| !(matches!(w.field, Field::Section(_)) && defaults.contains(&w.id)))
-            .collect(),
-    );
     let prefix = match &entry {
         Entry::Index(_) => String::new(),
         Entry::Path(p) => format!("{p}, "),
@@ -356,53 +339,16 @@ async fn write_batch<B: Backend, T: Send + 'static>(
     op: impl FnOnce(&SpaceData, &mut Ctx) -> Result<(T, Vec<Write>), String> + Send + 'static,
 ) -> Result<T, String> {
     backend
+        // The server's ids rise within the call (`space::ServerIds`), as
+        // the fork's do.
         .write_space(caller, space, move |data: &SpaceData, ctx: &mut Ctx| {
-            let mut ids = Monotonic {
-                inner: &mut *ctx.ids,
-                last: None,
-            };
-            let mut ctx = Ctx {
-                now_ms: ctx.now_ms,
-                today: ctx.today,
-                actor: ctx.actor,
-                ids: &mut ids,
-            };
-            Ok(match op(data, &mut ctx) {
+            Ok(match op(data, ctx) {
                 Ok((out, writes)) => (Ok(out), writes),
                 Err(text) => (Err(text), Vec::new()),
             })
         })
         .await
         .map_err(|f| failure_text(&f))?
-}
-
-/// New ids in creation order within a call: the server's uuidv7s share the
-/// call's millisecond and differ only by random bits, while the fork's are
-/// monotonic, and lists order equal dates (overdue) and equal keys by id.
-/// An id not above the previous one becomes the previous one plus one (the
-/// random bits; version and variant stay).
-pub struct Monotonic<'a> {
-    pub inner: &'a mut dyn IdSource,
-    pub last: Option<Id>,
-}
-
-impl IdSource for Monotonic<'_> {
-    fn next_id(&mut self) -> Id {
-        let mut id = self.inner.next_id();
-        if let Some(last) = self.last
-            && id <= last
-        {
-            let next = (last.0.as_u128() + 1).to_be_bytes();
-            let ms =
-                u64::from_be_bytes([0, 0, next[0], next[1], next[2], next[3], next[4], next[5]]);
-            let unique: [u8; 10] = next[6..].try_into().expect("10 bytes");
-            // The v7 builder rewrites the version and variant bits, which
-            // `last + 1` already has.
-            id = Id::v7(ms, unique);
-        }
-        self.last = Some(id);
-        id
-    }
 }
 
 /// The fork's `readBack`: the committed write, rendered from a fresh read;
@@ -586,9 +532,18 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
                             let date = local_date(raw).map_err(|e| entry_error(&entry, e))?;
                             let at = position(c.placement.as_ref())
                                 .map_err(|e| entry_error(&entry, e))?;
-                            let w = ops::schedule(&work.space, ctx, &[id], date, at)
-                                .map_err(|e| entry_error(&entry, e))?;
-                            work.push(w);
+                            // No placement and already on that day: it stays
+                            // where it is (the fork's MCP); an explicit one
+                            // moves it (the fork's REST).
+                            let on_day = work.space.tasks[&id]
+                                .day
+                                .as_ref()
+                                .is_some_and(|d| d.date == date);
+                            if c.placement.is_some() || !on_day {
+                                let w = ops::schedule(&work.space, ctx, &[id], date, at)
+                                    .map_err(|e| entry_error(&entry, e))?;
+                                work.push(w);
+                            }
                         }
                     }
                     match c.stash {
@@ -844,39 +799,5 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
             Ok(format!("Deleted {n} folders."))
         }
         _ => Err("Internal server error".to_owned()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Same-millisecond uuidv7s in falling order, as random bits can be.
-    struct Falling(u8);
-
-    impl IdSource for Falling {
-        fn next_id(&mut self) -> Id {
-            self.0 -= 1;
-            Id::v7(1_797_724_800_123, [self.0; 10])
-        }
-    }
-
-    #[test]
-    fn ids_of_one_call_rise_in_creation_order() {
-        let mut inner = Falling(200);
-        let mut ids = Monotonic {
-            inner: &mut inner,
-            last: None,
-        };
-        let made: Vec<Id> = (0..5).map(|_| ids.next_id()).collect();
-        assert!(made.windows(2).all(|w| w[0] < w[1]), "{made:?}");
-        for id in made {
-            assert_eq!(id.0.get_version_num(), 7);
-            assert_eq!(id.to_string()[..13], made_prefix());
-        }
-    }
-
-    fn made_prefix() -> String {
-        Id::v7(1_797_724_800_123, [0; 10]).to_string()[..13].to_owned()
     }
 }

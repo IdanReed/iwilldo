@@ -91,14 +91,14 @@ pub(crate) fn new_next_to(h: &mut dyn Host, screen: &Screen, below: bool) {
             if !commands::is_todo(space, id) {
                 return; // never on done rows
             }
-            let section = Some(task.home.section);
+            let section = Some(space.home_section(&task.home));
             match at {
                 TaskList::Section(_) => NewTaskAt {
                     section,
                     position: anchor(id),
                     day: None,
                     stash: None,
-                    list: rows::list_ref(ListKey::Section(task.home.section)),
+                    list: rows::list_ref(ListKey::Section(space.home_section(&task.home))),
                 },
                 TaskList::Day(_) | TaskList::Overdue => {
                     let Some(day) = task.day.as_ref() else {
@@ -123,7 +123,10 @@ pub(crate) fn new_next_to(h: &mut dyn Host, screen: &Screen, below: bool) {
             }
         }
         Some(Row::Template(id)) => {
-            let section = space.templates[&id].home.section;
+            let Some(template) = space.templates.get(&id) else {
+                return;
+            };
+            let section = space.home_section(&template.home);
             NewTaskAt {
                 section: Some(section),
                 position: anchor(id),
@@ -326,11 +329,14 @@ pub(crate) fn edit_title(h: &mut dyn Host, screen: &Screen) {
             Some(t) => (EditKind::Title, t.title.clone(), EditTarget::TaskTitle(id)),
             None => return,
         },
-        Some(Row::Template(id)) => (
-            EditKind::Title,
-            space.templates[&id].title.clone(),
-            EditTarget::TemplateTitle(id),
-        ),
+        Some(Row::Template(id)) => match space.templates.get(&id) {
+            Some(t) => (
+                EditKind::Title,
+                t.title.clone(),
+                EditTarget::TemplateTitle(id),
+            ),
+            None => return,
+        },
         Some(Row::Checklist { id, .. }) => match space.checklist.get(&id) {
             Some(c) => (
                 EditKind::ChecklistItem,
@@ -339,16 +345,22 @@ pub(crate) fn edit_title(h: &mut dyn Host, screen: &Screen) {
             ),
             None => return,
         },
-        Some(Row::Project(id)) => (
-            EditKind::TreeTitle,
-            space.projects[&id].title.clone(),
-            EditTarget::ProjectTitle(id),
-        ),
-        Some(Row::Folder(id)) => (
-            EditKind::TreeTitle,
-            space.folders[&id].title.clone(),
-            EditTarget::FolderTitle(id),
-        ),
+        Some(Row::Project(id)) => match space.projects.get(&id) {
+            Some(p) => (
+                EditKind::TreeTitle,
+                p.title.clone(),
+                EditTarget::ProjectTitle(id),
+            ),
+            None => return,
+        },
+        Some(Row::Folder(id)) => match space.folders.get(&id) {
+            Some(f) => (
+                EditKind::TreeTitle,
+                f.title.clone(),
+                EditTarget::FolderTitle(id),
+            ),
+            None => return,
+        },
         Some(Row::Placeholder(list)) => {
             new_in_list(h, screen, list, focus);
             return;
@@ -384,10 +396,10 @@ pub(crate) fn edit_description(h: &mut dyn Host, screen: &Screen) {
             Some(t) => (t.description.clone(), EditTarget::TaskDescription(id)),
             None => return,
         },
-        Some(Row::Template(id)) => (
-            space.templates[&id].description.clone(),
-            EditTarget::TemplateDescription(id),
-        ),
+        Some(Row::Template(id)) => match space.templates.get(&id) {
+            Some(t) => (t.description.clone(), EditTarget::TemplateDescription(id)),
+            None => return,
+        },
         _ => return,
     };
     show_detail(h, focus.row.clone());

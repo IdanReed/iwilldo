@@ -66,5 +66,6 @@ pub fn doc(command: CommandId) -> &'static str {
         OpenTrash => "Open the trash (restore or purge).",
         OpenSettings => "Open settings: account, spaces, members, tokens, theme.",
         Sync => "Sync with the server now.",
+        ToggleDoneFold => "Fold or unfold the focused section's done tasks.",
     }
 }

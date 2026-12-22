@@ -96,6 +96,7 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     }
     let screen = screen::build(h);
     match command {
+        ToggleDoneFold => toggle_done_fold(h),
         FocusDown => focus_step(h, &screen, Dir::Down),
         FocusUp => focus_step(h, &screen, Dir::Up),
         FocusLeft => focus_step(h, &screen, Dir::Left),
@@ -120,7 +121,11 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
         PickDate => {
             let rows = task_rows(&targets(h, &screen));
             if !rows.is_empty() {
-                h.ui_mut().dialog = Some(Dialog::Date { rows, sheet: false });
+                h.ui_mut().dialog = Some(Dialog::Date {
+                    rows,
+                    sheet: false,
+                    error: None,
+                });
             }
         }
         ScheduleToday => return schedule_today(h, &screen),
@@ -546,11 +551,11 @@ fn open(h: &mut dyn Host, screen: &Screen) -> Cmd {
             set_flag(h, keys::DETAIL_PANE, true);
         }
         Some(Row::Project(id)) => {
-            let source = screen::resolve_source(
-                h.space().expect("a tree row has a space"),
-                &Source::Project { id: id.to_string() },
-            );
-            select_source(h, source);
+            // A stale row (the space is gone) selects nothing.
+            if let Some(space) = h.space() {
+                let source = screen::resolve_source(space, &Source::Project { id: id.to_string() });
+                select_source(h, source);
+            }
         }
         Some(Row::Folder(id)) => toggle_expanded(h, id),
         Some(Row::TodayEntry) => select_source(h, Source::Today),
@@ -558,6 +563,26 @@ fn open(h: &mut dyn Host, screen: &Screen) -> Cmd {
         None => {}
     }
     Cmd::done()
+}
+
+/// `D`: folds or unfolds the done tasks of the focused row's section (its
+/// list's section, or a task's home section).
+fn toggle_done_fold(h: &mut dyn Host) {
+    let Some(focus) = h.ui().focus.clone() else {
+        return;
+    };
+    let section = match &focus.row.list {
+        ListRef::Section { id } => id.parse::<Id>().ok(),
+        _ => match rows::parse(&focus.row) {
+            Some(Row::Task { id, .. }) => h
+                .space()
+                .and_then(|s| s.tasks.get(&id).map(|t| s.home_section(&t.home))),
+            _ => None,
+        },
+    };
+    if let Some(section) = section {
+        toggle_expanded(h, section);
+    }
 }
 
 /// Selects a source, clearing a selection in the old one.
@@ -617,16 +642,19 @@ pub(crate) fn go_to_task(h: &mut dyn Host, id: Id) {
     let Some(task) = h.space().and_then(|s| s.tasks.get(&id)).cloned() else {
         return;
     };
-    let Some(project) = h
-        .space()
-        .and_then(|s| s.project_of_section(task.home.section))
-        .map(|p| p.id)
-    else {
+    // An orphan shows in the inbox (read repair, ADR 0002).
+    let Some((project, section)) = h.space().and_then(|s| {
+        let section = s.home_section(&task.home);
+        s.project_of_section(section).map(|p| (p.id, section))
+    }) else {
         return;
     };
     close_overlay(h);
+    let Some(space) = h.space() else {
+        return;
+    };
     let source = screen::resolve_source(
-        h.space().expect("checked"),
+        space,
         &Source::Project {
             id: project.to_string(),
         },
@@ -638,7 +666,7 @@ pub(crate) fn go_to_task(h: &mut dyn Host, id: Id) {
     if !prefs(h).sources_pane {
         set_flag(h, keys::SOURCES_PANE, true);
     }
-    let row = row_ref(ListKey::Section(task.home.section), Item::Task(id));
+    let row = row_ref(ListKey::Section(section), Item::Task(id));
     let ui = h.ui_mut();
     ui.selection.clear();
     set_focus(
@@ -928,10 +956,13 @@ fn convert_to_template(h: &mut dyn Host, screen: &Screen) {
                 error: None,
             }
         }
-        Some(Row::Template(id)) => Dialog::Rule {
-            target: RuleTarget::Template(id),
-            rule: dialogs::rule_spec(&space.templates[&id].rule),
-            error: None,
+        Some(Row::Template(id)) => match space.templates.get(&id) {
+            Some(template) => Dialog::Rule {
+                target: RuleTarget::Template(id),
+                rule: dialogs::rule_spec(&template.rule),
+                error: None,
+            },
+            None => return,
         },
         _ => return,
     };
@@ -1450,21 +1481,46 @@ fn paste(h: &mut dyn Host, screen: &Screen) -> Cmd {
     let Some(clip) = h.ui().clipboard.clone() else {
         return Cmd::done();
     };
-    let Some(focus) = h.ui().focus.clone() else {
-        return Cmd::done();
-    };
-    let at = DropAt::Row {
-        row: focus.row.clone(),
-        edge: crate::event::Edge::Bottom,
+    // After the focused row; with nothing focused (mobile), at the end of
+    // the list in view: today's in the plan, else the selected source's
+    // first list.
+    let (at, pane) = match h.ui().focus.clone() {
+        Some(focus) => (
+            DropAt::Row {
+                row: focus.row.clone(),
+                edge: crate::event::Edge::Bottom,
+            },
+            Some(focus.pane),
+        ),
+        None => {
+            let list = match screen.prefs.mobile_tab {
+                crate::event::MobileTab::Plan => Some(rows::list_ref(ListKey::Day(screen.today))),
+                crate::event::MobileTab::Sources => {
+                    screen.source_lists.first().map(|l| rows::list_ref(l.key))
+                }
+            };
+            let Some(list) = list else {
+                return Cmd::done();
+            };
+            (
+                DropAt::List {
+                    list,
+                    edge: crate::event::Edge::Bottom,
+                },
+                None,
+            )
+        }
     };
     match clip.mode {
         ClipMode::Cut => {
-            if clip.rows.contains(&focus.row) {
+            if let DropAt::Row { row, .. } = &at
+                && clip.rows.contains(row)
+            {
                 return Cmd::done();
             }
             h.ui_mut().clipboard = None;
             h.ui_mut().selection = clip.rows.clone();
-            drop_rows(h, screen, &clip.rows, &at, Some(focus.pane), None)
+            drop_rows(h, screen, &clip.rows, &at, pane, None)
         }
         ClipMode::Copy => {
             let Some(space) = h.space() else {
@@ -1506,8 +1562,8 @@ fn paste(h: &mut dyn Host, screen: &Screen) -> Cmd {
                 let rows: Vec<RowRef> = rows.into_iter().filter(|r| after.contains(r)).collect();
                 if let Some(last) = rows.last() {
                     let pane = after
-                        .find(last, Some(focus.pane))
-                        .map_or(focus.pane, |p| after.pane(p));
+                        .find(last, pane)
+                        .map_or(pane.unwrap_or(Pane::Plan), |p| after.pane(p));
                     set_focus(
                         h,
                         Some(Focus {

@@ -36,7 +36,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -58,7 +59,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "3",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -80,7 +82,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": false
       },
       {
         "row": {
@@ -102,7 +105,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "5",
         "overdue": "1",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -128,7 +132,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "3",
         "overdue": "1",
         "selected": true,
-        "focused": true
+        "focused": true,
+        "draggable": true
       },
       {
         "row": {
@@ -154,7 +159,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "2",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -180,7 +186,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       },
       {
         "row": {
@@ -206,7 +213,8 @@ source: crates/core/tests/ui_fixtures.rs
         "count": "1",
         "overdue": "",
         "selected": false,
-        "focused": false
+        "focused": false,
+        "draggable": true
       }
     ],
     "selected": {
@@ -1344,7 +1352,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": "Enter"
         },
         {
           "label": "Edit project…",
@@ -1352,7 +1363,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Rename",
@@ -1360,7 +1374,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": "edit_title",
+          "hint": "i"
         },
         {
           "label": "New project below",
@@ -1368,7 +1385,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": "o"
         },
         {
           "label": "New sub-project",
@@ -1376,7 +1396,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "New folder below",
@@ -1384,7 +1407,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "New section",
@@ -1392,7 +1418,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": null,
+          "hint": ""
         },
         {
           "label": "Move to…",
@@ -1400,7 +1429,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": "move_to_project",
+          "hint": "m"
         },
         {
           "label": "Move up",
@@ -1408,7 +1440,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": "move_up",
+          "hint": "Ctrl-k"
         },
         {
           "label": "Move down",
@@ -1416,7 +1451,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": "move_down",
+          "hint": "Ctrl-j"
         },
         {
           "label": "Delete project",
@@ -1424,7 +1462,10 @@ source: crates/core/tests/ui_fixtures.rs
           "icon": "",
           "color": null,
           "enabled": true,
-          "checked": false
+          "checked": false,
+          "id": "",
+          "command": "remove_from_list",
+          "hint": "d"
         }
       ],
       "highlighted": 0

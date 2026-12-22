@@ -79,7 +79,10 @@ pub struct DeviceSnapshot {
     pub memberships: Vec<SpaceInfo>,
     pub profiles: Vec<MemberProfile>,
     pub agents: Vec<AgentProfile>,
+    /// Outbox entries (registers).
     pub outbox_len: usize,
+    /// Entities the outbox holds changes for (the pending count users see).
+    pub outbox_items: usize,
     pub local_seq: u64,
     pub prefs: BTreeMap<String, String>,
 }
@@ -112,6 +115,9 @@ pub struct LocalFeed {
     pub changes: Vec<(SpaceId, Change)>,
     /// The replica was reset, replaced or had spaces dropped: reload fully.
     pub reload: bool,
+    /// Entities the outbox holds changes for now, written by any process
+    /// (F2: the pending count is right with several processes).
+    pub outbox_items: usize,
 }
 
 pub struct DeviceStore {
@@ -154,6 +160,7 @@ impl DeviceStore {
             profiles: owned.profiles,
             agents: owned.agents,
             outbox_len: device::outbox_len(&tx)?,
+            outbox_items: device::outbox_items(&tx)?,
             local_seq: m.local_seq as u64,
             prefs: device::prefs(&tx)?,
         };
@@ -291,6 +298,7 @@ impl DeviceStore {
             local_seq: m.local_seq as u64,
             changes: Vec::new(),
             reload: m.reload_seq > since,
+            outbox_items: device::outbox_items(&tx)?,
         };
         if !feed.reload {
             let mut stmt = tx.prepare_cached(
@@ -357,6 +365,30 @@ impl DeviceStore {
         let out = device::sync_request(&tx, limit)?;
         drop(tx);
         Ok(out)
+    }
+
+    /// Recovers from a clock that ran more than a day fast (review M1 #2):
+    /// the server refused this device's changes (`clock_drift`) and said its
+    /// time, `server_now_ms`. In one transaction, every stamp the server
+    /// would refuse (more than `MAX_CLOCK_DRIFT_MS` ahead of it) — in the
+    /// outbox and in the registers those changes wrote — is replaced by a
+    /// fresh one from a clock reset to the server's time (just after the
+    /// newest stamp that stays), in the original order; the stored clock
+    /// goes back to the last of them; other processes reload. Lowering
+    /// stamps nobody else has seen is safe: the server never accepted them.
+    /// Returns how many registers and outbox entries were re-stamped.
+    pub fn restamp(&mut self, server_now_ms: i64) -> StoreResult<usize> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let m = device::meta(&tx)?;
+        let count = device::restamp(&tx, m.node, server_now_ms)?;
+        let mut seq = m.local_seq;
+        if count > 0 {
+            device::mark_reload(&tx, &mut seq)?;
+        }
+        tx.commit()?;
+        Ok(count)
     }
 
     /// One device preference.

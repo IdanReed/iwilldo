@@ -120,12 +120,16 @@ async fn agents_are_recorded_as_creators() {
         }
     );
     assert_eq!(data.agents.len(), 1);
+    // The caller's spaces with their names and members (F2: `SpaceInfo`).
+    let spaces = iwilldo_server::spaces_of(env.state(), &caller)
+        .await
+        .unwrap();
     assert_eq!(
-        iwilldo_server::spaces_of(env.state(), &caller)
-            .await
-            .unwrap(),
+        spaces.iter().map(|s| s.id).collect::<Vec<_>>(),
         vec![home.id]
     );
+    assert_eq!(spaces[0].name, "Home");
+    assert_eq!(spaces[0].members, data.members);
 }
 
 #[tokio::test]
@@ -296,6 +300,65 @@ async fn reads_generate_due_instances_once_a_minute() {
     assert!(data.tasks[&instance(tomorrow)].trashed_at.is_some());
 }
 
+/// The upkeep before a write commits on its own; when the write itself then
+/// fails, listeners still hear about the upkeep's writes (review M2 #7).
+#[tokio::test]
+async fn upkeep_committed_by_a_failing_write_is_announced() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    let task = add_task(&env, &alice.caller(), home.id, "Water the plants").await;
+    let template =
+        iwilldo_server::write_space(env.state(), &alice.caller(), home.id, move |data, ctx| {
+            let created = ops::convert_to_template(data, ctx, task, "FREQ=DAILY")?;
+            Ok((created.id, created.writes))
+        })
+        .await
+        .unwrap();
+    let (_, today) = iwilldo_server::now(env.state());
+    env.clock.advance(Duration::from_secs(61));
+    let before = env.state().store().log_since(home.id, 0).unwrap().0;
+    let mut hints = env.state().subscribe();
+
+    // A domain error after the upkeep generated today's instance.
+    let missing = Id::v7(1, [1; 10]);
+    let err =
+        iwilldo_server::write_space(env.state(), &alice.caller(), home.id, move |data, ctx| {
+            Ok(((), ops::toggle_done(data, ctx, &[missing])?))
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(err.status, 404);
+    let after = env.state().store().log_since(home.id, 0).unwrap().0;
+    assert!(after > before, "the upkeep wrote");
+    assert!(
+        env.server_data(home.id)
+            .tasks
+            .contains_key(&ids::instance_id(home.id, template, today))
+    );
+    let hint = hints.try_recv().expect("a hint for the upkeep's writes");
+    assert_eq!((hint.space, hint.seq), (home.id, after));
+
+    // A write the bounds refuse (400) on the next day: the same.
+    env.clock.set(today.add_days(1).utc_midnight_ms() + 1000);
+    let err = iwilldo_server::write_space(env.state(), &alice.caller(), home.id, move |_, _| {
+        Ok((
+            (),
+            vec![iwilldo_domain::Write {
+                id: task,
+                field: Field::Task(TaskField::Title("x".repeat(2000))),
+            }],
+        ))
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(err.status, 400);
+    let generated = env.state().store().log_since(home.id, 0).unwrap().0;
+    assert!(generated > after, "tomorrow's instance was generated");
+    let hint = hints.try_recv().expect("a hint for the upkeep's writes");
+    assert_eq!((hint.space, hint.seq), (home.id, generated));
+}
+
 #[tokio::test]
 async fn generation_fills_the_projects_default_assignee() {
     let env = env().await;
@@ -385,6 +448,66 @@ async fn the_purge_job_tombstones_expired_trash() {
 
     phone.sync(&env).await;
     assert!(!phone.data(home.id).tasks.contains_key(&old));
+}
+
+/// The purge covers every space the server holds, also one nothing has
+/// touched since the server started (F2: it used to purge only the spaces
+/// seen since start, so an imported space idle after a restart kept its
+/// expired trash).
+#[tokio::test]
+async fn the_purge_job_covers_spaces_untouched_since_start() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    // A space written straight into the store, as an import (or a server
+    // that restarted) leaves it: nothing in this process has seen it.
+    let (space, old) = {
+        let mut store = env.state().store();
+        let space = store.create_space(alice.id, "Imported").unwrap().id;
+        let mut data = iwilldo_domain::SpaceData::new(space);
+        let mut writes = ops::ensure_inbox(&data, env.clock.now_ms());
+        data.apply(&writes);
+        let old = Id::v7(1, [7; 10]);
+        let mut ids = std::iter::once(old);
+        struct Once<'a>(&'a mut std::iter::Once<Id>);
+        impl iwilldo_domain::IdSource for Once<'_> {
+            fn next_id(&mut self) -> Id {
+                self.0.next().expect("one id")
+            }
+        }
+        let mut source = Once(&mut ids);
+        let mut ctx = ops::Ctx {
+            now_ms: env.clock.now_ms(),
+            today: iwilldo_server::now(env.state()).1,
+            actor: Creator::default(),
+            ids: &mut source,
+        };
+        let created = ops::create_task(
+            &data,
+            &mut ctx,
+            NewTask {
+                title: "Old".into(),
+                ..NewTask::default()
+            },
+        )
+        .unwrap();
+        data.apply(&created.writes);
+        writes.extend(created.writes);
+        writes.extend(ops::trash(&data, &mut ctx, &[old]).unwrap());
+        let hlc = Hlc {
+            wall_ms: env.clock.now_ms(),
+            counter: 0,
+            node: 5,
+        };
+        let changes: Vec<iwilldo_sync::Change> = writes
+            .into_iter()
+            .map(|w| iwilldo_sync::Change::stamp(w, hlc))
+            .collect();
+        store.apply_server_changes(space, &changes).unwrap();
+        (space, old)
+    };
+    env.clock.advance(31 * DAY);
+    assert_eq!(iwilldo_server::jobs::purge_trash(env.state()).await, 1);
+    assert!(env.server_data(space).tombstones.contains(&old));
 }
 
 /// The job runs on its own every `IWILLDO_PURGE_INTERVAL_SECS`.

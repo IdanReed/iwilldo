@@ -217,6 +217,15 @@ pub(crate) fn update(event: SettingsEvent, model: &mut Model) -> Cmd {
             model.data.settings.new_token = None;
             Command::done()
         }
+        SettingsEvent::CopyToken => match &model.data.settings.new_token {
+            Some(token) => {
+                model.data.toasts.show("Token copied".to_owned(), false);
+                super::cmd::platform(crate::effects::PlatformOperation::CopyText {
+                    text: token.clone(),
+                })
+            }
+            None => Command::done(),
+        },
         SettingsEvent::SetTheme { theme } => {
             let value = match theme {
                 ThemeChoice::System => "system",
@@ -270,11 +279,12 @@ pub(crate) fn confirm_dialog(model: &Model) -> Option<DialogVm> {
     let confirm = model.data.settings.confirm.as_ref()?;
     Some(match confirm {
         Confirm::SignOut => {
-            let pending = model.data.replica.outbox_len;
+            let pending = model.data.replica.outbox_items;
             let mut message = "This device forgets its copy of your spaces.".to_owned();
             if pending > 0 {
+                let verb = if pending == 1 { "hasn't" } else { "haven't" };
                 message.push_str(&format!(
-                    " {} haven't synced yet and will be lost.",
+                    " {} {verb} synced yet and will be lost.",
                     format::changes(pending)
                 ));
             }

@@ -87,7 +87,7 @@ public enum DialogModel: Hashable {
     public init?(_ vm: DialogVm?, dark: Bool) {
         switch vm {
         case nil, .capture?: return nil
-        case .date(let title, let selected, let today, let quick)?:
+        case .date(let title, let selected, let today, let quick, _)?:
             self = .date(DateDialog(title: title, selected: selected, today: today, quick: quick))
         case .choose(let title, let filter, let choices, let highlighted)?:
             self = .choose(

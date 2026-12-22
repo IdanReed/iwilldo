@@ -110,6 +110,8 @@ pub(crate) enum Dialog {
     Date {
         rows: Vec<RowRef>,
         sheet: bool,
+        /// The last typed date the core couldn't read.
+        error: Option<String>,
     },
     /// The project picker (move tasks and templates).
     Projects {

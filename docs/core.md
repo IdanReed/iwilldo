@@ -18,7 +18,7 @@ Contents: [Lifecycle](#lifecycle) · [Effects](#effects) · [Auth](#auth) · [Sy
 | Effect | Who | Contract |
 |---|---|---|
 | `Render` | shell | Re-read `view()`. Sent after every event. |
-| `Store` | Rust (`iwilldo-ffi` worker / `iwilldo-runtime`) | Mirrors `iwilldo_store::DeviceStore` one to one: `Load → Loaded(Snapshot)`, `ApplyLocal → Applied(local_seq)`, `SyncRequest { limit } → Request(request, last outbox id)` (`DeviceStore::sync_request`), `Outbox → Outbox(entries)`, `Ack → Done`, `ApplyResponse → Responded(outcome)` (the handler supplies the export directory, normally `PlatformInfo.files_dir`), `ChangesSince → Feed(local_seq, changes, reload)`, `SetPref → Done`, `Reset → Loaded(snapshot)` (reset, then a fresh load; `Done` also works: the core then loads). Any failure: `Error(message)`. Operations must run in the order issued (a FIFO worker). |
+| `Store` | Rust (`iwilldo-ffi` worker / `iwilldo-runtime`) | Mirrors `iwilldo_store::DeviceStore` one to one: `Load → Loaded(Snapshot)`, `ApplyLocal → Applied(local_seq)`, `SyncRequest { limit } → Request(request, last outbox id)` (`DeviceStore::sync_request`), `Outbox → Outbox(entries)`, `Ack → Done`, `ApplyResponse → Responded(outcome)` (the handler supplies the export directory, normally `PlatformInfo.files_dir`), `ChangesSince → Feed(local_seq, changes, reload)`, `SetPref → Done`, `Reset → Loaded(snapshot)` (reset, then a fresh load; `Done` also works: the core then loads), `Restamp { server_now_ms } → Loaded(snapshot)` (`DeviceStore::restamp`, then a fresh load). Any failure: `Error(message)`. Operations must run in the order issued (a FIFO worker). |
 | `Time` | shell | `Now → Now { epoch_ms, utc_offset_ms }` with the zone's current offset (the core derives "today" from it). `After { millis } → Elapsed` after that long. Timers are never cancelled: the core ignores stale ones by generation, so a shell may also drop timers when suspended, as long as `Foreground` follows. |
 | `Http` | shell | `crux_http`'s protocol. Answer every request with `HttpResult::Ok(response)` whatever the status (the core reads 4xx/5xx itself) or `HttpResult::Err(Io/Timeout/Url)` when the exchange didn't complete. A request that hangs blocks its sync round, so use a timeout (30 s is fine). |
 | `Auth` | shell | See [Auth](#auth). |
@@ -36,7 +36,7 @@ OIDC Authorization Code + PKCE against Authentik (PLAN §4), run by the shell.
 - `Auth::Store { session } → Done`: persist a refreshed session (the core refreshes tokens itself with `Http`).
 - `Auth::SignOut → Done`: forget the stored session.
 
-The core refreshes the access token when it expires within 60 s and after a 401 (once, then retries the request once). One refresh runs at a time and every request needing it waits for it (Authentik rotates refresh tokens). A refresh refused with 400/401 ends the session: the shell gets `Auth::SignOut`, the replica and its unsynced changes stay, and the sync status says "Session expired · sign in again". **Sign-out** (Settings → Sign out → confirm) is different: `Auth::SignOut` then `Store::Reset` (the replica and the outbox are wiped; preferences stay).
+The core refreshes the access token when it expires within 60 s, ahead of expiry while it listens to the event stream, and after a 401 (once, then retries the request once). One refresh runs at a time and every request needing it waits for it (Authentik rotates refresh tokens). When the token endpoint refuses the refresh token, the core first reads the stored session (`Auth::Load`): another refresh token of the same user there (another desktop process rotated it, or signed in again) is adopted and used. Capture-only processes never refresh, sync or listen. Only the identity provider can end a session: a refresh refused with 400/401 does, and then the shell gets `Auth::SignOut` (only when the stored session still holds the refused token: another process's newer session is never forgotten), the replica and its unsynced changes stay, and the sync status says "Session expired · sign in again". A 401 from IWillDo's server for a token the identity provider has just refreshed is the server refusing a good session (a wrong audience or issuer in its configuration, its clock far off): the session and its refresh token are kept, the sync status says "Server refused the session · retrying" (state `Error`), the round is retried with the usual backoff, and a management call shows "The server refused the session; try again later". Once the server is fixed, every device syncs again without signing in. (This corrects ADR 0003's "401 → refresh once → retry once → signed-out state"; it is not a fork behaviour.) **Sign-out** (Settings → Sign out → confirm) is different: `Auth::SignOut` then `Store::Reset` (the replica and the outbox are wiped; preferences stay).
 
 Release builds send tokens and data only over https; debug builds also allow http (dev-oidc, a local server) and accept `SettingsEvent::SetServer { url, issuer }`.
 
@@ -49,19 +49,22 @@ A round: a fresh `Time::Now` → a valid token → `Store::SyncRequest { limit: 
 | Answer | What happens | `SyncVm` |
 |---|---|---|
 | 2xx | merged, acked | `Idle`, "Synced just now" |
-| 401 | refresh, retry once; then signed out | `SignedOut`, "Session expired · sign in again" |
+| 401 | refresh, retry once; a second 401 keeps the session and retries with backoff | `Error`, "Server refused the session · retrying" |
+| refresh refused (400/401 from the token endpoint) | signed out, the replica and outbox kept | `SignedOut`, "Session expired · sign in again" |
 | 400 | that batch isn't retried until the next trigger | `Error`, "The server rejected a change" |
+| 400 `clock_drift` (stamps more than a day ahead of the server's clock) | `Store::Restamp { server_now_ms }` re-stamps what the fast clock wrote (answers `Loaded`, installed without clearing undo), the HLC follows the server's time from then on, a toast says "This device's clock is N hours ahead", and the round retries once | `Idle` after the retry |
+| any answer whose `Date` is an hour or more from this device's clock | a toast: "This device's clock is N hours behind" (or ahead), once per whole-hour skew; a slow clock needs nothing else (the HLC moves past what it observes, and local batches are checked against the newest stamp observed, not the device's clock) | — |
 | 5xx, other | retry after 30 s · 2ⁿ (max 15 min) | `Error`, "Sync failed: HTTP 503" |
 | transport error | retry with the same backoff | `Offline`, "Offline · 3 changes waiting" |
 | new server id (a restore) | the store re-queued everything; another round sends it | — |
 | new dataset id (`import-wbd`, `reset-dataset`) | the store exported the unsynced outbox to a file and replaced the replica; the core reloads it, toasts the file's path and keeps it in the status label | `Idle`, "… saved to /path" |
 | a space marked `forbidden` | dropped from the store and memory, with a toast | — |
 
-`SyncVm.pending` is the outbox length. After the first successful round, a user with no spaces gets one named "Personal" (`POST /api/v1/spaces`).
+`SyncVm.pending` counts the items waiting (entities with changes in the outbox, so one capture is one), as the store counts them: every `Store::Loaded` snapshot (`outbox_items`) and every local feed (`Feed`'s fourth value) carries the count, and the core reads the feed after each of its saves and acks, so processes sharing a replica agree. After the first successful round, a user with no spaces gets one named "Personal" (`POST /api/v1/spaces`).
 
 **Desktop shared replica.** Every process of a profile opens the same `DeviceStore`. When another process writes it, send `AppEvent::ReplicaChanged`: the core asks `Store::ChangesSince { local_seq }` and merges the feed, or reloads when the feed says `reload` (a reset, a new dataset, dropped spaces, new server-owned data) or names a space the process doesn't hold. The core advances its `local_seq` only from feeds, so a write by another process can't be skipped; re-reading its own writes is harmless.
 
-Live updates: the core sends `Platform::ListenEvents` after sign-in, after every token refresh and on foreground (not in capture-only processes); mobile shells listen only in the foreground.
+Live updates: the core sends `Platform::ListenEvents` after sign-in, after every token refresh and on foreground (not in capture-only processes); mobile shells listen only in the foreground. While it listens, the core refreshes the access token on a timer a minute before it expires (half its life for shorter tokens) and listens again with the fresh one; an expired token is refreshed before listening. A shell whose stream is refused (401/403: the server ends a stream when its token expires) sends `AppEvent::EventsRefused`; the core then refreshes and listens again if the token has expired (a stream refused with a good token waits for the timer, so a misconfigured server can't make it loop).
 
 ## Settings
 
@@ -70,7 +73,7 @@ Every `SettingsEvent` is handled by the core; results and errors show in `Settin
 - `SignIn`, `SignOut` (asks for confirmation; see below), `SetServer` (debug builds), `SetTheme`, `SyncNow`.
 - Spaces: `SwitchSpace`, `CreateSpace` (switches to it once synced), `RenameSpace`, `DeleteSpace` (owner; confirmation), `Invite` / `CancelInvite` (owner; by Authentik username), `RemoveMember` (owner; confirmation; never the owner).
 - `SetProfile { name, color }` (a colour preset — `red orange yellow green teal blue purple pink` — or `#rrggbb`; empty for none).
-- Agent tokens: `CreateToken { name }` shows the token once in `SettingsVm.new_token` until `DismissToken`; `RevokeToken { agent }`. The token list and the space's invites load when `ui` calls `data::refresh_settings` (when Settings opens).
+- Agent tokens: `CreateToken { name }` shows the token once in `SettingsVm.new_token` until `DismissToken`; `CopyToken` puts it on the clipboard (`Platform::CopyText`); `RevokeToken { agent }`. The token list and the space's invites load when `ui` calls `data::refresh_settings` (when Settings opens).
 
 Each management action is one `Http` call to the API in `crates/sync/src/api.rs` with the user's bearer. Errors land in `SettingsVm.error`: the server's `{"code","message"}` message, "You're offline", or a local validation message ("The name can't be empty", "Only the space's owner can do that").
 
@@ -82,7 +85,7 @@ Confirmations (sign-out, deleting a space, removing a member) appear as `DialogV
 
 ## Undo
 
-Per device, never synced, 100 steps each way (the fork's limit). Every committed batch is one step; undo and redo are ordinary edits with fresh stamps, so they sync. Title and description edits are undoable (deviation `undo-1`). Creations are undone by deleting, deletions by re-creating the entity — under a new id, since deletions are final — with every reference to it rewritten (`data::current_id` follows the new id). A step changed on another device since is refused with "Couldn't undo: it was changed on another device", and the next press goes to the step before. The recurring instances a template edit generates belong to the edit's step. Every destructive action and move shows a toast with an Undo button (`ToastVm.undo`), for 5 seconds; the button goes away as soon as another step is recorded. Shells send `CommandId::Undo`/`Redo`.
+Per device, never synced, 100 steps each way (the fork's limit). Every committed batch is one step; undo and redo are ordinary edits with fresh stamps, so they sync. Title and description edits are undoable (deviation `undo-1`). Creations are undone by deleting, deletions by re-creating the entity — under a new id, since deletions are final — with every reference to it rewritten (`data::current_id` follows the new id). A step changed on another device since is refused with "Couldn't undo: it was changed on another device", and the next press goes to the step before. Removing a project, a section or a folder — undoing its creation, or redoing its deletion — follows the delete rules on the data as it is now, since others may have put things in it: their tasks go to the trash, nested nodes lift into its place, and a container holding a recurring template refuses ("Couldn't undo: project “Trip” has recurring templates; …"); a step refused that way stays where it is and runs once the template is gone. The recurring instances a template edit generates belong to the edit's step. Every destructive action and move shows a toast with an Undo button (`ToastVm.undo`), for 5 seconds; the button goes away as soon as another step is recorded. Shells send `CommandId::Undo`/`Redo`.
 
 ## The data/ui seam
 
@@ -139,7 +142,9 @@ Focus follows the fork's rules. After `Space` on a single row, the focus moves t
 
 Undo and redo go through `data` (one step per batch). When a step brings an entity back under a new id (undoing a deletion, redoing a creation), the rows `ui` holds — the focus, the selection, the detail, the clipboard — follow it (`data::current_id`).
 
-The **clipboard** holds rows. `Copy` and `Cut` send `Platform::CopyText` with the titles, one per line. `Paste` drops onto the focused row (edge `Bottom`): a cut moves its rows, and a copy duplicates them (`drop::paste_copies`). A cut is used up by one paste. Pasted rows become the selection, and the last one is focused.
+The **clipboard** holds rows. `Copy` and `Cut` send `Platform::CopyText` with the titles, one per line. `Paste` drops after the focused row (edge `Bottom`); with nothing focused (mobile), it appends to the list in view: today's day on the Plan tab, else the selected source's first list. A cut moves its rows, and a copy duplicates them (`drop::paste_copies`). A cut is used up by one paste. Pasted rows become the selection, and the last one is focused. While the clipboard holds rows, `SelectionVm.actions` ends with a Paste entry (mobile select mode's toolbar).
+
+`PointerEvent::Run { row, command }` runs a command on one row without moving the focus or touching the selection (mobile context menus, the detail's buttons); editors and dialogs it opens keep that row. `ToggleDoneFold` (`D`) folds or unfolds the done tasks of the focused row's section, as `PointerEvent::ToggleExpanded` with the section's id does.
 
 Undoable labels (the toast text with Undo): moves, schedules, stashes, removals, trash, purge, conversions, paste, roll-overdue and tree moves have one. Text edits, done, nature and assignee changes have none (they are still undoable). A command that would change nothing, such as scheduling a task to the day it is already on, makes no batch and no toast.
 
@@ -234,12 +239,13 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 
 `ViewModel.dialog`:
 
-- `Date`, from `s`. Answer with `DialogEvent::Date`; `None` clears the date. `quick` holds Today, Tomorrow, the rest of this week by name, and Next Monday.
+- `Date`, from `s`. Answer with `DialogEvent::Date`; `None` clears the date. `quick` holds Today, Tomorrow, the rest of this week by name, and Next Monday. A typed date that doesn't read (`YYYY-MM-DD`) keeps the picker open with `error` ("Not a date: …").
 - `Choose` is every list dialog. Answer with `Choose { index }` (disabled entries are ignored); `Filter { text }` is sent on every keystroke where `filter` is `Some`.
   - The project picker: the inbox, then the tree's projects depth-first, minus the project every row already lives in. It filters case-insensitively on "path / title". `ChoiceVm.detail` holds the path.
   - "Move to…" for tree nodes: the top level, then every folder and project except the node and its descendants.
   - The action menu: the fork's list, with enabled flags and key hints in `detail`, plus per-kind extras. Templates get Edit repeat… and Convert to task. Sections in a project get New section below, Rename, Move up/down and Delete. Tree rows get Edit project…, New project / sub-project / folder and Move to…. The trash gets Restore and Delete forever.
-  - Assignees: Anyone, then the members. The rows' common assignee is `checked`, and unset shows as Anyone.
+  - Assignees: Anyone, then the members. The rows' common assignee is `checked`, and unset shows as Anyone. A member's entry carries their user id in `ChoiceVm.id` (so do the project form's `members`).
+  - `ChoiceVm.command` names the command an action-menu entry runs, and `ChoiceVm.hint` its default key, so a shell with its own keymap shows its own hints and a phone can leave them out. For one round the hint is still in `detail` too, so no shell's rendering changes; once the shells read `hint`, `detail` stops carrying it.
   - The schedule sheet.
 - While a list dialog is open, `FocusDown`/`FocusUp` move `highlighted` (clamped), `Open` picks and `Escape` closes. In the action menu, any other command closes the menu and runs on its rows (the fork forwards keys).
 - `Rule`: the repeat-rule editor. Answer with `DialogEvent::Rule { rule }`. The core builds the RRULE, checks it (the editor's own checks, then `recurrence::validate_rule`) and either keeps the dialog open with `error` (also shown in `text`), or converts the task or updates the template. `text` shows the rule in words.
