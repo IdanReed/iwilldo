@@ -92,7 +92,7 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
 
 /// What the plan wants: seven readable day columns, their rules and its
 /// border.
-const PLAN_WANTS: u16 = 7 * 12 + 6 + 2;
+const PLAN_WANTS: u16 = 7 * MIN_DAY_WIDTH + 6 + 2;
 /// The side panes don't shrink below these.
 const SOURCES_MIN: u16 = 24;
 const DETAIL_MIN: u16 = 32;
@@ -177,8 +177,11 @@ fn draw_sources(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     );
 }
 
-/// The smallest day column the grid draws; narrower plans list the days.
-const MIN_DAY_WIDTH: u16 = 9;
+/// The smallest day column the grid draws: nine columns of title after the
+/// marker and done mark, so a title wraps a word or two per line (two
+/// lines for most). Narrower plans list the days instead (`docs/tui.md`,
+/// "The screen").
+pub const MIN_DAY_WIDTH: u16 = 12;
 
 fn draw_plan(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     let plan = &app.vm.plan;

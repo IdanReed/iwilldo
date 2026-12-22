@@ -5,8 +5,8 @@ expression: terminal.backend()
 "┌ Personal ────────────────────────────┐┌ 21 Dec 2026 – 3 Jan 2027 ────────────────────────────────────────────────────────────────────────────────────────────┐"
 "│  Today                           2 !1││Mon 21          │Tue 22          │Wed 23          │Thu 24          │Fri 25          │Sat 26          │Sun 27          │"
 "│  Inbox                              3││ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│"
-"│  Stash                              2││ ↻ Take out the…│                │                │ ↻ Take out the…│                │                │                │"
-"│▾ Areas                           5 !1││                │                │                │                │                │                │                │"
+"│  Stash                              2││ ↻ Take out the │                │                │ ↻ Take out the │                │                │                │"
+"│▾ Areas                           5 !1││   trash        │                │                │   trash        │                │                │                │"
 "│    🏠 Home                       3 !1││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
 "│    💼 Work                          2││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
 "│▾ ● Side project                      ││                │                │                │                │                │                │                │"
@@ -26,8 +26,8 @@ expression: terminal.backend()
 "│                                      ││────────────────┼────────────────┼────────────────┼────────────────┼────────────────┼────────────────┼────────────────│"
 "│                                      ││Mon 28          │Tue 29          │Wed 30          │Thu 31          │Fri 1           │Sat 2           │Sun 3           │"
 "│                                      ││ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│"
-"│                                      ││ ↻ Take out the…│                │                │ ↻ Take out the…│                │                │                │"
-"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││ ↻ Take out the │                │                │ ↻ Take out the │                │                │                │"
+"│                                      ││   trash        │                │                │   trash        │                │                │                │"
 "│                                      ││                │                │                │                │                │                │                │"
 "│                                      ││                │                │                │                │                │                │                │"
 "│                                      ││                │                │                │                │                │                │                │"

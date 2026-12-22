@@ -108,8 +108,112 @@ fn extras(p: &Palette, row: &RowVm, fit: Fit) -> Vec<Vec<Span<'static>>> {
     out
 }
 
-/// One row, `width` columns wide. `editing` marks the row the open editor
-/// belongs to.
+/// The most lines a title wraps to in a day column; the last one is cut.
+pub const WRAP_LINES: usize = 3;
+
+/// Removes trailing spaces from the end of `spans` (a wrapped line keeps
+/// the space after its last word).
+fn trim_end(spans: &mut Vec<Span<'static>>) {
+    while let Some(last) = spans.last_mut() {
+        let trimmed = last.content.trim_end();
+        if trimmed.is_empty() {
+            spans.pop();
+            continue;
+        }
+        if trimmed.len() != last.content.len() {
+            last.content = trimmed.to_owned().into();
+        }
+        break;
+    }
+}
+
+/// One row as lines, `width` columns wide. Wide lists cut the title to one
+/// line; day columns (`Fit::Compact`) wrap it, up to [`WRAP_LINES`] lines
+/// under the title's first column, so a narrow column still shows whole
+/// titles, with the chips that fit after its last line. `editing` marks
+/// the row the open editor renames.
+pub fn row_lines(
+    p: &Palette,
+    row: &RowVm,
+    width: usize,
+    fit: Fit,
+    editing: bool,
+) -> Vec<Line<'static>> {
+    if fit == Fit::Wide || row.kind == RowKind::Placeholder {
+        return vec![row_line(p, row, width, fit, editing)];
+    }
+    let mut left = prefix(p, row);
+    if editing {
+        left.push(Span::styled("✎ ", p.accent()));
+    }
+    let indent = spans_width(&left);
+    let room = width.saturating_sub(indent);
+    if room < 3 {
+        return vec![row_line(p, row, width, fit, editing)];
+    }
+    let mut lines: Vec<Vec<Span<'static>>> =
+        text::wrap(inline(&row.title, title_style(p, row)), room, "")
+            .into_iter()
+            .map(|l| l.spans)
+            .collect();
+    if lines.len() > WRAP_LINES {
+        let mut rest: Vec<Span<'static>> = lines
+            .split_off(WRAP_LINES - 1)
+            .into_iter()
+            .flatten()
+            .collect();
+        trim_end(&mut rest);
+        lines.push(text::fit(rest, room));
+    }
+    for line in &mut lines {
+        trim_end(line);
+    }
+    // The chips that fit after the last line, most important first.
+    let last_w = lines.last().map_or(0, |l| spans_width(l));
+    let mut chips = extras(p, row, fit);
+    let chips_w =
+        |chips: &[Vec<Span<'static>>]| -> usize { chips.iter().map(|c| spans_width(c) + 1).sum() };
+    while !chips.is_empty() && last_w + chips_w(&chips) > room {
+        chips.pop();
+    }
+    let mut right: Vec<Span<'static>> = Vec::new();
+    for (i, chip) in chips.into_iter().enumerate() {
+        if i > 0 {
+            right.push(Span::raw(" "));
+        }
+        right.extend(chip);
+    }
+    let count = lines.len();
+    lines
+        .into_iter()
+        .enumerate()
+        .map(|(i, title)| {
+            let mut spans = if i == 0 {
+                left.clone()
+            } else {
+                vec![Span::raw(" ".repeat(indent))]
+            };
+            spans.extend(title);
+            let mut line = if i + 1 == count && !right.is_empty() {
+                text::left_right(spans, std::mem::take(&mut right), width, Style::new())
+            } else {
+                let mut spans = text::fit(spans, width);
+                text::pad(&mut spans, width, Style::new());
+                Line::from(spans)
+            };
+            if row.selected {
+                line = restyle(line, |s| p.selected(s));
+            }
+            if row.focused {
+                line = restyle(line, |s| p.focused(s));
+            }
+            line
+        })
+        .collect()
+}
+
+/// One row on one line, `width` columns wide. `editing` marks the row the
+/// open editor renames.
 pub fn row_line(p: &Palette, row: &RowVm, width: usize, fit: Fit, editing: bool) -> Line<'static> {
     let mut left = prefix(p, row);
     if editing {
@@ -187,6 +291,14 @@ impl Drawn {
         self.lines.push(line);
     }
 
+    /// A row drawn on several lines; scrolling keeps its last one in view.
+    pub fn push_lines(&mut self, lines: Vec<Line<'static>>, focused: bool) {
+        let last = lines.len().saturating_sub(1);
+        for (i, line) in lines.into_iter().enumerate() {
+            self.push(line, focused && i == last);
+        }
+    }
+
     pub fn extend(&mut self, other: Drawn) {
         if let Some(f) = other.focus {
             self.focus = Some(self.lines.len() + f);
@@ -220,7 +332,7 @@ pub fn list_lines(
     }
     let is_editing = |r: &RowVm| editing.is_some_and(|e| *e == r.row);
     for row in list.rows.iter().chain(upcoming) {
-        out.push(row_line(p, row, width, fit, is_editing(row)), row.focused);
+        out.push_lines(row_lines(p, row, width, fit, is_editing(row)), row.focused);
     }
     if list.done_folded {
         if !list.done.is_empty() {
@@ -231,7 +343,7 @@ pub fn list_lines(
         }
     } else {
         for row in &list.done {
-            out.push(row_line(p, row, width, fit, is_editing(row)), row.focused);
+            out.push_lines(row_lines(p, row, width, fit, is_editing(row)), row.focused);
         }
     }
     out
