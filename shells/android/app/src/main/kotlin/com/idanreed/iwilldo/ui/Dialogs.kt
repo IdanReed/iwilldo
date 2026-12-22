@@ -189,13 +189,20 @@ private fun ChooseSheet(dialog: DialogVm.Choose, send: (Event) -> Unit, cancel: 
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             val dark = MaterialTheme.colorScheme.surface.run { red + green + blue } < 1.5f
-            dialog.choices.forEachIndexed { index, choice -> ChoiceRow(choice, dark) { send(Event.Dialog(DialogEvent.Choose(index.toUInt()))) } }
+            // A leading column only when some entry has an icon or a colour (projects, members).
+            val lead = dialog.choices.any { it.icon.isNotEmpty() || it.color != null }
+            dialog.choices.forEachIndexed { index, choice -> ChoiceRow(choice, dark, lead) { send(Event.Dialog(DialogEvent.Choose(index.toUInt()))) } }
         }
     }
 }
 
+/**
+ * One entry of a list dialog on one line: the label, and its detail (a
+ * day's date, a project's path, a member's email) muted at the end, so the
+ * schedule sheet's dozen entries stay short (T5 D15).
+ */
 @Composable
-private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, onPick: () -> Unit) {
+private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, lead: Boolean, onPick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
@@ -203,23 +210,30 @@ private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, onPick: () -> Unit) {
                 .clickable(enabled = choice.enabled, onClick = onPick)
                 .alpha(if (choice.enabled) 1f else 0.38f)
                 .heightIn(min = 44.dp)
-                .padding(horizontal = 24.dp, vertical = 6.dp)
+                .padding(horizontal = 24.dp, vertical = 4.dp)
                 .testTag("choice:${choice.label}"),
     ) {
-        val color = presetColor(choice.color, dark)
-        Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterStart) {
-            when {
-                choice.icon.isNotEmpty() -> Text(choice.icon)
-                color != null -> Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        if (lead) {
+            val color = presetColor(choice.color, dark)
+            Box(Modifier.width(28.dp), contentAlignment = Alignment.CenterStart) {
+                when {
+                    choice.icon.isNotEmpty() -> Text(choice.icon)
+                    color != null -> Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+                }
             }
         }
-        Column(Modifier.weight(1f)) {
-            Text(choice.label, style = MaterialTheme.typography.bodyLarge)
-            if (choice.detail.isNotEmpty()) {
-                Text(choice.detail, style = MaterialTheme.typography.labelSmall, color = LocalExtraColors.current.muted)
-            }
+        Text(choice.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (choice.detail.isNotEmpty()) {
+            Text(
+                choice.detail,
+                style = MaterialTheme.typography.labelMedium,
+                color = LocalExtraColors.current.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 12.dp).widthIn(max = 180.dp).testTag("choice-detail:${choice.label}"),
+            )
         }
-        if (choice.checked) Icon(Icons.Check, contentDescription = "Current", tint = MaterialTheme.colorScheme.primary)
+        if (choice.checked) Icon(Icons.Check, contentDescription = "Current", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
     }
 }
 

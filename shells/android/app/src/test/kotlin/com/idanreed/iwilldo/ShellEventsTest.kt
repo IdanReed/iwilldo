@@ -415,6 +415,23 @@ class ShellEventsTest {
         assertEquals(emptyList<Event>(), takeSent())
     }
 
+    /** The schedule sheet's entries are one line each (the day's date beside its name) and all fit a phone (T5 D15). */
+    @Test
+    fun theScheduleSheetIsOneLinePerEntry() {
+        val vm = show("mobile__schedule_sheet")
+        val density = compose.density.density
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for (choice in (vm.dialog as DialogVm.Choose).choices) {
+            val bounds = compose.onNodeWithTag("choice:${choice.label}", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("${choice.label} is ${bounds.height / density} dp tall", bounds.height / density <= 48f)
+            assertTrue("${choice.label} at $bounds is on the screen $root", bounds.bottom <= root.bottom)
+            if (choice.detail.isNotEmpty()) {
+                val detail = compose.onNodeWithTag("choice-detail:${choice.label}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                assertTrue("${choice.label}'s detail is on its line", detail.top >= bounds.top && detail.bottom <= bounds.bottom)
+            }
+        }
+    }
+
     @Test
     fun theProjectPickerFilters() {
         show("dialog__projects")
