@@ -83,6 +83,12 @@ data class HeaderInfo(
     val emptyText: String? = null,
     /** The section whose done tasks fold (`PointerEvent.ToggleExpanded`). */
     val foldId: String? = null,
+    /**
+     * The pane's header already names the list (its only one: Today mode's
+     * day, the Inbox's section): no header of its own, only its place in
+     * the rows (T5 D13).
+     */
+    val hidden: Boolean = false,
 )
 
 /**
@@ -249,6 +255,10 @@ fun DragList(
 
 @Composable
 private fun ListHeader(row: PlanRow.Header, info: HeaderInfo?, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    if (info?.hidden == true) {
+        Box(modifier.fillMaxWidth().height(0.dp).testTag("header:${row.day}"))
+        return
+    }
     val colors = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,

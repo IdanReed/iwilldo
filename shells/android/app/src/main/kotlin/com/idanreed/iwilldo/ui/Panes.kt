@@ -79,6 +79,16 @@ fun PlanPane(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = if (weeks) 0.dp else 12.dp).testTag("plan-title"),
             )
+            // Today alone: its day's count here, instead of a header repeating the title (T5 D13).
+            val single = plan.days.singleOrNull()
+            if (single != null && single.list.subtitle.isNotEmpty()) {
+                Text(
+                    single.list.subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 8.dp).testTag("plan-subtitle"),
+                )
+            }
             if (weeks) {
                 IconButton(onClick = { send(Event.Command(CommandId.NEXTWEEK)) }, modifier = Modifier.testTag("next-week")) {
                     Icon(Icons.ChevronRight, contentDescription = "Next week")
@@ -99,6 +109,7 @@ fun PlanPane(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier
                         dim = day.isPast,
                         placeholder = day.list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER },
                         emptyText = empty,
+                        hidden = plan.days.size == 1,
                     )
             }
         DragList(
@@ -138,6 +149,8 @@ private fun PlanModeToggle(mode: PlanMode, send: (Event) -> Unit) {
 @Composable
 fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier, navigation: (@Composable () -> Unit)? = null) {
     val selected = vm.sources.entries.firstOrNull { it.selected }
+    // A source with one list named as the source (the Inbox, the Stash): the pane's header is its header (T5 D13).
+    val only = vm.sources.lists.singleOrNull()?.takeIf { it.title == selected?.title }
     Column(modifier) {
         PaneHeader {
             if (navigation != null) navigation() else Spacer(Modifier.width(12.dp))
@@ -149,6 +162,14 @@ fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modif
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("source-title"),
             )
+            if (only != null && only.subtitle.isNotEmpty()) {
+                Text(
+                    only.subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp).testTag("source-subtitle"),
+                )
+            }
             if (selected != null && selected.source !is Source.Today && selected.source !is Source.Stash) {
                 IconButton(
                     onClick = {
@@ -169,6 +190,7 @@ fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modif
                         placeholder = list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER },
                         foldId = (list.list as? ListRef.Section)?.id,
                         action = if (list.list is ListRef.Overdue) "Roll to today" to Event.Command(CommandId.ROLLOVERDUE) else null,
+                        hidden = list === only,
                     )
             }
         DragList(

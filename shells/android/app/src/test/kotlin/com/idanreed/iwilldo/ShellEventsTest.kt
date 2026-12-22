@@ -243,6 +243,36 @@ class ShellEventsTest {
         assertEquals(listOf(Event.Pointer(PointerEvent.Run(inbox.row, CommandId.NEWBELOW))), takeSent())
     }
 
+    /** Today alone has no day header under "Today, Wed 16 Dec"; its count moves up (T5 D13). */
+    @Test
+    fun todayModeHasNoRepeatedHeader() {
+        val vm = show("app__plan_today")
+        val day = vm.plan.days.single()
+        assertEquals(0f, compose.onNodeWithTag("header:${day.date}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height)
+        compose.onNodeWithTag("plan-title", useUnmergedTree = true).assertTextEquals(vm.plan.title)
+        compose.onNodeWithTag("plan-subtitle", useUnmergedTree = true).assertTextEquals(day.list.subtitle)
+    }
+
+    /** The Inbox's one section isn't a second "Inbox" header under the source's (T5 D13); a project's sections keep theirs. */
+    @Test
+    fun aSingleListSourceHasNoRepeatedHeader() {
+        val vm = show("app__inbox") { it.copy(layout = it.layout.copy(mobileTab = MobileTab.SOURCES)) }
+        tap("entry:Inbox")
+        val list = vm.sources.lists.single()
+        val key = com.idanreed.iwilldo.plan.listKey(list.list)
+        assertEquals(0f, compose.onNodeWithTag("header:$key", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height)
+        compose.onNodeWithTag("source-subtitle", useUnmergedTree = true).assertTextEquals(list.subtitle)
+    }
+
+    @Test
+    fun aProjectsSectionsKeepTheirHeaders() {
+        val vm = show("app__project") { it.copy(layout = it.layout.copy(mobileTab = MobileTab.SOURCES)) }
+        tap("entry:Home")
+        val first = vm.sources.lists.first()
+        assertTrue(compose.onNodeWithTag("header:${com.idanreed.iwilldo.plan.listKey(first.list)}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height > 0f)
+        assertTrue(compose.onAllNodesWithTag("source-subtitle", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun theOverdueGroupRollsToToday() {
         show("mobile__sources")
