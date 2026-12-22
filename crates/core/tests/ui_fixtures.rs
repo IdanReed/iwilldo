@@ -53,13 +53,9 @@ fn loaded() -> (Shell, Week) {
     (shell, w)
 }
 
-/// The local week on a phone, whose plan shows 2 weeks.
+/// The local week on a phone.
 fn mobile() -> (Shell, Week) {
-    let (mut shell, w) = launched(false, |s| s.platform.kind = PlatformKind::Android);
-    shell.nav(NavEvent::SetPlanMode {
-        mode: PlanMode::TwoWeeks,
-    });
-    (shell, w)
+    launched(false, |s| s.platform.kind = PlatformKind::Android)
 }
 
 /// The shared week with the focus on the user's task today.

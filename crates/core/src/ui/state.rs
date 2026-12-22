@@ -255,6 +255,8 @@ pub(crate) fn prefs(h: &dyn Host) -> Prefs {
         Some("week") => PlanMode::Week,
         Some("two_weeks") => PlanMode::TwoWeeks,
         Some("month") => PlanMode::Month,
+        Some("today") => PlanMode::Today,
+        _ if h.mobile() => PlanMode::TwoWeeks,
         _ => PlanMode::Today,
     };
     let split = match h.pref(keys::SPLIT).as_deref() {

@@ -242,6 +242,7 @@ impl World {
             forwarded: Vec::new(),
             ids: self.ids,
             capture_only: false,
+            mobile: false,
             phase: Phase::Ready,
         }
     }
@@ -376,6 +377,7 @@ pub(crate) struct Fake {
     pub forwarded: Vec<Event>,
     pub ids: Ids,
     pub capture_only: bool,
+    pub mobile: bool,
     pub phase: Phase,
 }
 
@@ -521,6 +523,10 @@ impl Host for Fake {
         self.capture_only
     }
 
+    fn mobile(&self) -> bool {
+        self.mobile
+    }
+
     fn refresh_settings(&mut self) -> Cmd {
         Cmd::done()
     }
@@ -600,6 +606,16 @@ impl Host for Fake {
 }
 
 impl Fake {
+    /// The world as it is now, to build on.
+    pub fn into_world(self) -> World {
+        World {
+            space: self.space.unwrap(),
+            today: self.today,
+            now: self.now,
+            ids: self.ids,
+        }
+    }
+
     /// Handles an event; returns the platform operations it requested.
     pub fn send(&mut self, event: Event) -> Vec<PlatformOperation> {
         let mut cmd = super::handle(self, event);
@@ -648,6 +664,10 @@ impl Fake {
 
     pub fn focused(&self) -> Option<RowRef> {
         self.ui.focus.as_ref().map(|f| f.row.clone())
+    }
+
+    pub fn plan(&mut self, mode: crate::event::PlanMode) {
+        self.send(Event::Nav(crate::event::NavEvent::SetPlanMode { mode }));
     }
 
     pub fn source(&mut self, source: crate::event::Source) {
