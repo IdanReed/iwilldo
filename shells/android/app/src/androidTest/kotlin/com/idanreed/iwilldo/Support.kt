@@ -102,7 +102,17 @@ fun ComposeTestRule.awaitText(tag: String, text: String) {
     waitUntil(TIMEOUT_MS) { texts(tag).contains(text) }
 }
 
-fun ComposeTestRule.exists(tag: String): Boolean = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+/**
+ * Whether a node tagged [tag] is shown. With no Compose window up yet (an
+ * activity a system UI action is still starting: the QS tile's capture
+ * dialog under load) it isn't, rather than an error, so [awaitTag] waits for it.
+ */
+fun ComposeTestRule.exists(tag: String): Boolean =
+    try {
+        onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    } catch (e: IllegalStateException) {
+        if (e.message?.startsWith("No compose hierarchies found") == true) false else throw e
+    }
 
 fun ComposeTestRule.awaitTag(tag: String, timeout: Long = TIMEOUT_MS) = waitOrShot("a node tagged $tag", timeout) { exists(tag) }
 
