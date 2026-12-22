@@ -11,6 +11,7 @@ pub mod dialogs;
 pub mod geometry;
 mod overlays;
 mod panes;
+pub mod placing;
 pub mod rows;
 pub mod text;
 pub mod theme;
@@ -115,6 +116,7 @@ pub fn live_panes(app: &App, area: Rect) -> Option<geometry::Panes> {
 pub fn draw(frame: &mut Frame, app: &App) {
     let p = Palette::new(app);
     let area = frame.area();
+    app.hits.borrow_mut().clear();
     p.fill(frame.buffer_mut(), area, Surface::Window);
     let mut notices: Vec<Line> = app
         .notices
@@ -155,6 +157,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
     frame.render_widget(Paragraph::new(notices), notice_area);
     draw_bottom(frame, app, &p, bottom);
     p.undim(frame.buffer_mut());
+    if app.vm.placing.is_some() {
+        placing::dim_rest(&p, frame.buffer_mut(), body);
+    }
 }
 
 /// The input line's prompt for what is being typed.
@@ -213,6 +218,11 @@ fn draw_bottom(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
             area.x + (x as u16).min(area.width.saturating_sub(1)),
             area.y,
         ));
+        return;
+    }
+    if let Some(placing) = &app.vm.placing {
+        let line = placing::bottom_line(app, p, placing, width);
+        frame.render_widget(Paragraph::new(line), area);
         return;
     }
     let mut left: Vec<Span<'static>> = Vec::new();

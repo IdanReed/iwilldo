@@ -21,6 +21,7 @@ use super::{
     LeftColumn, Pane, focused_left, focused_pane,
     geometry::{self, DAY_ACROSS_FIT, DAY_ACROSS_MIN, DAY_COLUMN_MIN, DAY_MIN, SectionColumn},
     list_focused,
+    placing::{self, Spot},
     rows::{Drawn, EditSpot, Fit, entry_line, list_lines, restyle, row_line, rule_line},
     text::{self, inline, left_right},
     theme::{Palette, Surface},
@@ -124,6 +125,15 @@ fn clip_slot(
     let mut scroll = app.scroll.borrow_mut();
     let offset = scroll.entry(slot).or_default();
     clip(drawn, height, offset, "more", p.muted())
+}
+
+/// Draws `drawn` as the scrolling body of a pane, `slot`.
+fn draw_body(frame: &mut Frame, app: &App, p: &Palette, slot: Slot, mut drawn: Drawn, area: Rect) {
+    let spots = std::mem::take(&mut drawn.spots);
+    let lines = clip_slot(app, slot.clone(), drawn, area.height.into(), p);
+    let offset = app.scroll.borrow().get(&slot).copied().unwrap_or_default();
+    placing::record(app, area, offset, &spots);
+    frame.render_widget(Paragraph::new(lines), area);
 }
 
 pub fn draw(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
@@ -252,13 +262,14 @@ fn draw_tree(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
             }
         }
         let renames = edit.as_ref().is_some_and(|s| s.renames_entry(e));
+        let spot = Spot::Entry(e.row.clone());
+        drawn.spots.push((drawn.lines.len(), spot));
         drawn.push_lines(vec![entry_line(p, e, width, renames)], e.focused);
     }
     if let Some((_, ghost)) = after {
         drawn.push(ghost, false);
     }
-    let lines = clip_slot(app, Slot::Tree, drawn, body.height.into(), p);
-    frame.render_widget(Paragraph::new(lines), body);
+    draw_body(frame, app, p, Slot::Tree, drawn, body);
 }
 
 /// The selected source's lists: its one list, or a project's sections, each
@@ -293,19 +304,22 @@ fn draw_lists(frame: &mut Frame, app: &App, p: &Palette, sections: &[SectionColu
         if i > 0 {
             drawn.push(Line::from(""), false);
         }
-        drawn.extend(list_lines(
-            p,
-            list,
-            &[],
-            width,
-            true,
-            Fit::Column,
-            edit.as_ref(),
-        ));
+        let spot = Spot::List(list.list.clone());
+        drawn.spots.push((drawn.lines.len(), spot));
+        let lines = |width, header| {
+            let edit = edit.as_ref();
+            list_lines(p, list, &[], width, header, Fit::Column, edit)
+        };
+        drawn.extend(if list.target {
+            let title = inline(&list.title, p.accent());
+            let inner = lines(width.saturating_sub(2), false);
+            placing::outlined(p, title, &list.subtitle, inner, width)
+        } else {
+            lines(width, true)
+        });
     }
-    let drawn = drawn.airy(body.height.into());
-    let lines = clip_slot(app, Slot::Lists(source), drawn, body.height.into(), p);
-    frame.render_widget(Paragraph::new(lines), body);
+    let drawn = drawn.airy(body.height.into()).sides(p, width);
+    draw_body(frame, app, p, Slot::Lists(source), drawn, body);
 }
 
 /// The selected project's name, with its count.
@@ -406,6 +420,29 @@ fn draw_list_column(
         width,
         hidden,
     } = column;
+    let whole = Spot::List(list.list.clone());
+    placing::record(app, area, 0, &[(0, whole)]);
+    let slot = Slot::List(list.list.clone());
+    if list.target && area.height > 3 {
+        // Its header in the outline's top, its rows inside.
+        let mut title = Vec::new();
+        title.extend(hidden.before(p));
+        title.extend(inline(&list.title, p.accent()));
+        let mut subtitle = list.subtitle.clone();
+        if let Some(after) = hidden.after() {
+            subtitle = format!("{subtitle} {after}").trim_start().to_owned();
+        }
+        let height = usize::from(area.height) - 2;
+        let inner = list_lines(p, list, &[], width - 2, false, Fit::Column, None).airy(height);
+        let mut lines = clip_slot(app, slot, inner, height, p);
+        lines.resize(height, Line::default());
+        let mut boxed = vec![placing::outline_top(p, title, &subtitle, width)];
+        let sides = |line| placing::outline_sides(p, line, width);
+        boxed.extend(lines.into_iter().map(sides));
+        boxed.push(placing::outline_bottom(p, width));
+        frame.render_widget(Paragraph::new(boxed), area);
+        return;
+    }
     let edit = EditSpot::of(&app.vm);
     let mut title = Vec::new();
     title.extend(hidden.before(p));
@@ -421,9 +458,7 @@ fn draw_list_column(
     let body = draw_header(frame, left_right(title, right, width, Style::new()), area);
     let drawn =
         list_lines(p, list, &[], width, false, Fit::Column, edit.as_ref()).airy(body.height.into());
-    let slot = Slot::List(list.list.clone());
-    let lines = clip_slot(app, slot, drawn, body.height.into(), p);
-    frame.render_widget(Paragraph::new(lines), body);
+    draw_body(frame, app, p, slot, drawn, body);
 }
 
 /// The plan modes as the header's control names them, whole and short.
@@ -612,10 +647,9 @@ fn draw_today_across(
             ),
         };
         let body = draw_header(frame, header, rect);
-        let slot = Slot::List(list.clone());
+        placing::record(app, rect, 0, &[(0, Spot::List(list.clone()))]);
         let rows = rows.airy(body.height.into());
-        let lines = clip_slot(app, slot, rows, body.height.into(), p);
-        frame.render_widget(Paragraph::new(lines), body);
+        draw_body(frame, app, p, Slot::List(list.clone()), rows, body);
         if at + 1 < count {
             let rule = Rect::new(rect.right(), rect.y, 1, rect.height);
             draw_rule(frame, rule, "│", "─", p.rule());
@@ -639,12 +673,13 @@ fn draw_today(frame: &mut Frame, app: &App, p: &Palette, edit: Option<&EditSpot>
         drawn.push(Line::from(""), false);
     }
     for day in &plan.days {
+        let spot = Spot::List(day.list.list.clone());
+        drawn.spots.push((drawn.lines.len(), spot));
         drawn.push(day_header(p, day, width, Hidden::default()), false);
         drawn.extend(day_rows(p, day, width, Fit::Column, edit));
     }
     let drawn = drawn.airy(area.height.into());
-    let lines = clip_slot(app, Slot::Plan(plan.mode), drawn, area.height.into(), p);
-    frame.render_widget(Paragraph::new(lines), area);
+    draw_body(frame, app, p, Slot::Plan(plan.mode), drawn, area);
 }
 
 const CELL_MIN: u16 = 6;
@@ -762,6 +797,8 @@ fn draw_days(
         let mut drawn = Drawn::new();
         for (day, h) in columns[i].iter().zip(&heights) {
             drawn.rows.push(drawn.lines.len());
+            let spot = Spot::List(day.list.list.clone());
+            drawn.spots.push((drawn.lines.len(), spot));
             let cell = DayCell {
                 day,
                 width: rect.width.into(),
@@ -780,7 +817,9 @@ fn draw_days(
             GridKind::Down => "days",
             GridKind::Across | GridKind::Calendar => "weeks",
         };
+        let spots = std::mem::take(&mut drawn.spots);
         let lines = clip(drawn, height, &mut scroll, unit, p.muted());
+        placing::record(app, rect, scroll, &spots);
         frame.render_widget(Paragraph::new(lines), rect);
         if at + 1 < count {
             let rule = Rect::new(rect.right(), rect.y, 1, rect.height);
@@ -1054,8 +1093,7 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     }
     let slot = Slot::Detail(d.row.clone());
     let drawn = drawn.airy(inner.height.into());
-    let lines = clip_slot(app, slot, drawn, inner.height.into(), p);
-    frame.render_widget(Paragraph::new(lines), inner);
+    draw_body(frame, app, p, slot, drawn, inner);
 }
 
 /// Rows of a list as they'd be drawn wide (search results).

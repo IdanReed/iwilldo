@@ -7,7 +7,7 @@
 use iwilldo_config::{Color as ConfigColor, Config, NamedColor, Presets, Theme};
 use iwilldo_core::view_model::{ChipVm, NatureVm, PaletteVm, SyncState, ThemeVm};
 use ratatui::{
-    buffer::Buffer,
+    buffer::{Buffer, Cell},
     layout::Rect,
     style::{Color, Modifier, Style},
 };
@@ -92,6 +92,7 @@ struct Shades {
     card: Color,
     border: Color,
     text: Color,
+    on_accent: Color,
 }
 
 impl Shades {
@@ -108,6 +109,7 @@ impl Shades {
             card: hex(&p.card),
             border: hex(&p.border),
             text: hex(&p.text),
+            on_accent: hex(&p.on_accent),
         }
     }
 
@@ -202,6 +204,27 @@ impl Palette {
             let style = Style::new().fg(s.text).bg(s.surface(surface));
             buf.set_style(area, style);
         }
+    }
+
+    /// The tree entry the task being placed goes to.
+    pub fn target(&self, style: Style) -> Style {
+        match (&self.shades, self.accent) {
+            (Some(s), Some(accent)) => style.fg(s.on_accent).bg(accent),
+            _ => style.add_modifier(Modifier::REVERSED),
+        }
+        .add_modifier(Modifier::BOLD)
+    }
+
+    /// Takes a cell back from the target while a task is being placed.
+    pub fn dim(&self, cell: &mut Cell) {
+        let Some(s) = &self.shades else {
+            cell.modifier.remove(Modifier::REVERSED | Modifier::BOLD);
+            cell.modifier.insert(Modifier::DIM);
+            return;
+        };
+        cell.bg = blend(cell.bg, s.window, 0.35);
+        cell.fg = blend(cell.fg, cell.bg, 0.45);
+        cell.modifier.remove(Modifier::BOLD);
     }
 
     /// Dim text (inline code) as the theme's secondary text: a terminal's
@@ -331,6 +354,15 @@ impl Palette {
             SyncState::Idle | SyncState::Syncing => self.muted(),
         }
     }
+}
+
+/// `from` moved by `part` of the way to `to`.
+fn blend(from: Color, to: Color, part: f32) -> Color {
+    let (Color::Rgb(r, g, b), Color::Rgb(tr, tg, tb)) = (from, to) else {
+        return from;
+    };
+    let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * part).round() as u8;
+    Color::Rgb(mix(r, tr), mix(g, tg), mix(b, tb))
 }
 
 /// `style` on background `c`, unless it brings its own.

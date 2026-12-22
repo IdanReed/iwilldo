@@ -23,7 +23,10 @@ use crossterm::event::{
 use iwilldo_config::{Config, Resolved, Sequencer};
 use iwilldo_core::{
     CommandId, Event,
-    event::{DialogEvent, EditEvent, ListRef, NavEvent, PaneId, PlanMode, RowRef, Source},
+    event::{
+        DialogEvent, EditEvent, ListRef, Modifiers, NavEvent, PaneId, PlanMode, PointerEvent,
+        RowRef, Source,
+    },
     view_model::{DialogVm, EditKind, OverlayVm, Phase, ViewModel},
 };
 use ratatui::layout::{Position, Rect};
@@ -33,6 +36,7 @@ use crate::{
     forms::{FormKey, ProjectFormState, RuleForm},
     keys::key_string,
     settings::{self, Act, Answer, Item, Prompt},
+    ui::placing::{self, Spot},
 };
 
 /// Quit when the keymap doesn't bind them.
@@ -122,6 +126,8 @@ pub struct App {
     /// Where each pane is scrolled to. Drawing moves it when the focus
     /// leaves the view, and leaves it alone otherwise.
     pub scroll: RefCell<HashMap<Slot, usize>>,
+    /// Where a click places the task being added, as last drawn.
+    pub hits: RefCell<Vec<(Rect, Spot)>>,
 }
 
 /// Something that scrolls on its own.
@@ -189,6 +195,7 @@ impl App {
             drag: None,
             pressed: None,
             scroll: RefCell::default(),
+            hits: RefCell::default(),
         }
     }
 
@@ -198,6 +205,7 @@ impl App {
     /// and a description to edit externally.
     pub fn set_view(&mut self, vm: ViewModel) -> Vec<Action> {
         self.vm = vm;
+        placing::show_target(&mut self.vm);
         self.drag = self.drag.filter(|d| !d.released);
         let mut out = Vec::new();
         if !self.started && self.vm.phase == Phase::Ready && self.vm.space.is_some() {
@@ -418,7 +426,7 @@ impl App {
                 let grabbed = crate::ui::live_panes(self, area).and_then(|p| p.divider(at));
                 let Some(divider) = grabbed else {
                     self.pressed = None;
-                    return Vec::new();
+                    return self.place_at(at);
                 };
                 let double = self.pressed.take().is_some_and(|(before, t)| {
                     before == divider && now.duration_since(t) <= DOUBLE_CLICK
@@ -476,6 +484,23 @@ impl App {
             MouseEventKind::ScrollUp => self.on_key(KeyCode::Up.into()),
             _ => Vec::new(),
         }
+    }
+
+    /// A click while a task is being placed: on a list, a day or a tree
+    /// entry, that is where it goes.
+    fn place_at(&self, at: Position) -> Vec<Action> {
+        if self.vm.placing.is_none() {
+            return Vec::new();
+        }
+        let event = match placing::spot_at(self, at) {
+            Some(Spot::List(list)) => Event::Nav(NavEvent::PlaceIn { list }),
+            Some(Spot::Entry(row)) => Event::Pointer(PointerEvent::Click {
+                row,
+                modifiers: Modifiers::default(),
+            }),
+            None => return Vec::new(),
+        };
+        vec![Action::Send(event)]
     }
 
     /// Text pasted into the terminal (bracketed paste).

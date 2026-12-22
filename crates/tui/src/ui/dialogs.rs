@@ -311,7 +311,13 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
                     drawn.push(l, false);
                 }
             }
-            let footer = Line::styled("Enter add · Esc cancel", p.muted());
+            // The panes behind the popup are where the task goes next.
+            let next = if app.vm.plan.days.is_empty() {
+                "Enter add"
+            } else {
+                "Enter pick its list"
+            };
+            let footer = Line::styled(format!("{next} · Esc cancel"), p.muted());
             ("Quick add".to_owned(), drawn, footer)
         }
     };

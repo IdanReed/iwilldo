@@ -12,6 +12,7 @@ use ratatui::{
 };
 
 use super::{
+    placing::{self, Spot, is_ghost},
     text::{self, inline, spans_width},
     theme::Palette,
 };
@@ -119,6 +120,7 @@ fn prefix(p: &Palette, row: &RowVm, width: usize, fit: Fit) -> Vec<Span<'static>
         return vec![marker];
     }
     let mark = match row.kind {
+        _ if is_ghost(row) => Span::styled("+ ", p.accent()),
         RowKind::Placeholder => Span::raw("  "),
         RowKind::Upcoming | RowKind::Template => Span::styled("↻ ", p.muted()),
         RowKind::Task | RowKind::ChecklistItem if row.done => Span::styled("✓ ", p.muted()),
@@ -150,6 +152,9 @@ fn title_style(p: &Palette, row: &RowVm) -> Style {
     match row.kind {
         RowKind::Placeholder | RowKind::Upcoming => {
             style = p.muted().add_modifier(Modifier::ITALIC);
+        }
+        _ if is_ghost(row) => {
+            style = p.bold().add_modifier(Modifier::ITALIC);
         }
         _ if row.done => {
             style = p.muted().add_modifier(Modifier::CROSSED_OUT);
@@ -430,6 +435,10 @@ pub struct Drawn {
     joints: Vec<usize>,
     /// The line after the last block.
     block_end: Option<usize>,
+    /// The lines between the top and the bottom of the target's outline.
+    pub outline: Option<(usize, usize)>,
+    /// Where the lists or tree entries start, for the mouse.
+    pub spots: Vec<(usize, Spot)>,
 }
 
 impl Drawn {
@@ -504,8 +513,24 @@ impl Drawn {
             lines,
             focus: self.focus.map(moved),
             rows: self.rows.into_iter().map(moved).collect(),
+            outline: self.outline.map(|(a, b)| (moved(a), moved(b))),
+            spots: self
+                .spots
+                .into_iter()
+                .map(|(line, spot)| (moved(line), spot))
+                .collect(),
             ..Drawn::default()
         }
+    }
+
+    /// The sides of the target's outline, once no line will move any more.
+    pub fn sides(mut self, p: &Palette, width: usize) -> Drawn {
+        if let Some((start, end)) = self.outline.take() {
+            for line in &mut self.lines[start..end] {
+                *line = placing::outline_sides(p, std::mem::take(line), width);
+            }
+        }
+        self
     }
 
     pub fn extend(&mut self, other: Drawn) {
@@ -515,6 +540,11 @@ impl Drawn {
         let base = self.lines.len();
         self.rows.extend(other.rows.iter().map(|r| base + r));
         self.joints.extend(other.joints.iter().map(|j| base + j));
+        self.outline = self
+            .outline
+            .or(other.outline.map(|(a, b)| (base + a, base + b)));
+        let spots = other.spots.into_iter();
+        self.spots.extend(spots.map(|(line, s)| (base + line, s)));
         self.lines.extend(other.lines);
     }
 }
@@ -764,6 +794,9 @@ pub fn entry_line(p: &Palette, e: &SourceEntryVm, width: usize, editing: bool) -
         selected: false,
     };
     let line = menu_line(p, left, right, width, marked);
+    if e.target {
+        return restyle(line, |s| placing::spare(p.target(s)));
+    }
     if e.selected {
         // The open source stands out as a block; the focus is stronger.
         return restyle(line, |s| p.card(s));
