@@ -191,6 +191,9 @@ pub(crate) struct SettingsForm {
     /// The picked preset swatch (`blue`), when the field is empty.
     pub(crate) profile_preset: Option<String>,
     pub(crate) token_name: Entity<InputState>,
+    /// The plan's share of each arrangement, in `SettingsVm`'s order.
+    pub(crate) shares: Vec<Entity<InputState>>,
+    _shares: Vec<gpui::Subscription>,
 }
 
 /// The drag in progress, while it hovers a drop target.
@@ -414,9 +417,16 @@ impl MainView {
 
     /// A Settings field by name (`server`, `issuer`, `space_name`,
     /// `new_space`, `invite`, `profile_name`, `profile_color`,
-    /// `token_name`), while Settings is open.
+    /// `token_name`, `share:<split>:<mode>`), while Settings is open.
     pub fn settings_input(&self, name: &str) -> Option<Entity<InputState>> {
         let s = self.settings.as_ref()?;
+        if let Some(key) = name.strip_prefix("share:") {
+            let Some(OverlayVm::Settings(settings)) = &self.vm.overlay else {
+                return None;
+            };
+            let mut keys = settings.arrangements.iter().map(overlays::arrangement_key);
+            return s.shares.get(keys.position(|k| k == key)?).cloned();
+        }
         Some(
             match name {
                 "server" => &s.server,
@@ -522,6 +532,19 @@ impl MainView {
             self.settings = Some(self.settings_form(&vm, window, cx));
         } else if !settings_open {
             self.settings = None;
+        }
+        // A share changed elsewhere (− and +, the reset, the divider).
+        if let (Some(form), Some(OverlayVm::Settings(new)), Some(OverlayVm::Settings(old))) =
+            (&self.settings, &vm.overlay, &self.vm.overlay)
+        {
+            let changes = new.arrangements.iter().zip(&old.arrangements);
+            for ((new, old), input) in changes.zip(&form.shares) {
+                if new.plan_share != old.plan_share {
+                    input.update(cx, |input, cx| {
+                        input.set_value(new.plan_share.to_string(), window, cx);
+                    });
+                }
+            }
         }
         self.sync_form(&vm, window, cx);
         if vm.selection.focus.is_some() && vm.selection.focus != self.vm.selection.focus {
@@ -820,7 +843,25 @@ impl MainView {
             .as_ref()
             .map(|s| s.name.clone())
             .unwrap_or_default();
+        let shares: Vec<_> = settings
+            .arrangements
+            .iter()
+            .map(|a| self.field(&a.plan_share.to_string(), "", window, cx))
+            .collect();
+        let on_shares = shares
+            .iter()
+            .enumerate()
+            .map(|(i, input)| {
+                cx.subscribe_in(input, window, move |this, _, event, window, cx| {
+                    if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                        this.submit_share(i, window, cx);
+                    }
+                })
+            })
+            .collect();
         SettingsForm {
+            shares,
+            _shares: on_shares,
             server: self.field(&settings.server_url, "https://…", window, cx),
             issuer: self.field(
                 settings.issuer.as_deref().unwrap_or_default(),
@@ -835,6 +876,32 @@ impl MainView {
             profile_color: self.field(&custom, "#rrggbb", window, cx),
             profile_preset,
             token_name: self.field("", "Token name (e.g. Claude Code)", window, cx),
+        }
+    }
+
+    /// Takes a typed share, within what the core keeps; anything but a number
+    /// goes back to the share there is.
+    fn submit_share(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(form), Some(OverlayVm::Settings(settings))) = (&self.settings, &self.vm.overlay)
+        else {
+            return;
+        };
+        let (Some(input), Some(arrangement)) =
+            (form.shares.get(index), settings.arrangements.get(index))
+        else {
+            return;
+        };
+        let typed = input.read(cx).value().to_string();
+        let typed = typed.trim().trim_end_matches('%').trim_end();
+        let share = typed.parse::<u32>().map_or(arrangement.plan_share, |n| {
+            n.clamp(overlays::SHARES.0, overlays::SHARES.1)
+        });
+        input.update(cx, |input, cx| {
+            input.set_value(share.to_string(), window, cx);
+        });
+        if share != arrangement.plan_share {
+            let event = overlays::arrange(arrangement, None, None, Some(share));
+            self.send(Event::Settings(event));
         }
     }
 
@@ -1209,7 +1276,7 @@ impl Render for MainView {
         let bottom = self.render_bottom(cx);
         let modal = self.render_modal(window, cx);
         let name = self.render_name(cx);
-        let settings = self.render_settings(cx);
+        let settings = self.render_settings(window, cx);
         div()
             .id("root")
             .size_full()

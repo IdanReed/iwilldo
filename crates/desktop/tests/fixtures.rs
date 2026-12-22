@@ -219,6 +219,22 @@ fn check(name: &str, vm: &ViewModel, layout: &Layout, scrolls: &dyn Fn(&str) -> 
         Some(OverlayVm::Settings(settings)) => {
             assert!(layout.button("settings:close").is_some(), "{name}");
             assert!(layout.button("settings:theme:system").is_some(), "{name}");
+            let named = |start: &str, end: &str| {
+                let buttons = layout.buttons.iter();
+                buttons
+                    .filter(|b| b.name.starts_with(start) && b.name.ends_with(end))
+                    .count()
+            };
+            assert_eq!(
+                named("settings:share:", ":less"),
+                settings.arrangements.len(),
+                "{name}"
+            );
+            assert_eq!(
+                named("settings:palette:", ""),
+                settings.palettes.len(),
+                "{name}"
+            );
             if let Some(space) = &settings.space
                 && space.is_owner
             {

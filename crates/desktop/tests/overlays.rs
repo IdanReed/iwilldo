@@ -9,7 +9,7 @@ use gpui::TestAppContext;
 use iwilldo_core::{
     CommandId, Event,
     effects::AuthResult,
-    event::{NavEvent, SettingsEvent, ThemeChoice},
+    event::{NavEvent, PlanMode, SettingsEvent, ThemeChoice},
     view_model::{AccountVm, DialogVm, OverlayVm},
 };
 use iwilldo_desktop::{LineMode, Pane};
@@ -364,4 +364,105 @@ fn the_status_bar_shows_sync_and_the_offline_queue(cx: &mut TestAppContext) {
         h.vm().sync,
         "the view shows the core's status"
     );
+}
+
+fn settings_vm(h: &Harness) -> iwilldo_core::view_model::SettingsVm {
+    let Some(OverlayVm::Settings(settings)) = h.vm().overlay else {
+        panic!("Settings is open");
+    };
+    settings
+}
+
+/// The arrangement of a split and plan mode, by its label.
+fn arrangement(h: &Harness, label: &str) -> iwilldo_core::view_model::ArrangementVm {
+    let settings = settings_vm(h);
+    let mut found = settings.arrangements.into_iter();
+    found.find(|a| a.label == label).expect(label)
+}
+
+/// Settings' Layout section (docs/layout.md §Arrangements): both directions
+/// and the share of every split and mode, whatever is on screen.
+#[gpui::test]
+fn settings_edits_every_arrangement(cx: &mut TestAppContext) {
+    use iwilldo_core::event::Flow;
+    let mut h = Harness::plan(cx, PlanMode::Week);
+    h.keys("g s");
+    let week = "Side by side · Week";
+    assert!(arrangement(&h, week).current);
+    h.click_button("settings:sources:side_by_side:week:down");
+    h.click_button("settings:plan:side_by_side:week:across");
+    h.click_button("settings:share:side_by_side:week:more");
+    let a = arrangement(&h, week);
+    assert_eq!(
+        (a.sources, a.plan, a.plan_share),
+        (Flow::Down, Some(Flow::Across), 45)
+    );
+    // Only that one, and it is what the panes show at once.
+    let other = arrangement(&h, "Stacked · Week");
+    assert_eq!(other.sources, Flow::Across);
+    let layout = h.vm().layout;
+    assert_eq!(
+        (layout.sources_flow, layout.plan_flow, layout.plan_share),
+        (Flow::Down, Flow::Across, 45)
+    );
+    // A month is a calendar: nothing to turn.
+    assert!(!h.has_button("settings:plan:stacked:month:down"));
+    // Typed: Enter takes it, within the limits; words change nothing.
+    for (typed, share) in [("62", 62), ("99", 85), ("wide", 85)] {
+        let input = h.input("settings:share:stacked:month");
+        h.double_click(input.center());
+        h.keys("ctrl-a");
+        h.type_text(typed);
+        h.keys("enter");
+        assert_eq!(arrangement(&h, "Stacked · Month").plan_share, share);
+        let shown = h.view.read_with(&h.cx, |v, cx| {
+            let input = v.settings_input("share:stacked:month").unwrap();
+            input.read(cx).value().to_string()
+        });
+        assert_eq!(shown, share.to_string());
+    }
+    h.click_button("settings:reset-layout");
+    let a = arrangement(&h, week);
+    assert_eq!(
+        (a.sources, a.plan, a.plan_share),
+        (Flow::Across, Some(Flow::Down), 40)
+    );
+    assert_eq!(arrangement(&h, "Stacked · Month").plan_share, 60);
+}
+
+/// Every theme draws with its own colours as soon as it is picked, and
+/// following the system goes between the last dark and light ones.
+#[gpui::test]
+fn settings_picks_a_theme_by_its_swatch(cx: &mut TestAppContext) {
+    use iwilldo_core::palette;
+    let mut h = Harness::local(cx);
+    h.keys("g s");
+    let hex = |raw: &str| iwilldo_desktop::theme::parse_hex(raw).unwrap();
+    for name in palette::NAMES {
+        let own = palette::palette(name);
+        let id = palette::label(name).to_lowercase().replace(' ', "_");
+        h.click_button(&format!("settings:palette:{id}"));
+        assert_eq!(h.vm().theme.name, name);
+        let painted = h.cx.update(|_, cx| {
+            let theme = gpui_component::Theme::global(cx);
+            (theme.mode.is_dark(), theme.background, theme.primary)
+        });
+        assert_eq!(
+            painted,
+            (palette::is_dark(name), hex(&own.window), hex(&own.accent)),
+            "{id}"
+        );
+    }
+    // The last ones picked: Catppuccin Mocha and GitHub Light.
+    h.click_button("settings:theme:system");
+    for (dark, label) in [(true, "Catppuccin Mocha"), (false, "GitHub Light")] {
+        h.core
+            .core
+            .borrow_mut()
+            .send(Event::App(iwilldo_core::event::AppEvent::SystemTheme {
+                dark,
+            }));
+        h.settle();
+        assert_eq!(palette::label(h.vm().theme.name), label);
+    }
 }

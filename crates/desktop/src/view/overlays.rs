@@ -7,18 +7,23 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, ClickEvent, ClipboardItem, Context, Entity, FontWeight, InteractiveElement,
     IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, canvas,
-    div, prelude::FluentBuilder, px,
+    div, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
-    ActiveTheme, Icon, IconName, Sizable,
+    ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
     input::{Input, InputState},
     kbd::Kbd,
 };
 use iwilldo_core::{
     CommandId, Event,
-    event::{ListRef, Modifiers, PointerEvent, SettingsEvent, ThemeChoice},
-    view_model::{AccountVm, ListVm, OverlayVm, SettingsVm, TrashRowVm},
+    event::{
+        Flow, ListRef, Modifiers, PlanMode, PointerEvent, SettingsEvent, SplitDirection,
+        ThemeChoice,
+    },
+    view_model::{
+        AccountVm, ArrangementVm, ListVm, OverlayVm, PaletteChoiceVm, SettingsVm, TrashRowVm,
+    },
 };
 
 use super::{
@@ -332,13 +337,24 @@ impl MainView {
 
     // ───────────────────────────── Settings ─────────────────────────────
 
-    pub(crate) fn render_settings(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_settings(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let Some(OverlayVm::Settings(settings)) = &self.vm.overlay else {
             return None;
         };
         let form = self.settings.as_ref()?;
+        let wide = window.viewport_size().width >= px(SETTINGS_WIDE);
         let theme = cx.theme().clone();
         let settings = settings.clone();
+        // How this device looks, and who uses it: side by side where there is
+        // room, so neither is below the other's end.
+        let looks = vec![
+            self.appearance_section(&settings, cx),
+            self.layout_section(&settings, form, cx),
+        ];
         let mut sections: Vec<AnyElement> = vec![self.account_section(&settings, form, cx)];
         if matches!(settings.account, AccountVm::SignedIn { .. }) {
             sections.push(self.profile_section(form, cx));
@@ -350,7 +366,6 @@ impl MainView {
             sections.push(self.spaces_section(form, cx));
             sections.push(self.tokens_section(&settings, form, cx));
         }
-        sections.push(self.appearance_section(settings.theme, cx));
         Some(
             div()
                 .id("settings")
@@ -360,7 +375,7 @@ impl MainView {
                 .overflow_y_scroll()
                 .child(
                     div()
-                        .max_w(px(720.))
+                        .max_w(px(if wide { 1400. } else { 720. }))
                         .mx_auto()
                         .p_4()
                         .flex()
@@ -408,7 +423,17 @@ impl MainView {
                                     .child(e),
                             )
                         })
-                        .children(sections)
+                        .child(div().flex().gap_4().when(!wide, |d| d.flex_col()).children(
+                            [looks, sections].map(|column| {
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_4()
+                                    .min_w_0()
+                                    .when(wide, |d| d.flex_1())
+                                    .children(column)
+                            }),
+                        ))
                         .child(
                             div()
                                 .flex()
@@ -450,6 +475,7 @@ impl MainView {
             .rounded(theme.radius_lg)
             .border_1()
             .border_color(theme.border)
+            .bg(self.shades.lists)
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
@@ -999,30 +1025,401 @@ impl MainView {
         self.section("Agent tokens (MCP and REST)", rows, cx)
     }
 
-    fn appearance_section(&self, current: ThemeChoice, cx: &mut Context<Self>) -> AnyElement {
-        let buttons: Vec<AnyElement> = [
+    /// The colour themes, each drawn in its own colours, and following the
+    /// system between the last dark and the last light one.
+    fn appearance_section(&self, settings: &SettingsVm, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let choices = [
             (ThemeChoice::System, "system", "Follow the system"),
             (ThemeChoice::Light, "light", "Light"),
             (ThemeChoice::Dark, "dark", "Dark"),
         ]
         .into_iter()
         .map(|(choice, name, label)| {
-            let button = Button::new(SharedString::from(format!("theme-{name}")))
-                .small()
-                .label(label)
-                .on_click(cx.listener(move |this, _, _, _| {
-                    this.send(Event::Settings(SettingsEvent::SetTheme { theme: choice }));
-                }));
-            let button = if choice == current {
-                button.primary()
-            } else {
-                button.outline()
-            };
-            self.tracked(false, format!("settings:theme:{name}"), button)
-                .into_any_element()
+            self.segment(
+                format!("settings:theme:{name}"),
+                label,
+                choice == settings.theme,
+                SettingsEvent::SetTheme { theme: choice },
+                cx,
+            )
         })
         .collect();
-        let rows = vec![div().flex().gap_2().children(buttons).into_any_element()];
+        let swatches: Vec<AnyElement> = settings
+            .palettes
+            .iter()
+            .map(|p| self.palette_swatch(p, cx))
+            .collect();
+        let rows = vec![
+            self.segments(choices, cx),
+            div()
+                .grid()
+                .grid_cols(4)
+                .gap_2()
+                .children(swatches)
+                .into_any_element(),
+            div()
+                .text_size(px(12.))
+                .text_color(theme.muted_foreground)
+                .child(
+                    "Following the system uses the last dark and the last light theme you picked.",
+                )
+                .into_any_element(),
+        ];
         self.section("Appearance", rows, cx)
+    }
+
+    /// A theme as a small window of its own: the tree, a list with a task,
+    /// the plan, its accent and its name.
+    fn palette_swatch(&self, choice: &PaletteChoiceVm, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let s = theme::Shades::new(
+            &choice.palette,
+            &iwilldo_config::Theme::default(),
+            choice.dark,
+        );
+        let name = choice.name;
+        let bar = |color, width: f32| div().h(px(4.)).w(relative(width)).rounded_full().bg(color);
+        let card = |mark, width: f32| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .px(px(4.))
+                .h(px(12.))
+                .rounded(px(3.))
+                .bg(s.card)
+                .child(div().size(px(5.)).flex_none().rounded(px(1.)).bg(mark))
+                .child(bar(s.text, width))
+        };
+        let pane = |color| {
+            div()
+                .p(px(4.))
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .bg(color)
+                .overflow_hidden()
+        };
+        let picture = div()
+            .h(px(44.))
+            .flex()
+            .child(
+                pane(s.tree)
+                    .w(px(30.))
+                    .child(bar(s.muted, 0.8))
+                    .child(bar(s.accent, 1.))
+                    .child(bar(s.muted, 0.6)),
+            )
+            .child(
+                pane(s.lists)
+                    .flex_1()
+                    .child(card(s.accent, 0.7))
+                    .child(card(s.must, 0.5)),
+            )
+            .child(pane(s.plan).flex_1().child(card(s.nice, 0.6)));
+        let id = format!(
+            "settings:palette:{}",
+            choice.label.to_lowercase().replace(' ', "_")
+        );
+        self.tracked(
+            false,
+            id.clone(),
+            div()
+                .id(SharedString::from(id))
+                .rounded(theme.radius)
+                .border_2()
+                .border_color(if choice.selected {
+                    theme.primary
+                } else {
+                    theme.border
+                })
+                .bg(s.window)
+                .text_color(s.text)
+                .overflow_hidden()
+                .cursor_pointer()
+                .when(!choice.selected, |d| {
+                    d.hover(|d| d.border_color(theme.muted_foreground))
+                })
+                .child(picture)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .px(px(6.))
+                        .h(px(24.))
+                        .text_size(px(12.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(choice.label.clone()),
+                        )
+                        .when(choice.selected, |d| {
+                            d.child(
+                                Icon::new(IconName::Check)
+                                    .size(px(12.))
+                                    .text_color(s.accent),
+                            )
+                        }),
+                )
+                .on_click(cx.listener(move |this, _, _, _| {
+                    this.send(Event::Settings(SettingsEvent::SetPalette { name }));
+                })),
+        )
+        .into_any_element()
+    }
+
+    /// Every split and plan mode: how its lists and its days run, and the
+    /// plan's share.
+    fn layout_section(
+        &self,
+        settings: &SettingsVm,
+        form: &SettingsForm,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme().clone();
+        let muted = |text: &str| {
+            div()
+                .text_size(px(12.))
+                .text_color(theme.muted_foreground)
+                .child(text.to_owned())
+        };
+        let mut rows =
+            vec![muted("Each split and plan mode keeps a layout of its own.").into_any_element()];
+        let mut split = None;
+        for (i, (a, input)) in settings.arrangements.iter().zip(&form.shares).enumerate() {
+            if split != Some(a.split) {
+                split = Some(a.split);
+                rows.push(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .px_2()
+                        .when(i > 0, |d| d.mt_2())
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(match a.split {
+                                    SplitDirection::SideBySide => "Side by side",
+                                    SplitDirection::Stacked => "Stacked",
+                                }),
+                        )
+                        .child(muted("Lists run").w(px(FLOW_W)))
+                        .child(muted("Days run").w(px(FLOW_W)))
+                        .child(muted("Plan size").w(px(SHARE_W)))
+                        .into_any_element(),
+                );
+            }
+            rows.push(self.arrangement_row(a, input, cx));
+        }
+        rows.push(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .mt_1()
+                .child(self.settings_button(
+                    "reset-layout",
+                    "Reset all layouts",
+                    false,
+                    SettingsEvent::ResetArrangements,
+                    cx,
+                ))
+                .child(muted("Also forgets the widths you dragged."))
+                .into_any_element(),
+        );
+        self.section("Layout", rows, cx)
+    }
+
+    fn arrangement_row(
+        &self,
+        a: &ArrangementVm,
+        share: &Entity<InputState>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme().clone();
+        let key = arrangement_key(a);
+        let flow = |part: &str, current: Flow, cx: &mut Context<Self>| {
+            let segments = [
+                (Flow::Across, "across", "Across"),
+                (Flow::Down, "down", "Down"),
+            ]
+            .map(|(flow, name, label)| {
+                let (sources, plan) = if part == "sources" {
+                    (Some(flow), None)
+                } else {
+                    (None, Some(flow))
+                };
+                self.segment(
+                    format!("settings:{part}:{key}:{name}"),
+                    label,
+                    flow == current,
+                    arrange(a, sources, plan, None),
+                    cx,
+                )
+            });
+            div()
+                .w(px(FLOW_W))
+                .flex()
+                .child(self.segments(segments.into(), cx))
+        };
+        let step = |name: &str, label: &'static str, to: u32, cx: &mut Context<Self>| {
+            let event = arrange(a, None, None, Some(to));
+            self.tracked(
+                false,
+                format!("settings:share:{key}:{name}"),
+                Button::new(SharedString::from(format!("share-{key}-{name}")))
+                    .outline()
+                    .small()
+                    .label(label)
+                    .disabled(to == a.plan_share)
+                    .on_click(
+                        cx.listener(move |this, _, _, _| this.send(Event::Settings(event.clone()))),
+                    ),
+            )
+        };
+        let less = a.plan_share.saturating_sub(SHARE_STEP).max(SHARES.0);
+        let more = (a.plan_share + SHARE_STEP).min(SHARES.1);
+        let mode = a.label.rsplit(" · ").next().unwrap_or(&a.label).to_owned();
+        div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_2()
+            .py(px(4.))
+            .rounded(theme.radius)
+            .bg(self.shades.card)
+            .border_1()
+            .border_color(if a.current {
+                theme.primary
+            } else {
+                self.shades.card
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_baseline()
+                    .gap_2()
+                    .child(mode)
+                    .when(a.current, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(theme.primary)
+                                .child("on screen"),
+                        )
+                    }),
+            )
+            .child(flow("sources", a.sources, cx))
+            .child(match a.plan {
+                Some(plan) => flow("plan", plan, cx),
+                None => div()
+                    .w(px(FLOW_W))
+                    .text_color(theme.muted_foreground)
+                    .child("calendar"),
+            })
+            .child(
+                div()
+                    .w(px(SHARE_W))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(step("less", "−", less, cx))
+                    .child(self.tracked(
+                        true,
+                        format!("settings:share:{key}"),
+                        div().w(px(44.)).child(Input::new(share).small()),
+                    ))
+                    .child("%")
+                    .child(step("more", "+", more, cx)),
+            )
+            .into_any_element()
+    }
+
+    /// One side of a switch.
+    fn segment(
+        &self,
+        name: String,
+        label: &'static str,
+        on: bool,
+        event: SettingsEvent,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let button = Button::new(SharedString::from(name.clone()))
+            .small()
+            .label(label)
+            .on_click(cx.listener(move |this, _, _, _| {
+                if !on {
+                    this.send(Event::Settings(event.clone()));
+                }
+            }));
+        self.tracked(false, name, button.ghost().selected(on))
+            .into_any_element()
+    }
+
+    fn segments(&self, segments: Vec<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        div()
+            .flex()
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .gap(px(2.))
+                    .p(px(1.))
+                    .rounded(theme.radius)
+                    .border_1()
+                    .border_color(theme.border)
+                    .children(segments),
+            )
+            .into_any_element()
+    }
+}
+
+/// Settings has two columns from this width of the window on.
+const SETTINGS_WIDE: f32 = 1240.;
+/// The widths of the layout table's columns.
+const FLOW_W: f32 = 136.;
+const SHARE_W: f32 = 140.;
+/// The plan's share stays between these (the core clamps to them too).
+pub(crate) const SHARES: (u32, u32) = (15, 85);
+const SHARE_STEP: u32 = 5;
+
+/// "side_by_side:week", for the names of its controls.
+pub(crate) fn arrangement_key(a: &ArrangementVm) -> String {
+    let split = match a.split {
+        SplitDirection::SideBySide => "side_by_side",
+        SplitDirection::Stacked => "stacked",
+    };
+    let mode = match a.mode {
+        PlanMode::Today => "today",
+        PlanMode::Week => "week",
+        PlanMode::TwoWeeks => "two_weeks",
+        PlanMode::Month => "month",
+    };
+    format!("{split}:{mode}")
+}
+
+/// Changes one arrangement; `None` leaves a value alone.
+pub(crate) fn arrange(
+    a: &ArrangementVm,
+    sources: Option<Flow>,
+    plan: Option<Flow>,
+    plan_share: Option<u32>,
+) -> SettingsEvent {
+    SettingsEvent::SetArrangement {
+        split: a.split,
+        mode: a.mode,
+        sources,
+        plan,
+        plan_share,
     }
 }
