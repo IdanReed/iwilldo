@@ -234,6 +234,55 @@ impl TestEnv {
         device
     }
 
+    /// A network link (a [`Proxy`] to the server) for a device this
+    /// environment doesn't run: a real binary, an emulator. `bind` is its
+    /// local address (`127.0.0.1:0` for any port; a fixed one for `adb
+    /// reverse`).
+    pub fn network(&self, bind: &str) -> Arc<Proxy> {
+        Arc::new(Proxy::start_on(
+            self.rt.handle(),
+            self.upstream.clone(),
+            bind,
+        ))
+    }
+
+    /// Prepares the profile of a real desktop binary (`iwilldo`,
+    /// `iwilldo-desktop --replica <replica>`) as signing in would leave it:
+    /// a process on that replica points the core at `network` (a debug
+    /// override, so run the binary with `IWILLDO_DEBUG=1`), signs `user` in
+    /// through dev-oidc and stores the session in the replica's session file
+    /// (where the binary reads it when no Secret Service runs), syncs once,
+    /// and exits.
+    ///
+    /// # Panics
+    /// If the sign-in or the first sync doesn't finish.
+    pub fn enrol(&self, user: &str, replica: &Path, network: &Arc<Proxy>) {
+        let profile = Profile::at_replica(replica);
+        if let Some(dir) = replica.parent() {
+            std::fs::create_dir_all(dir).expect("the profile's directory");
+        }
+        let storage = SessionStorage::File(profile.session_file.clone());
+        let device = Device::open(
+            "enrol",
+            user,
+            replica,
+            Arc::clone(network),
+            storage,
+            Arc::new(()),
+            Some(self.oidc.url()),
+            Arc::new(|_: &mut Options| {}),
+        );
+        device.wait_until("signed in with a space", |vm| {
+            vm.phase == Phase::Ready && vm.space.is_some() && vm.sync.state == SyncState::Idle
+        });
+        device.runtime.flush_store();
+    }
+
+    /// The issuer's URL (as tokens name it).
+    pub fn issuer_url(&self) -> &str {
+        self.oidc.url()
+    }
+
     /// The directory this environment keeps its files in.
     pub fn dir(&self) -> &Path {
         self.dir.path()
@@ -345,25 +394,58 @@ impl TestEnv {
         }
     }
 
+    /// How a replica (as a process loads it from its file) differs from the
+    /// server: another server or dataset, unsent changes, no space, or a
+    /// held space whose registers aren't the server's. `None` when equal.
+    pub fn snapshot_divergence(
+        &self,
+        name: &str,
+        snap: &iwilldo_store::DeviceSnapshot,
+    ) -> Option<String> {
+        if snap.server_id != self.server_id() || snap.dataset_id != self.dataset_id() {
+            return Some(format!("{name}: synced with another server or dataset"));
+        }
+        if snap.outbox_len != 0 {
+            return Some(format!("{name}: {} unsent changes", snap.outbox_len));
+        }
+        if snap.spaces.is_empty() {
+            return Some(format!("{name}: holds no space"));
+        }
+        for (space, held) in &snap.spaces {
+            let server = self.server_replica(*space);
+            if held.replica != server {
+                let mine = held.replica.materialize();
+                let theirs = server.materialize();
+                let titles = |d: &iwilldo_domain::SpaceData| -> BTreeSet<String> {
+                    d.tasks.values().map(|t| t.title.clone()).collect()
+                };
+                return Some(format!(
+                    "{name}: space {space} differs from the server (tasks here {:?}, there {:?})",
+                    titles(&mine),
+                    titles(&theirs)
+                ));
+            }
+        }
+        None
+    }
+
+    /// [`TestEnv::snapshot_divergence`] of the replica file at `replica`.
+    ///
+    /// # Panics
+    /// If the file can't be opened as a replica.
+    pub fn replica_divergence(&self, name: &str, replica: &Path) -> Option<String> {
+        let snap = DeviceStore::open(replica)
+            .and_then(|s| s.load())
+            .unwrap_or_else(|e| panic!("{name}: the replica {} loads: {e}", replica.display()));
+        self.snapshot_divergence(name, &snap)
+    }
+
     fn divergence(&self, devices: &[&Device]) -> Option<String> {
-        let server_id = self.server_id();
-        let dataset_id = self.dataset_id();
         for d in devices {
             let snap = d.snapshot();
             let name = format!("{}/{}", d.user, d.name);
-            if snap.server_id != server_id || snap.dataset_id != dataset_id {
-                return Some(format!("{name}: synced with another server or dataset"));
-            }
-            if snap.outbox_len != 0 {
-                return Some(format!("{name}: {} unsent changes", snap.outbox_len));
-            }
-            if snap.spaces.is_empty() {
-                return Some(format!("{name}: holds no space"));
-            }
-            for (space, held) in &snap.spaces {
-                if held.replica != self.server_replica(*space) {
-                    return Some(format!("{name}: space {space} differs from the server"));
-                }
+            if let Some(problem) = self.snapshot_divergence(&name, &snap) {
+                return Some(problem);
             }
             let vm = d.view();
             // The pending count is the store's, carried by the local feed

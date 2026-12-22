@@ -4401,6 +4401,8 @@ dependencies = [
  "iwilldo-server",
  "iwilldo-store",
  "iwilldo-sync",
+ "libc",
+ "serde_json",
  "tempfile",
  "tokio",
 ]
