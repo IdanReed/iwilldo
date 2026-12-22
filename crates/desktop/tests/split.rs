@@ -268,6 +268,17 @@ fn rows_scrolled_out_of_sight_take_no_drops(cx: &mut TestAppContext) {
     let today = h.day_column(0);
     let last = today.rows.last().unwrap().bounds;
     assert!(last.bottom() > sunday.bounds.top(), "{last:?}");
+    // The headless tools are told what of a day shows.
+    let clip = today.clip.expect("today scrolls");
+    let shows = format!(
+        "shows plan day:{} {} {} {} {}\n",
+        date(0),
+        f32::from(clip.left()),
+        f32::from(clip.top()),
+        f32::from(clip.size.width),
+        f32::from(clip.size.height)
+    );
+    assert!(h.layout().describe().contains(&shows), "{shows}");
     let to = sunday.bounds.center();
     let hint = h.drag(from.center(), to);
     assert!(

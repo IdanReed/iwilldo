@@ -3,6 +3,8 @@
 //! Wayland input through wayvnc (`vncdo`): it types captures into its text
 //! line, clicks checkboxes and drags rows onto plan days. Where things are
 //! comes from its `--ready-file` (the painted layout, rewritten on change).
+//! The other devices' edits move rows at any moment, so a press looks again
+//! at what is under the pointer first, as a person does.
 
 use std::{
     path::{Path, PathBuf},
@@ -11,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::tui::isolate;
+use crate::{pointer::Pointer, tui::isolate};
 
 pub struct Gui {
     child: Child,
@@ -29,6 +31,29 @@ fn bounds(line: &str) -> Option<(f32, f32, f32, f32)> {
     let y = nums.next()?.parse().ok()?;
     let x = nums.next()?.parse().ok()?;
     Some((x, y, w, h))
+}
+
+/// The layout line starting with `prefix `.
+fn find<'a>(layout: &'a str, prefix: &str) -> Option<&'a str> {
+    layout
+        .lines()
+        .find(|l| l.strip_prefix(prefix).is_some_and(|l| l.starts_with(' ')))
+}
+
+/// Where the list that `line` is a row of shows its rows, if they scroll.
+fn shows<'a>(layout: &'a str, line: &str) -> Option<&'a str> {
+    let mut shows = None;
+    for l in layout.lines() {
+        if l.starts_with("list ") {
+            shows = None;
+        } else if l.starts_with("shows ") {
+            shows = Some(l);
+        }
+        if l == line {
+            return shows;
+        }
+    }
+    None
 }
 
 impl Gui {
@@ -60,8 +85,7 @@ impl Gui {
         };
         gui.await_line("input line", Duration::from_secs(60))?;
         // The plan opens on Today; the edits need the days after it too.
-        let mode = gui.await_line("button plan-mode:two-weeks", Duration::from_secs(10))?;
-        gui.click(&mode)?;
+        gui.click("button plan-mode:two-weeks")?;
         Ok(gui)
     }
 
@@ -85,11 +109,7 @@ impl Gui {
     pub fn await_line(&mut self, prefix: &str, limit: Duration) -> Result<String, String> {
         let deadline = Instant::now() + limit;
         loop {
-            if let Some(line) = self
-                .layout()
-                .lines()
-                .find(|l| l.starts_with(&format!("{prefix} ")))
-            {
+            if let Some(line) = find(&self.layout(), prefix) {
                 return Ok(line.to_owned());
             }
             self.alive()?;
@@ -176,63 +196,92 @@ impl Gui {
 
     /// Clicks the done checkbox of the task titled `title` in the plan.
     pub fn toggle(&mut self, title: &str) -> Result<(), String> {
-        let toggle = self.await_line(&format!("toggle plan {title}"), Duration::from_secs(10))?;
-        self.click(&toggle)
+        self.click(&format!("toggle plan {title}"))
     }
 
-    /// Clicks the middle of a layout line's bounds.
-    fn click(&mut self, line: &str) -> Result<(), String> {
-        let (x, y) = Gui::point(line, 0.5, 0.5);
-        self.vnc(&[
-            "move".into(),
-            x.to_string(),
-            y.to_string(),
-            "pause".into(),
-            "0.1".into(),
-            "click".into(),
-            "1".into(),
-        ]);
+    fn pointer(&self) -> Result<Pointer, String> {
+        Pointer::connect(self.vnc_port).map_err(|e| format!("VNC: {e}"))
+    }
+
+    /// Moves the pointer onto the layout line starting with `prefix ` (at
+    /// `fx`, `fy` of its bounds): scrolls it into sight, and follows it
+    /// until it holds still under the pointer. Returns where that is.
+    fn aim(
+        &mut self,
+        pointer: &mut Pointer,
+        prefix: &str,
+        (fx, fy): (f32, f32),
+    ) -> Result<(i32, i32), String> {
+        let vnc = |e: std::io::Error| format!("VNC: {e}");
+        let limit = Duration::from_secs(10);
+        let deadline = Instant::now() + limit;
+        let mut last = None;
+        while Instant::now() < deadline {
+            self.await_line(prefix, limit)?;
+            let layout = self.layout();
+            let Some(line) = find(&layout, prefix) else {
+                continue;
+            };
+            let at = Gui::point(line, fx, fy);
+            if let Some(shows) = shows(&layout, line) {
+                let (_, top) = Gui::point(shows, 0.5, 0.0);
+                let (_, bottom) = Gui::point(shows, 0.5, 1.0);
+                if at.1 <= top || at.1 >= bottom {
+                    pointer.move_to(Gui::point(shows, 0.5, 0.5)).map_err(vnc)?;
+                    pointer.wheel(at.1 >= bottom).map_err(vnc)?;
+                    thread::sleep(Duration::from_millis(200));
+                    last = None;
+                    continue;
+                }
+            }
+            if last == Some(at) {
+                return Ok(at);
+            }
+            pointer.move_to(at).map_err(vnc)?;
+            thread::sleep(Duration::from_millis(200));
+            last = Some(at);
+        }
+        Err(format!(
+            "{prefix:?} never held still in sight:\n{}",
+            self.layout()
+        ))
+    }
+
+    /// Clicks the middle of the layout line starting with `prefix `.
+    fn click(&mut self, prefix: &str) -> Result<(), String> {
+        let mut pointer = self.pointer()?;
+        self.aim(&mut pointer, prefix, (0.5, 0.5))?;
+        pointer
+            .press()
+            .and_then(|()| pointer.release())
+            .map_err(|e| format!("VNC: {e}"))?;
+        // Let wayvnc pass it on before the connection closes.
+        thread::sleep(Duration::from_millis(100));
         self.alive()
     }
 
     /// Drags the task titled `title` (in the plan) onto the bottom of
     /// `date`'s column: press, past gpui's threshold, across, release.
     pub fn drag_to_day(&mut self, title: &str, date: &str) -> Result<(), String> {
-        let row = self.await_line(&format!("row plan {title}"), Duration::from_secs(10))?;
-        let list = self.await_line(&format!("list plan day:{date}"), Duration::from_secs(10))?;
-        let (fx, fy) = Gui::point(&row, 0.5, 0.5);
+        let vnc = |e: std::io::Error| format!("VNC: {e}");
+        let pause = || thread::sleep(Duration::from_millis(100));
+        let day = format!("list plan day:{date}");
+        let mut pointer = self.pointer()?;
+        let (x, y) = self.aim(&mut pointer, &format!("row plan {title}"), (0.5, 0.5))?;
+        pointer.press().map_err(vnc)?;
+        pause();
+        pointer.move_to((x + 10, y)).map_err(vnc)?;
+        pause();
+        let (tx, ty) = Gui::point(&self.await_line(&day, Duration::from_secs(10))?, 0.5, 0.97);
+        pointer
+            .move_to((x.midpoint(tx), y.midpoint(ty)))
+            .map_err(vnc)?;
+        pause();
         // Below the list's last row, inside its bounds: `DropAt::List`
         // Bottom (appends).
-        let (tx, ty) = Gui::point(&list, 0.5, 0.97);
-        let mid = |a: i32, b: i32| ((a + b) / 2).to_string();
-        self.vnc(&[
-            "move".into(),
-            fx.to_string(),
-            fy.to_string(),
-            "pause".into(),
-            "0.2".into(),
-            "mousedown".into(),
-            "1".into(),
-            "pause".into(),
-            "0.1".into(),
-            "move".into(),
-            (fx + 10).to_string(),
-            fy.to_string(),
-            "pause".into(),
-            "0.1".into(),
-            "move".into(),
-            mid(fx, tx),
-            mid(fy, ty),
-            "pause".into(),
-            "0.1".into(),
-            "move".into(),
-            tx.to_string(),
-            ty.to_string(),
-            "pause".into(),
-            "0.3".into(),
-            "mouseup".into(),
-            "1".into(),
-        ]);
+        self.aim(&mut pointer, &day, (0.5, 0.97))?;
+        pointer.release().map_err(vnc)?;
+        pause();
         self.alive()
     }
 }

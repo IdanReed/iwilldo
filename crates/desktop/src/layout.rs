@@ -125,7 +125,9 @@ impl Layout {
     /// One line per element, window coordinates in logical pixels, the
     /// bounds last: `input <name> x y w h`, `button <name> x y w h`, `list
     /// <pane> <list> x y w h`, `row <pane> <title> x y w h`, `toggle <pane>
-    /// <title> x y w h`, `chevron <pane> <title> x y w h`.
+    /// <title> x y w h`, `chevron <pane> <title> x y w h`. A list whose rows
+    /// scroll has a `shows <pane> <list> x y w h` after it: a row outside
+    /// those bounds is out of sight, and what is there takes the pointer.
     pub fn describe(&self) -> String {
         let mut out = String::new();
         for input in &self.inputs {
@@ -142,6 +144,9 @@ impl Layout {
                 list_key(&list.list),
                 b(&list.bounds)
             );
+            if let Some(clip) = &list.clip {
+                let _ = writeln!(out, "shows {pane} {} {}", list_key(&list.list), b(clip));
+            }
             for row in &list.rows {
                 let _ = writeln!(out, "row {pane} {} {}", row.title, b(&row.bounds));
                 if let Some(toggle) = &row.toggle {

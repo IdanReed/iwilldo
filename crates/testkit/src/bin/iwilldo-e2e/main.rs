@@ -27,6 +27,7 @@
 mod android;
 mod gui;
 mod plan;
+mod pointer;
 mod pty;
 mod screen;
 mod tui;
