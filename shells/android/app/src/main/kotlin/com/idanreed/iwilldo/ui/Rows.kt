@@ -77,12 +77,14 @@ fun TaskRow(
     tag: String? = rowTag(task),
     /** Shows the grip; the list decides (done rows and checklists don't drag here). */
     draggable: Boolean = task.draggable,
+    /** Select mode: the leading box shows whether the row is selected, and a tap on it toggles that. */
+    selectMode: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val background =
         when {
             slot -> colors.surfaceVariant
-            task.selected -> colors.secondaryContainer
+            task.selected -> selectedTint()
             else -> colors.surface
         }
     val swipe = remember { Animatable(0f) }
@@ -139,7 +141,7 @@ fun TaskRow(
                     .padding(end = 4.dp),
         ) {
             NatureMarker(task)
-            Leading(task, actions)
+            if (selectMode && (task.kind == RowKind.TASK || task.kind == RowKind.TEMPLATE)) SelectBox(task, actions) else Leading(task, actions)
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 TitleText(task)
                 MetaLine(task, dark)
@@ -175,6 +177,26 @@ val RowHeight: Dp = 48.dp
 private fun NatureMarker(task: RowVm) {
     val color = natureColor(task.nature)
     Box(Modifier.width(3.dp).height(22.dp).background(color ?: Color.Transparent, RoundedCornerShape(2.dp)))
+}
+
+/** Select mode's leading box: a ticked circle on a selected row, an empty one otherwise; a tap toggles (the row's tap). */
+@Composable
+private fun SelectBox(task: RowVm, actions: RowActions) {
+    val colors = MaterialTheme.colorScheme
+    IconButton(
+        onClick = { actions.tap?.invoke() },
+        modifier =
+            Modifier.size(40.dp).testTag("select:${task.title}").semantics {
+                contentDescription = if (task.selected) "Selected" else "Not selected"
+            },
+    ) {
+        Icon(
+            if (task.selected) Icons.CheckCircle else Icons.Unchecked,
+            contentDescription = null,
+            tint = if (task.selected) colors.primary else colors.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+    }
 }
 
 @Composable

@@ -21,6 +21,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +36,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import com.idanreed.iwilldo.plan.LocalPaneDrag
 import com.idanreed.iwilldo.plan.PaneDrag
@@ -59,6 +69,19 @@ val WideLayout = 600.dp
 /** Wider than this also keeps the sources' entries on screen. */
 val WideEntries = 900.dp
 
+/** With the detail open, the entries keep their column only from this width (else four panes are cramped: T5 D8). */
+val WideEntriesWithDetail = 1200.dp
+
+/**
+ * Whether a wide layout [width] dp wide shows the sources' entries as a
+ * column (else they are behind the menu button): from [WideEntries], or
+ * from [WideEntriesWithDetail] while the detail is open.
+ */
+fun entriesColumn(vm: ViewModel, width: androidx.compose.ui.unit.Dp): Boolean {
+    val detail = vm.layout.detailVisible && vm.detail != null
+    return width >= (if (detail) WideEntriesWithDetail else WideEntries)
+}
+
 /**
  * The whole app for one view model: the theme, the phase (loading,
  * welcome, ready), the destinations or the panes, the detail, overlays,
@@ -68,6 +91,16 @@ val WideEntries = 900.dp
  */
 @Composable
 fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    // The phone's Sources tab: here, so it outlives overlays, the detail and rotations.
+    val selected = vm.sources.selected.toString()
+    val nav = rememberSaveable(saver = SourcesNav.Saver) { SourcesNav(listShown = false, seen = selected) }
+    // The core selected another source (a tap, a new project, search's "go to"): show its lists.
+    LaunchedEffect(selected) {
+        if (selected != nav.seen) {
+            nav.seen = selected
+            nav.listShown = true
+        }
+    }
     IWillDoTheme(vm.theme) {
         BackHandler(enabled = canGoBack(vm)) { send(Event.Nav(NavEvent.Back)) }
         BoxWithConstraints(modifier.fillMaxSize()) {
@@ -77,7 +110,7 @@ fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifi
                 overlay != null -> OverlayScreen(overlay, vm, send, Modifier.safeDrawingPadding())
                 vm.phase == Phase.LOADING -> Loading()
                 vm.phase == Phase.WELCOME -> Welcome(vm, send)
-                else -> Ready(vm, send)
+                else -> Ready(vm, send, nav)
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 ToastBar(vm.toast, send, Modifier.navigationBarsPadding().padding(bottom = toastLift))
@@ -89,18 +122,33 @@ fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifi
 }
 
 /**
- * How far above the bottom the toast sits: over the bottom bars and clear
- * of the + button, so its Undo is never under the finger that adds a task.
+ * How far above the bottom the toast sits: over the bottom bar (the tabs and
+ * the + button on a phone, select mode's actions), so its Undo is never
+ * under the finger that adds a task. Wide layouts have the + in the top bar.
  */
 fun toastLift(vm: ViewModel, wide: Boolean): androidx.compose.ui.unit.Dp {
     val ready = vm.phase == Phase.READY && vm.space != null && vm.overlay == null && vm.editing == null
     return when {
         !ready -> 0.dp
         !wide && vm.layout.detailVisible && vm.detail != null -> 0.dp
-        vm.layout.selectMode -> 64.dp
-        // The + button (56 dp, 16 dp margin) above the tabs (64 dp) on a phone.
-        wide -> 80.dp
-        else -> 144.dp
+        vm.layout.selectMode -> BottomBarHeight
+        wide -> 0.dp
+        else -> BottomBarHeight
+    }
+}
+
+/** The phone's tab bar (with the + button) and select mode's action bar. */
+val BottomBarHeight = 64.dp
+
+/** The + button: the core's capture editor with its live preview. */
+@Composable
+fun AddButton(send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    FloatingActionButton(
+        onClick = { send(Event.Command(CommandId.QUICKADD)) },
+        elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+        modifier = modifier.size(48.dp).testTag("add"),
+    ) {
+        Icon(Icons.Add, contentDescription = "Add a task")
     }
 }
 
@@ -140,7 +188,7 @@ private fun Welcome(vm: ViewModel, send: (Event) -> Unit) {
 }
 
 @Composable
-private fun Ready(vm: ViewModel, send: (Event) -> Unit) {
+private fun Ready(vm: ViewModel, send: (Event) -> Unit, nav: SourcesNav) {
     if (vm.space == null) {
         // Signed in; the first sync hasn't brought a space yet.
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -156,70 +204,88 @@ private fun Ready(vm: ViewModel, send: (Event) -> Unit) {
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= WideLayout) Wide(vm, send, entries = maxWidth >= WideEntries) else Phone(vm, send)
+        if (maxWidth >= WideLayout) Wide(vm, send, entries = entriesColumn(vm, maxWidth)) else Phone(vm, send, nav)
+    }
+}
+
+/**
+ * The phone's Sources tab opens on the sources themselves (PLAN §5: "Sources
+ * lists each source"); a tap shows that source's lists, with a way back
+ * (T5 D2). Which of the two shows is the screen's navigation (as a drawer's
+ * open state would be); the selected source is the core's. [seen] is the
+ * core's selected source last noticed: a new one shows its lists.
+ */
+@Stable
+class SourcesNav(listShown: Boolean, seen: String) {
+    var listShown by mutableStateOf(listShown)
+    var seen by mutableStateOf(seen)
+
+    companion object {
+        val Saver: Saver<SourcesNav, Any> =
+            listSaver(save = { listOf(it.listShown, it.seen) }, restore = { SourcesNav(it[0] as Boolean, it[1] as String) })
     }
 }
 
 /** A phone in portrait: Plan or Sources, the detail as its own screen. */
 @Composable
-private fun Phone(vm: ViewModel, send: (Event) -> Unit) {
+private fun Phone(vm: ViewModel, send: (Event) -> Unit, nav: SourcesNav) {
+    var listShown by nav::listShown
+    val sources = vm.layout.mobileTab == MobileTab.SOURCES
+    // System back from a source's lists goes back to the sources, once the core has nothing to unwind.
+    BackHandler(enabled = sources && listShown && !canGoBack(vm)) { listShown = false }
     val detail = vm.detail
     if (vm.layout.detailVisible && detail != null) {
         DetailPane(detail, vm.space?.shared == true, send, Modifier.safeDrawingPadding())
         return
     }
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
-    val sources = vm.layout.mobileTab == MobileTab.SOURCES
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        gesturesEnabled = sources && !vm.layout.selectMode,
-        drawerContent = {
-            ModalDrawerSheet(Modifier.width(300.dp)) {
-                Text("Sources", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp))
-                SourceEntries(vm, send, onPicked = { scope.launch { drawer.close() } }, Modifier.fillMaxHeight())
-            }
-        },
-    ) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (vm.layout.selectMode) SelectTopBar(vm.selection, send) else MainTopBar(vm, send)
-            ClipboardBanner(vm.selection, send)
-            Box(Modifier.weight(1f)) {
-                if (sources) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        if (vm.layout.selectMode) SelectTopBar(vm.selection, send) else MainTopBar(vm, send)
+        ClipboardBanner(vm.selection, send)
+        Box(Modifier.weight(1f)) {
+            when {
+                sources && listShown ->
                     SourceLists(
                         vm,
                         send,
                         Modifier.fillMaxSize(),
                         navigation = {
-                            IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("open-sources")) {
-                                Icon(Icons.Menu, contentDescription = "Sources")
+                            IconButton(onClick = { listShown = false }, modifier = Modifier.testTag("open-sources")) {
+                                Icon(Icons.Back, contentDescription = "Sources")
                             }
                         },
                     )
-                } else {
-                    PlanPane(vm, send, Modifier.fillMaxSize())
-                }
-                if (!vm.layout.selectMode && vm.editing == null) {
-                    FloatingActionButton(
-                        onClick = { send(Event.Command(CommandId.QUICKADD)) },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("add"),
-                    ) {
-                        Icon(Icons.Add, contentDescription = "Add a task")
-                    }
-                }
+                sources -> SourcesHome(vm, send, onPicked = { listShown = true }, Modifier.fillMaxSize())
+                else -> PlanPane(vm, send, Modifier.fillMaxSize())
             }
-            if (vm.layout.selectMode) {
-                SelectActions(vm.selection, send)
-            } else {
-                Tabs(vm.layout.mobileTab, send)
-            }
+        }
+        if (vm.layout.selectMode) {
+            SelectActions(vm.selection, send)
+        } else {
+            // The Sources tab always opens on the sources.
+            Tabs(vm.layout.mobileTab, send, add = vm.editing == null, onSources = { listShown = false })
         }
     }
 }
 
+/** The phone's Sources tab: Today, Inbox, Stash and the project tree, and a new project. */
 @Composable
-private fun Tabs(tab: MobileTab, send: (Event) -> Unit) {
-    NavigationBar(Modifier.height(64.dp)) {
+private fun SourcesHome(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.testTag("sources-home")) {
+        PaneHeader {
+            Text("Sources", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 12.dp).testTag("sources-title"))
+        }
+        SourceEntries(vm, send, onPicked = onPicked, Modifier.weight(1f))
+    }
+}
+
+/**
+ * The phone's bottom bar: the two destinations and the + button. The + sits
+ * in the bar rather than floating over the list, so it never covers a row's
+ * calendar button or grip (T5 D7).
+ */
+@Composable
+private fun Tabs(tab: MobileTab, send: (Event) -> Unit, add: Boolean, onSources: () -> Unit) {
+    NavigationBar(Modifier.height(BottomBarHeight).testTag("tabs")) {
         NavigationBarItem(
             selected = tab == MobileTab.PLAN,
             onClick = { send(Event.Nav(NavEvent.SetMobileTab(MobileTab.PLAN))) },
@@ -229,11 +295,17 @@ private fun Tabs(tab: MobileTab, send: (Event) -> Unit) {
         )
         NavigationBarItem(
             selected = tab == MobileTab.SOURCES,
-            onClick = { send(Event.Nav(NavEvent.SetMobileTab(MobileTab.SOURCES))) },
+            onClick = {
+                onSources()
+                send(Event.Nav(NavEvent.SetMobileTab(MobileTab.SOURCES)))
+            },
             icon = { Icon(Icons.Project, null) },
             label = { Text("Sources") },
             modifier = Modifier.testTag("tab:sources"),
         )
+        if (add) {
+            Box(Modifier.fillMaxHeight().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) { AddButton(send) }
+        }
     }
 }
 
@@ -259,11 +331,15 @@ private fun WidePanes(
     drawer: androidx.compose.material3.DrawerState,
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
+    // The core's layout: zen, or the sources pane turned off, leaves the plan
+    // (and the detail) alone; the menu turns the sources back on (T5 D18).
+    val sources = vm.layout.sourcesVisible
+    val entries = entries && sources
     ModalNavigationDrawer(
         drawerState = drawer,
-        gesturesEnabled = !entries,
+        gesturesEnabled = sources && !entries,
         drawerContent = {
-            if (!entries) {
+            if (sources && !entries) {
                 ModalDrawerSheet(Modifier.width(300.dp)) {
                     SourceEntries(vm, send, onPicked = { scope.launch { drawer.close() } }, Modifier.fillMaxHeight())
                 }
@@ -271,7 +347,12 @@ private fun WidePanes(
         },
     ) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (vm.layout.selectMode) SelectTopBar(vm.selection, send) else MainTopBar(vm, send)
+            if (vm.layout.selectMode) {
+                SelectTopBar(vm.selection, send)
+            } else {
+                // The + is in the top bar here, so it covers no pane (T5 D7).
+                MainTopBar(vm, send, add = vm.editing == null, wide = true)
+            }
             ClipboardBanner(vm.selection, send)
             Box(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxSize()) {
@@ -281,21 +362,23 @@ private fun WidePanes(
                         }
                         PaneDivider()
                     }
-                    SourceLists(
-                        vm,
-                        send,
-                        Modifier.weight(1f).fillMaxHeight(),
-                        navigation =
-                            if (entries) null
-                            else {
-                                {
-                                    IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("open-sources")) {
-                                        Icon(Icons.Menu, contentDescription = "Sources")
+                    if (sources) {
+                        SourceLists(
+                            vm,
+                            send,
+                            Modifier.weight(1f).fillMaxHeight(),
+                            navigation =
+                                if (entries) null
+                                else {
+                                    {
+                                        IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("open-sources")) {
+                                            Icon(Icons.Menu, contentDescription = "Sources")
+                                        }
                                     }
-                                }
-                            },
-                    )
-                    PaneDivider()
+                                },
+                        )
+                        PaneDivider()
+                    }
                     PlanPane(vm, send, Modifier.weight(1.2f).fillMaxHeight())
                     val detail = vm.detail
                     if (vm.layout.detailVisible && detail != null) {
@@ -303,14 +386,6 @@ private fun WidePanes(
                         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(360.dp).fillMaxHeight()) {
                             DetailPane(detail, vm.space?.shared == true, send)
                         }
-                    }
-                }
-                if (!vm.layout.selectMode && vm.editing == null) {
-                    FloatingActionButton(
-                        onClick = { send(Event.Command(CommandId.QUICKADD)) },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("add"),
-                    ) {
-                        Icon(Icons.Add, contentDescription = "Add a task")
                     }
                 }
                 PaneDragOverlay(panes)

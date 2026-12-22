@@ -4,7 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.idanreed.iwilldo.FixtureJson
 import com.idanreed.iwilldo.capture.CaptureContent
@@ -41,10 +43,15 @@ class PhoneScreenshotTest(private val case: String) {
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun cases(): List<Array<Any>> = themed(FixtureJson.names().filterNot { it.startsWith("app__") }) + extraPhoneCases()
 
-        /** The `app__` fixtures on a phone too: what a phone shows of them (the Plan tab). */
+        /**
+         * The `app__` fixtures on a phone too: what a phone shows of them (the
+         * Plan tab); and the Sources tab's other screen, the selected source's
+         * lists (`@list`: its entry tapped; the plain shot is the sources).
+         */
         private fun extraPhoneCases(): List<Array<Any>> =
             listOf("app__loaded", "app__welcome", "app__loading", "app__toast", "app__editing_new_task", "app__shared")
-                .map { arrayOf<Any>("$it@phone") }
+                .map { arrayOf<Any>("$it@phone") } +
+                listOf("mobile__sources@list", "mobile__sources@list_dark").map { arrayOf<Any>(it) }
     }
 }
 
@@ -68,11 +75,17 @@ private fun themed(names: List<String>): List<Array<Any>> = names.flatMap { list
 
 private fun render(compose: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>, case: String) {
     val name = case.substringBefore("@")
-    val variant = case.substringAfter("@", "")
+    val variant = case.substringAfter("@", "").split("_")
     val fixture = FixtureJson.load<ViewModel>(name)
-    val vm = fixture.copy(theme = ThemeVm(fixture.theme.choice, dark = variant == "dark"))
+    val vm = fixture.copy(theme = ThemeVm(fixture.theme.choice, dark = "dark" in variant))
     compose.setContent { CompositionLocalProvider(LocalInlineDialogs provides true) { Fixture(name, vm) } }
     compose.waitForIdle()
+    if ("list" in variant) {
+        // The phone's Sources tab opens on the sources; a tap on the selected one shows its lists.
+        val selected = fixture.sources.entries.first { it.selected }
+        compose.onNodeWithTag("entry:${selected.title}").performClick()
+        compose.waitForIdle()
+    }
     compose.onRoot().captureRoboImage(Screenshots.path(case.replace('@', '_')), Screenshots.options)
 }
 

@@ -1,5 +1,8 @@
 package com.idanreed.iwilldo.ui
 
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -12,6 +15,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import com.idanreed.iwilldo.shared.NatureVm
@@ -118,6 +122,26 @@ fun presetColor(name: String?, dark: Boolean): Color? {
         }
     return Color(if (dark) night else light)
 }
+
+/**
+ * Edge to edge with the system bars' icons for the app's theme ([ThemeVm.dark],
+ * the core's choice), not the system's: an in-app dark theme on a light system
+ * gets light icons (T5 D10). The navigation bar keeps Android's default scrims
+ * for three-button navigation.
+ */
+fun ComponentActivity.applySystemBars(dark: Boolean) {
+    val transparent = android.graphics.Color.TRANSPARENT
+    val lightScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+    val darkScrim = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+    enableEdgeToEdge(
+        statusBarStyle = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent),
+        navigationBarStyle = if (dark) SystemBarStyle.dark(darkScrim) else SystemBarStyle.light(lightScrim, darkScrim),
+    )
+}
+
+/** A selected row's background: the accent, lightly over the surface (clear in both themes, calm). */
+@Composable
+fun selectedTint(): Color = MaterialTheme.colorScheme.run { primary.copy(alpha = 0.16f).compositeOver(surface) }
 
 /** Small label text for chips and meta lines. */
 val ChipText: TextStyle

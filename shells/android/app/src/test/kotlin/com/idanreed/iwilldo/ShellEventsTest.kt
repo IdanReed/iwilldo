@@ -2,9 +2,15 @@ package com.idanreed.iwilldo
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
@@ -36,6 +42,12 @@ import com.idanreed.iwilldo.shared.ViewModel
 import com.idanreed.iwilldo.ui.AppContent
 import com.idanreed.iwilldo.ui.LocalInlineDialogs
 import com.idanreed.iwilldo.ui.canGoBack
+import com.idanreed.iwilldo.ui.RuleField
+import com.idanreed.iwilldo.ui.choiceDetail
+import com.idanreed.iwilldo.ui.detailButtons
+import com.idanreed.iwilldo.ui.inlineCommands
+import com.idanreed.iwilldo.ui.ruleErrorField
+import com.idanreed.iwilldo.ui.splitBulkActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -139,15 +151,15 @@ class ShellEventsTest {
     @Test
     fun sourcesPickASourceFoldAFolderAndOpenTheNodesMenu() {
         val vm = show("mobile__sources")
-        tap("open-sources")
         val home = vm.sources.entries.first { it.title == "Home" }
         tap("entry:Home")
         assertEquals(listOf(Event.Pointer(PointerEvent.Click(home.row, Modifiers(range = false, toggle = false)))), takeSent())
+        // Back to the sources (the list's back arrow).
         tap("open-sources")
         val areas = vm.sources.entries.first { it.title == "Areas" }
         tap("entry:Areas")
         assertEquals(listOf(Event.Pointer(PointerEvent.Activate(areas.row))), takeSent())
-        // A folder folds in place: the drawer stays open.
+        // A folder folds in place: the sources stay.
         tap("entry-menu:Home")
         assertEquals(
             listOf(Event.Pointer(PointerEvent.Click(home.row, Modifiers(range = false, toggle = false))), command(CommandId.ACTIONMENU)),
@@ -155,9 +167,117 @@ class ShellEventsTest {
         )
     }
 
+    /** A section's done tasks fold and unfold from the same "Done · n" row (T5 D6). */
+    @Test
+    fun aSectionsDoneTasksFoldAndUnfold() {
+        val vm = show("app__project") { it.copy(layout = it.layout.copy(mobileTab = MobileTab.SOURCES)) }
+        tap("entry:Home")
+        takeSent()
+        val week = vm.sources.lists.first { it.done.isNotEmpty() }
+        val id = (week.list as com.idanreed.iwilldo.shared.ListRef.Section).id
+        val key = com.idanreed.iwilldo.plan.listKey(week.list)
+        compose.onNodeWithTag("sources-list").performScrollToKey("fold:$key")
+        compose.onNodeWithTag("fold:$key", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("check:${week.done.first().title}", useUnmergedTree = true).assertExists()
+        tap("fold:$key")
+        assertEquals(listOf(Event.Pointer(PointerEvent.ToggleExpanded(id))), takeSent())
+    }
+
+    @Test
+    fun aFoldedSectionUnfolds() {
+        val vm =
+            show("app__project") { v ->
+                v.copy(
+                    layout = v.layout.copy(mobileTab = MobileTab.SOURCES),
+                    sources = v.sources.copy(lists = v.sources.lists.map { if (it.done.isNotEmpty()) it.copy(doneFolded = true) else it }),
+                )
+            }
+        tap("entry:Home")
+        takeSent()
+        val week = vm.sources.lists.first { it.done.isNotEmpty() }
+        val key = com.idanreed.iwilldo.plan.listKey(week.list)
+        compose.onNodeWithTag("sources-list").performScrollToKey("fold:$key")
+        assertTrue(compose.onAllNodesWithTag("check:${week.done.first().title}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        tap("fold:$key")
+        assertEquals(listOf(Event.Pointer(PointerEvent.ToggleExpanded((week.list as com.idanreed.iwilldo.shared.ListRef.Section).id))), takeSent())
+    }
+
+    /**
+     * The Sources tab opens on the sources (T5 D2): a tap selects one and shows
+     * its lists; the back arrow, system back and the tab go back to the sources
+     * without an event (the core has nothing to unwind).
+     */
+    @Test
+    fun theSourcesTabOpensOnTheSources() {
+        val vm = show("mobile__sources")
+        compose.onNodeWithTag("sources-home", useUnmergedTree = true).assertIsDisplayed()
+        for (entry in vm.sources.entries) compose.onNodeWithTag("entry:${entry.title}", useUnmergedTree = true).assertExists()
+        assertTrue(compose.onAllNodesWithTag("sources-list", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        val inbox = vm.sources.entries.first { it.title == "Inbox" }
+        tap("entry:Inbox")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Click(inbox.row, Modifiers(range = false, toggle = false)))), takeSent())
+        compose.onNodeWithTag("sources-list", useUnmergedTree = true).assertIsDisplayed()
+        tap("open-sources")
+        compose.onNodeWithTag("sources-home", useUnmergedTree = true).assertIsDisplayed()
+        // System back from a source's lists.
+        tap("entry:Inbox")
+        takeSent()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("sources-home", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(emptyList<Event>(), takeSent())
+        // The tab itself.
+        tap("entry:Inbox")
+        takeSent()
+        tap("tab:sources")
+        compose.onNodeWithTag("sources-home", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(listOf(Event.Nav(NavEvent.SetMobileTab(MobileTab.SOURCES))), takeSent())
+    }
+
+    /** "New project" at the end of the sources makes one at the top of the tree (T5 D3). */
+    @Test
+    fun theSourcesOfferANewProject() {
+        val vm = show("mobile__sources")
+        val inbox = vm.sources.entries.first { it.source is com.idanreed.iwilldo.shared.Source.Inbox }
+        tap("new-project")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Run(inbox.row, CommandId.NEWBELOW))), takeSent())
+    }
+
+    /** Today alone has no day header under "Today, Wed 16 Dec"; its count moves up (T5 D13). */
+    @Test
+    fun todayModeHasNoRepeatedHeader() {
+        val vm = show("app__plan_today")
+        val day = vm.plan.days.single()
+        assertEquals(0f, compose.onNodeWithTag("header:${day.date}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height)
+        compose.onNodeWithTag("plan-title", useUnmergedTree = true).assertTextEquals(vm.plan.title)
+        compose.onNodeWithTag("plan-subtitle", useUnmergedTree = true).assertTextEquals(day.list.subtitle)
+    }
+
+    /** The Inbox's one section isn't a second "Inbox" header under the source's (T5 D13); a project's sections keep theirs. */
+    @Test
+    fun aSingleListSourceHasNoRepeatedHeader() {
+        val vm = show("app__inbox") { it.copy(layout = it.layout.copy(mobileTab = MobileTab.SOURCES)) }
+        tap("entry:Inbox")
+        val list = vm.sources.lists.single()
+        val key = com.idanreed.iwilldo.plan.listKey(list.list)
+        assertEquals(0f, compose.onNodeWithTag("header:$key", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height)
+        compose.onNodeWithTag("source-subtitle", useUnmergedTree = true).assertTextEquals(list.subtitle)
+    }
+
+    @Test
+    fun aProjectsSectionsKeepTheirHeaders() {
+        val vm = show("app__project") { it.copy(layout = it.layout.copy(mobileTab = MobileTab.SOURCES)) }
+        tap("entry:Home")
+        val first = vm.sources.lists.first()
+        assertTrue(compose.onNodeWithTag("header:${com.idanreed.iwilldo.plan.listKey(first.list)}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height > 0f)
+        assertTrue(compose.onAllNodesWithTag("source-subtitle", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun theOverdueGroupRollsToToday() {
         show("mobile__sources")
+        tap("entry:Today")
+        takeSent()
         tap("header-action:overdue")
         assertEquals(listOf(command(CommandId.ROLLOVERDUE)), takeSent())
     }
@@ -170,13 +290,53 @@ class ShellEventsTest {
         val row = vm.plan.days.flatMap { it.list.rows }.first { it.kind == RowKind.TASK }
         tap("task:${row.title}")
         assertEquals(listOf(Event.Pointer(PointerEvent.Click(row.row, Modifiers(range = false, toggle = false)))), takeSent())
+        val (primary, rest) = splitBulkActions(vm.selection.actions)
+        assertEquals(vm.selection.actions.toSet(), (primary + rest).toSet())
+        // Every enabled action runs its command: the bar's buttons directly, the rest from More.
         for (action in vm.selection.actions.filter { it.enabled }) {
-            compose.onNodeWithTag("bulk:${action.label}").performScrollTo().performClick()
-            compose.waitForIdle()
+            if (action !in primary) tap("bulk-more")
+            tap("bulk:${action.label}")
             assertEquals(action.label, listOf(command(action.command)), takeSent())
         }
+        // A disabled one is shown and sends nothing.
+        val disabled = vm.selection.actions.first { !it.enabled }
+        if (disabled !in primary) tap("bulk-more")
+        compose.onNodeWithTag("bulk:${disabled.label}", useUnmergedTree = true).assertIsNotEnabled()
+        compose.onNodeWithTag("bulk:${disabled.label}", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<Event>(), takeSent())
         tap("select-close")
         assertEquals(listOf(Event.Nav(NavEvent.SelectMode(false))), takeSent())
+    }
+
+    /** In select mode the leading box is a selection check, not the done box (T5 D4): a tap on it selects. */
+    @Test
+    fun selectModeRowsShowTheirSelection() {
+        val vm = show("mobile__select_mode")
+        val rows = vm.plan.days.flatMap { it.list.rows }.filter { it.kind == RowKind.TASK }
+        val selected = rows.first { it.selected }
+        val other = rows.first { !it.selected }
+        for (row in listOf(selected, other)) {
+            assertTrue(row.title, compose.onAllNodesWithTag("check:${row.title}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
+        compose.onNodeWithTag("select:${selected.title}", useUnmergedTree = true).assertContentDescriptionEquals("Selected")
+        compose.onNodeWithTag("select:${other.title}", useUnmergedTree = true).assertContentDescriptionEquals("Not selected")
+        tap("select:${other.title}")
+        assertEquals(listOf(Event.Pointer(PointerEvent.Click(other.row, Modifiers(range = false, toggle = false)))), takeSent())
+        // (Out of select mode the done box is there: planRowsReportTapsChecksSchedulesAndSwipes.)
+    }
+
+    /** Select mode's bar fits a phone: schedule, stash, move, trash and More are all on screen (T5 D1). */
+    @Test
+    fun theSelectBarFitsAPhone() {
+        val vm = show("mobile__select_mode")
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val (primary, _) = splitBulkActions(vm.selection.actions)
+        assertEquals(listOf(CommandId.PICKDATE, CommandId.STASH, CommandId.MOVETOPROJECT, CommandId.TRASH), primary.map { it.command })
+        for (tag in primary.map { "bulk:${it.label}" } + "bulk-more") {
+            val bounds = compose.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$tag at $bounds is inside the screen $root", bounds.left >= root.left && bounds.right <= root.right)
+        }
     }
 
     @Test
@@ -218,6 +378,17 @@ class ShellEventsTest {
         assertEquals(listOf(command(CommandId.QUICKADD)), takeSent())
     }
 
+    /** The + is in the tab bar, under the list, so it covers no row's calendar button or grip (T5 D7). */
+    @Test
+    fun theAddButtonCoversNoRow() {
+        show("mobile__plan")
+        val add = compose.onNodeWithTag("add", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val tabs = compose.onNodeWithTag("tabs", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val list = compose.onNodeWithTag("plan-list", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("+ $add is in the tab bar $tabs", add.top >= tabs.top && add.bottom <= tabs.bottom)
+        assertTrue("+ $add is below the list $list", add.top >= list.bottom)
+    }
+
     @Test
     fun theClipboardPastesOnTheFocusedRow() {
         show("app__clipboard_cut")
@@ -256,7 +427,9 @@ class ShellEventsTest {
         assertEquals(listOf(Event.Pointer(PointerEvent.ToggleDone(item.row))), takeSent())
         tapIn("checklist:${item.title}")
         assertEquals(listOf(Event.Pointer(PointerEvent.Activate(item.row))), takeSent())
-        for (action in detail.actions.filter { it.enabled }) {
+        // The buttons: the core's other actions (the ones above are the controls already tapped).
+        val buttons = detailButtons(detail, shared = false)
+        for (action in buttons.filter { it.enabled }) {
             compose.onNodeWithTag("action:${action.label}").performScrollTo().performClick()
             compose.waitForIdle()
             assertEquals(action.label, listOf(command(action.command)), takeSent())
@@ -264,6 +437,46 @@ class ShellEventsTest {
         compose.onNodeWithTag("action:Assign to…").performScrollTo().assertIsNotEnabled()
         tap("detail-back")
         assertEquals(listOf(Event.Nav(NavEvent.Back)), takeSent())
+    }
+
+    /** The detail's buttons don't repeat its controls; every action is still one or the other (T5 D14). */
+    @Test
+    fun theDetailsButtonsDontRepeatItsControls() {
+        val vm = show("mobile__detail")
+        val detail = vm.detail!!
+        val repeated = listOf(CommandId.TOGGLEDONE, CommandId.PICKDATE, CommandId.ADDCHECKLISTITEM, CommandId.EDITDESCRIPTION)
+        for (action in detail.actions.filter { it.command in repeated }) {
+            assertTrue(action.label, compose.onAllNodesWithTag("action:${action.label}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
+        // Each hidden action has its control (tapped in theDetailEditsThroughTheCoresCommands).
+        val controls = mapOf(
+            CommandId.TOGGLEDONE to "detail-done",
+            CommandId.PICKDATE to "detail-day",
+            CommandId.ADDCHECKLISTITEM to "checklist-add",
+            CommandId.EDITDESCRIPTION to "detail-description",
+            CommandId.EDITTITLE to "detail-title",
+        )
+        for (action in detail.actions.filter { it.command in inlineCommands(detail, shared = false) }) {
+            val control = controls[action.command] ?: "nature:" + action.command.name.removePrefix("NATURE").lowercase()
+            compose.onNodeWithTag(control, useUnmergedTree = true).assertExists()
+        }
+        assertTrue(detailButtons(detail, shared = false).any { it.command == CommandId.MOVETOPROJECT })
+    }
+
+    /** An upcoming occurrence's detail is read-only and says so (T5 D9). */
+    @Test
+    fun anUpcomingDetailIsReadOnly() {
+        show("app__detail_upcoming")
+        compose.onNodeWithTag("detail-upcoming-note", useUnmergedTree = true).assertIsDisplayed()
+        for (tag in listOf("nature:red", "nature:green", "nature:unknown", "detail-day", "detail-recurrence")) {
+            compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().assertIsNotEnabled().performClick()
+        }
+        for (tag in listOf("detail-title", "detail-home")) compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<Event>(), takeSent())
+        for (tag in listOf("checklist-add", "detail-description")) {
+            assertTrue(tag, compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
     }
 
     @Test
@@ -327,6 +540,55 @@ class ShellEventsTest {
         assertEquals(emptyList<Event>(), takeSent())
     }
 
+    /** The schedule sheet's entries are one line each (the day's date beside its name) and all fit a phone (T5 D15). */
+    @Test
+    fun theScheduleSheetIsOneLinePerEntry() {
+        val vm = show("mobile__schedule_sheet")
+        val density = compose.density.density
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for (choice in (vm.dialog as DialogVm.Choose).choices) {
+            val bounds = compose.onNodeWithTag("choice:${choice.label}", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("${choice.label} is ${bounds.height / density} dp tall", bounds.height / density <= 48f)
+            assertTrue("${choice.label} at $bounds is on the screen $root", bounds.bottom <= root.bottom)
+            if (choice.detail.isNotEmpty()) {
+                val detail = compose.onNodeWithTag("choice-detail:${choice.label}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                assertTrue("${choice.label}'s detail is on its line", detail.top >= bounds.top && detail.bottom <= bounds.bottom)
+            }
+        }
+    }
+
+    /** Action sheets on a touch screen show no desktop keys, but keep real details (paths, emails) (T5 D5). */
+    @Test
+    fun actionSheetsShowNoKeyHints() {
+        val vm = show("dialog__actions")
+        val choices = (vm.dialog as DialogVm.Choose).choices
+        assertTrue(choices.any { it.hint.isNotEmpty() })
+        for (choice in choices) {
+            assertTrue(choice.label, compose.onAllNodesWithTag("choice-detail:${choice.label}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    @Test
+    fun choiceDetailsKeepPathsAndDropHints() {
+        val projects = (FixtureJson.load<ViewModel>("dialog__projects").dialog as DialogVm.Choose).choices
+        assertEquals(projects.map { it.detail }, projects.map { choiceDetail(it) })
+        val actions = (FixtureJson.load<ViewModel>("dialog__actions_project").dialog as DialogVm.Choose).choices
+        assertTrue(actions.all { choiceDetail(it).isEmpty() || choiceDetail(it) != it.hint })
+        assertEquals("", choiceDetail(actions.first { it.label == "Rename" }))
+    }
+
+    /** Help on a phone explains the gestures and shows no desktop keys (T5 D5). */
+    @Test
+    fun helpExplainsTheGesturesWithoutKeys() {
+        val vm = show("overlay__help")
+        compose.onNodeWithTag("gesture:Long-press and drag", useUnmergedTree = true).assertIsDisplayed()
+        val hints = (vm.overlay as OverlayVm.Help).groups.flatMap { g -> g.commands.map { it.hint } }.filter { it.length > 1 }.toSet()
+        assertTrue(hints.isNotEmpty())
+        for (hint in hints) {
+            assertTrue(hint, compose.onAllNodesWithText(hint, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
+    }
+
     @Test
     fun theProjectPickerFilters() {
         show("dialog__projects")
@@ -359,6 +621,36 @@ class ShellEventsTest {
         )
     }
 
+    /** The rule editor's error sits under the field it names, not under the title (T5 D19). */
+    @Test
+    fun theRuleErrorSitsUnderItsField() {
+        val vm = show("dialog__rule_error")
+        val error = (vm.dialog as DialogVm.Rule).error!!
+        val shown = compose.onNodeWithTag("rule-error", useUnmergedTree = true).assertTextEquals(error).fetchSemanticsNode().boundsInRoot
+        val field = compose.onNodeWithTag("rule-month-day", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the error $shown is under the day-of-month field $field", shown.top >= field.top && shown.bottom <= field.bottom + 1f)
+        assertTrue(compose.onAllNodesWithTag("rule-text", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun ruleErrorsNameTheirField() {
+        // The core's words (crates/core/src/ui/dialogs.rs rule_error).
+        assertEquals(RuleField.INTERVAL, ruleErrorField("Repeat at least every 1"))
+        assertEquals(RuleField.MONTH_DAY, ruleErrorField("Day of month must be 1 to 31"))
+        assertEquals(RuleField.MONTH, ruleErrorField("Month must be 1 to 12"))
+        assertEquals(RuleField.COUNT, ruleErrorField("Repeat at least once"))
+        assertEquals(RuleField.UNTIL, ruleErrorField("End date must be YYYY-MM-DD"))
+        assertEquals(null, ruleErrorField("Unknown weekday"))
+        assertEquals(null, ruleErrorField(null))
+    }
+
+    @Test
+    fun withoutAnErrorTheRuleReadsUnderTheTitle() {
+        val vm = show("dialog__rule")
+        compose.onNodeWithTag("rule-text", useUnmergedTree = true).assertTextEquals((vm.dialog as DialogVm.Rule).text)
+        assertTrue(compose.onAllNodesWithTag("rule-error", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun theProjectFormSendsTheForm() {
         show("dialog__project_form")
@@ -367,6 +659,28 @@ class ShellEventsTest {
         tapIn("color:blue")
         tap("dialog-save")
         assertEquals(listOf(Event.Dialog(DialogEvent.Project(ProjectForm("House", "🏠", "blue", "")))), takeSent())
+    }
+
+    /** The project form's default assignee is a member's user id (ChoiceVm.id, F2), or none. */
+    @Test
+    fun theProjectFormSetsTheDefaultAssignee() {
+        val vm = show("dialog__project_form")
+        val noa = (vm.dialog as DialogVm.Project).members.first { it.label == "Noa" }
+        assertTrue(noa.id.isNotEmpty())
+        tapIn("default-assignee:Noa")
+        tap("dialog-save")
+        val form = (vm.dialog as DialogVm.Project).form
+        assertEquals(listOf(Event.Dialog(DialogEvent.Project(form.copy(defaultAssignee = noa.id)))), takeSent())
+        tapIn("default-assignee:none")
+        tap("dialog-save")
+        assertEquals(listOf(Event.Dialog(DialogEvent.Project(form.copy(defaultAssignee = "")))), takeSent())
+    }
+
+    /** The date sheet shows the core's error for a date it couldn't read (F2). */
+    @Test
+    fun theDateSheetShowsTheCoresError() {
+        show("dialog__date") { v -> v.copy(dialog = (v.dialog as DialogVm.Date).copy(error = "Not a date: 2026-13-01")) }
+        compose.onNodeWithTag("date-error", useUnmergedTree = true).assertTextEquals("Not a date: 2026-13-01")
     }
 
     @Test
@@ -402,6 +716,26 @@ class ShellEventsTest {
         assertEquals(listOf(focus, command(CommandId.REMOVEFROMLIST)), takeSent())
     }
 
+    /** An empty trash says so where the list would be, clear of the toast (T5 D11). */
+    @Test
+    fun theEmptyTrashSaysSoAtTheTop() {
+        val vm = show("overlay__trash_empty")
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val note = compose.onNodeWithTag("trash-note", useUnmergedTree = true).assertTextEquals((vm.overlay as OverlayVm.Trash).note)
+        val bounds = note.fetchSemanticsNode().boundsInRoot
+        assertTrue("the note $bounds is in the top half of $root", bounds.bottom < root.height / 2)
+        val toast = compose.onNodeWithTag("toast", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertFalse("the toast $toast covers the note $bounds", toast.overlaps(bounds))
+    }
+
+    /** A trash row's purge button says what it does, as the GUI's and the confirmation do (T5 X8). */
+    @Test
+    fun theTrashPurgeButtonSaysDeleteForever() {
+        val vm = show("overlay__trash")
+        val row = (vm.overlay as OverlayVm.Trash).rows.first()
+        compose.onNodeWithTag("purge:${row.title}").assertTextEquals("Delete forever")
+    }
+
     @Test
     fun settingsAreSettingsEvents() {
         show("overlay__settings")
@@ -422,6 +756,23 @@ class ShellEventsTest {
             ),
             takeSent(),
         )
+    }
+
+    /** Signed out, Members doesn't list the device's placeholder member ("me · owner") or offer invites (T5 D20). */
+    @Test
+    fun aSignedOutDeviceHasNoMembersToShow() {
+        val vm =
+            show("overlay__settings") { v ->
+                val settings = (v.overlay as OverlayVm.Settings).value
+                v.copy(overlay = OverlayVm.Settings(settings.copy(account = com.idanreed.iwilldo.shared.AccountVm.SignedOut)))
+            }
+        val space = (vm.overlay as OverlayVm.Settings).value.space!!
+        assertTrue(space.members.isNotEmpty())
+        compose.onNodeWithTag("members-signed-out", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        for (member in space.members) {
+            assertTrue(compose.onAllNodesWithTag("member:${member.chip.label}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
+        assertTrue(compose.onAllNodesWithTag("invite-username", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

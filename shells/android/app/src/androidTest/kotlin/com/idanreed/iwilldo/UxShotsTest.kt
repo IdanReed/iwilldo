@@ -97,10 +97,12 @@ class UxShotsTest {
         compose.awaitTag("detail")
         shot("detail$suffix")
         compose.tap("detail-back")
+        // The Sources tab opens on the sources; a tap shows one's lists, the arrow goes back.
         compose.tap("tab:sources")
+        shot("sources$suffix")
+        compose.tap("entry:Today")
         shot("sources-today$suffix")
         compose.tap("open-sources")
-        shot("sources-drawer$suffix")
         compose.tap("entry:Inbox")
         shot("sources-inbox$suffix")
         compose.tap("tab:plan")

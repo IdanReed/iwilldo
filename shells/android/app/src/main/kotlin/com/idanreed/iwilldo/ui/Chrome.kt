@@ -2,7 +2,6 @@ package com.idanreed.iwilldo.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.idanreed.iwilldo.shared.ActionVm
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -77,7 +80,14 @@ fun ToastBar(toast: ToastVm?, send: (Event) -> Unit, modifier: Modifier = Modifi
  * search, and the menu (undo, redo, select, sync, trash, settings, help).
  */
 @Composable
-fun MainTopBar(vm: ViewModel, send: (Event) -> Unit, navigation: (@Composable () -> Unit)? = null) {
+fun MainTopBar(
+    vm: ViewModel,
+    send: (Event) -> Unit,
+    navigation: (@Composable () -> Unit)? = null,
+    add: Boolean = false,
+    /** The wide layout: the menu also shows or hides the sources pane. */
+    wide: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surface, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(56.dp).padding(horizontal = 4.dp)) {
@@ -100,10 +110,11 @@ fun MainTopBar(vm: ViewModel, send: (Event) -> Unit, navigation: (@Composable ()
                     modifier = Modifier.padding(horizontal = 4.dp).testTag("yours"),
                 )
             }
+            if (add) AddButton(send, Modifier.padding(horizontal = 4.dp))
             IconButton(onClick = { send(Event.Nav(NavEvent.OpenSearch)) }, modifier = Modifier.testTag("search")) {
                 Icon(Icons.Search, contentDescription = "Search")
             }
-            OverflowMenu(vm, send)
+            OverflowMenu(vm, send, wide)
         }
     }
 }
@@ -134,7 +145,7 @@ fun SyncLabel(vm: ViewModel, send: (Event) -> Unit) {
 }
 
 @Composable
-private fun OverflowMenu(vm: ViewModel, send: (Event) -> Unit) {
+private fun OverflowMenu(vm: ViewModel, send: (Event) -> Unit, wide: Boolean) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag("menu")) { Icon(Icons.More, contentDescription = "More") }
@@ -154,6 +165,11 @@ private fun OverflowMenu(vm: ViewModel, send: (Event) -> Unit) {
             item("Redo", "redo", Icons.Redo, Event.Command(CommandId.REDO))()
             HorizontalDivider()
             item("Select tasks", "select", Icons.Select, Event.Nav(NavEvent.SelectMode(true)))()
+            if (wide) {
+                // The core's sources pane (off in zen); turning it on ends zen.
+                val shown = vm.layout.sourcesVisible
+                item(if (shown) "Hide the sources" else "Show the sources", "sources", Icons.Project, Event.Command(CommandId.TOGGLESOURCES))()
+            }
             item("Sync now", "sync", Icons.Sync, Event.Settings(SettingsEvent.SyncNow))()
             item("Trash", "trash", Icons.Delete, Event.Nav(NavEvent.OpenTrash))()
             item("Settings", "settings", null, Event.Nav(NavEvent.OpenSettings))()
@@ -179,22 +195,85 @@ fun SelectTopBar(selection: SelectionVm, send: (Event) -> Unit) {
     }
 }
 
-/** The bulk actions the core offers for the selection (`SelectionVm.actions`). */
+/**
+ * The bulk commands select mode's bar shows as buttons, in this order, with
+ * their icon and a short label; every other action of the core's is in the
+ * bar's overflow menu.
+ */
+private val PrimaryBulk: List<Triple<CommandId, ImageVector, String>> =
+    listOf(
+        Triple(CommandId.PICKDATE, Icons.Event, "Schedule"),
+        Triple(CommandId.STASH, Icons.Stash, "Stash"),
+        Triple(CommandId.MOVETOPROJECT, Icons.MoveTo, "Move"),
+        Triple(CommandId.TRASH, Icons.Delete, "Trash"),
+    )
+
+/** The selection's actions as (the bar's buttons, the overflow menu's entries), in the core's order. */
+fun splitBulkActions(actions: List<ActionVm>): Pair<List<ActionVm>, List<ActionVm>> {
+    val primary = PrimaryBulk.mapNotNull { (command, _, _) -> actions.firstOrNull { it.command == command } }
+    return primary to actions.filterNot { it in primary }
+}
+
+/**
+ * The bulk actions the core offers for the selection (`SelectionVm.actions`):
+ * schedule, stash, move and trash as buttons, and a More menu with the rest
+ * (done, today, reset, assign, nature, copy, cut, delete), so every action
+ * is in reach on a phone's width.
+ */
 @Composable
 fun SelectActions(selection: SelectionVm, send: (Event) -> Unit, modifier: Modifier = Modifier) {
     if (selection.actions.isEmpty()) return
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
-            for (action in selection.actions) {
-                TextButton(
-                    onClick = { send(Event.Command(action.command)) },
-                    enabled = action.enabled,
-                    modifier = Modifier.testTag("bulk:${action.label}"),
-                ) {
-                    Text(action.label)
+    val (primary, rest) = splitBulkActions(selection.actions)
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth().testTag("bulk-bar")) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
+        ) {
+            for (action in primary) {
+                val (_, icon, short) = PrimaryBulk.first { it.first == action.command }
+                BulkButton(icon, short, action.label, action.enabled, "bulk:${action.label}") { send(Event.Command(action.command)) }
+            }
+            if (rest.isNotEmpty()) {
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    BulkButton(Icons.More, "More", "More actions", true, "bulk-more") { open = true }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        for (action in rest) {
+                            DropdownMenuItem(
+                                text = { Text(action.label) },
+                                enabled = action.enabled,
+                                onClick = {
+                                    open = false
+                                    send(Event.Command(action.command))
+                                },
+                                modifier = Modifier.testTag("bulk:${action.label}"),
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+/** One of select mode's buttons: an icon over a short label. */
+@Composable
+private fun BulkButton(icon: ImageVector, short: String, description: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
+    val color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier =
+            Modifier.clip(MaterialTheme.shapes.medium)
+                .clickable(enabled = enabled, onClickLabel = description, onClick = onClick)
+                .semantics { contentDescription = description }
+                .widthIn(min = 64.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .testTag(tag),
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+        Text(short, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
     }
 }
 
@@ -204,7 +283,9 @@ fun ClipboardBanner(selection: SelectionVm, send: (Event) -> Unit, modifier: Mod
     val label = selection.clipboard ?: return
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 16.dp).height(40.dp),
+        // Neutral, not an error: a cut is a pending move.
+        modifier =
+            modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp).height(40.dp).testTag("clipboard-banner"),
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).testTag("clipboard"))
         TextButton(onClick = { send(Event.Command(CommandId.PASTE)) }, modifier = Modifier.testTag("paste")) { Text("Paste") }

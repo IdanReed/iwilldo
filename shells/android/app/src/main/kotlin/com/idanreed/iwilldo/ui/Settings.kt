@@ -132,7 +132,18 @@ fun SettingsScreen(settings: SettingsVm, vm: ViewModel, send: (Event) -> Unit, m
                         Text(space.name, style = MaterialTheme.typography.bodyLarge)
                     }
                     Text("Members", style = MaterialTheme.typography.labelLarge)
-                    for (member in space.members) {
+                    // Signed out, the only member is this device's placeholder ("me · owner"): say what
+                    // sharing needs instead (T5 D20).
+                    val signedOut = settings.account == AccountVm.SignedOut
+                    if (signedOut) {
+                        Text(
+                            "Sign in to share this space with others.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LocalExtraColors.current.muted,
+                            modifier = Modifier.testTag("members-signed-out"),
+                        )
+                    }
+                    for (member in space.members.takeUnless { signedOut }.orEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag("member:${member.chip.label}")) {
                             AssigneeChip(member.chip, dark)
                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
@@ -149,7 +160,7 @@ fun SettingsScreen(settings: SettingsVm, vm: ViewModel, send: (Event) -> Unit, m
                             }
                         }
                     }
-                    for (invite in space.invites) {
+                    for (invite in space.invites.takeUnless { signedOut }.orEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Invited: $invite", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             if (space.isOwner) TextButton(onClick = { settings(SettingsEvent.CancelInvite(invite)) }) { Text("Cancel") }
@@ -157,17 +168,20 @@ fun SettingsScreen(settings: SettingsVm, vm: ViewModel, send: (Event) -> Unit, m
                     }
                     if (space.isOwner) {
                         var username by remember { mutableStateOf("") }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(username, { username = it }, label = { Text("Invite by username") }, singleLine = true, modifier = Modifier.weight(1f).testTag("invite-username"))
-                            TextButton(
-                                onClick = {
-                                    settings(SettingsEvent.Invite(username.trim()))
-                                    username = ""
-                                },
-                                enabled = username.isNotBlank(),
-                                modifier = Modifier.testTag("invite"),
-                            ) {
-                                Text("Invite")
+                        // Invites go through the server: signed out, there is nobody to invite yet.
+                        if (!signedOut) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(username, { username = it }, label = { Text("Invite by username") }, singleLine = true, modifier = Modifier.weight(1f).testTag("invite-username"))
+                                TextButton(
+                                    onClick = {
+                                        settings(SettingsEvent.Invite(username.trim()))
+                                        username = ""
+                                    },
+                                    enabled = username.isNotBlank(),
+                                    modifier = Modifier.testTag("invite"),
+                                ) {
+                                    Text("Invite")
+                                }
                             }
                         }
                         TextButton(onClick = { settings(SettingsEvent.DeleteSpace) }, modifier = Modifier.testTag("delete-space")) {

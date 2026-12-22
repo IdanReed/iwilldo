@@ -71,6 +71,8 @@ import com.idanreed.iwilldo.shared.RuleSpec
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Screenshot tests render dialogs and sheets inline (in the main window,
@@ -187,13 +189,28 @@ private fun ChooseSheet(dialog: DialogVm.Choose, send: (Event) -> Unit, cancel: 
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             val dark = MaterialTheme.colorScheme.surface.run { red + green + blue } < 1.5f
-            dialog.choices.forEachIndexed { index, choice -> ChoiceRow(choice, dark) { send(Event.Dialog(DialogEvent.Choose(index.toUInt()))) } }
+            // A leading column only when some entry has an icon or a colour (projects, members).
+            val lead = dialog.choices.any { it.icon.isNotEmpty() || it.color != null }
+            dialog.choices.forEachIndexed { index, choice -> ChoiceRow(choice, dark, lead) { send(Event.Dialog(DialogEvent.Choose(index.toUInt()))) } }
         }
     }
 }
 
+/**
+ * What a list dialog's entry shows after its label: its detail (a path, an
+ * email, a date), never a desktop key hint (`ChoiceVm.hint`: a touch screen
+ * has no keymap; for one round the core still repeats the hint in `detail`).
+ * T5 D5.
+ */
+fun choiceDetail(choice: ChoiceVm): String = choice.detail.takeUnless { it == choice.hint }.orEmpty()
+
+/**
+ * One entry of a list dialog on one line: the label, and its detail (a
+ * day's date, a project's path, a member's email) muted at the end, so the
+ * schedule sheet's dozen entries stay short (T5 D15).
+ */
 @Composable
-private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, onPick: () -> Unit) {
+private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, lead: Boolean, onPick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
@@ -201,23 +218,31 @@ private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, onPick: () -> Unit) {
                 .clickable(enabled = choice.enabled, onClick = onPick)
                 .alpha(if (choice.enabled) 1f else 0.38f)
                 .heightIn(min = 44.dp)
-                .padding(horizontal = 24.dp, vertical = 6.dp)
+                .padding(horizontal = 24.dp, vertical = 4.dp)
                 .testTag("choice:${choice.label}"),
     ) {
-        val color = presetColor(choice.color, dark)
-        Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterStart) {
-            when {
-                choice.icon.isNotEmpty() -> Text(choice.icon)
-                color != null -> Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        if (lead) {
+            val color = presetColor(choice.color, dark)
+            Box(Modifier.width(28.dp), contentAlignment = Alignment.CenterStart) {
+                when {
+                    choice.icon.isNotEmpty() -> Text(choice.icon)
+                    color != null -> Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+                }
             }
         }
-        Column(Modifier.weight(1f)) {
-            Text(choice.label, style = MaterialTheme.typography.bodyLarge)
-            if (choice.detail.isNotEmpty()) {
-                Text(choice.detail, style = MaterialTheme.typography.labelSmall, color = LocalExtraColors.current.muted)
-            }
+        Text(choice.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        val detail = choiceDetail(choice)
+        if (detail.isNotEmpty()) {
+            Text(
+                detail,
+                style = MaterialTheme.typography.labelMedium,
+                color = LocalExtraColors.current.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 12.dp).widthIn(max = 180.dp).testTag("choice-detail:${choice.label}"),
+            )
         }
-        if (choice.checked) Icon(Icons.Check, contentDescription = "Current", tint = MaterialTheme.colorScheme.primary)
+        if (choice.checked) Icon(Icons.Check, contentDescription = "Current", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
@@ -227,6 +252,15 @@ private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -
     var picking by remember { mutableStateOf(false) }
     SheetFrame("dialog:date", cancel) {
         Text(dialog.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+        // A date the core couldn't read (the picker stays open, F2).
+        dialog.error?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("date-error"),
+            )
+        }
         for (quick in dialog.quick) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -238,7 +272,7 @@ private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -
                         .testTag("date:${quick.label}"),
             ) {
                 Text(quick.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Text(quick.date, style = MaterialTheme.typography.labelSmall, color = LocalExtraColors.current.muted)
+                Text(shortDate(quick.date), style = MaterialTheme.typography.labelMedium, color = LocalExtraColors.current.muted)
                 if (quick.date == dialog.selected) Icon(Icons.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
             }
         }
@@ -273,6 +307,35 @@ private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -
     }
 }
 
+private val ShortDate = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+
+/**
+ * An ISO date the core gives as data ("2026-12-18") in the words the core
+ * uses everywhere else ("Fri 18 Dec"); anything else unchanged (T5 D12).
+ */
+fun shortDate(iso: String): String = runCatching { LocalDate.parse(iso).format(ShortDate) }.getOrDefault(iso)
+
+/** A field of the rule editor an error can sit under. */
+enum class RuleField { INTERVAL, MONTH_DAY, MONTH, COUNT, UNTIL }
+
+/**
+ * The rule editor's field the core's error is about, by its words ("Day of
+ * month must be 1 to 31"), so it shows under that field; null for an error
+ * about the whole rule (it stays under the title). Only where to draw it:
+ * the core decides what is wrong (T5 D19; a field in the error would be
+ * the core's own way to say it, a contract request).
+ */
+fun ruleErrorField(error: String?): RuleField? =
+    when {
+        error == null -> null
+        error.startsWith("Repeat at least every") -> RuleField.INTERVAL
+        error.startsWith("Day of month") -> RuleField.MONTH_DAY
+        error.startsWith("Month") -> RuleField.MONTH
+        error.startsWith("Repeat at least once") -> RuleField.COUNT
+        error.startsWith("End date") -> RuleField.UNTIL
+        else -> null
+    }
+
 /** The weekday chips of the rule editor, Monday first (the core's 0 = Monday). */
 private val WEEKDAYS = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 
@@ -290,15 +353,30 @@ private fun RuleDialog(dialog: DialogVm.Rule, send: (Event) -> Unit, cancel: () 
     var month by remember(dialog.rule) { mutableStateOf(dialog.rule.month?.toString().orEmpty()) }
     var count by remember(dialog.rule) { mutableStateOf((dialog.rule.end as? RuleEnd.Count)?.count?.toString() ?: "10") }
     var until by remember(dialog.rule) { mutableStateOf((dialog.rule.end as? RuleEnd.Until)?.date ?: "") }
+    // The error goes under the field it names while that field is shown; else under the title.
+    val end = spec.end
+    val shown =
+        when (ruleErrorField(dialog.error)) {
+            RuleField.INTERVAL -> RuleField.INTERVAL
+            RuleField.MONTH_DAY -> RuleField.MONTH_DAY.takeIf { spec.freq == RuleFreq.MONTHLY || spec.freq == RuleFreq.YEARLY }
+            RuleField.MONTH -> RuleField.MONTH.takeIf { spec.freq == RuleFreq.YEARLY }
+            RuleField.COUNT -> RuleField.COUNT.takeIf { end is RuleEnd.Count }
+            RuleField.UNTIL -> RuleField.UNTIL.takeIf { end is RuleEnd.Until }
+            null -> null
+        }
+    fun errorAt(field: RuleField): String? = dialog.error.takeIf { shown == field }
     DialogFrame("dialog:rule", cancel) {
         Text(dialog.title, style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            dialog.text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (dialog.error != null) MaterialTheme.colorScheme.error else LocalExtraColors.current.muted,
-            modifier = Modifier.testTag("rule-text"),
-        )
+        // The rule in words; with an error at a field, the core's text is that error, shown there instead.
+        if (shown == null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                dialog.text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (dialog.error != null) MaterialTheme.colorScheme.error else LocalExtraColors.current.muted,
+                modifier = Modifier.testTag("rule-text"),
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -314,7 +392,7 @@ private fun RuleDialog(dialog: DialogVm.Rule, send: (Event) -> Unit, cancel: () 
                     }
                 }
             }
-            NumberField("Every", interval, { interval = it }, "rule-interval")
+            NumberField("Every", interval, { interval = it }, "rule-interval", errorAt(RuleField.INTERVAL))
             if (spec.freq == RuleFreq.WEEKLY) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     WEEKDAYS.forEachIndexed { i, label ->
@@ -331,16 +409,26 @@ private fun RuleDialog(dialog: DialogVm.Rule, send: (Event) -> Unit, cancel: () 
                     }
                 }
             }
-            if (spec.freq == RuleFreq.MONTHLY || spec.freq == RuleFreq.YEARLY) NumberField("Day of month", monthDay, { monthDay = it }, "rule-month-day")
-            if (spec.freq == RuleFreq.YEARLY) NumberField("Month (1–12)", month, { month = it }, "rule-month")
+            if (spec.freq == RuleFreq.MONTHLY || spec.freq == RuleFreq.YEARLY) {
+                NumberField("Day of month", monthDay, { monthDay = it }, "rule-month-day", errorAt(RuleField.MONTH_DAY))
+            }
+            if (spec.freq == RuleFreq.YEARLY) NumberField("Month (1–12)", month, { month = it }, "rule-month", errorAt(RuleField.MONTH))
             Text("Ends", style = MaterialTheme.typography.labelLarge)
-            val end = spec.end
             EndOption("Never", end is RuleEnd.Never, "rule-end:never") { spec = spec.copy(end = RuleEnd.Never) }
             EndOption("After a number of times", end is RuleEnd.Count, "rule-end:count") { spec = spec.copy(end = RuleEnd.Count(0u)) }
-            if (end is RuleEnd.Count) NumberField("Times", count, { count = it }, "rule-count")
+            if (end is RuleEnd.Count) NumberField("Times", count, { count = it }, "rule-count", errorAt(RuleField.COUNT))
             EndOption("On a date", end is RuleEnd.Until, "rule-end:until") { spec = spec.copy(end = RuleEnd.Until("")) }
             if (end is RuleEnd.Until) {
-                OutlinedTextField(until, { until = it }, label = { Text("Until (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("rule-until"))
+                val error = errorAt(RuleField.UNTIL)
+                OutlinedTextField(
+                    until,
+                    { until = it },
+                    label = { Text("Until (YYYY-MM-DD)") },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { e -> { Text(e, modifier = Modifier.testTag("rule-error")) } },
+                    modifier = Modifier.fillMaxWidth().testTag("rule-until"),
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -380,12 +468,14 @@ private fun EndOption(label: String, selected: Boolean, tag: String, onPick: () 
 }
 
 @Composable
-private fun NumberField(label: String, value: String, onChange: (String) -> Unit, tag: String) {
+private fun NumberField(label: String, value: String, onChange: (String) -> Unit, tag: String, error: String? = null) {
     OutlinedTextField(
         value = value,
         onValueChange = { v -> onChange(v.filter { it.isDigit() }.take(4)) },
         label = { Text(label) },
         singleLine = true,
+        isError = error != null,
+        supportingText = error?.let { e -> { Text(e, modifier = Modifier.testTag("rule-error")) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth().testTag(tag),
     )
@@ -428,11 +518,21 @@ private fun ProjectDialog(dialog: DialogVm.Project, send: (Event) -> Unit, cance
             if (dialog.members.isNotEmpty()) {
                 Text("Default assignee", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = form.defaultAssignee.isEmpty(), onClick = { form = form.copy(defaultAssignee = "") }, label = { Text("None") })
+                    FilterChip(
+                        selected = form.defaultAssignee.isEmpty(),
+                        onClick = { form = form.copy(defaultAssignee = "") },
+                        label = { Text("None") },
+                        modifier = Modifier.testTag("default-assignee:none"),
+                    )
                     for (m in dialog.members) {
-                        // The members carry no user id (contract request in
-                        // docs/android.md): the current default shows checked.
-                        FilterChip(selected = m.checked, onClick = {}, enabled = m.checked, label = { Text(m.label) })
+                        // A member is named by its user id (ChoiceVm.id, F2).
+                        FilterChip(
+                            selected = form.defaultAssignee == m.id,
+                            onClick = { form = form.copy(defaultAssignee = m.id) },
+                            label = { Text(m.label) },
+                            leadingIcon = presetColor(m.color, dark)?.let { c -> { Box(Modifier.size(8.dp).clip(CircleShape).background(c)) } },
+                            modifier = Modifier.testTag("default-assignee:${m.label}"),
+                        )
                     }
                 }
             }

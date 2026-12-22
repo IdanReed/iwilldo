@@ -2,6 +2,8 @@ package com.idanreed.iwilldo.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -130,6 +132,21 @@ private fun TrashScreen(trash: OverlayVm.Trash, vm: ViewModel, send: (Event) -> 
     }
     Column(modifier.fillMaxSize().testTag("overlay:trash")) {
         OverlayTopBar("Trash", send)
+        if (trash.rows.isEmpty()) {
+            // Nothing to list: the core's note where the list would be, not under an empty screen (T5 D11).
+            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 96.dp), contentAlignment = Alignment.TopCenter) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Delete, contentDescription = null, tint = LocalExtraColors.current.muted, modifier = Modifier.size(40.dp))
+                    Text(
+                        trash.note,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = LocalExtraColors.current.muted,
+                        modifier = Modifier.padding(16.dp).testTag("trash-note"),
+                    )
+                }
+            }
+            return@Column
+        }
         LazyColumn(Modifier.weight(1f)) {
             items(trash.rows, key = { it.row.item.toString() }) { row ->
                 Row(
@@ -154,7 +171,8 @@ private fun TrashScreen(trash: OverlayVm.Trash, vm: ViewModel, send: (Event) -> 
                     }
                     TextButton(onClick = { on(row, CommandId.RESTOREFROMTRASH) }, modifier = Modifier.testTag("restore:${row.title}")) { Text("Restore") }
                     TextButton(onClick = { on(row, CommandId.REMOVEFROMLIST) }, modifier = Modifier.testTag("purge:${row.title}")) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                        // The confirmation's word, and the GUI's (T5 X8).
+                        Text("Delete forever", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -168,21 +186,44 @@ private fun TrashScreen(trash: OverlayVm.Trash, vm: ViewModel, send: (Event) -> 
     }
 }
 
-/** The command list. Android has no keymap; the hints are the desktop's default keys. */
+/**
+ * This shell's gestures (what Help explains on a touch screen, T5 D5):
+ * (gesture, what it does). Each one sends the core's event; the words are
+ * the shell's, since the gestures are.
+ */
+val Gestures: List<Pair<String, String>> =
+    listOf(
+        "Tap a task" to "Open its details: title, nature, day, checklist, description, repeat.",
+        "Tap its box" to "Mark it done (again to undo).",
+        "Long-press and drag" to "Move it: up and down a list, past a day's header to another day, onto a section or, on a tablet, onto another pane.",
+        "Swipe it, or tap its calendar" to "The schedule sheet: today, tomorrow, a day this week, next Monday, the stash, the inbox, a date or a project.",
+        "+" to "Add a task. Typing \"@fri #home !r +stash\" with it sets its day, project, nature and stash.",
+        "Menu › Select tasks" to "Select mode: tap tasks to select them, then schedule, stash, move or trash them all (More has the rest).",
+        "Undo on the snackbar" to "Take back the last move or removal (Undo and Redo are also in the menu).",
+        "Done · n" to "Fold or unfold a section's done tasks.",
+        "⋮ on a project" to "New project, folder or section, rename, icon and colour, move, delete.",
+    )
+
+/**
+ * Help on a touch screen: the gestures. The core's help (`OverlayVm.Help`)
+ * is its keyboard commands with the desktop's keys; Android has no keymap,
+ * and the commands that apply on a phone are in the menus and the action
+ * sheets, so the shell explains its gestures instead.
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 private fun HelpScreen(help: OverlayVm.Help, send: (Event) -> Unit, modifier: Modifier) {
+    val muted = LocalExtraColors.current.muted
     Column(modifier.fillMaxSize().testTag("overlay:help")) {
         OverlayTopBar("Help", send)
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-            for (group in help.groups) {
-                item(key = "group:${group.title}") {
-                    Text(group.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-                }
-                items(group.commands, key = { "${group.title}:${it.command}" }) { action ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                        Text(action.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Text(action.hint, style = ChipText, color = LocalExtraColors.current.muted)
-                    }
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp).testTag("help-list")) {
+            item(key = "gestures") {
+                Text("Gestures", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+            }
+            items(Gestures, key = { "gesture:${it.first}" }) { (gesture, meaning) ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("gesture:$gesture")) {
+                    Text(gesture, style = MaterialTheme.typography.bodyLarge)
+                    Text(meaning, style = MaterialTheme.typography.bodyMedium, color = muted)
                 }
             }
         }

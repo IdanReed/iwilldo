@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.core.view.WindowCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.idanreed.iwilldo.shared.Event
@@ -16,6 +17,8 @@ import com.idanreed.iwilldo.shared.OverlayVm
 import com.idanreed.iwilldo.shared.PlanMode
 import com.idanreed.iwilldo.shared.RowKind
 import com.idanreed.iwilldo.shared.RowVm
+import com.idanreed.iwilldo.shared.SettingsEvent
+import com.idanreed.iwilldo.shared.ThemeChoice
 import com.idanreed.iwilldo.shared.ViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -179,7 +182,7 @@ class MobileFlowsTest {
         compose.awaitCore { it.overlay == null && day(it).toSet() == setOf("Old idea", "Keep") }
     }
 
-    /** Opens the core's action menu for the source entry [title] (opening the drawer if needed). */
+    /** Opens the core's action menu for the source entry [title] (back from a source's lists to the sources if needed). */
     private fun entryMenu(title: String) {
         val shown = runCatching { compose.onNodeWithTag("entry-menu:$title", useUnmergedTree = true).assertIsDisplayed() }.isSuccess
         if (!shown) {
@@ -209,10 +212,12 @@ class MobileFlowsTest {
     @Test
     fun projectsAndFoldersAreManagedFromTheTree() {
         compose.tap("tab:sources")
-        entryMenu("Inbox")
-        choose("New project")
+        // The sources' own "New project" (T5 D3); later ones through the Inbox's menu.
+        compose.tap("new-project")
         type("Garden")
         compose.awaitCore { entry("Garden") != null }
+        // The new project is selected: its (empty) lists show.
+        compose.awaitText("source-title", "Garden")
 
         entryMenu("Garden")
         choose("Rename")
@@ -250,6 +255,40 @@ class MobileFlowsTest {
         choose("Delete project")
         compose.tap("dialog-confirm")
         compose.awaitCore { entry("Garden plot") == null }
+    }
+
+    /** The Sources tab opens on the sources; system back from a source's lists returns to them, in the app (T5 D2). */
+    @Test
+    fun theSourcesTabOpensOnTheSourcesAndBackReturnsThere() {
+        compose.tap("tab:sources")
+        compose.awaitTag("sources-home")
+        compose.tap("entry:Inbox")
+        compose.awaitText("source-title", "Inbox")
+        compose.awaitCore { it.sources.selected is com.idanreed.iwilldo.shared.Source.Inbox }
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        compose.awaitTag("sources-home")
+        var finishing = true
+        scenario.onActivity { finishing = it.isFinishing }
+        assertTrue("back stayed in the app", !finishing)
+    }
+
+    /** "Light appearance" (dark icons) of the activity's status bar. */
+    private fun lightStatusBar(): Boolean {
+        var light = false
+        scenario.onActivity { light = WindowCompat.getInsetsController(it.window, it.window.decorView).isAppearanceLightStatusBars }
+        return light
+    }
+
+    /** The status bar's icons follow the app's theme, not the (light) system's (T5 D10). */
+    @Test
+    fun theStatusBarFollowsTheAppsTheme() {
+        core().update(Event.Settings(SettingsEvent.SetTheme(ThemeChoice.DARK)))
+        compose.awaitCore { it.theme.dark }
+        compose.waitOrShot("light status bar icons") { !lightStatusBar() }
+        core().update(Event.Settings(SettingsEvent.SetTheme(ThemeChoice.LIGHT)))
+        compose.awaitCore { !it.theme.dark }
+        compose.waitOrShot("dark status bar icons") { lightStatusBar() }
     }
 
     @Test
