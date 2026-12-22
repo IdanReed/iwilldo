@@ -17,7 +17,7 @@ use super::{
     panes::{result_lines, scrolled},
     rows::{Drawn, Marked, menu_line},
     text,
-    theme::{Palette, Surface},
+    theme::{self, Palette, Surface},
 };
 use crate::{
     app::{App, Target},
@@ -279,7 +279,7 @@ fn tone(p: &Palette, tone: Tone, color: Option<&str>) -> Style {
         Tone::Muted => p.muted(),
         Tone::Bold => p.bold(),
         Tone::Danger => p.danger(),
-        Tone::Heading => p.accent(),
+        Tone::Heading | Tone::Chosen => p.accent(),
         Tone::Sync(state) => p.sync(state),
     };
     match p.preset(color) {
@@ -320,17 +320,39 @@ fn items_screen(
         if item.act.is_some() {
             spans.push(Span::styled(if here { "› " } else { "  " }, p.accent()));
         }
-        for seg in &item.segs {
-            spans.push(Span::styled(
-                seg.text.clone(),
-                tone(p, seg.tone, seg.color.as_deref()),
-            ));
+        let cell = settings::cell(item, app.cell).filter(|_| here && prompt.is_none());
+        for (n, seg) in item.segs.iter().enumerate() {
+            let mut style = tone(p, seg.tone, seg.color.as_deref());
+            if let Some((fg, bg)) = &seg.paint {
+                if !p.themed_look() {
+                    continue;
+                }
+                style = style.fg(theme::hex(fg)).bg(theme::hex(bg));
+            }
+            if cell.is_some_and(|c| c.segs.contains(&n)) {
+                style = p.target(style);
+            }
+            spans.push(Span::styled(seg.text.clone(), style));
         }
+        // In the terminal's own colours a cell shows as the line's reverse,
+        // so only the cell has it.
         let marked = Marked {
-            focused: here && prompt.is_none(),
+            focused: here && prompt.is_none() && (cell.is_none() || p.themed_look()),
             selected: false,
         };
-        let line = menu_line(p, spans, Vec::new(), width, marked);
+        let line = menu_line(p, spans.clone(), Vec::new(), width, marked);
+        let line = if marked.focused && p.themed_look() {
+            // A swatch and a cell keep their own colours on the focused line.
+            let plain = menu_line(p, spans, Vec::new(), width, Marked::default());
+            let spans = line.spans.into_iter().zip(plain.spans);
+            Line::from_iter(spans.map(
+                |(marked, own)| {
+                    if own.style.bg.is_some() { own } else { marked }
+                },
+            ))
+        } else {
+            line
+        };
         drawn.push(line, here);
     }
     let lines = scrolled(drawn, inner.height as usize, p.muted());

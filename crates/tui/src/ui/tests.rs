@@ -985,3 +985,136 @@ fn blocks_have_a_blank_line_between_them_where_all_fit() {
     assert_eq!(gaps(32), 1);
     assert_eq!(gaps(60), 2);
 }
+
+/// Placing: the target list stands in the accent's outline with the task as
+/// its last row, everything else is dimmed, and no mark is left in the
+/// cells, in the theme's colours and in the terminal's.
+#[test]
+fn the_place_of_a_new_task_stands_out() {
+    for down in [false, true] {
+        let mut vm = fixture("app__placing_section");
+        vm.theme = themed_vm(PaletteName::ClaudeDark).theme;
+        if down {
+            vm.layout.sources_flow = iwilldo_core::event::Flow::Down;
+        }
+        let accent = theme::hex(&vm.theme.palette.accent);
+        let text = theme::hex(&vm.theme.palette.text);
+        for themed_look in [true, false] {
+            let buffer = if themed_look {
+                themed(vm.clone(), 160, 45)
+            } else {
+                crate::render::buffer(vm.clone(), Config::default(), 160, 45)
+            };
+            let screen = crate::render::text(&buffer);
+            assert!(
+                buffer
+                    .content
+                    .iter()
+                    .all(|c| !c.modifier.contains(Modifier::SLOW_BLINK)),
+                "{screen}"
+            );
+            let (corner, x, top) = cell_of(&buffer, "┏━ Month", 0);
+            let corner = corner.clone();
+            let (_, _, ghost) = cell_of(&buffer, "+ Buy paint", 0);
+            let (_, _, last) = cell_of(&buffer, "Paint the fence", 0);
+            assert!(ghost > last, "after the list's tasks\n{screen}");
+            let bottom = (top..45).find(|&y| buffer[(x, y)].symbol() == "┗");
+            assert!(bottom.is_some_and(|b| b > ghost), "{screen}");
+            let (near, ..) = cell_of(&buffer, "Paint the fence", 0);
+            let (far, ..) = cell_of(&buffer, "Vacuum", 0);
+            if themed_look {
+                assert_eq!(corner.fg, accent);
+                assert_eq!(near.fg, text);
+                assert_ne!(far.fg, text, "dimmed");
+            } else {
+                assert!(!near.modifier.contains(Modifier::DIM));
+                assert!(far.modifier.contains(Modifier::DIM));
+            }
+        }
+    }
+}
+
+/// The bottom line while placing has the keymap's keys, whatever they are.
+#[test]
+fn placing_names_the_keymaps_keys() {
+    let vm = fixture("app__placing_section");
+    let line = |config: &str, width: u16| {
+        let loaded = iwilldo_config::parse(config);
+        assert_eq!(loaded.issues, []);
+        let buffer = crate::render::buffer(vm.clone(), loaded.config, width, 24);
+        crate::render::text(&buffer)
+            .lines()
+            .last()
+            .unwrap()
+            .trim_end()
+            .to_owned()
+    };
+    assert_eq!(
+        line("", 80),
+        " Add to Home › Month · Enter add · t today · ←↓↑→ move · Escape rename"
+    );
+    let remapped = line(
+        "[keymap]\nenter = \"none\"\nx = \"open\"\nt = \"none\"\ny = \"schedule_today\"\n",
+        80,
+    );
+    assert!(
+        remapped.contains("x add") && remapped.contains("y today"),
+        "{remapped}"
+    );
+}
+
+/// Settings: the cell under the cursor stands out in its row, and the
+/// swatches keep their themes' colours under the cursor.
+#[test]
+fn settings_mark_the_cell_and_keep_the_swatches() {
+    let vm = fixture("overlay__settings_layout");
+    let Some(OverlayVm::Settings(settings)) = &vm.overlay else {
+        panic!("settings");
+    };
+    let items = crate::settings::items(&vm, settings);
+    let acts = crate::settings::actionable(&items);
+    let line_of = |label: &str| {
+        let has = |i: &usize| items[*i].segs.iter().any(|s| s.text.contains(label));
+        acts.iter().position(has).unwrap()
+    };
+    let screen = |cursor: usize, cell: usize, themed: bool| {
+        let mut app = App::new(Config::default(), Vec::new());
+        app.truecolor = themed;
+        app.set_view(vm.clone());
+        app.cursor = cursor;
+        app.cell = cell;
+        let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
+        terminal.draw(|f| draw(f, &app)).unwrap();
+        terminal.backend().buffer().clone()
+    };
+    let accent = theme::hex(&vm.theme.palette.accent);
+    let row = line_of("Side by side · Week");
+    for themed in [true, false] {
+        let buffer = screen(row, 1, themed);
+        let (_, x, y) = cell_of(&buffer, "Side by side · Week", 0);
+        let lit: String = (x..160)
+            .filter(|&x| {
+                let c = &buffer[(x, y)];
+                if themed {
+                    c.bg == accent
+                } else {
+                    c.modifier.contains(Modifier::REVERSED)
+                }
+            })
+            .map(|x| buffer[(x, y)].symbol())
+            .collect();
+        assert_eq!(lit, " Across [Down]", "themed: {themed}");
+    }
+    let buffer = screen(line_of("Tokyo Night"), 0, true);
+    let night = palette::palette(PaletteName::TokyoNight);
+    let (_, _, y) = cell_of(&buffer, "Tokyo Night", 0);
+    let (task, ..) = cell_of(&buffer, "Task 2d", 0);
+    assert!(task.bg != theme::hex(&night.card), "Claude's comes first");
+    let row: Vec<_> = (0..160).map(|x| buffer[(x, y)].bg).collect();
+    for shade in [&night.tree, &night.card, &night.plan, &night.accent] {
+        assert!(row.contains(&theme::hex(shade)), "{shade}");
+    }
+    // Without the themes there is nothing to show of them but their names.
+    let plain = crate::render::text(&screen(0, 0, false));
+    assert!(plain.contains("Tokyo Night") && !plain.contains("Task 2d"));
+}

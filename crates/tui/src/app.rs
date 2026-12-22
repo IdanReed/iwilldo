@@ -110,6 +110,8 @@ pub struct App {
     /// The highlighted line of the settings or welcome screen (among the
     /// lines that do something).
     pub cursor: usize,
+    /// The highlighted cell of a table's row there.
+    pub cell: usize,
     /// The help overlay's first line.
     pub help_scroll: usize,
     /// The description editor that went to the external editor.
@@ -187,6 +189,7 @@ impl App {
             rule: None,
             project: None,
             cursor: 0,
+            cell: 0,
             help_scroll: 0,
             external: None,
             seen_dialog: None,
@@ -302,6 +305,7 @@ impl App {
         let settings = matches!(self.vm.overlay, Some(OverlayVm::Settings(_)));
         if settings != self.seen_settings {
             self.cursor = 0;
+            self.cell = 0;
             self.seen_settings = settings;
         }
         if !matches!(self.vm.overlay, Some(OverlayVm::Help { .. })) {
@@ -614,6 +618,20 @@ impl App {
     /// core (Esc closes the overlay there).
     fn on_items_key(&mut self, resolved: Resolved, name: &str, items: &[Item]) -> Vec<Action> {
         let acts = settings::actionable(items);
+        let at = self.cursor.min(acts.len().saturating_sub(1));
+        let item = acts.get(at).map(|&i| &items[i]);
+        let cell = item.and_then(|i| settings::cell(i, self.cell));
+        if let Some((less, more)) = cell.and_then(|c| c.steps.clone()) {
+            let step = match name {
+                "-" => Some(less),
+                "+" => Some(more),
+                _ => None,
+            };
+            if let Some(event) = step {
+                self.keys.clear();
+                return vec![Action::Send(Event::Settings(event))];
+            }
+        }
         match resolved {
             Resolved::Command(CommandId::FocusDown) => {
                 self.cursor = (self.cursor + 1).min(acts.len().saturating_sub(1));
@@ -623,14 +641,24 @@ impl App {
                 self.cursor = self.cursor.saturating_sub(1);
                 Vec::new()
             }
-            Resolved::Command(CommandId::Open) => {
-                let Some(act) = acts
-                    .get(self.cursor.min(acts.len().saturating_sub(1)))
-                    .and_then(|&i| items[i].act.clone())
-                else {
-                    return Vec::new();
+            Resolved::Command(c @ (CommandId::FocusLeft | CommandId::FocusRight))
+                if cell.is_some() =>
+            {
+                let last = item.map_or(0, |i| i.cells.len() - 1);
+                let now = self.cell.min(last);
+                self.cell = if c == CommandId::FocusLeft {
+                    now.saturating_sub(1)
+                } else {
+                    (now + 1).min(last)
                 };
-                self.activate(act)
+                Vec::new()
+            }
+            Resolved::Command(CommandId::Open) => {
+                let act = cell.map(|c| &c.act).or(item.and_then(|i| i.act.as_ref()));
+                match act.cloned() {
+                    Some(act) => self.activate(act),
+                    None => Vec::new(),
+                }
             }
             other => self.resolved(other, name),
         }

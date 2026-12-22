@@ -238,7 +238,9 @@ fn draw_bottom(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     if let Some(items) = app.items() {
         let acts = crate::settings::actionable(&items);
         if let Some(&i) = acts.get(app.cursor.min(acts.len().saturating_sub(1))) {
-            push(&mut left, Span::raw(items[i].hint.clone()));
+            let item = &items[i];
+            let hint = crate::settings::cell(item, app.cell).map_or(&item.hint, |c| &c.hint);
+            push(&mut left, Span::raw(hint.clone()));
         }
     }
     if !app.vm.selection.label.is_empty() {
