@@ -71,6 +71,8 @@ import com.idanreed.iwilldo.shared.RuleSpec
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Screenshot tests render dialogs and sheets inline (in the main window,
@@ -238,7 +240,7 @@ private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -
                         .testTag("date:${quick.label}"),
             ) {
                 Text(quick.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Text(quick.date, style = MaterialTheme.typography.labelSmall, color = LocalExtraColors.current.muted)
+                Text(shortDate(quick.date), style = MaterialTheme.typography.labelMedium, color = LocalExtraColors.current.muted)
                 if (quick.date == dialog.selected) Icon(Icons.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
             }
         }
@@ -272,6 +274,14 @@ private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -
         }
     }
 }
+
+private val ShortDate = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+
+/**
+ * An ISO date the core gives as data ("2026-12-18") in the words the core
+ * uses everywhere else ("Fri 18 Dec"); anything else unchanged (T5 D12).
+ */
+fun shortDate(iso: String): String = runCatching { LocalDate.parse(iso).format(ShortDate) }.getOrDefault(iso)
 
 /** The weekday chips of the rule editor, Monday first (the core's 0 = Monday). */
 private val WEEKDAYS = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
