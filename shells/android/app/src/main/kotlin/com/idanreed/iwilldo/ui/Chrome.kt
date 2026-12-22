@@ -80,7 +80,14 @@ fun ToastBar(toast: ToastVm?, send: (Event) -> Unit, modifier: Modifier = Modifi
  * search, and the menu (undo, redo, select, sync, trash, settings, help).
  */
 @Composable
-fun MainTopBar(vm: ViewModel, send: (Event) -> Unit, navigation: (@Composable () -> Unit)? = null, add: Boolean = false) {
+fun MainTopBar(
+    vm: ViewModel,
+    send: (Event) -> Unit,
+    navigation: (@Composable () -> Unit)? = null,
+    add: Boolean = false,
+    /** The wide layout: the menu also shows or hides the sources pane. */
+    wide: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surface, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(56.dp).padding(horizontal = 4.dp)) {
@@ -107,7 +114,7 @@ fun MainTopBar(vm: ViewModel, send: (Event) -> Unit, navigation: (@Composable ()
             IconButton(onClick = { send(Event.Nav(NavEvent.OpenSearch)) }, modifier = Modifier.testTag("search")) {
                 Icon(Icons.Search, contentDescription = "Search")
             }
-            OverflowMenu(vm, send)
+            OverflowMenu(vm, send, wide)
         }
     }
 }
@@ -138,7 +145,7 @@ fun SyncLabel(vm: ViewModel, send: (Event) -> Unit) {
 }
 
 @Composable
-private fun OverflowMenu(vm: ViewModel, send: (Event) -> Unit) {
+private fun OverflowMenu(vm: ViewModel, send: (Event) -> Unit, wide: Boolean) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag("menu")) { Icon(Icons.More, contentDescription = "More") }
@@ -158,6 +165,11 @@ private fun OverflowMenu(vm: ViewModel, send: (Event) -> Unit) {
             item("Redo", "redo", Icons.Redo, Event.Command(CommandId.REDO))()
             HorizontalDivider()
             item("Select tasks", "select", Icons.Select, Event.Nav(NavEvent.SelectMode(true)))()
+            if (wide) {
+                // The core's sources pane (off in zen); turning it on ends zen.
+                val shown = vm.layout.sourcesVisible
+                item(if (shown) "Hide the sources" else "Show the sources", "sources", Icons.Project, Event.Command(CommandId.TOGGLESOURCES))()
+            }
             item("Sync now", "sync", Icons.Sync, Event.Settings(SettingsEvent.SyncNow))()
             item("Trash", "trash", Icons.Delete, Event.Nav(NavEvent.OpenTrash))()
             item("Settings", "settings", null, Event.Nav(NavEvent.OpenSettings))()

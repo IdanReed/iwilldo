@@ -61,6 +61,19 @@ val WideLayout = 600.dp
 /** Wider than this also keeps the sources' entries on screen. */
 val WideEntries = 900.dp
 
+/** With the detail open, the entries keep their column only from this width (else four panes are cramped: T5 D8). */
+val WideEntriesWithDetail = 1200.dp
+
+/**
+ * Whether a wide layout [width] dp wide shows the sources' entries as a
+ * column (else they are behind the menu button): from [WideEntries], or
+ * from [WideEntriesWithDetail] while the detail is open.
+ */
+fun entriesColumn(vm: ViewModel, width: androidx.compose.ui.unit.Dp): Boolean {
+    val detail = vm.layout.detailVisible && vm.detail != null
+    return width >= (if (detail) WideEntriesWithDetail else WideEntries)
+}
+
 /**
  * The whole app for one view model: the theme, the phase (loading,
  * welcome, ready), the destinations or the panes, the detail, overlays,
@@ -173,7 +186,7 @@ private fun Ready(vm: ViewModel, send: (Event) -> Unit) {
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= WideLayout) Wide(vm, send, entries = maxWidth >= WideEntries) else Phone(vm, send)
+        if (maxWidth >= WideLayout) Wide(vm, send, entries = entriesColumn(vm, maxWidth)) else Phone(vm, send)
     }
 }
 
@@ -276,11 +289,15 @@ private fun WidePanes(
     drawer: androidx.compose.material3.DrawerState,
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
+    // The core's layout: zen, or the sources pane turned off, leaves the plan
+    // (and the detail) alone; the menu turns the sources back on (T5 D18).
+    val sources = vm.layout.sourcesVisible
+    val entries = entries && sources
     ModalNavigationDrawer(
         drawerState = drawer,
-        gesturesEnabled = !entries,
+        gesturesEnabled = sources && !entries,
         drawerContent = {
-            if (!entries) {
+            if (sources && !entries) {
                 ModalDrawerSheet(Modifier.width(300.dp)) {
                     SourceEntries(vm, send, onPicked = { scope.launch { drawer.close() } }, Modifier.fillMaxHeight())
                 }
@@ -292,7 +309,7 @@ private fun WidePanes(
                 SelectTopBar(vm.selection, send)
             } else {
                 // The + is in the top bar here, so it covers no pane (T5 D7).
-                MainTopBar(vm, send, add = vm.editing == null)
+                MainTopBar(vm, send, add = vm.editing == null, wide = true)
             }
             ClipboardBanner(vm.selection, send)
             Box(Modifier.weight(1f)) {
@@ -303,21 +320,23 @@ private fun WidePanes(
                         }
                         PaneDivider()
                     }
-                    SourceLists(
-                        vm,
-                        send,
-                        Modifier.weight(1f).fillMaxHeight(),
-                        navigation =
-                            if (entries) null
-                            else {
-                                {
-                                    IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("open-sources")) {
-                                        Icon(Icons.Menu, contentDescription = "Sources")
+                    if (sources) {
+                        SourceLists(
+                            vm,
+                            send,
+                            Modifier.weight(1f).fillMaxHeight(),
+                            navigation =
+                                if (entries) null
+                                else {
+                                    {
+                                        IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("open-sources")) {
+                                            Icon(Icons.Menu, contentDescription = "Sources")
+                                        }
                                     }
-                                }
-                            },
-                    )
-                    PaneDivider()
+                                },
+                        )
+                        PaneDivider()
+                    }
                     PlanPane(vm, send, Modifier.weight(1.2f).fillMaxHeight())
                     val detail = vm.detail
                     if (vm.layout.detailVisible && detail != null) {
