@@ -11,7 +11,6 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.idanreed.iwilldo.FixtureJson
 import com.idanreed.iwilldo.capture.CaptureContent
 import com.idanreed.iwilldo.shared.Event
-import com.idanreed.iwilldo.shared.ThemeVm
 import com.idanreed.iwilldo.shared.ViewModel
 import com.idanreed.iwilldo.ui.AppContent
 import com.idanreed.iwilldo.ui.LocalInlineDialogs
@@ -66,7 +65,9 @@ class TabletScreenshotTest(private val case: String) {
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun cases(): List<Array<Any>> = themed(FixtureJson.names().filter { it.startsWith("app__") })
+        // Placing a new task is the desktop's: here quick add adds it at once.
+        fun cases(): List<Array<Any>> =
+            themed(FixtureJson.names().filter { it.startsWith("app__") && !it.startsWith("app__placing_") })
     }
 }
 
@@ -77,7 +78,7 @@ private fun render(compose: androidx.compose.ui.test.junit4.AndroidComposeTestRu
     val name = case.substringBefore("@")
     val variant = case.substringAfter("@", "").split("_")
     val fixture = FixtureJson.load<ViewModel>(name)
-    val vm = fixture.copy(theme = ThemeVm(fixture.theme.choice, dark = "dark" in variant))
+    val vm = fixture.copy(theme = fixture.theme.copy(dark = "dark" in variant))
     compose.setContent { CompositionLocalProvider(LocalInlineDialogs provides true) { Fixture(name, vm) } }
     compose.waitForIdle()
     if ("list" in variant) {
