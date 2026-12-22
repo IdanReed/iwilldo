@@ -16,6 +16,7 @@
   # a track adds its module to `trackModules` below in its own commit.
   outputs =
     inputs@{
+      self,
       nixpkgs,
       crane,
       rust-overlay,
@@ -78,5 +79,14 @@
       }
       // merge "devShells";
       formatter.${system} = pkgs.nixfmt;
+
+      # programs.iwilldo (hm-module.nix), with the TUI from this flake as the
+      # default package; set desktopPackage to use the GUI's quick-add popup.
+      homeManagerModules.default =
+        { lib, ... }:
+        {
+          imports = [ ./hm-module.nix ];
+          programs.iwilldo.package = lib.mkDefault self.packages.${system}.iwilldo;
+        };
     };
 }

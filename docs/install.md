@@ -72,7 +72,7 @@ Two programs, both built by this repo's flake, running in process on one local r
 
 | Package | Binary | What |
 |---|---|---|
-| `iwilldo` | `iwilldo` | The TUI, and the CLI: `iwilldo add <capture>`, `iwilldo keys` ([CONFIRM] `login`, `logout`, `sync` and `status` arrive with C1) |
+| `iwilldo` | `iwilldo` | The TUI, and the CLI: `iwilldo add <capture>`, `iwilldo login`, `logout`, `sync`, `status`, `keys` (`docs/tui.md`) |
 | `iwilldo-desktop` | `iwilldo-desktop` | The GUI (gpui, Wayland or X11, Vulkan), and `--quick-add`, the popup for a hotkey |
 
 **Try it without installing:**
@@ -82,7 +82,7 @@ nix run github:IdanReed/iwilldo#iwilldo-desktop     # [CONFIRM] or git+https://<
 nix run github:IdanReed/iwilldo#iwilldo
 ```
 
-**Install it** in `nixos-de` (BBS, so it is an [APPROVAL] change there): add the repo as a flake input and the packages to home-manager. Then configure it with `hm-module.nix`, the home-manager module `programs.iwilldo` that writes `~/.config/iwilldo/config.toml` (keymap, layout, theme, defaults) and helps bind the quick-add hotkey. It is C1's, and its option names are [CONFIRM] until C1 merges:
+**Install it** in `nixos-de` (BBS, so it is an [APPROVAL] change there): add the repo as a flake input and the packages to home-manager. Then configure it with the flake's `homeManagerModules.default` (`hm-module.nix`), the home-manager module `programs.iwilldo`: it installs the packages, writes `~/.config/iwilldo/config.toml` (keymap, layout, theme, defaults) and binds the quick-add hotkey in sway or niri-flake when they are configured through home-manager (otherwise it writes include snippets). Options: `programs.iwilldo.{enable, package, desktopPackage, profile, settings, quickAdd.{enable, key, terminal, command}}`; `docs/tui.md` §Home-manager has the full example.
 
 ```nix
 # flake.nix (nixos-de)
@@ -91,18 +91,18 @@ inputs.iwilldo.url = "github:IdanReed/iwilldo";     # [CONFIRM] the URL, as abov
 # a home-manager module
 { inputs, pkgs, ... }:
 {
-  imports = [ "${inputs.iwilldo}/hm-module.nix" ];
-  home.packages = [
-    inputs.iwilldo.packages.${pkgs.stdenv.hostPlatform.system}.iwilldo
-    inputs.iwilldo.packages.${pkgs.stdenv.hostPlatform.system}.iwilldo-desktop
-  ];
-  programs.iwilldo.enable = true;                    # [CONFIRM] C1's options
+  imports = [ inputs.iwilldo.homeManagerModules.default ];   # package defaults to the flake's iwilldo
+  programs.iwilldo = {
+    enable = true;
+    desktopPackage = inputs.iwilldo.packages.${pkgs.stdenv.hostPlatform.system}.iwilldo-desktop;
+    quickAdd.enable = true;                          # Mod+Shift+A opens the GUI's --quick-add popup
+  };
 }
 ```
 
 **Sign in:**
 - In the GUI: Settings → **Sign in**. The browser opens Authentik. After sign-in it redirects to `http://127.0.0.1:<port>/callback`, a listener the app opened for this one sign-in (RFC 8252), and the tab says it can be closed.
-- From the terminal: `iwilldo login` does the same ([CONFIRM] C1).
+- From the terminal: `iwilldo login` does the same; `iwilldo status` shows the account and the sync state.
 
 The session is kept in the Secret Service keyring (`secret-tool`, attributes `application=iwilldo profile=<profile>`) when one is running, and otherwise in a 0600 file, `~/.local/state/iwilldo/<profile>/session.json`. Every process of a profile shares it.
 
@@ -114,7 +114,7 @@ The session is kept in the Secret Service keyring (`secret-tool`, attributes `ap
 iwilldo add Call the plumber @tomorrow #Home !r
 ```
 
-Or bind the popup in the compositor (`docs/desktop.md`):
+Or bind the popup in the compositor yourself (`docs/desktop.md`; `quickAdd.enable` above does this for you):
 
 ```kdl
 // niri: ~/.config/niri/config.kdl
