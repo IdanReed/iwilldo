@@ -14,6 +14,7 @@ pub mod keymap;
 pub mod layout;
 pub mod markdown;
 pub mod quick_add;
+pub mod startup;
 pub mod theme;
 pub mod view;
 
@@ -335,7 +336,7 @@ pub fn run(launch: Launch) -> Result<(), String> {
                             }
                         }
                         Err(e) => {
-                            eprintln!("iwilldo-desktop: {e}");
+                            startup::report(&e.to_string());
                             cx.quit();
                         }
                     });
@@ -365,7 +366,7 @@ pub fn run(launch: Launch) -> Result<(), String> {
                             }
                         }
                         Err(e) => {
-                            eprintln!("iwilldo-desktop: {e}");
+                            startup::report(&e.to_string());
                             cx.quit();
                         }
                     });

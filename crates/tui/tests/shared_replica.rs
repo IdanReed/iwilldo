@@ -8,14 +8,13 @@
 //! TUI in a pseudo-terminal as A.
 
 use std::{
+    cell::RefCell,
     collections::BTreeSet,
-    fs::File,
-    io::{Read, Write},
-    os::fd::{FromRawFd, OwnedFd},
+    io::Write,
     path::Path,
     process::{Child, Command, Stdio},
     sync::{
-        Arc, Mutex,
+        Arc,
         mpsc::{self, Receiver},
     },
     thread,
@@ -28,6 +27,11 @@ use iwilldo_core::{
     view_model::RowKind,
 };
 use iwilldo_runtime::{Options, Profile, Runtime, SessionStorage, dev::seed_local_space};
+
+#[cfg_attr(unix, path = "pty/unix.rs")]
+#[cfg_attr(windows, path = "pty/windows.rs")]
+mod pty;
+use pty::Pty;
 
 const IWILLDO: &str = env!("CARGO_BIN_EXE_iwilldo");
 const DEADLINE: Duration = Duration::from_secs(1);
@@ -196,12 +200,25 @@ fn concurrent_writers_lose_nothing() {
         writer.join().unwrap();
         expected.extend((0..A_WRITES).map(|i| format!("a-{round}-{i}")));
 
-        let seen = wait_for(&rx, all_b_done + DEADLINE, |vm| all_titles(vm) == expected);
-        let vm = a.view();
+        let last = RefCell::new(BTreeSet::new());
+        let seen = wait_for(&rx, all_b_done + DEADLINE, |vm| {
+            let mut last = last.borrow_mut();
+            *last = all_titles(vm);
+            *last == expected
+        });
         let seen = seen.unwrap_or_else(|| {
+            // Late or lost? It fails either way; the message says which.
+            let late = wait_for(&rx, all_b_done + 10 * DEADLINE, |vm| {
+                all_titles(vm) == expected
+            });
             panic!(
-                "round {round}: A's view did not converge within {DEADLINE:?}; missing {:?}",
-                expected.difference(&all_titles(&vm)).collect::<Vec<_>>(),
+                "round {round}: A's view did not converge within {DEADLINE:?}; missing then {:?}, \
+                 at last {:?}, converged after {:?}",
+                expected.difference(&last.borrow()).collect::<Vec<_>>(),
+                expected
+                    .difference(&all_titles(&a.view()))
+                    .collect::<Vec<_>>(),
+                late.map(|at| at - all_b_done),
             )
         });
         worst = worst.max(seen - all_b_done);
@@ -217,91 +234,6 @@ fn concurrent_writers_lose_nothing() {
          worst last-B-exit -> A converged: {worst:?}, {} tasks, none lost",
         expected.len()
     );
-}
-
-/// A child on a new pseudo-terminal (as its stdin/stdout/stderr), and the
-/// master side. crossterm uses stdin directly when it is a tty, so the child
-/// needs no controlling terminal.
-struct Pty {
-    child: Child,
-    master: File,
-    output: Arc<Mutex<Vec<u8>>>,
-}
-
-impl Pty {
-    fn spawn(mut cmd: Command, cols: u16, rows: u16) -> Pty {
-        let (mut master, mut slave) = (0, 0);
-        let size = libc::winsize {
-            ws_row: rows,
-            ws_col: cols,
-            ws_xpixel: 0,
-            ws_ypixel: 0,
-        };
-        // SAFETY: openpty writes two fds into the out-params; the null
-        // pointers mean no name and default termios.
-        let rc = unsafe {
-            libc::openpty(
-                &raw mut master,
-                &raw mut slave,
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                &raw const size,
-            )
-        };
-        assert_eq!(rc, 0, "openpty: {}", std::io::Error::last_os_error());
-        // SAFETY: both fds were just returned by openpty and are owned here.
-        let (master, slave) = unsafe { (File::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
-        let slave = File::from(slave);
-        cmd.stdin(slave.try_clone().unwrap())
-            .stdout(slave.try_clone().unwrap())
-            .stderr(slave);
-        let child = cmd.spawn().unwrap();
-        drop(cmd); // closes our copies of the slave side
-        let output = Arc::new(Mutex::new(Vec::new()));
-        let mut reader = master.try_clone().unwrap();
-        let sink = Arc::clone(&output);
-        thread::spawn(move || {
-            let mut buf = [0u8; 4096];
-            while let Ok(n) = reader.read(&mut buf) {
-                if n == 0 {
-                    break;
-                }
-                sink.lock().unwrap().extend_from_slice(&buf[..n]);
-            }
-        });
-        Pty {
-            child,
-            master,
-            output,
-        }
-    }
-
-    fn len(&self) -> usize {
-        self.output.lock().unwrap().len()
-    }
-
-    /// Waits until `needle` shows up in the output written after `from`.
-    fn wait_for(&self, from: usize, needle: &str, deadline: Instant) -> Option<Instant> {
-        loop {
-            {
-                let out = self.output.lock().unwrap();
-                if out[from.min(out.len())..]
-                    .windows(needle.len())
-                    .any(|w| w == needle.as_bytes())
-                {
-                    return Some(Instant::now());
-                }
-            }
-            if Instant::now() > deadline {
-                return None;
-            }
-            thread::sleep(Duration::from_millis(2));
-        }
-    }
-
-    fn screen_dump(&self) -> String {
-        String::from_utf8_lossy(&self.output.lock().unwrap()).into_owned()
-    }
 }
 
 #[test]

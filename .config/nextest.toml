@@ -1,0 +1,8 @@
+# On Windows, the tests that hold a commit in one program to reaching another
+# within a second run with no other test beside them: CI's machine has four
+# cores, and the store's convergence tests keep three of them busy for
+# minutes.
+[[profile.default.overrides]]
+platform = 'cfg(windows)'
+filter = 'binary(shared_replica) | test(noticed_within_a_second)'
+threads-required = "num-test-threads"

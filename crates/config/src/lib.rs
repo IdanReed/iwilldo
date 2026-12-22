@@ -408,18 +408,32 @@ impl Loaded {
 }
 
 /// `$XDG_CONFIG_HOME/iwilldo/config.toml`, else
-/// `~/.config/iwilldo/config.toml`.
+/// `~/.config/iwilldo/config.toml`; on Windows, instead of the latter,
+/// `%APPDATA%\iwilldo\config.toml`.
 pub fn default_path() -> Option<PathBuf> {
     let xdg = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute());
-    let base = xdg.or_else(|| {
-        std::env::var_os("HOME")
+    let base = xdg.or_else(user_config_dir)?;
+    Some(base.join("iwilldo").join("config.toml"))
+}
+
+#[cfg(not(windows))]
+fn user_config_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .map(|h| h.join(".config"))
+}
+
+#[cfg(windows)]
+fn user_config_dir() -> Option<PathBuf> {
+    let dir = |name| {
+        std::env::var_os(name)
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
-            .map(|h| h.join(".config"))
-    })?;
-    Some(base.join("iwilldo").join("config.toml"))
+    };
+    dir("APPDATA").or_else(|| Some(dir("USERPROFILE")?.join("AppData").join("Roaming")))
 }
 
 /// Loads `path` (or the default path), returning the config and the notices

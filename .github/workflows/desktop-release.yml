@@ -1,0 +1,79 @@
+# Pushing the tag desktop-v<version> releases the Windows builds of the
+# desktop app and the terminal app (docs/windows.md "Releases"): a GitHub
+# release with iwilldo-windows-x86_64.zip and its .sha256, which the Scoop
+# bucket IdanReed/scoop-bucket follows.
+#
+# A tag that disagrees with the version in Cargo.toml, or that is already
+# released, fails before anything is built. The zip is the one windows.yml
+# built and tested, and only the last job, which builds nothing, may write.
+#
+# release.yml has the server's (v*) and the phone's (android-v*) releases.
+name: desktop-release
+
+on:
+  push:
+    tags: ["desktop-v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: The tag matches the version and is not released yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\([^"]*\)".*/\1/p' Cargo.toml)
+          if [ -z "$version" ] || [ "$GITHUB_REF_NAME" != "desktop-v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the workspace version '$version' (Cargo.toml)"
+            exit 1
+          fi
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::release $GITHUB_REF_NAME already exists; bump the version"
+            exit 1
+          fi
+
+  build:
+    needs: version
+    uses: ./.github/workflows/windows.yml
+    permissions:
+      contents: read
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: iwilldo-windows-x86_64
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          zip=iwilldo-windows-x86_64.zip
+          sha256sum -c "$zip.sha256"
+          version=${GITHUB_REF_NAME#desktop-v}
+          notes="IWillDo $version for 64-bit Windows 10 and 11: the desktop app (iwilldo-desktop.exe) and the terminal app (iwilldo.exe)."
+          notes="$notes SHA-256: $(cut -d' ' -f1 "$zip.sha256")."
+          notes="$notes Install and update with Scoop: scoop bucket add idan https://github.com/IdanReed/scoop-bucket, then scoop install idan/iwilldo."
+          # Never "latest": the repo also releases the server and the phone app.
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "IWillDo for Windows $version" --notes "$notes"
+          echo "released $GITHUB_REF_NAME: $(cat "$zip.sha256")" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -939,6 +939,7 @@ fn a_crash_or_an_online_backup_rotates_the_server_id_at_start() {
     assert_eq!(s.server_id().unwrap(), id2);
 }
 
+#[cfg(unix)]
 fn mode(path: &std::path::Path) -> u32 {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
@@ -946,6 +947,7 @@ fn mode(path: &std::path::Path) -> u32 {
 
 /// Review S1 #6: the database holds every task and email, so it and its
 /// WAL files are owner-only, new or left over from before.
+#[cfg(unix)]
 #[test]
 fn the_database_and_its_wal_are_owner_only() {
     use std::os::unix::fs::PermissionsExt;
@@ -975,6 +977,22 @@ fn the_database_and_its_wal_are_owner_only() {
     // A failed backup leaves no empty file behind.
     let nowhere = dir.path().join("missing/backup.db");
     assert!(s.backup_to(&nowhere).is_err());
+    let taken = dir.path().join("taken.db");
+    std::fs::write(&taken, b"not empty").unwrap();
+    assert!(s.backup_to(&taken).is_err());
+    assert_eq!(std::fs::read(&taken).unwrap(), b"not empty");
+}
+
+/// The part of the test above that isn't about file modes.
+#[cfg(windows)]
+#[test]
+fn a_failed_backup_leaves_the_files_alone() {
+    let dir = scratch_dir();
+    let s = ServerStore::open(&dir.path().join("server.db")).unwrap();
+    let backup = dir.path().join("backup.db");
+    s.backup_to(&backup).unwrap();
+    ServerStore::open(&backup).unwrap().health_check().unwrap();
+    assert!(s.backup_to(&dir.path().join("missing/backup.db")).is_err());
     let taken = dir.path().join("taken.db");
     std::fs::write(&taken, b"not empty").unwrap();
     assert!(s.backup_to(&taken).is_err());
