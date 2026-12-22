@@ -118,7 +118,7 @@ The `ui` half: `crates/core/src/ui.rs` and `crates/core/src/ui/`.
 Every row a shell draws carries a `RowRef { list, item }`: the list that shows it, and what it is. Shells echo it back unchanged in `PointerEvent`s and `NavEvent::OpenDetail`, so the core knows which appearance of a task was touched. A task can appear in its section, its day, the overdue group, the stash and search results at once, and each list gives a gesture its own meaning (`d` on a day row unschedules; on a section row it trashes).
 
 - **Placeholders** (`item: Placeholder`) end a list that has no todo rows (sections, days, the stash, checklists). They are focus and drop targets, and `o`/`i`/Enter on one adds a task to that list.
-- **The sources pane's entries** are `list: Tree` rows: folders are `Folder { id }` and projects are `Project { id }`. The Inbox entry is the inbox project's row. Today and Stash are `Project` rows with fixed ids (`uuidv5(nil, "source/today")` and `uuidv5(nil, "source/stash")`). Use `SourceEntryVm.source` to know which source an entry selects. Never build these ids yourself.
+- **The sources pane's entries** are `list: Tree` rows: folders are `Folder { id }` and projects are `Project { id }`. The Inbox entry is the inbox project's row. Stash is a `Project` row with a fixed id (`uuidv5(nil, "source/stash")`). Use `SourceEntryVm.source` to know which source an entry selects. Never build this id yourself.
 - **Upcoming occurrences** (`Upcoming { template, date }`) are read-only projections of recurring templates. They can be focused (the detail shows the template) but not dragged.
 
 ### Commands by row
@@ -131,8 +131,8 @@ A command acts on the selection if there is one, else on the focused row. With a
 | `Trash` (`Ctrl-Backspace`) | trash | trash | trash | — | |
 | `Stash` (`S`) | stash at the top, keep the day | stash at the top, **unschedule** | — | — | done tasks: nothing |
 | `PickDate` / `ScheduleToday` / `Unschedule` | yes | yes | yes, keeps the stash | — | |
-| `NewBelow` / `NewAbove` (`o`/`O`) | a task in the section next to it | a task next to it in the original's section, scheduled next to it | the same, stashed next to it | a task next to it | placeholder: a task in that list (a day: inbox + scheduled; the stash: inbox + stashed); tree: a project beside it; Today/Stash entries: a task there; checklist item: an item next to it; never on done rows |
-| `Open` (Enter) | edit the title | edit the title | edit the title | edit the title | tree project / Today / Stash: select the source; folder: collapse or expand; search hit: go to it; upcoming: the detail |
+| `NewBelow` / `NewAbove` (`o`/`O`) | a task in the section next to it | a task next to it in the original's section, scheduled next to it | the same, stashed next to it | a task next to it | placeholder: a task in that list (a day: inbox + scheduled; the stash: inbox + stashed); tree: a project beside it; the Stash entry: a task there; checklist item: an item next to it; never on done rows |
+| `Open` (Enter) | edit the title | edit the title | edit the title | edit the title | tree project / Inbox / Stash: select the source; folder: collapse or expand; search hit: go to it; upcoming: the detail |
 | `ConvertToTemplate` (`T`) | the repeat-rule editor (not on recurring instances) | same | same | edit its rule | |
 | `MoveToProject` (`m`) | the project picker | same | same | same | tree node: "Move to…" (the top level, folders, projects) |
 
@@ -150,34 +150,39 @@ Undoable labels (the toast text with Undo): moves, schedules, stashes, removals,
 
 ### Focus geometry
 
-Columns run left to right:
+`docs/layout.md` is the contract for the desktop layout; this is how the core implements it (`ui/screen.rs`). Columns run left to right, in both directions of the split:
 
-1. **The sources pane** (when visible and not zen): the entries, then the selected source's lists, stacked.
-   - Today: the overdue group (when there is one), then today's list.
-   - Inbox: its section.
-   - Stash: the stash.
-   - A project: one list per section.
-2. **The plan.**
-   - Two weeks: seven weekday columns, each with week 1's day above week 2's day.
-   - Today: one column.
-3. **The detail's checklist** (when the detail pane is visible).
+1. **The tree** (when the sources pane is visible and not zen): `sources.entries`.
+2. **The selected source's lists**, `sources.lists`: the Inbox, the Stash, or a project's sections. They are one column when the split is side by side, and a column each when it is stacked.
+3. **The stash**, `sources.stash`, when it is open beside another source.
+4. **The plan.**
+   - Today: one column, `plan.overdue` (when there is one) above the day.
+   - Week: one column of seven days.
+   - 2 weeks: two such columns.
+   - Month: a column per weekday, with a day per week in it.
+5. **The detail's checklist** (when the detail pane is visible).
 
 An open search or trash overlay is a column of its own and owns focus until it closes. The main focus and selection come back when it does.
 
-Within a list, focus runs over the todo rows (or the placeholder), then upcoming occurrences, then done rows unless they are folded. `FocusDown` at the end of a list continues into the next list of the column. `FocusLeft`/`FocusRight` go to the same index in the adjacent column, clamped:
+Within a list, focus runs over the todo rows (or the placeholder), then upcoming occurrences, then done rows unless they are folded. `FocusDown` at the end of a list continues into the next list of the column and stops at the column's end. `FocusLeft`/`FocusRight` go to the adjacent column:
 
-- plan columns keep their week;
-- other moves count the index over the column's lists;
-- entering the sources pane from the plan lands in its lists, not its entries.
+- between plan columns, to the same index in the same weekday (2 weeks) or week (Month), clamped;
+- into the plan from the left, to the first row of today's list, or of the first shown day when today isn't shown;
+- into the plan from the checklist, to the task it belongs to when the plan's last column shows it, else as from the left;
+- into the tree, to the selected entry;
+- anywhere else, to the same index counted over the column's lists, clamped.
 
-With nothing focused, the first move focuses the first row of today's plan column. Focus is `(row, pane)`: the Today source's day list and the plan's today column show the same rows, and only the focused pane's copy has `focused: true`. A click on a row shown twice keeps the focused pane, or picks the plan.
+With nothing focused, the first move lands where entering the plan from the left does. Focus is `(row, pane)`, and no row is shown twice.
 
-**Moves** (`Ctrl-hjkl`) are drops computed on the same geometry. The domain's drop rules decide the result, and focus and the selection follow the moved rows to their new list.
+**Moves** (`Ctrl-hjkl`) go from the left side to the plan and around in it. They never change a task's project. Each is one drop or one unschedule, with one undo entry; the domain's drop rules apply.
 
-- `MoveDown` drops on the next todo row with edge `Bottom`. Past the last one, it drops into the next stacked list at its top (`DropAt::List`, `Top`). `MoveUp` is the same in the other direction.
+- `MoveDown` drops on the next todo row with edge `Bottom`. Past the last one, it drops at the top of the next list: the next section on the left, the next day in Week and 2 weeks (Sunday runs on to the next column's Monday), the same weekday a week later in Month. `MoveUp` is the same in the other direction, into the end of that list.
 - A selection moves as a block past the next unselected row.
-- `MoveRight` drops on the row at the same index in the next column with edge `Top`, or appends when the index is past that list's end. `MoveLeft` is the same in the other direction.
-- In the plan, `MoveRight` from week 1's Sunday goes to week 2's Monday, and `MoveLeft` from week 2's Monday goes back to week 1's Sunday.
+- `MoveRight` from the left side **schedules**: the end of today when it is shown, else of the first shown day. The task keeps its section and the focus stays on its row. A stash row leaves the stash, and the focus goes to the next row there.
+- `MoveRight` in the plan drops at the same index a week later in 2 weeks, and a day later in Month (appended when the index is past that list's end). It does nothing in Today and Week, or when that day isn't shown.
+- `MoveLeft` in the plan is the same in the other direction; when the earlier day isn't shown it **unschedules** the task, and the focus goes to the next row of the day. On the left side it does nothing.
+- An overdue row moves down to the top of today and left to unschedule. It doesn't move up, and today's first row doesn't move up into the overdue group.
+- Templates and done tasks don't move into the plan.
 - Checklist items move up and down within their checklist only.
 - Tree nodes:
   - `MoveUp`/`MoveDown` reorder them among their siblings.
@@ -202,7 +207,7 @@ With nothing focused, the first move focuses the first row of today's plan colum
 - `Drop { rows, at }`: the core sorts `rows` in display order and makes one batch (one undo entry). Send the dragged row, or the whole selection if the dragged row is part of it.
   - `DropAt::Row` on a task row inserts before (`Top`) or after (`Bottom`) it.
   - On a placeholder, it drops into that list.
-  - On a source entry, it moves the task to that source: Today schedules it today, Stash stashes it, and a project moves it to the project's first section.
+  - On a source entry, it moves the task to that source: Stash stashes it, and a project moves it to the project's first section.
   - `DropAt::List` targets a list's header: `Top` prepends, `Bottom` appends.
   - `DropAt::Project` targets a project in the tree.
   - Rejected drops do nothing.
@@ -278,20 +283,29 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 
 ### Layout and preferences
 
-`LayoutVm` has `sources_visible` and `detail_visible` (both false in zen), `zen`, `mobile_tab` and `select_mode`. `ToggleZen` is a toggle (deviation `keys-1`). Turning on the sources or the detail pane ends zen.
+`LayoutVm` has `sources_visible` and `detail_visible` (both false in zen), `split`, `plan_share`, `zen`, `mobile_tab` and `select_mode`. `ToggleZen` is a toggle (deviation `keys-1`). Turning on the sources or the detail pane ends zen.
+
+`ToggleStash` opens the stash beside the selected source (`SourcesVm.stash`), bringing hidden sources back, and closes it. It does nothing while the Stash is the selected source.
+
+**The plan's modes** are Today, Week, 2 weeks and Month (`TogglePlanMode` steps through them; `PlanToday`, `PlanWeek`, `PlanTwoWeeks`, `PlanMonth` and `NavEvent::SetPlanMode` pick one). `PlanVm.days` always holds whole weeks except in Today. `PrevWeek`/`NextWeek` step a week, or a month in Month, and do nothing in Today; `ThisWeek` returns to the period holding today; `NavEvent::ShowWeek` shows the period holding a date. Changing the mode keeps the period (`ui/period.rs`), except that Today mode forgets it. `plan.overdue` is only filled in Today; `overdue_label` is filled in every mode.
+
+**The split**: `split` is the direction (`ToggleSplit`, `NavEvent::SetSplit`) and `plan_share` the plan's share of the width or height in percent, 15 to 85. `NavEvent::SetPlanShare` sets it (send it when a drag of the divider ends), `GrowPlan`/`ShrinkPlan` change it by 5 and `ResetSplit` brings back the default. The share is kept per mode and direction.
 
 The `ui` half persists its preferences with `data::set_pref` under a `ui.` prefix. Yours/All (`ToggleYours`) is `data`'s preference (`keys::YOURS_ONLY`), since the Today widget filters with it too.
 
 | Key | Values |
 |---|---|
-| `ui.source` | `today`, `inbox`, `stash`, or `project:<id>` |
-| `ui.plan_mode` | `two_weeks` or `today` |
+| `ui.source` | `inbox`, `stash`, or `project:<id>`; anything else, or a project that is gone, reads as the Inbox |
+| `ui.plan_mode` | `today`, `week`, `two_weeks` or `month`; unset: `today`, and `two_weeks` on Android and iOS |
+| `ui.stash_pane` | `1` or `0` |
+| `ui.split` | `side_by_side` or `stacked` |
+| `ui.plan_share.<split>.<mode>` | a percentage; unset or empty: the default |
 | `ui.sources_pane`, `ui.detail_pane`, `ui.zen` | `1` or `0` |
 | `ui.collapsed` | collapsed tree nodes (new ones start expanded) |
 | `ui.folded` | sections with folded done tasks |
 | `ui.mobile_tab` | `plan` or `sources` |
 
-The plan's week isn't persisted: it always starts on this week.
+The plan's period isn't persisted: it always starts on the one holding today.
 
 ### View models
 
@@ -300,9 +314,9 @@ The plan's week isn't persisted: it always starts on this week.
   - homes: "Home › Week" chips with the project's colour and icon;
   - checklist counts: "1/3";
   - list subtitles: "3 left";
-  - plan titles: "14 – 27 Dec 2026", "Today, Wed 16 Dec".
+  - plan titles: "14 – 27 Dec 2026", "December 2026", "Today, Wed 16 Dec".
 - A **day column** renders `list.rows` (the todo rows, or the placeholder), then `upcoming`, then `list.done`. That is the order focus moves in.
-- The **sources pane** renders `entries`, then `lists`.
+- The **left side** renders `sources.entries`, `sources.lists`, then `sources.stash`.
 - The **detail** shows the last focused task, template or occurrence while the detail pane is visible.
 - Every screen is snapshot-tested through the real core and B1a's fake shell (`crates/core/tests/ui_fixtures.rs`, snapshots in `crates/core/tests/ui_snapshots/`) and exported to `fixtures/viewmodels/` as a whole `ViewModel`. The prefix names what the file shows:
   - `app__`: the desktop panes;
