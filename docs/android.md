@@ -11,6 +11,7 @@ shells/android/
   settings.gradle.kts, build.gradle.kts, gradle.properties, gradle/libs.versions.toml
   shared/          generated code only: BoltFFI bindings (CoreFfi, CruxShell), facet types, libiwilldo_ffi.so
   generated/       written by every nix script (git-ignored)
+  out/             android-release's signed APKs and their .sha256 (git-ignored)
   app/src/
     main/kotlin/com/idanreed/iwilldo/
       IWillDoApp.kt        the process: one Core, its effect handlers, lifecycle, WorkManager
@@ -109,6 +110,8 @@ Not built (not in the matrix): TalkBack custom actions for moves (drag alone isn
 
 ```sh
 nix run .#android-build                  # .so + bindings + types + assembleDebug
+nix run .#android-release                # signed release APK → shells/android/out/ (see "Releases")
+nix run .#android-release-selftest       # android-release end to end with throwaway keys (in T2)
 nix run .#android-emulator               # boot AVD iwilldo-api37_0 on 5582 (-- stop); IWILLDO_EMULATOR_PORT=… for another
 nix run .#android-test-e2e               # T3 (+ dev-oidc, the server, the server check); extra args go to Gradle
 nix run .#android-screenshots [-- verify|record|compare]
@@ -119,6 +122,75 @@ nix develop .#android                    # gradle, adb, emulator, cargo, boltffi
 A filtered run: `nix run .#android-test-e2e -- -Pandroid.testInstrumentationRunnerArguments.class=com.idanreed.iwilldo.MobileFlowsTest` (it skips the server check).
 
 State is under `~/.cache/iwilldo/` (Gradle home, `ANDROID_USER_HOME`, the AVD, emulator logs, `e2e/<checkout>/` backend logs and failure screens). Emulator instances run `-read-only`, so several tracks can share the AVD on different ports; the e2e and ux-shots scripts take `~/.cache/iwilldo/e2e-<port>.lock` for the whole run, reuse a running emulator on their port and stop only one they started.
+
+## Releases
+
+`nix run .#android-release` (in `nix/android.nix`, Idid's, renamed) builds the signed APK that Obtainium installs (`docs/install.md`). It does the following:
+
+1. It checks the signing properties named by `IWILLDO_RELEASE_PROPERTIES` **before building anything** (`release-signing`, a small Java checker that reads them as Gradle and AGP do): all four keys are set, the keystore opens with `storePassword`, `keyAlias` is a private key that `keyPassword` unlocks, the key isn't the Android debug key, and its certificate's SHA-256 equals the pinned one (see below) and `IWILLDO_RELEASE_CERT_SHA256` when that is set. Otherwise it stops with one line saying what is wrong.
+2. It builds the Rust `.so` for arm64-v8a and x86_64 with cargo's release profile (`boltffi pack android --release`), the Kotlin bindings and types, then `gradle assembleRelease`, which `app/build.gradle.kts` signs with the same properties. Extra arguments go to Gradle.
+3. It checks the APK: the package is `com.idanreed.iwilldo`, it has a `versionName` and `versionCode`, it isn't debuggable, its native code is exactly arm64-v8a and x86_64 with `libiwilldo_ffi.so` in both, and `apksigner verify --print-certs` passes with that key's certificate as the only signer.
+4. It copies the APK to `shells/android/out/iwilldo-<versionName>.apk` (git-ignored), writes `iwilldo-<versionName>.sha256` beside it (`sha256sum` format), and prints the size and the SHA-256.
+
+| Variable | |
+|---|---|
+| `IWILLDO_RELEASE_PROPERTIES` | Required. The properties file: `storeFile` (relative to the properties file, or absolute), `storePassword`, `keyAlias`, `keyPassword`. There is no default location. |
+| `IWILLDO_RELEASE_CERT_SHA256` | Optional. A certificate SHA-256 the key must also have (hex; colons and case don't matter). It adds to the pin and can't replace it. |
+| `IWILLDO_RELEASE_REQUIRE_PIN=1` | Refuse unless a certificate is pinned. The release workflow sets it. |
+
+Gradle guards the same thing on its own: packaging a release (`packageRelease`, or a bundle) depends on `checkReleaseSigning`, which fails with `Release signing: …` unless the properties are complete and the keystore exists. It never falls back to the debug key and never writes an unsigned APK. Debug builds, release compiles and the unit tests don't need the file.
+
+`versionName` and `versionCode` live in `app/build.gradle.kts` (currently `0.1.0` and `1`). Bump both for every release, because Android refuses an update with a lower `versionCode`. The release is the tag `android-v<versionName>` (the bare `v<version>` tags are the server image's), and `docs/deploy.md` "Android releases" is the runbook.
+
+The APK carries only arm64-v8a (phones) and x86_64 (the emulator), the ABIs `libiwilldo_ffi.so` is built for (`ndk.abiFilters`, as Idid ships). Without the filter, a dependency's 32-bit `.so` would let a 32-bit device install an app that can't load the core.
+
+R8 is off (`isMinifyEnabled = false`, as in Idid), so the 0.1.0 APK is about 54 MB, mostly unshrunk dex. Turning R8 on needs keep rules first, for the BoltFFI JNI bindings (the native methods, and the classes the Rust side looks up by name) and for the generated types, and then a T3 run against the minified build.
+
+### The keystore [CONFIRM]
+
+The release key doesn't exist yet: creating it is the user's step. Keep it **outside the repo**, and **back it up** somewhere other than this machine. Android installs an update only when it is signed by the same key as the installed app. If the key is lost, every phone must uninstall to update, which loses the device's unsynced changes and its settings (the tasks themselves come back from the server on the next sign-in).
+
+`docs/deploy.md` "Android releases" leaves open whether IWillDo gets its own key or reuses Idid's. One key per app limits the damage of a leak, so the default is a new one, made in `nix develop .#android` (keytool comes with the JDK):
+
+```sh
+install -d -m 700 ~/.config/iwilldo-release      # any directory outside the repo
+cd ~/.config/iwilldo-release
+keytool -genkeypair -keystore iwilldo-release.jks -storetype PKCS12 \
+  -keyalg RSA -keysize 4096 -validity 11000 -alias iwilldo \
+  -dname "CN=IWillDo, O=idanreed"                  # asks for the password
+cat > release.properties <<'EOF'
+storeFile=iwilldo-release.jks
+storePassword=<the password>
+keyAlias=iwilldo
+keyPassword=<the same password: a PKCS12 key has the store's>
+EOF
+chmod 600 iwilldo-release.jks release.properties
+keytool -list -v -keystore iwilldo-release.jks -alias iwilldo | grep 'SHA256:'
+```
+
+To reuse Idid's key instead, point `IWILLDO_RELEASE_PROPERTIES` at Idid's properties file (its `docs/android.md` "The keystore") and pin Idid's fingerprint.
+
+**Pin the fingerprint.** Put the certificate's SHA-256 in `nix/android.nix` as `releaseCertSha256` (lowercase hex without colons; it is `null` until then), and its colon form below and in `docs/install.md`, in one commit. From then on `android-release` refuses any other key, before building and again on the APK. Until then it accepts any key but the debug key and warns, and the release workflow refuses to run (`IWILLDO_RELEASE_REQUIRE_PIN=1`).
+
+```
+SHA-256: [CONFIRM] once the key exists
+```
+
+**Build:**
+
+```sh
+IWILLDO_RELEASE_PROPERTIES=~/.config/iwilldo-release/release.properties nix run .#android-release
+```
+
+To check an APK by hand: `$ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs iwilldo-<version>.apk` in `nix develop .#android`.
+
+**In CI**, the `android-apk` job of `.github/workflows/release.yml` writes the keystore and its passwords from the `android-release` environment's secrets into a 0600 properties file in the runner's temp dir and runs the same app with `IWILLDO_RELEASE_REQUIRE_PIN=1`. Uploading the key to GitHub is the user's choice and an **[APPROVAL]** step (`docs/deploy.md`); Idid's precedent is to sign locally and attach the APK to the release by hand.
+
+**Tests.** Only throwaway keys, never the real one:
+
+- **T1**, the `android-release-signing` check: `release-signing` on keystores generated inside the build sandbox. 6 accepted cases (a relative and an absolute `storeFile`, the pin with and without colons, an equal extra certificate, a JKS store with its own key password) and 12 refusals (no file, missing keys, no keystore, a wrong store or key password, an unknown alias, a certificate entry, the debug key, another certificate than the pin or the extra one, a malformed pin).
+- **T2**, `nix run .#android-release-selftest` (the last part of the Android T2 step): the whole script with a key made in a temp dir. It runs an unpinned copy of `android-release` that writes its APK to the temp dir, so `shells/android/out/` never holds a throwaway-signed APK and the real pin doesn't stop the test. Three refusals that must come before anything is built (no properties; another certificate than `IWILLDO_RELEASE_CERT_SHA256`; nothing pinned with `IWILLDO_RELEASE_REQUIRE_PIN=1`), then the release build, its `.sha256`, and `apksigner verify --print-certs` showing the throwaway certificate alone.
+- By hand (D2): the throwaway-signed release APK installs on the emulator, starts to the welcome screen and loads `libiwilldo_ffi.so`.
 
 ## Gotchas
 
