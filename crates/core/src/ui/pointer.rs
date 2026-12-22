@@ -7,7 +7,9 @@ use iwilldo_domain::ops;
 use crate::Cmd;
 use crate::event::{CommandId, Modifiers, PointerEvent, RowRef, Source};
 
-use super::commands::{self, select_range, select_source, selectable, set_focus, toggle_expanded};
+use super::commands::{
+    self, Follow, select_range, select_source, selectable, set_focus, toggle_expanded,
+};
 use super::edit;
 use super::host::Host;
 use super::rows::{self, Row, TaskList};
@@ -24,7 +26,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: PointerEvent) -> Cmd {
         PointerEvent::ToggleDone { row } => toggle_done(h, &row),
         PointerEvent::Drop { rows, at } => {
             let screen = screen::build(h);
-            commands::drop_rows(h, &screen, &rows, &at, None, None)
+            commands::drop_rows(h, &screen, &rows, &at, Follow::Moved, None)
         }
         PointerEvent::Swipe { row } => {
             if rows::drop_source(&row).is_some() && rows::parse(&row).and_then(Row::task).is_some()
@@ -48,19 +50,13 @@ pub(crate) fn handle(h: &mut dyn Host, event: PointerEvent) -> Cmd {
     }
 }
 
-/// The pane a clicked row is in. A row shown twice (the Today source's day
-/// list is also the plan's today column) stays in the focused pane, else
-/// goes to the plan.
-fn pane_of(screen: &Screen, h: &dyn Host, row: &RowRef) -> Pane {
-    let preferred = h.ui().focus.as_ref().map_or(Pane::Plan, |f| f.pane);
-    let preferred = Some(preferred);
-    screen
-        .find(row, preferred)
-        .map_or(Pane::Plan, |p| screen.pane(p))
+/// The pane a clicked row is in; the plan when it isn't shown.
+fn pane_of(screen: &Screen, row: &RowRef) -> Pane {
+    screen.find(row).map_or(Pane::Plan, |p| screen.pane(p))
 }
 
 fn focus_row(h: &mut dyn Host, screen: &Screen, row: &RowRef) {
-    let pane = pane_of(screen, h, row);
+    let pane = pane_of(screen, row);
     set_focus(
         h,
         Some(Focus {
@@ -78,7 +74,7 @@ fn run_on(h: &mut dyn Host, row: RowRef, command: CommandId) -> Cmd {
     if !screen.contains(&row) {
         return Cmd::done();
     }
-    let pane = pane_of(&screen, h, &row);
+    let pane = pane_of(&screen, &row);
     let ui = h.ui_mut();
     let focus = ui.focus.replace(Focus { row, pane });
     let selection = std::mem::take(&mut ui.selection);
@@ -131,17 +127,12 @@ fn click(h: &mut dyn Host, row: &RowRef, modifiers: Modifiers) {
     }
     if modifiers.range
         && let Some(anchor) = h.ui().anchor.clone()
+        && let (Some(a), Some(to)) = (screen.find(&anchor), screen.find(row))
+        && a.col == to.col
     {
-        let pane = pane_of(&screen, h, row);
-        if let (Some(a), Some(to)) = (
-            screen.find(&anchor, Some(pane)),
-            screen.find(row, Some(pane)),
-        ) && a.col == to.col
-        {
-            select_range(h, &screen, a, to);
-            focus_row(h, &screen, row);
-            return;
-        }
+        select_range(h, &screen, a, to);
+        focus_row(h, &screen, row);
+        return;
     }
     focus_row(h, &screen, row);
     let ui = h.ui_mut();

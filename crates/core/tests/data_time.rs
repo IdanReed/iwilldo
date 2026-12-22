@@ -298,25 +298,19 @@ fn london_fall_week_on_the_screen() {
 /// once the day changes.
 #[test]
 fn midnight_moves_todays_unfinished_task_into_the_overdue_group() {
-    use iwilldo_core::event::ListRef;
-    use iwilldo_core::event::{NavEvent, Source};
     let day = date(2027, 3, 13);
     let mut device = Device::at(chicago, local(chicago, 2027, 3, 13, 23, 0));
     device.send(Event::App(AppEvent::Background));
     device.send(Event::Capture {
         text: "Finish the report @today".into(),
     });
-    device.send(Event::Nav(NavEvent::SelectSource {
-        source: Source::Today,
-    }));
     let overdue = |device: &Device| -> Vec<String> {
         device
             .shell
             .view()
-            .sources
-            .lists
+            .plan
+            .overdue
             .iter()
-            .filter(|l| l.list == ListRef::Overdue)
             .flat_map(|l| l.rows.iter().map(|r| r.title.clone()))
             .collect()
     };

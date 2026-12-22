@@ -108,6 +108,21 @@ pub(crate) fn range_title(from: LocalDate, to: LocalDate) -> String {
     }
 }
 
+/// The month plan's title: "December 2026".
+pub(crate) fn month_title(date: LocalDate) -> String {
+    let (y, m, _) = date.ymd();
+    format!("{} {y}", MONTHS_LONG[m as usize - 1])
+}
+
+/// "3 overdue" ("" for none).
+pub(crate) fn overdue(n: usize) -> String {
+    if n == 0 {
+        String::new()
+    } else {
+        format!("{n} overdue")
+    }
+}
+
 /// "3 left" ("" for none).
 pub(crate) fn left(n: usize) -> String {
     if n == 0 {

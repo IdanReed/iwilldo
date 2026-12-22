@@ -13,12 +13,15 @@
   },
   "sources": {
     "entries": [],
-    "selected": "today",
-    "lists": []
+    "selected": "inbox",
+    "lists": [],
+    "stash": null
   },
   "plan": {
-    "mode": "two_weeks",
+    "mode": "today",
     "title": "",
+    "overdue": null,
+    "overdue_label": "",
     "days": []
   },
   "detail": null,
@@ -44,6 +47,8 @@
   "overlay": null,
   "layout": {
     "sources_visible": false,
+    "split": "side_by_side",
+    "plan_share": 30,
     "detail_visible": false,
     "zen": false,
     "mobile_tab": "plan",

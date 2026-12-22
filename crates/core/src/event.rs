@@ -26,7 +26,7 @@ pub enum ListRef {
         date: String,
     },
     Stash,
-    /// The Today source's overdue group.
+    /// The plan's overdue group (today mode).
     Overdue,
     Search,
     Trash,
@@ -518,6 +518,11 @@ pub enum NavEvent {
     },
     SetPlanMode {
         mode: PlanMode,
+    },
+    /// Side by side or stacked (a shell applying its configured start layout;
+    /// `ToggleSplit` switches).
+    SetSplit {
+        split: SplitDirection,
     },
     /// The divider was dragged: the plan's share of the split in percent
     /// (clamped; kept per mode and direction on this device).
