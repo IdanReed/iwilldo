@@ -591,17 +591,12 @@ impl Screen {
             .unwrap_or(usize::MAX)
     }
 
-    /// Where focus enters the plan: today's list when it is shown, else the
-    /// first day.
+    /// Where focus enters the plan: the first row of [`Self::entry_day`].
     fn plan_pos(&self) -> Option<Pos> {
-        let today = ListKey::Day(self.today);
-        let first = self.plan_days.first().map(|d| ListKey::Day(d.date));
-        let list = |key: ListKey| {
-            self.positions()
-                .map(|(pos, _)| pos)
-                .find(|&pos| self.pane(pos) == Pane::Plan && self.segment(pos).key == key)
-        };
-        list(today).or_else(|| list(first?))
+        let key = self.entry_day()?;
+        self.positions()
+            .map(|(pos, _)| pos)
+            .find(|&pos| self.pane(pos) == Pane::Plan && self.segment(pos).key == key)
     }
 
     /// Where focus lands when nothing is focused: the plan, else the first
@@ -644,8 +639,8 @@ impl Screen {
 
     /// The adjacent column's row. Between plan columns the segment stays (the
     /// weekday in 2 weeks, the week in a month); entering the plan lands on
-    /// today, entering the tree on the selected entry; anywhere else the
-    /// index stays, clamped.
+    /// today, entering the tree on the selected entry, leaving it on the
+    /// first row; anywhere else the index stays, clamped.
     pub fn sideways(&self, pos: Pos, right: bool) -> Option<Pos> {
         let col = if right {
             pos.col + 1
@@ -680,7 +675,9 @@ impl Screen {
         {
             return Some(Pos { col, seg: 0, row });
         }
-        let index = if from.pane == Pane::Plan {
+        let index = if from.is_tree() {
+            0
+        } else if from.pane == Pane::Plan {
             pos.row
         } else {
             from.segments[..pos.seg]
@@ -718,10 +715,10 @@ impl Screen {
             ListKey::Section(_) => match dir {
                 Dir::Down => self.section_beside(segment.key, 1).map(into_top),
                 Dir::Up => self.section_beside(segment.key, -1).map(into_end),
-                Dir::Right => self.schedule_day().map(into_end),
+                Dir::Right => self.entry_day().map(into_end),
                 Dir::Left => None,
             },
-            ListKey::Stash if dir == Dir::Right => self.schedule_day().map(into_end),
+            ListKey::Stash if dir == Dir::Right => self.entry_day().map(into_end),
             ListKey::Overdue => match dir {
                 Dir::Down => self
                     .day(self.today)
@@ -760,11 +757,12 @@ impl Screen {
             .map(|d| &d.list)
     }
 
-    /// Where the left side schedules to: today when it is shown, else the
-    /// first shown day.
-    fn schedule_day(&self) -> Option<ListKey> {
+    /// The day the left side leads to, for focus and for scheduling: today
+    /// when it is shown, else the period's first day (in a month the 1st, not
+    /// the neighbouring month's days above it).
+    fn entry_day(&self) -> Option<ListKey> {
         self.day(self.today)
-            .or_else(|| self.plan_days.first().map(|d| &d.list))
+            .or_else(|| self.plan_days.iter().find(|d| d.in_period).map(|d| &d.list))
             .map(|l| l.key)
     }
 
