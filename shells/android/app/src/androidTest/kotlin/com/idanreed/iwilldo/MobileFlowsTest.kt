@@ -292,10 +292,17 @@ class MobileFlowsTest {
     }
 
     @Test
-    fun thePlanTogglesTodayAndMovesByWeeks() {
+    fun thePlanHasFourModesAndMovesByWeeks() {
         val title = vm().plan.title
         compose.tap("plan-mode:today")
         compose.awaitCore { it.plan.mode == PlanMode.TODAY && it.plan.days.size == 1 }
+        compose.tap("plan-mode:week")
+        compose.awaitCore { it.plan.mode == PlanMode.WEEK && it.plan.days.size == 7 }
+        assertEquals(monday, vm().plan.days[0].date)
+        compose.tap("plan-mode:month")
+        compose.awaitCore { it.plan.mode == PlanMode.MONTH && it.plan.days.size % 7 == 0 && it.plan.days.size >= 28 }
+        compose.awaitTag("month")
+        assertTrue(compose.exists("month-day:${vm().plan.days.first { it.isToday }.date}"))
         compose.tap("plan-mode:two_weeks")
         compose.awaitCore { it.plan.mode == PlanMode.TWOWEEKS && it.plan.days.size == 14 }
         compose.tap("next-week")

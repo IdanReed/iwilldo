@@ -92,6 +92,10 @@ class UxShotsTest {
         compose.waitUntil(TIMEOUT_MS) { !compose.exists("dialog:choose") }
         compose.tap("plan-mode:today")
         shot("plan-today$suffix")
+        compose.tap("plan-mode:week")
+        shot("plan-week$suffix")
+        compose.tap("plan-mode:month")
+        shot("plan-month$suffix")
         compose.tap("plan-mode:two_weeks")
         compose.tap("task:Call the plumber")
         compose.awaitTag("detail")
@@ -100,9 +104,6 @@ class UxShotsTest {
         // The Sources tab opens on the sources; a tap shows one's lists, the arrow goes back.
         compose.tap("tab:sources")
         shot("sources$suffix")
-        compose.tap("entry:Today")
-        shot("sources-today$suffix")
-        compose.tap("open-sources")
         compose.tap("entry:Inbox")
         shot("sources-inbox$suffix")
         compose.tap("tab:plan")

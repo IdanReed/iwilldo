@@ -136,7 +136,7 @@ class MultiDeviceE2eTest {
         status("phase2", System.currentTimeMillis().toString())
 
         // Phase 3: everyone's edits, then the host's last task.
-        compose.waitOrShot("the final state", PHASE_MS) { vm -> problems(vm).isEmpty() && MARKER in titles(vm) }
+        compose.waitOrShot("the final state", PHASE_MS) { vm().let { problems(it).isEmpty() && MARKER in titles(it) } }
         core().update(Event.Settings(SettingsEvent.SyncNow))
         compose.awaitCore(timeout = 60_000) { it.sync.state == SyncState.IDLE && it.sync.pending == 0u }
         status("final", System.currentTimeMillis().toString())

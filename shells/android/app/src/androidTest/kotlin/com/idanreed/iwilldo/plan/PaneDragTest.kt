@@ -20,6 +20,7 @@ import com.idanreed.iwilldo.freshDevice
 import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.ListRef
 import com.idanreed.iwilldo.shared.NavEvent
+import com.idanreed.iwilldo.shared.PlanMode
 import com.idanreed.iwilldo.shared.RowKind
 import com.idanreed.iwilldo.shared.Source
 import com.idanreed.iwilldo.shared.ViewModel
@@ -35,9 +36,10 @@ import org.junit.runner.RunWith
 /**
  * Drag between panes (PLAN §5: tablets and landscape get the desktop's panes
  * with drag between them), with real touch input on the emulator in
- * landscape: a stashed task from the sources pane into a day of the plan,
- * and a day's task onto the Stash entry. Each is one `PointerEvent.Drop`;
- * the core decides (the drop schedules, or stashes and unschedules).
+ * landscape: a stashed task from the sources pane into a day of the plan or
+ * onto a day of the month's grid, and a day's task onto the Stash entry. Each
+ * is one `PointerEvent.Drop`; the core decides (the drop schedules, or
+ * stashes and unschedules).
  */
 @RunWith(AndroidJUnit4::class)
 class PaneDragTest {
@@ -83,8 +85,8 @@ class PaneDragTest {
         return compose.onAllNodesWithTag(tag).fetchSemanticsNodes().first { it.boundsInRoot.overlaps(box) && it.boundsInRoot.center.x in box.left..box.right }
     }
 
-    /** Long-presses [from] (root px) on the list tagged [list], moves to [to] (root px) a frame at a time, releases. */
-    private fun drag(list: String, from: Offset, to: Offset) {
+    /** Long-presses [from] (root px) on the list tagged [list], moves to [to] (root px) a frame at a time, waits for the mark tagged [shows], releases. */
+    private fun drag(list: String, from: Offset, to: Offset, shows: String = "drop-line") {
         val origin = bounds(list).topLeft
         compose.onNodeWithTag(list).performTouchInput {
             down(from - origin)
@@ -98,7 +100,7 @@ class PaneDragTest {
             advanceEventTime(200)
             move()
         }
-        compose.waitUntil(TIMEOUT_MS) { compose.exists("drop-line") }
+        compose.waitUntil(TIMEOUT_MS) { compose.exists(shows) }
         compose.onNodeWithTag(list).performTouchInput {
             advanceEventTime(16)
             up()
@@ -112,6 +114,19 @@ class PaneDragTest {
         // The lower half of T1: after it.
         drag("sources-list", s1.center, Offset(t1.center.x, t1.center.y + t1.height / 4))
         compose.awaitCore { titles(it) == listOf("T1", "S1", "T2") }
+    }
+
+    @Test
+    fun aStashedTaskDraggedOntoADayOfTheMonthIsScheduledThere() {
+        core().update(Event.Nav(NavEvent.SetPlanMode(PlanMode.MONTH)))
+        compose.awaitCore { it.plan.mode == PlanMode.MONTH }
+        compose.waitUntil(TIMEOUT_MS) { compose.exists("month-day:$day") }
+        compose.waitForIdle()
+        val s1 = node("task:S1", inside = "sources-list").boundsInRoot
+        drag("sources-list", s1.center, bounds("month-day:$day").center, shows = "drop-cell")
+        compose.awaitCore { vm ->
+            "S1" in vm.plan.days.first { it.date == day }.list.rows.map { it.title } && stash(vm).isEmpty()
+        }
     }
 
     @Test
