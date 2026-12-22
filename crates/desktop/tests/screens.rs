@@ -114,7 +114,16 @@ fn source_entries_select_their_source(cx: &mut TestAppContext) {
         )
         .unwrap()
         .bounds;
+    // A column per section, until they are asked to run down.
+    assert!(left_of(week, month));
+    assert_eq!(week.top(), month.top());
+    h.keys("g l");
+    let section = |id: &iwilldo_domain::Id| ListRef::Section { id: id.to_string() };
+    let (week, month) = (section(&h.week.home_week), section(&h.week.home_month));
+    let week = h.list(Pane::Sources, &week).bounds;
+    let month = h.list(Pane::Sources, &month).bounds;
     assert!(above(week, month));
+    h.keys("g l");
     assert!(h.has_row(Pane::Sources, "Paint the fence"));
     // The `\` key opens the stash beside the project, and its X closes it.
     h.keys("\\");
@@ -627,7 +636,7 @@ fn yours_and_all_and_member_chips_in_a_shared_space(cx: &mut TestAppContext) {
 #[gpui::test]
 fn plan_titles_wrap_and_their_chips_go_under_them(cx: &mut TestAppContext) {
     let mut h = Harness::shared_plan(cx, PlanMode::TwoWeeks);
-    let one_line = gpui::px(24.);
+    let one_line = gpui::px(32.);
     assert_eq!(
         h.row(Pane::Plan, "Call the plumber").1.size.height,
         one_line,

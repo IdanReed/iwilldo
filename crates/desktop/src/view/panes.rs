@@ -7,7 +7,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, AppContext, ClickEvent, Context, DragMoveEvent, FontWeight, InteractiveElement,
     IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, canvas,
-    div, prelude::FluentBuilder, px, relative,
+    div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable,
@@ -16,7 +16,7 @@ use gpui_component::{
 };
 use iwilldo_core::{
     CommandId, Event,
-    event::{DropAt, Edge, ListRef, Modifiers, PointerEvent, Source, SplitDirection},
+    event::{DropAt, Edge, Flow, ListRef, Modifiers, PaneId, PointerEvent, Source},
     view_model::{ListVm, Phase, RowKind, SourceEntryVm},
 };
 
@@ -27,6 +27,7 @@ use super::{
         chip_color, drop_line,
     },
     sid,
+    split::HALF,
 };
 use crate::{
     geometry::Geometry,
@@ -61,9 +62,11 @@ impl MainView {
             (Phase::Ready, None) => div()
                 .flex_1()
                 .min_w_0()
+                .relative()
                 .flex()
                 .child(self.render_split(window, cx))
-                .children(self.render_detail(cx))
+                .children(self.render_detail(self.geometry(window).detail, cx))
+                .children(self.edge_shield())
                 .into_any_element(),
         }
     }
@@ -126,10 +129,9 @@ impl MainView {
             .overflow_y_scroll()
             .track_scroll(&self.scroll("sources-tree"))
             .child(entries);
-        let lists = if self.vm.layout.split == SplitDirection::Stacked {
-            self.source_columns(geometry, cx)
-        } else {
-            self.source_stack(geometry, cx)
+        let lists = match self.vm.layout.sources_flow {
+            Flow::Across => self.source_columns(geometry, cx),
+            Flow::Down => self.source_stack(geometry, cx),
         };
         let stash = self
             .vm
@@ -139,13 +141,26 @@ impl MainView {
             .map(|list| self.stash_column(list, geometry.stash, cx));
         div()
             .id("sources")
+            .relative()
             .flex_1()
             .min_w_0()
             .min_h_0()
             .flex()
             .child(tree)
             .child(lists)
+            .when(stash.is_some(), |d| {
+                d.child(
+                    self.render_edge(PaneId::Stash, 0, cx)
+                        .top_0()
+                        .left(px(geometry.tree + geometry.lists) - HALF),
+                )
+            })
             .children(stash)
+            .child(
+                self.render_edge(PaneId::Tree, 0, cx)
+                    .top_0()
+                    .left(px(geometry.tree) - HALF),
+            )
             .into_any_element()
     }
 
@@ -202,12 +217,16 @@ impl MainView {
         let theme = cx.theme().clone();
         let density = Density::for_width(geometry.column);
         let start = self.lists_painted();
+        let count = self.vm.sources.lists.len();
+        let all = geometry.column * count as f32;
+        let fills = all + 1. > geometry.lists;
         let columns: Vec<AnyElement> = self
             .vm
             .sources
             .lists
             .iter()
-            .map(|list| {
+            .enumerate()
+            .map(|(i, list)| {
                 let header = self.list_header(&list.title, &list.subtitle, cx);
                 self.render_list(
                     Pane::Sources,
@@ -227,18 +246,32 @@ impl MainView {
                 .w(px(geometry.column))
                 .h_full()
                 .p_1()
-                .border_r_1()
-                .border_color(theme.border)
+                .when(!fills || i + 1 < count, |d| {
+                    d.border_r_1().border_color(theme.border)
+                })
                 .into_any_element()
             })
             .collect();
         self.mark_scroll(start, "sources-lists");
+        // The edges between the columns, and the last one's where something
+        // is left beside it.
+        let edges = if fills {
+            count.saturating_sub(1)
+        } else {
+            count
+        };
+        let edges: Vec<gpui::Div> = (0..edges)
+            .map(|i| {
+                self.render_edge(PaneId::Section, i, cx)
+                    .top_0()
+                    .left(px(geometry.column * (i + 1) as f32) - HALF)
+            })
+            .collect();
         div()
             .id("sources-lists")
             .flex_1()
             .min_w_0()
             .h_full()
-            .flex()
             .overflow_x_scroll()
             // The wheel scrolls a column; sideways it scrolls the row.
             .map(|mut d| {
@@ -247,7 +280,15 @@ impl MainView {
             })
             .track_scroll(&self.scroll("sources-lists"))
             .bg(self.shades.lists)
-            .children(columns)
+            .child(
+                div()
+                    .relative()
+                    .h_full()
+                    .w(px(all))
+                    .flex()
+                    .children(columns)
+                    .children(edges),
+            )
             .into_any_element()
     }
 
@@ -315,7 +356,7 @@ impl MainView {
                     .flex_1()
                     .min_w_0()
                     .flex()
-                    .items_baseline()
+                    .items_center()
                     .gap_2()
                     .child(
                         div()
@@ -715,7 +756,7 @@ impl MainView {
 
     // ───────────────────────────── the detail ─────────────────────────────
 
-    fn render_detail(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_detail(&self, width: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
         let layout = &self.vm.layout;
         let detail = self
             .vm
@@ -724,7 +765,6 @@ impl MainView {
             .filter(|_| layout.detail_visible && !layout.zen)?;
         let theme = cx.theme().clone();
         let dark = self.vm.theme.dark;
-        let width = f32::from(self.config.layout.detail_width) / 100.;
         let row = detail.row.clone();
         let is_task = detail.kind == RowKind::Task;
         let toggle_row = row.clone();
@@ -837,101 +877,106 @@ impl MainView {
                 .into_any_element()
             })
             .collect();
+        let pane = div()
+            .id("detail")
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_2()
+            .bg(self.shades.detail)
+            .border_l_1()
+            .border_color(theme.border)
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll("detail"))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap_2()
+                    .when(is_task, |d| {
+                        d.child(
+                            self.tracked(
+                                false,
+                                "detail:toggle",
+                                div()
+                                    .id("detail-toggle")
+                                    .mt(px(3.))
+                                    .size(px(14.))
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(3.))
+                                    .border_1()
+                                    .border_color(if detail.done {
+                                        theme.primary
+                                    } else {
+                                        theme.muted_foreground
+                                    })
+                                    .when(detail.done, |d| {
+                                        d.bg(theme.primary).child(
+                                            Icon::new(IconName::Check)
+                                                .size(px(10.))
+                                                .text_color(theme.primary_foreground),
+                                        )
+                                    })
+                                    .on_click(cx.listener(move |this, _, _, _| {
+                                        this.send(Event::Pointer(PointerEvent::ToggleDone {
+                                            row: toggle_row.clone(),
+                                        }));
+                                    })),
+                            ),
+                        )
+                    })
+                    .when_some(self.nature_color(detail.nature), |d, c| {
+                        d.child(
+                            div()
+                                .mt(px(6.))
+                                .size(px(8.))
+                                .flex_none()
+                                .rounded_full()
+                                .bg(c),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .when(detail.done, |d| {
+                                d.line_through().text_color(theme.muted_foreground)
+                            })
+                            .child(super::rows::title_text(&detail.title, theme.muted)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_x_3()
+                    .gap_y_1()
+                    .text_size(px(12.))
+                    .text_color(theme.muted_foreground)
+                    .children(facts),
+            )
+            .child(description)
+            .child(checklist)
+            .child(div().flex().flex_wrap().gap_1().children(actions))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme.muted_foreground)
+                    .child(detail.created.clone()),
+            );
         Some(
             div()
-                .id("detail")
+                .relative()
                 .flex_none()
-                .w(relative(width))
+                .w(px(width))
                 .h_full()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .p_2()
-                .bg(self.shades.detail)
-                .border_l_1()
-                .border_color(theme.border)
-                .overflow_y_scroll()
-                .track_scroll(&self.scroll("detail"))
-                .child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap_2()
-                        .when(is_task, |d| {
-                            d.child(
-                                self.tracked(
-                                    false,
-                                    "detail:toggle",
-                                    div()
-                                        .id("detail-toggle")
-                                        .mt(px(3.))
-                                        .size(px(14.))
-                                        .flex_none()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded(px(3.))
-                                        .border_1()
-                                        .border_color(if detail.done {
-                                            theme.primary
-                                        } else {
-                                            theme.muted_foreground
-                                        })
-                                        .when(detail.done, |d| {
-                                            d.bg(theme.primary).child(
-                                                Icon::new(IconName::Check)
-                                                    .size(px(10.))
-                                                    .text_color(theme.primary_foreground),
-                                            )
-                                        })
-                                        .on_click(cx.listener(move |this, _, _, _| {
-                                            this.send(Event::Pointer(PointerEvent::ToggleDone {
-                                                row: toggle_row.clone(),
-                                            }));
-                                        })),
-                                ),
-                            )
-                        })
-                        .when_some(self.nature_color(detail.nature), |d, c| {
-                            d.child(
-                                div()
-                                    .mt(px(6.))
-                                    .size(px(8.))
-                                    .flex_none()
-                                    .rounded_full()
-                                    .bg(c),
-                            )
-                        })
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_size(px(16.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .when(detail.done, |d| {
-                                    d.line_through().text_color(theme.muted_foreground)
-                                })
-                                .child(super::rows::title_text(&detail.title, theme.muted)),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_x_3()
-                        .gap_y_1()
-                        .text_size(px(12.))
-                        .text_color(theme.muted_foreground)
-                        .children(facts),
-                )
-                .child(description)
-                .child(checklist)
-                .child(div().flex().flex_wrap().gap_1().children(actions))
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme.muted_foreground)
-                        .child(detail.created.clone()),
-                )
+                .child(pane)
+                .child(self.render_edge(PaneId::Detail, 0, cx).top_0().left(-HALF))
                 .into_any_element(),
         )
     }

@@ -11,7 +11,7 @@ use gpui_component::{
 };
 use iwilldo_core::{
     CommandId,
-    event::{ListRef, PlanMode},
+    event::{Flow, ListRef, PlanMode},
     view_model::{DayVm, ListVm, RowKind},
 };
 
@@ -50,7 +50,10 @@ impl MainView {
         let (header, header_height) = self.plan_header(geometry.plan_width, cx);
         let column = geometry.plan_column(plan.mode);
         let body = match plan.mode {
-            PlanMode::Today => self.render_today(column, cx),
+            PlanMode::Today => self.render_today(geometry, cx),
+            PlanMode::Week | PlanMode::TwoWeeks if self.vm.layout.plan_flow == Flow::Across => {
+                self.render_week_rows(column, cx)
+            }
             PlanMode::Week | PlanMode::TwoWeeks => self.render_weeks(column, cx),
             PlanMode::Month => self.render_month(column, geometry.plan_height - header_height, cx),
         };
@@ -258,32 +261,64 @@ impl MainView {
 
     // ───────────────────────────── today ─────────────────────────────
 
-    fn render_today(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
+    /// Today; what is overdue above it, or in a column on its left.
+    fn render_today(&self, geometry: &Geometry, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let plan = &self.vm.plan;
-        let density = Density::for_width(width);
+        let across = self.vm.layout.plan_flow == Flow::Across && plan.overdue.is_some();
+        let (beside, width) = if across {
+            let beside = geometry.overdue_column();
+            (beside, geometry.plan_width - beside)
+        } else {
+            (geometry.plan_width, geometry.plan_width)
+        };
         let start = self.lists_painted();
         let overdue = plan.overdue.as_ref().map(|list| {
-            let action = self.roll_button("Roll to today", cx);
+            let label = if beside >= 260. {
+                "Roll to today"
+            } else {
+                "Roll"
+            };
+            let action = self.roll_button(label, cx);
             let header = self.list_header_with(&list.title, &list.subtitle, Some(action), cx);
-            div()
-                .flex_none()
-                .pb_1()
-                .mb_1()
-                .border_b_1()
-                .border_color(theme.border)
-                .child(self.render_list(
-                    Pane::Plan,
-                    list,
-                    Style {
-                        header: Some(header),
-                        upcoming: &[],
-                        density,
-                        body: Body::Flow,
-                    },
-                    cx,
-                ))
+            let list = self.render_list(
+                Pane::Plan,
+                list,
+                Style {
+                    header: Some(header),
+                    upcoming: &[],
+                    density: Density::for_width(beside),
+                    body: Body::Flow,
+                },
+                cx,
+            );
+            if across {
+                self.mark_scroll(start, "plan-overdue");
+                div()
+                    .id("plan-overdue")
+                    .flex_none()
+                    .w(px(beside))
+                    .h_full()
+                    .p_1()
+                    .border_r_1()
+                    .border_color(theme.border)
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll("plan-overdue"))
+                    .child(list)
+                    .into_any_element()
+            } else {
+                div()
+                    .flex_none()
+                    .pb_1()
+                    .mb_1()
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .child(list)
+                    .into_any_element()
+            }
         });
+        let start = if across { self.lists_painted() } else { start };
+        let density = Density::for_width(width);
         let today: Vec<AnyElement> = plan
             .days
             .iter()
@@ -308,17 +343,29 @@ impl MainView {
             })
             .collect();
         self.mark_scroll(start, "plan");
-        div()
+        let (left, above) = if across {
+            (overdue, None)
+        } else {
+            (None, overdue)
+        };
+        let day = div()
             .id("plan-today")
             .flex_1()
+            .min_w_0()
             .min_h_0()
             .flex()
             .flex_col()
             .p_1()
             .overflow_y_scroll()
             .track_scroll(&self.scroll("plan"))
-            .children(overdue)
-            .children(today)
+            .children(above)
+            .children(today);
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .children(left)
+            .child(day)
             .into_any_element()
     }
 
@@ -338,7 +385,11 @@ impl MainView {
                 let days: Vec<AnyElement> = week
                     .iter()
                     .enumerate()
-                    .map(|(n, day)| self.render_day(day, n == 0, width, density, cx))
+                    .map(|(n, day)| {
+                        self.render_day(day, width, density, cx)
+                            .when(n > 0, |d| d.border_t_1().border_color(theme.border))
+                            .into_any_element()
+                    })
                     .collect();
                 let scroll = format!("week:{i}");
                 self.mark_scroll(start, &scroll);
@@ -362,15 +413,72 @@ impl MainView {
             .into_any_element()
     }
 
-    /// A day of a week's column: its header stays, its rows scroll.
+    /// Each week a row of equally wide days; where they'd get too narrow to
+    /// read, the rows scroll sideways together.
+    fn render_week_rows(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let density = Density::for_width(width);
+        let start = self.lists_painted();
+        let weeks: Vec<AnyElement> = self
+            .vm
+            .plan
+            .days
+            .chunks(7)
+            .enumerate()
+            .map(|(i, week)| {
+                let days: Vec<AnyElement> = week
+                    .iter()
+                    .enumerate()
+                    .map(|(n, day)| {
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(
+                                self.render_day(day, width, density, cx)
+                                    .when(n > 0, |d| d.border_l_1().border_color(theme.border)),
+                            )
+                            .into_any_element()
+                    })
+                    .collect();
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w(px(width * 7.))
+                    .flex()
+                    .when(i > 0, |d| d.border_t_1().border_color(theme.border))
+                    .children(days)
+                    .into_any_element()
+            })
+            .collect();
+        self.mark_scroll(start, "plan-weeks");
+        let mut scroller = div()
+            .id("plan-weeks")
+            .flex_1()
+            .min_h_0()
+            .overflow_x_scroll()
+            .track_scroll(&self.scroll("plan-weeks"))
+            .child(
+                div()
+                    .h_full()
+                    .w(px(width * 7.))
+                    .flex()
+                    .flex_col()
+                    .children(weeks),
+            );
+        // The wheel over a day scrolls the day, not the week.
+        scroller.style().restrict_scroll_to_axis = Some(true);
+        scroller.into_any_element()
+    }
+
+    /// A day of a week: its header stays, its rows scroll.
     fn render_day(
         &self,
         day: &DayVm,
-        first: bool,
         width: f32,
         density: Density,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> gpui::Stateful<gpui::Div> {
         let theme = cx.theme().clone();
         let label = if width >= 260. {
             &day.long_label
@@ -405,11 +513,9 @@ impl MainView {
             cx,
         )
         .size_full()
-        .when(!first, |d| d.border_t_1().border_color(theme.border))
         .when(day.is_today && !self.hovers(&day.list.list), |d| {
             d.bg(theme.primary.opacity(0.06))
         })
-        .into_any_element()
     }
 
     /// A day's name: today stands out, earlier days recede.

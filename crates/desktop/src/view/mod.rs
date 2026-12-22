@@ -223,6 +223,8 @@ pub struct MainView {
     pub(crate) drag: DragState,
     /// The divider while it is dragged.
     pub(crate) divider: Option<split::Divider>,
+    /// Another pane's edge while it is dragged.
+    pub(crate) pane_drag: Option<split::PaneDrag>,
     /// Where the split was last painted.
     pub(crate) split_bounds: Rc<Cell<gpui::Bounds<gpui::Pixels>>>,
     /// The height of the bars around the panes, as last painted.
@@ -318,6 +320,7 @@ impl MainView {
             revealing: Rc::default(),
             drag: DragState::default(),
             divider: None,
+            pane_drag: None,
             split_bounds: Rc::default(),
             // The top bar and the status bar, until they are painted.
             chrome: Rc::new(Cell::new(64.)),
@@ -479,8 +482,9 @@ impl MainView {
     /// Takes a new view model: the theme, the text line and the dialog's
     /// fields follow it.
     pub fn set_view(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
-        // The core has the divider's new share.
+        // The core has the edge's new place.
         self.divider = self.divider.filter(|d| d.held);
+        self.pane_drag = self.pane_drag.filter(|d| d.held);
         if self.applied_theme.as_ref() != Some(&vm.theme) {
             self.shades =
                 theme::apply(&vm.theme, &self.config.theme, self.steady, Some(window), cx);

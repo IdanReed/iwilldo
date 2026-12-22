@@ -9,7 +9,7 @@ mod support;
 
 use gpui::TestAppContext;
 use iwilldo_core::{
-    event::{ItemRef, ListRef, PlanMode, SplitDirection},
+    event::{Flow, ItemRef, ListRef, PlanMode, SplitDirection},
     view_model::{DialogVm, OverlayVm, Phase, RowKind, RowVm, ViewModel},
 };
 use iwilldo_desktop::{Layout, Pane};
@@ -85,11 +85,20 @@ fn check_plan(name: &str, vm: &ViewModel, layout: &Layout) {
             check_rows(name, layout, Pane::Plan, &day.upcoming);
         }
     }
-    // Weeks run down (Monday on top, a week a column), a month across.
+    // Weeks run down (Monday on top, a week a column) or across (a week a
+    // row), as a month always does.
     let place = |i: usize| lists[i].bounds;
     match vm.plan.mode {
-        PlanMode::Today => {}
-        PlanMode::Week | PlanMode::TwoWeeks => {
+        PlanMode::Today => {
+            if let Some(overdue) = layout.list(Pane::Plan, &ListRef::Overdue) {
+                let (overdue, today) = (overdue.bounds, place(0));
+                match vm.layout.plan_flow {
+                    Flow::Down => assert!(overdue.bottom() <= today.top(), "{name}: above"),
+                    Flow::Across => assert!(overdue.right() <= today.left(), "{name}: beside"),
+                }
+            }
+        }
+        PlanMode::Week | PlanMode::TwoWeeks if vm.layout.plan_flow == Flow::Down => {
             for i in 1..lists.len() {
                 if i % 7 == 0 {
                     assert_eq!(place(i).top(), place(0).top(), "{name}: the next Monday");
@@ -100,7 +109,7 @@ fn check_plan(name: &str, vm: &ViewModel, layout: &Layout) {
                 }
             }
         }
-        PlanMode::Month => {
+        PlanMode::Week | PlanMode::TwoWeeks | PlanMode::Month => {
             for i in 1..lists.len() {
                 if i % 7 == 0 {
                     assert!(
@@ -116,7 +125,7 @@ fn check_plan(name: &str, vm: &ViewModel, layout: &Layout) {
     }
 }
 
-fn check(name: &str, vm: &ViewModel, layout: &Layout) {
+fn check(name: &str, vm: &ViewModel, layout: &Layout, scrolls: &dyn Fn(&str) -> f32) {
     // Rows of one list never overlap.
     for list in &layout.lists {
         for pair in list.rows.windows(2) {
@@ -161,9 +170,15 @@ fn check(name: &str, vm: &ViewModel, layout: &Layout) {
                 .collect();
             if shows_sources && let Some(first) = days.first() {
                 for left in layout.lists.iter().filter(|l| l.pane == Pane::Sources) {
+                    // Columns that don't fit scroll in the lists' area.
+                    let right = if left.scrolls.iter().any(|s| s == "sources-lists") {
+                        scrolls("sources-lists")
+                    } else {
+                        f32::from(left.bounds.right())
+                    };
                     let (left, plan) = (&left.bounds, &first.bounds);
                     let apart = match vm.layout.split {
-                        SplitDirection::SideBySide => left.right() <= plan.left(),
+                        SplitDirection::SideBySide => right <= f32::from(plan.left()) + 0.5,
                         SplitDirection::Stacked => left.top() < plan.top(),
                     };
                     assert!(apart, "{name}: the left side | the plan");
@@ -363,7 +378,16 @@ fn every_fixture_renders_in_both_themes(cx: &mut TestAppContext) {
                 "{name}: the theme follows ThemeVm.dark"
             );
             let layout = f.layout();
-            check(name, &vm, &layout);
+            // Where a scroll container ends on its right.
+            let ends = f.view.read_with(&f.cx, |v, _| {
+                ["sources-lists", "plan-weeks"]
+                    .map(|s| (s, v.scroll_bounds(s).map(|b| f32::from(b.right()))))
+            });
+            let ends = |name: &str| {
+                let end = ends.iter().find(|(s, _)| *s == name);
+                end.and_then(|(_, right)| *right).expect("a container")
+            };
+            check(name, &vm, &layout, &ends);
             rendered += 1;
         }
         // Drawing a view model sends nothing to the core.
