@@ -69,7 +69,13 @@ object Icons {
         )
     val Stash = icon("stash", "M17,3H7c-1.1,0 -1.99,0.9 -1.99,2L5,21l7,-3 7,3V5c0,-1.1 -0.9,-2 -2,-2z")
     val Project = icon("project", "M4,6h16v2H4zM4,11h16v2H4zM4,16h10v2H4z")
-    val Delete = icon("delete", "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z")
+    /** Material's "drive_file_move": a folder with an arrow (move to a project). */
+    val MoveTo =
+        icon(
+            "move-to",
+            "M20,6h-8l-2,-2H4C2.9,4 2.01,4.9 2.01,6L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8C22,6.9 21.1,6 20,6zM12,18v-3H8v-4h4V8l5,5L12,18z",
+        )
+    val Delete = icon("delete","M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z")
     val Select =
         icon(
             "select",

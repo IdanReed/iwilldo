@@ -2,9 +2,11 @@ package com.idanreed.iwilldo
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
@@ -36,6 +38,7 @@ import com.idanreed.iwilldo.shared.ViewModel
 import com.idanreed.iwilldo.ui.AppContent
 import com.idanreed.iwilldo.ui.LocalInlineDialogs
 import com.idanreed.iwilldo.ui.canGoBack
+import com.idanreed.iwilldo.ui.splitBulkActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -170,13 +173,36 @@ class ShellEventsTest {
         val row = vm.plan.days.flatMap { it.list.rows }.first { it.kind == RowKind.TASK }
         tap("task:${row.title}")
         assertEquals(listOf(Event.Pointer(PointerEvent.Click(row.row, Modifiers(range = false, toggle = false)))), takeSent())
+        val (primary, rest) = splitBulkActions(vm.selection.actions)
+        assertEquals(vm.selection.actions.toSet(), (primary + rest).toSet())
+        // Every enabled action runs its command: the bar's buttons directly, the rest from More.
         for (action in vm.selection.actions.filter { it.enabled }) {
-            compose.onNodeWithTag("bulk:${action.label}").performScrollTo().performClick()
-            compose.waitForIdle()
+            if (action !in primary) tap("bulk-more")
+            tap("bulk:${action.label}")
             assertEquals(action.label, listOf(command(action.command)), takeSent())
         }
+        // A disabled one is shown and sends nothing.
+        val disabled = vm.selection.actions.first { !it.enabled }
+        if (disabled !in primary) tap("bulk-more")
+        compose.onNodeWithTag("bulk:${disabled.label}", useUnmergedTree = true).assertIsNotEnabled()
+        compose.onNodeWithTag("bulk:${disabled.label}", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<Event>(), takeSent())
         tap("select-close")
         assertEquals(listOf(Event.Nav(NavEvent.SelectMode(false))), takeSent())
+    }
+
+    /** Select mode's bar fits a phone: schedule, stash, move, trash and More are all on screen (T5 D1). */
+    @Test
+    fun theSelectBarFitsAPhone() {
+        val vm = show("mobile__select_mode")
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val (primary, _) = splitBulkActions(vm.selection.actions)
+        assertEquals(listOf(CommandId.PICKDATE, CommandId.STASH, CommandId.MOVETOPROJECT, CommandId.TRASH), primary.map { it.command })
+        for (tag in primary.map { "bulk:${it.label}" } + "bulk-more") {
+            val bounds = compose.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$tag at $bounds is inside the screen $root", bounds.left >= root.left && bounds.right <= root.right)
+        }
     }
 
     @Test
