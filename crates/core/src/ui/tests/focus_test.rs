@@ -47,7 +47,7 @@ fn focus_starts_on_the_first_day_when_today_isnt_shown() {
 }
 
 #[test]
-fn today_is_one_column_overdue_above_today() {
+fn today_down_is_one_column_overdue_above_today() {
     let (w, s) = standard();
     let today = w.today;
     let mut fake = w.host();
@@ -202,36 +202,189 @@ fn the_tree_is_a_column_entered_at_the_selected_entry() {
 }
 
 #[test]
-fn sections_are_one_column_beside_the_plan_and_a_column_each_above_it() {
-    let (w, s) = standard();
-    let paint = iwilldo_domain::query::section_items(&w.space, s.home_month).todo[0].id();
-    let first = iwilldo_domain::query::section_items(&w.space, s.home_week).todo[0].id();
-    let mut fake = w.host();
-    fake.source(project(s.home));
-    fake.focus(section_row(s.home_month, paint));
-    fake.command(FocusLeft);
-    assert_eq!(fake.focused(), Some(tree_row(Item::Project(s.home))));
-
-    fake.command(ToggleSplit);
-    fake.focus(section_row(s.home_month, paint));
-    fake.command(FocusUp);
-    assert_eq!(fake.focused(), Some(section_row(s.home_month, paint)));
-    fake.command(FocusLeft);
-    assert_eq!(fake.focused(), Some(section_row(s.home_week, first)));
-    fake.command(FocusRight);
-    assert_eq!(fake.focused(), Some(section_row(s.home_month, paint)));
-    // the last section's column is beside the plan's first
-    while pane(&fake) == Pane::Sources {
+fn sections_are_a_column_each_across_and_one_column_down() {
+    for stacked in [false, true] {
+        let (w, s) = standard();
+        let paint = iwilldo_domain::query::section_items(&w.space, s.home_month).todo[0].id();
+        let first = iwilldo_domain::query::section_items(&w.space, s.home_week).todo[0].id();
+        let mut fake = w.host();
+        fake.source(project(s.home));
+        if stacked {
+            fake.command(ToggleSplit);
+        }
+        fake.focus(section_row(s.home_month, paint));
+        fake.command(FocusUp);
+        assert_eq!(fake.focused(), Some(section_row(s.home_month, paint)));
+        fake.command(FocusLeft);
+        assert_eq!(fake.focused(), Some(section_row(s.home_week, first)));
         fake.command(FocusRight);
+        assert_eq!(fake.focused(), Some(section_row(s.home_month, paint)));
+        // the last section's column is beside the plan's first
+        while pane(&fake) == Pane::Sources {
+            fake.command(FocusRight);
+        }
+        // (overdue, in a plan across)
+        while pane(&fake) == Pane::Plan {
+            fake.command(FocusLeft);
+        }
+        let last = *iwilldo_domain::query::project_sections(fake.space(), s.home)
+            .last()
+            .unwrap();
+        assert_eq!(
+            fake.focused().unwrap().list,
+            list_ref(ListKey::Section(last))
+        );
+
+        fake.command(RotateSources);
+        fake.focus(section_row(s.home_month, paint));
+        fake.command(FocusLeft);
+        assert_eq!(fake.focused(), Some(tree_row(Item::Project(s.home))));
+        fake.focus(section_row(s.home_month, paint));
+        fake.command(FocusUp);
+        assert_eq!(
+            fake.focused().unwrap().list,
+            list_ref(ListKey::Section(s.home_week))
+        );
+        fake.command(FocusDown);
+        assert_eq!(fake.focused(), Some(section_row(s.home_month, paint)));
     }
+}
+
+#[test]
+fn today_across_is_overdue_beside_today() {
+    let (w, s) = standard();
+    let today = w.today;
+    let inbox = w.inbox_section();
+    let mut fake = w.host();
+    fake.command(RotatePlan);
+    fake.focus(day_row(today, s.plumber));
+    fake.command(FocusUp);
+    assert_eq!(fake.focused(), Some(day_row(today, s.plumber)));
     fake.command(FocusLeft);
-    let last = *iwilldo_domain::query::project_sections(fake.space(), s.home)
-        .last()
-        .unwrap();
+    assert_eq!(fake.focused(), Some(overdue_row(s.sink)));
+    fake.command(FocusDown);
+    assert_eq!(fake.focused(), Some(overdue_row(s.sink)));
+    fake.command(FocusLeft);
+    assert_eq!(fake.focused(), Some(section_row(inbox, s.milk)));
+    // into the plan is today, past the overdue column
+    fake.command(FocusRight);
+    assert_eq!(fake.focused(), Some(day_row(today, s.plumber)));
+    // an overdue row moves over into today
+    fake.focus(overdue_row(s.sink));
+    fake.command(MoveRight);
+    assert_eq!(todo(&fake, today), [s.sink, s.plumber, s.slides]);
+    assert_eq!(fake.focused(), Some(day_row(today, s.sink)));
+    // alone, today is the plan's only column
+    fake.command(MoveRight);
+    assert_eq!(todo(&fake, today), [s.sink, s.plumber, s.slides]);
+    fake.command(FocusLeft);
+    assert_eq!(pane(&fake), Pane::Sources);
+}
+
+#[test]
+fn a_week_across_is_a_column_a_day() {
+    let (mut w, s) = standard();
+    let today = w.today;
+    let inbox = w.inbox_section();
+    let monday = today.monday();
+    w.schedule(s.milk, monday);
+    let mut fake = w.host();
+    fake.plan(PlanMode::Week);
+    fake.command(RotatePlan);
+    fake.focus(day_row(today, s.slides));
+    fake.command(FocusRight);
+    // the same index on Thursday: its upcoming occurrence
+    let thursday = today.add_days(1);
+    assert_eq!(
+        fake.focused(),
+        Some(row_ref(
+            ListKey::Day(thursday),
+            Item::Upcoming(s.trash_template, thursday)
+        ))
+    );
+    fake.commands(&[FocusDown, FocusDown]);
     assert_eq!(
         fake.focused().unwrap().list,
-        list_ref(ListKey::Section(last))
+        list_ref(ListKey::Day(thursday)),
+        "a day's column ends with it"
     );
+    fake.focus(day_row(monday, s.milk));
+    fake.command(FocusLeft);
+    assert_eq!(
+        fake.focused().unwrap().list,
+        list_ref(ListKey::Section(inbox))
+    );
+    fake.command(FocusRight);
+    assert_eq!(fake.focused(), Some(day_row(today, s.plumber)));
+}
+
+#[test]
+fn two_weeks_across_keep_the_week_and_run_down_to_the_next() {
+    let (w, s) = standard();
+    let today = w.today;
+    let mut fake = w.host();
+    fake.plan(PlanMode::TwoWeeks);
+    fake.command(RotatePlan);
+    let next = placeholder(ListKey::Day(today.add_days(7)));
+    fake.focus(next.clone());
+    fake.command(FocusRight);
+    assert_eq!(
+        fake.focused().unwrap().list,
+        list_ref(ListKey::Day(today.add_days(8)))
+    );
+    fake.command(FocusLeft);
+    assert_eq!(fake.focused(), Some(next));
+    fake.command(FocusUp);
+    assert_eq!(
+        fake.focused().unwrap().list,
+        list_ref(ListKey::Day(today)),
+        "the same weekday a week earlier"
+    );
+    fake.focus(day_row(today, s.plumber));
+    fake.command(FocusLeft);
+    assert_eq!(
+        fake.focused().unwrap().list,
+        list_ref(ListKey::Day(today.add_days(-1)))
+    );
+}
+
+#[test]
+fn days_across_move_by_a_day_sideways_and_a_week_down() {
+    let (mut w, s) = standard();
+    let sunday = w.today.monday().add_days(6);
+    w.schedule(s.milk, sunday);
+    let mut fake = w.host();
+    fake.plan(PlanMode::TwoWeeks);
+    fake.command(RotatePlan);
+    fake.focus(day_row(sunday, s.milk));
+    // on from Sunday to the next row's Monday, and back
+    fake.command(MoveRight);
+    assert_eq!(day_of(&fake, s.milk), Some(sunday.add_days(1)));
+    assert_eq!(fake.focused(), Some(day_row(sunday.add_days(1), s.milk)));
+    fake.command(MoveLeft);
+    assert_eq!(day_of(&fake, s.milk), Some(sunday));
+    // down a week, and no further
+    fake.command(MoveDown);
+    assert_eq!(day_of(&fake, s.milk), Some(sunday.add_days(7)));
+    let undo = fake.undo.len();
+    fake.commands(&[MoveDown, MoveRight]);
+    assert_eq!(day_of(&fake, s.milk), Some(sunday.add_days(7)));
+    assert_eq!(fake.undo.len(), undo);
+    fake.command(MoveUp);
+    assert_eq!(day_of(&fake, s.milk), Some(sunday));
+    // one week has no week below, and its first day unschedules
+    fake.plan(PlanMode::Week);
+    fake.command(RotatePlan);
+    let undo = fake.undo.len();
+    fake.commands(&[MoveDown, MoveUp, MoveRight]);
+    assert_eq!(fake.undo.len(), undo);
+    for days in (0..6).rev() {
+        fake.command(MoveLeft);
+        let day = sunday.monday().add_days(days);
+        assert_eq!(day_of(&fake, s.milk), Some(day));
+    }
+    fake.command(MoveLeft);
+    assert_eq!(day_of(&fake, s.milk), None);
 }
 
 #[test]
@@ -566,13 +719,13 @@ fn a_scheduled_stash_row_leaves_the_stash() {
 }
 
 #[test]
-fn moving_past_a_section_enters_the_next_one_in_both_directions() {
-    for stacked in [false, true] {
+fn moving_past_a_section_enters_the_next_one_in_both_flows() {
+    for down in [false, true] {
         let (w, s) = standard();
         let mut fake = w.host();
         fake.source(project(s.home));
-        if stacked {
-            fake.command(ToggleSplit);
+        if down {
+            fake.command(RotateSources);
         }
         let last = *iwilldo_domain::query::section_items(fake.space(), s.home_week)
             .todo

@@ -8,7 +8,7 @@ use iwilldo_domain::ops::{self, NewTask, Position};
 use iwilldo_domain::{Id, LocalDate, SpaceData, query};
 
 use crate::Cmd;
-use crate::event::{CommandId, Flow, ListRef, NavEvent, PointerEvent, Source};
+use crate::event::{CommandId, ListRef, NavEvent, PointerEvent, Source};
 use crate::view_model::PlacingVm;
 
 use super::commands::{self, set_focus};
@@ -184,14 +184,10 @@ pub(crate) fn vm(placing: &Placing, screen: &Screen, space: &SpaceData) -> Placi
 
 /// The lists the target moves over, as they are laid out.
 fn columns(screen: &Screen) -> Vec<Vec<ListKey>> {
-    let lists = screen.source_lists.iter().map(|l| l.key);
-    let mut columns: Vec<Vec<ListKey>> = match screen.prefs.arrangement.sources {
-        Flow::Down => vec![lists.collect()],
-        Flow::Across => lists.map(|l| vec![l]).collect(),
-    };
-    columns.extend(screen.stash.iter().map(|l| vec![l.key]));
-    columns.retain(|c| !c.is_empty());
-    columns
+    let left = screen.columns.iter().filter(|c| c.pane == Pane::Sources);
+    left.filter(|c| !c.is_tree())
+        .map(|c| c.segments.iter().map(|s| s.key).collect())
+        .collect()
 }
 
 fn set_cursor(h: &mut dyn Host, cursor: Cursor) {
