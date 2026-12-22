@@ -1006,6 +1006,83 @@ fn a_cursor_past_the_log_end_rotates_the_id_and_serves_from_zero() {
     assert_eq!(space_of(&resp, st.shared).cursor, 4);
 }
 
+/// Review S1 #2: any member can send a cursor past their own space's log
+/// end, and a rotation makes every device of every user re-send. The rule
+/// rotates at most once an hour per open database (the throttled requests
+/// are served from 0, as for a foreign server id); a reopened database (a
+/// restore) rotates on its first such request.
+#[test]
+fn a_cursor_past_the_end_rotates_at_most_once_an_hour() {
+    use iwilldo_store::{PAST_END_ROTATION_INTERVAL_MS as HOUR, PastEnd};
+    let dir = scratch_dir();
+    let path = dir.path().join("server.db");
+    let mut server = ServerStore::open(&path).unwrap();
+    let alice = server
+        .upsert_user("sub-alice", "alice", "alice@example.com", true)
+        .unwrap()
+        .id;
+    let space = server.create_space(alice, "Alice").unwrap().id;
+    server
+        .sync(
+            alice,
+            &request(vec![(space, 0, create_task(id(7), "x", at(NOW, 1)))]),
+            NOW,
+        )
+        .unwrap();
+    let past_end = |server: &mut ServerStore, now: i64| {
+        let mut req = request(vec![(space, u64::MAX, vec![])]);
+        req.server_id = server.server_id().unwrap();
+        req.dataset_id = server.dataset_id().unwrap();
+        server.sync_outcome(alice, &req, now).unwrap()
+    };
+    let id0 = server.server_id().unwrap();
+    let first = past_end(&mut server, NOW);
+    assert_eq!(
+        first.past_end,
+        Some(PastEnd::Rotated {
+            spaces: vec![space],
+            previous: id0.clone()
+        })
+    );
+    let id1 = first.response.server_id;
+    assert_ne!(id1, id0);
+
+    for later in [NOW + 1, NOW + HOUR - 1] {
+        let again = past_end(&mut server, later);
+        assert_eq!(
+            again.past_end,
+            Some(PastEnd::Throttled {
+                spaces: vec![space],
+                last_ms: NOW
+            })
+        );
+        assert_eq!(again.response.server_id, id1, "no rotation within the hour");
+        assert_eq!(server.server_id().unwrap(), id1);
+        let pulled = space_of(&again.response, space);
+        assert_eq!(pulled.changes.len(), 3, "served from 0");
+    }
+    // An ordinary request says nothing.
+    let mut req = request(vec![(space, 0, vec![])]);
+    req.server_id = id1.clone();
+    assert_eq!(
+        server.sync_outcome(alice, &req, NOW + 2).unwrap().past_end,
+        None
+    );
+
+    // An hour later it may rotate again.
+    let after = past_end(&mut server, NOW + HOUR);
+    assert!(matches!(after.past_end, Some(PastEnd::Rotated { .. })));
+    let id2 = after.response.server_id;
+    assert_ne!(id2, id1);
+
+    // A restored database is reopened: its first such request rotates.
+    drop(server);
+    let mut reopened = ServerStore::open(&path).unwrap();
+    let restored = past_end(&mut reopened, NOW + HOUR + 1);
+    assert!(matches!(restored.past_end, Some(PastEnd::Rotated { .. })));
+    assert_ne!(restored.response.server_id, id2);
+}
+
 #[test]
 fn a_request_naming_another_server_is_served_from_zero_without_rotating() {
     let mut st = setup();

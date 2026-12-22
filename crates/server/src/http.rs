@@ -19,7 +19,7 @@ use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use futures_util::Stream;
 use iwilldo_domain::{AgentId, MemberProfile, Role, SpaceId, SpaceInfo, UserId};
-use iwilldo_store::{ServerStore, SyncError, UserRecord};
+use iwilldo_store::{PastEnd, ServerStore, SyncError, UserRecord};
 use iwilldo_sync::api::{
     Agent, AgentBody, Invite, InviteBody, Me, NewAgent, ProfileBody, SpaceNameBody,
 };
@@ -269,12 +269,12 @@ async fn sync(
         };
         return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
     }
-    let resp = state
+    let outcome = state
         .blocking(move |inner| {
             let (now_ms, _) = inner.now();
-            let resp = inner
+            let outcome = inner
                 .store()
-                .sync(user, &req, now_ms)
+                .sync_outcome(user, &req, now_ms)
                 .map_err(|e| match e {
                     SyncError::Invalid(e) => {
                         ApiFailure::bad_request("invalid_change", e.to_string())
@@ -285,10 +285,29 @@ async fn sync(
                     ),
                     SyncError::Store(e) => e.into(),
                 })?;
-            Ok(resp)
+            Ok(outcome)
         })
         .await
         .inspect_err(|e| tracing::info!(%user, error = %e.message, "sync refused"))?;
+    let resp = outcome.response;
+    // Every trigger of the "cursor past the end" rule, with its caller: a
+    // rotation makes every device of every user re-send (review S1 #2).
+    match outcome.past_end {
+        Some(PastEnd::Rotated { spaces, previous }) => tracing::warn!(
+            %user,
+            ?spaces,
+            %previous,
+            server_id = %resp.server_id,
+            "a cursor past its space's log end: the server id rotated; every device will re-send its data"
+        ),
+        Some(PastEnd::Throttled { spaces, last_ms }) => tracing::warn!(
+            %user,
+            ?spaces,
+            last_rotation_ms = last_ms,
+            "a cursor past its space's log end: answered from 0 without rotating (rotated for this less than an hour ago)"
+        ),
+        None => {}
+    }
     for space in resp.spaces.iter().filter(|s| !s.forbidden) {
         if pushed.contains(&space.space) {
             state.notify(space.space, space.cursor);

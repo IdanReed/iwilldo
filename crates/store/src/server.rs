@@ -740,6 +740,10 @@ pub(crate) fn invites_for(conn: &Connection, username: &str) -> StoreResult<Vec<
     rows.into_iter().map(to_invite).collect()
 }
 
+/// The spaces whose cursors were past their log end, and the server id it
+/// rotated from (`None`: not rotated).
+pub(crate) type PastEndSeen = (Vec<SpaceId>, Option<String>);
+
 /// `/api/v1/sync` (ADR 0002 §Sync protocol, docs/sync.md):
 /// 1. the API version, every change's bounds (`Change::validate`) and no
 ///    tombstone of a space's inbox or inbox section, before anything is
@@ -753,12 +757,17 @@ pub(crate) fn invites_for(conn: &Connection, username: &str) -> StoreResult<Vec<
 /// 3. per requested space: `forbidden` unless the caller is a member, else
 ///    its changes merged and the winners appended to the log;
 /// 4. every member space's log after its cursor, the server-owned data.
+///
+/// A cursor past the end rotates only when `may_rotate` (the caller's
+/// throttle, review S1 #2); otherwise the request is answered from 0 as for
+/// a foreign server id. The second value is what it saw (see [`PastEndSeen`]).
 pub(crate) fn sync(
     conn: &mut Connection,
     user: UserId,
     req: &SyncRequest,
     now_ms: i64,
-) -> Result<SyncResponse, SyncError> {
+    may_rotate: bool,
+) -> Result<(SyncResponse, Option<PastEndSeen>), SyncError> {
     if req.api_version != API_VERSION {
         return Err(SyncError::ApiVersion(req.api_version));
     }
@@ -784,14 +793,16 @@ pub(crate) fn sync(
         let c = cursors.entry(s.space).or_insert(s.cursor);
         *c = (*c).min(s.cursor);
     }
-    let mut past_end = false;
+    let mut past_end = Vec::new();
     for (space, cursor) in &cursors {
         if *cursor > space_seq(&tx, *space)? as u64 {
-            past_end = true;
+            past_end.push(*space);
         }
     }
-    let rotate = past_end && !foreign_server && !foreign_dataset;
-    let from_zero = foreign_server || foreign_dataset || rotate;
+    let seen = !past_end.is_empty() && !foreign_server && !foreign_dataset;
+    let rotate = seen && may_rotate;
+    let from_zero = foreign_server || foreign_dataset || seen;
+    let previous_id = server_id.clone();
 
     if !foreign_dataset {
         let pushed = req
@@ -847,7 +858,8 @@ pub(crate) fn sync(
         agents: agent_profiles_for(&tx, user)?,
     };
     tx.commit().map_err(StoreError::from)?;
-    Ok(response)
+    let past_end = seen.then(|| (past_end, rotate.then_some(previous_id)));
+    Ok((response, past_end))
 }
 
 /// Replaces every user, space, membership, invite, agent and register with

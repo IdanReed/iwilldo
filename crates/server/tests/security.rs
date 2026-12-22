@@ -334,3 +334,58 @@ async fn without_skew_the_later_edit_wins() {
     phone.sync(&env).await;
     assert_eq!(env.server_data(b).tasks[&task].title, "phone, later");
 }
+
+// ────────── #2: a member forces at most one rotation an hour ──────────
+
+/// The reviewer's scenario: Alice sends the current server id with a cursor
+/// past her own space's log end, three times in a row. Before, each one
+/// rotated the server id and Bob's device re-sent everything each time.
+/// The rule (it detects restores) now rotates once an hour at most: the
+/// first request still rotates, the next ones within the hour are served
+/// from 0 without rotating, and Bob's device re-sends once.
+#[tokio::test]
+async fn a_member_rotates_the_server_id_at_most_once_an_hour() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let bob = env.user("bob").await;
+    let a_space = env.create_space(&alice, "Alice's").await;
+    let b_space = env.create_space(&bob, "Bob's").await;
+
+    let mut bob_phone = Device::new(&bob, 2);
+    bob_phone.sync(&env).await;
+    for i in 0..50 {
+        bob_phone.add_task(b_space.id, &format!("bob task {i}"));
+    }
+    bob_phone.sync(&env).await;
+    let (_, settled) = bob_phone.sync(&env).await;
+    assert!(!settled.server_changed);
+
+    let past_end = || async {
+        let mut req = sync_request(vec![(a_space.id, u64::MAX, Vec::new())]);
+        req.server_id = env.state().store().server_id().unwrap();
+        req.dataset_id = env.state().store().dataset_id().unwrap();
+        let resp = env.sync_ok(&alice.token, &req).await;
+        // Served from 0 either way.
+        let space = resp.spaces.iter().find(|s| s.space == a_space.id).unwrap();
+        assert!(!space.changes.is_empty());
+        resp.server_id
+    };
+    let before = env.state().store().server_id().unwrap();
+    let rotated = past_end().await;
+    assert_ne!(rotated, before, "the first one rotates");
+    let (_, outcome) = bob_phone.sync(&env).await;
+    assert!(outcome.server_changed);
+    assert!(outcome.requeued > 50);
+    bob_phone.sync(&env).await;
+
+    for round in 0..3 {
+        assert_eq!(past_end().await, rotated, "round {round}: no rotation");
+        let (_, outcome) = bob_phone.sync(&env).await;
+        assert!(!outcome.server_changed, "round {round}");
+        assert_eq!(outcome.requeued, 0, "round {round}");
+    }
+
+    // An hour later, once more.
+    env.clock.advance(std::time::Duration::from_secs(3600));
+    assert_ne!(past_end().await, rotated);
+}

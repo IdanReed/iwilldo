@@ -474,8 +474,38 @@ pub struct ImportReport {
     pub changes: usize,
 }
 
+/// The "cursor past the end" rule rotates the server id at most this often
+/// (review S1 #2): any member can trigger it, and every device of every
+/// user then re-sends its whole replica.
+pub const PAST_END_ROTATION_INTERVAL_MS: i64 = 60 * 60 * 1000;
+
+/// What a sync did about requested cursors past their space's log end
+/// (`docs/sync.md` §When the server id changes).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PastEnd {
+    /// The server id rotated from `previous` (to the response's id).
+    Rotated {
+        spaces: Vec<SpaceId>,
+        previous: String,
+    },
+    /// Answered from 0 without rotating: this store rotated for the rule
+    /// less than [`PAST_END_ROTATION_INTERVAL_MS`] ago, at `last_ms`.
+    Throttled { spaces: Vec<SpaceId>, last_ms: i64 },
+}
+
+/// A sync's response and what it did about cursors past the end.
+#[derive(Clone, Debug)]
+pub struct SyncOutcome {
+    pub response: SyncResponse,
+    pub past_end: Option<PastEnd>,
+}
+
 pub struct ServerStore {
     conn: Connection,
+    /// When this open database last rotated its server id for a cursor
+    /// past the end. In memory on purpose: a restore always reopens the
+    /// database, so the first such request after it always rotates.
+    past_end_rotated_at: Option<i64>,
 }
 
 impl ServerStore {
@@ -760,7 +790,35 @@ impl ServerStore {
         request: &SyncRequest,
         now_ms: i64,
     ) -> Result<SyncResponse, SyncError> {
-        server::sync(&mut self.conn, user, request, now_ms)
+        Ok(self.sync_outcome(user, request, now_ms)?.response)
+    }
+
+    /// [`ServerStore::sync`], also saying what it did about cursors past
+    /// their space's log end, so the server can log who triggered it. Such
+    /// a request rotates the server id at most once per
+    /// [`PAST_END_ROTATION_INTERVAL_MS`] (by `now_ms`) per open database;
+    /// within that, it is answered from 0 without rotating.
+    pub fn sync_outcome(
+        &mut self,
+        user: UserId,
+        request: &SyncRequest,
+        now_ms: i64,
+    ) -> Result<SyncOutcome, SyncError> {
+        let last = self.past_end_rotated_at;
+        let may_rotate =
+            last.is_none_or(|last| now_ms < last || now_ms - last >= PAST_END_ROTATION_INTERVAL_MS);
+        let (response, past_end) = server::sync(&mut self.conn, user, request, now_ms, may_rotate)?;
+        let past_end = past_end.map(|(spaces, previous)| match previous {
+            Some(previous) => {
+                self.past_end_rotated_at = Some(now_ms);
+                PastEnd::Rotated { spaces, previous }
+            }
+            None => PastEnd::Throttled {
+                spaces,
+                last_ms: last.unwrap_or_default(),
+            },
+        });
+        Ok(SyncOutcome { response, past_end })
     }
 
     /// Server-side writes (MCP, REST, generation, purge), already stamped
@@ -809,7 +867,10 @@ impl ServerStore {
     fn init(mut conn: Connection, file: bool) -> StoreResult<ServerStore> {
         schema::prepare(&mut conn, schema::Kind::Server, file)?;
         server::init(&conn)?;
-        Ok(ServerStore { conn })
+        Ok(ServerStore {
+            conn,
+            past_end_rotated_at: None,
+        })
     }
 
     /// Writes a consistent copy of the database to `path` (`VACUUM INTO`),
