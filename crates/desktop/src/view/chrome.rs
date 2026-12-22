@@ -5,7 +5,7 @@
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, deferred, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     ActiveTheme, Disableable, Icon, IconName, Sizable,
@@ -80,23 +80,43 @@ impl MainView {
                 )
             })
             .when_some(preview, |d, preview| {
+                // Painted after everything else (the panes come later in
+                // the tree and would cover it), on an opaque surface that
+                // takes the pointer.
+                let mut lines = preview.into_iter();
+                let first = lines.next();
                 d.child(
-                    div()
+                    deferred(
+                        self.tracked(
+                            false,
+                            "capture-preview",
+                            div()
+                                .id("capture-preview")
+                                .occlude()
+                                .w(px(460.))
+                                .p_2()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .bg(theme.popover)
+                                .text_color(theme.popover_foreground)
+                                .border_1()
+                                .border_color(theme.border)
+                                .rounded(theme.radius_lg)
+                                .shadow_md()
+                                .children(
+                                    first.map(|l| div().font_weight(FontWeight::SEMIBOLD).child(l)),
+                                )
+                                .children(
+                                    lines
+                                        .map(|l| div().text_color(theme.muted_foreground).child(l)),
+                                ),
+                        )
                         .absolute()
                         .top(px(32.))
-                        .left_0()
-                        .w(px(420.))
-                        .p_2()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .bg(theme.popover)
-                        .text_color(theme.popover_foreground)
-                        .border_1()
-                        .border_color(theme.border)
-                        .rounded(theme.radius_lg)
-                        .shadow_md()
-                        .children(preview.into_iter().map(|line| div().child(line))),
+                        .left_0(),
+                    )
+                    .with_priority(1),
                 )
             });
         let shared = vm.space.as_ref().is_some_and(|s| s.shared);

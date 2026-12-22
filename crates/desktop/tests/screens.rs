@@ -390,6 +390,21 @@ fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
         panic!("a preview");
     };
     assert!(preview.iter().any(|l| l == "On: Tomorrow"), "{preview:?}");
+    // The review's D2: the preview hung under the panes, which covered
+    // it. It is on top: it lies over the sources pane, and a click on it
+    // doesn't reach the source entry under it.
+    let preview = h.button("capture-preview");
+    let (_, inbox) = h.row(Pane::Sources, "Inbox");
+    let over = gpui::point(inbox.center().x, inbox.center().y);
+    assert!(preview.contains(&over), "{preview:?} covers {inbox:?}");
+    h.take_events();
+    h.click(over);
+    assert_eq!(
+        h.events(),
+        Vec::<String>::new(),
+        "the click stays on the preview"
+    );
+    assert_ne!(h.vm().sources.selected, Source::Inbox);
     h.keys("enter");
     assert!(day(&h.vm(), &support::seed::date(1)).contains(&"Call mum".to_owned()));
 }
