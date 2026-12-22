@@ -315,6 +315,93 @@ fn manual_timers_wait_to_be_fired() {
     rt.flush();
 }
 
+/// `fire_due_timers` fires only what the (manual) clock says is due: the
+/// minute tick after a minute, the midnight timer once the clock passed
+/// local midnight in the clock's zone, whose offset follows the reading.
+#[test]
+fn manual_timers_fire_when_the_clock_says_so() {
+    use crate::{Clock, ManualClock};
+    const HOUR: i64 = 3_600_000;
+    let (_dir, replica) = seeded();
+    // 22:00 UTC, in a zone 2 h east (00:00 the next day there)... until
+    // 23:00 UTC, when it moves to 3 h east.
+    let switch = 23 * HOUR;
+    let zone: crate::time::Zone = Arc::new(move |ms| if ms < switch { 2 * HOUR } else { 3 * HOUR });
+    let clock = ManualClock::in_zone(22 * HOUR - 1_000, zone);
+    assert_eq!(clock.offset_ms(), 2 * HOUR);
+    let mut options = options(&replica);
+    options.clock = Clock::Manual(clock.clone());
+    let (rt, _rx) = start_with(options);
+    assert_eq!(
+        rt.fire_due_timers(),
+        Vec::<u64>::new(),
+        "nothing is due yet"
+    );
+    // 2 s later: local midnight (+1 s margin) has passed; the tick hasn't.
+    clock.advance(Duration::from_secs(2));
+    assert_eq!(rt.fire_due_timers(), [2_000]);
+    rt.flush();
+    clock.advance(Duration::from_secs(60));
+    assert_eq!(rt.fire_due_timers(), [60_000], "the minute tick");
+    rt.flush();
+    clock.set(switch + 1);
+    assert_eq!(
+        clock.offset_ms(),
+        3 * HOUR,
+        "the zone's offset at the reading"
+    );
+    assert_eq!(Clock::Manual(clock.clone()).now(), (switch + 1, 3 * HOUR));
+}
+
+/// A laptop asleep over midnight: its timers wait on the monotonic clock,
+/// which stops while it sleeps, so a midnight timer armed at 23:00 for an
+/// hour would fire an hour after it wakes at 07:00. An unfocused window
+/// (no tick, no focus event) must still move Today within seconds of the
+/// wall clock passing the timer's time. The manual clock stands in for the
+/// wall clock jumping on resume.
+#[test]
+fn real_timers_follow_the_wall_clock_across_a_sleep() {
+    use crate::{Clock, ManualClock};
+    const HOUR: i64 = 3_600_000;
+    let (_dir, replica) = seeded();
+    let day = iwilldo_domain::LocalDate::from_ymd(2027, 1, 14).unwrap();
+    let clock = ManualClock::new(day.utc_midnight_ms() + 23 * HOUR, 0);
+    let mut options = options(&replica);
+    options.clock = Clock::Manual(clock.clone());
+    options.timers = Timers::Real;
+    let (rt, _rx) = start_with(options);
+    rt.send(Event::App(AppEvent::Background));
+    rt.flush();
+    assert!(
+        rt.view().widget.title.contains("14 Jan"),
+        "{}",
+        rt.view().widget.title
+    );
+    // Asleep until 07:00.
+    clock.set(day.utc_midnight_ms() + 31 * HOUR);
+    let woke = Instant::now();
+    let mut title = String::new();
+    while woke.elapsed() < Duration::from_secs(15) {
+        title = rt.view().widget.title;
+        if title.contains("15 Jan") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        title.contains("15 Jan"),
+        "Today hasn't moved {:?} after waking: {title}",
+        woke.elapsed()
+    );
+    let took = woke.elapsed();
+    eprintln!("Today moved {took:?} after waking");
+    // The timer thread looks at the wall clock every WALL_CHECK.
+    assert!(
+        took <= crate::time::WALL_CHECK + Duration::from_secs(2),
+        "{took:?}"
+    );
+}
+
 type Syncs = Arc<Mutex<Vec<iwilldo_sync::SyncRequest>>>;
 
 /// Reads one HTTP request: (head, lowercased; body).

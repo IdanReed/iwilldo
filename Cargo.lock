@@ -4397,6 +4397,8 @@ dependencies = [
 name = "iwilldo-testkit"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "chrono-tz",
  "iwilldo-core",
  "iwilldo-dev-oidc",
  "iwilldo-domain",
@@ -4404,6 +4406,8 @@ dependencies = [
  "iwilldo-server",
  "iwilldo-store",
  "iwilldo-sync",
+ "libc",
+ "serde_json",
  "tempfile",
  "tokio",
 ]

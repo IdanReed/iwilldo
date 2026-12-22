@@ -126,6 +126,10 @@ pub(crate) struct SyncState {
     /// The clock skew (whole hours, signed: + = this device is behind) a
     /// toast last reported, so it isn't repeated every round.
     warned_skew: Option<i64>,
+    /// After a failed round, an event-stream hint (the server is reachable
+    /// again) may start one round before the backoff timer: once per
+    /// backoff period, so a flapping link can't turn hints into a loop.
+    hint_retry: bool,
 }
 
 impl SyncState {
@@ -208,7 +212,10 @@ pub(crate) fn on_periodic(model: &mut Model) -> Cmd {
 }
 
 /// `AppEvent::ServerHint`: sync when the hint is past the space's cursor,
-/// or names a space this device doesn't hold yet (a new membership).
+/// or names a space this device doesn't hold yet (a new membership). After
+/// a round failed (offline, a server error), any hint also means the server
+/// is reachable again (the stream reconnected and sent the heads): sync
+/// then instead of waiting out the backoff, once per backoff period.
 pub(crate) fn on_hint(space: &str, seq: u64, model: &mut Model) -> Cmd {
     let Ok(space) = space.parse::<SpaceId>() else {
         return Command::done();
@@ -216,8 +223,23 @@ pub(crate) fn on_hint(space: &str, seq: u64, model: &mut Model) -> Cmd {
     if let Some(held) = model.data.replica.spaces.get(&space)
         && seq <= held.cursor
     {
-        return Command::done();
+        let sync = &mut model.data.sync;
+        let failed = matches!(
+            sync.problem,
+            Some(Problem::Offline | Problem::Failed(_) | Problem::ServerRefused)
+        );
+        if !(failed && sync.hint_retry && sync.round.is_none()) {
+            return Command::done();
+        }
+        sync.hint_retry = false;
     }
+    trigger(model)
+}
+
+/// The backoff timer fired: a round now, and a hint may start one early
+/// again if it fails.
+pub(crate) fn on_retry_timer(model: &mut Model) -> Cmd {
+    model.data.sync.hint_retry = true;
     trigger(model)
 }
 
@@ -232,10 +254,23 @@ fn is_current(tag: RoundTag, model: &Model) -> bool {
         && data.sync.round.as_ref().is_some_and(|r| r.tag == tag)
 }
 
+/// A reply that can't go on: its round ended, or the account or the
+/// replica it started with was replaced (a reload's `Store::Load` answered
+/// between two of its steps). In the last case it is still the running
+/// round, and nothing else will end it: it ends here and runs again for the
+/// current account and replica.
+fn abandon(tag: RoundTag, model: &mut Model) -> Cmd {
+    if model.data.sync.round.as_ref().is_some_and(|r| r.tag == tag) {
+        model.data.sync.round = None;
+        return trigger(model);
+    }
+    Command::done()
+}
+
 /// The clock is fresh: get a valid token, then go on.
 pub(crate) fn start_round(tag: RoundTag, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     if model.data.account.session.is_none() {
         model.data.sync.round = None;
@@ -248,7 +283,7 @@ pub(crate) fn start_round(tag: RoundTag, model: &mut Model) -> Cmd {
 /// a refresh.
 pub(crate) fn resume(tag: RoundTag, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     let built = model
         .data
@@ -272,7 +307,7 @@ fn read_request(tag: RoundTag) -> Cmd {
 
 pub(crate) fn on_request(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     let StoreResult::Request(request, up_to) = result else {
         return fail(
@@ -396,7 +431,7 @@ fn drifted(tag: RoundTag, server_ms: i64, model: &mut Model) -> Cmd {
 /// hold values, not stamps), then build and send the request again.
 pub(crate) fn on_restamped(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     if !matches!(result, StoreResult::Loaded(_)) {
         return fail(
@@ -426,7 +461,7 @@ pub(crate) fn on_response(
     model: &mut Model,
 ) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     if let Some(server_ms) = date {
         check_skew(server_ms, model);
@@ -487,7 +522,7 @@ fn persist_response(tag: RoundTag, response: SyncResponse, model: &mut Model) ->
 
 pub(crate) fn on_applied(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     let outcome = match result {
         StoreResult::Responded(outcome) => outcome,
@@ -629,7 +664,7 @@ fn merge_response(response: SyncResponse, outcome: &ResponseOutcome, model: &mut
 
 pub(crate) fn on_acked(tag: RoundTag, result: StoreResult, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     if let StoreResult::Error(e) = result {
         return fail(Problem::Failed(e), model);
@@ -697,6 +732,11 @@ fn record_failure(problem: Problem, model: &mut Model) {
 /// Ends the round with `problem` and retries with exponential backoff.
 fn fail(problem: Problem, model: &mut Model) -> Cmd {
     record_failure(problem, model);
+    if model.data.sync.failures == 1 {
+        // The first failure of a streak: the stream's next hint may retry
+        // before the backoff (then not again until the timer fires).
+        model.data.sync.hint_retry = true;
+    }
     let exponent = model.data.sync.failures.saturating_sub(1).min(16);
     let delay = BACKOFF_MS.saturating_mul(1 << exponent).min(MAX_BACKOFF_MS);
     cmd::timer(model, TimerKind::SyncRetry, delay)
@@ -705,7 +745,7 @@ fn fail(problem: Problem, model: &mut Model) -> Cmd {
 /// A refresh for the round failed (offline, a server error).
 pub(crate) fn fail_round(tag: RoundTag, problem: Problem, model: &mut Model) -> Cmd {
     if !is_current(tag, model) {
-        return Command::done();
+        return abandon(tag, model);
     }
     fail(problem, model)
 }

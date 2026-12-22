@@ -53,6 +53,9 @@ pub(crate) fn widgets(op: WidgetsOperation) -> Cmd {
 pub enum TimerKind {
     /// The next local midnight (new day: generation, widget, Today).
     Midnight,
+    /// A clock reading two hours before midnight, which arms it again
+    /// from the offset then (a DST change in the night moves it).
+    MidnightCheck,
     /// A minute while in the foreground (relative labels, a fresh clock).
     Tick,
     /// 2 s after the last local edit.
