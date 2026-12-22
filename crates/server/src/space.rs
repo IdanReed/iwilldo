@@ -83,11 +83,10 @@ pub(crate) fn info(
 }
 
 /// One stamp for a server-side batch: newer than every register the space
-/// holds and than anything this server stamped before.
+/// holds and than anything this server stamped in the space before, from
+/// the space's own clock (another space's stamps never move it).
 pub(crate) fn tick(inner: &Inner, replica: &SpaceReplica, now_ms: i64) -> Hlc {
-    let mut clock = inner.hlc();
-    clock.observe(replica.max_hlc(), now_ms);
-    clock.tick(now_ms)
+    inner.tick(replica.space, replica.max_hlc(), now_ms)
 }
 
 /// Stamps `writes` with one tick, validates them against `now_ms`, applies

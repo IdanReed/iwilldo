@@ -234,3 +234,103 @@ fn the_legacy_archive_is_owner_only() {
     assert_eq!(mode(&data), 0o700);
     assert_eq!(mode(&data.join("iwilldo.db")), 0o600);
 }
+
+// ──────────────── #5: a space's clock skew stays in it ────────────────
+
+fn rename(
+    task: iwilldo_domain::Id,
+    title: &'static str,
+) -> impl FnOnce(
+    &iwilldo_domain::SpaceData,
+    &mut iwilldo_domain::ops::Ctx,
+) -> iwilldo_domain::DomainResult<Vec<iwilldo_domain::Write>>
++ Send
++ 'static {
+    move |data, ctx| {
+        iwilldo_domain::ops::update_tasks(
+            data,
+            ctx,
+            &[(
+                task,
+                iwilldo_domain::ops::TaskPatch {
+                    title: Some(title.into()),
+                    ..Default::default()
+                },
+            )],
+        )
+    }
+}
+
+/// The reviewer's scenario: Alice's device runs 23 h fast (accepted, up to a
+/// day) and a server write follows in her space A. Bob's agent then renames a
+/// task in his space B, and Bob renames it on his phone a little later. The
+/// agent's stamp in B is not ahead, so the phone's later edit wins; in A the
+/// server still stamps after the fast device (the documented allowance).
+#[tokio::test]
+async fn one_spaces_clock_skew_stays_in_that_space() {
+    use iwilldo_domain::{Field, TaskField, ops};
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let bob = env.user("bob").await;
+    let a = env.create_space(&alice, "A").await.id;
+    let b = env.create_space(&bob, "B").await.id;
+
+    let mut phone = Device::new(&bob, 2);
+    phone.sync(&env).await;
+    let task = phone.add_task(b, "original");
+    phone.sync(&env).await;
+
+    let mut fast = Device::new(&alice, 3);
+    fast.sync(&env).await;
+    let ahead = now_ms() + 23 * 3_600_000;
+    fast.edit_at(a, ahead, |data, ctx| {
+        Ok(ops::create_task(
+            data,
+            ctx,
+            ops::NewTask {
+                title: "fast".into(),
+                ..Default::default()
+            },
+        )?
+        .writes)
+    });
+    fast.sync(&env).await;
+    let in_a = add_task(&env, &alice.caller(), a, "server write in A").await;
+    let key = Field::Task(TaskField::Title(String::new())).key();
+    let stamp_a = env.server_register(a, in_a, key).unwrap().hlc;
+    assert!(stamp_a.wall_ms >= ahead, "within A, after the fast device");
+
+    write(&env, &bob.caller(), b, rename(task, "agent, earlier"))
+        .await
+        .unwrap();
+    let stamp_b = env.server_register(b, task, key).unwrap().hlc;
+    assert!(
+        stamp_b.wall_ms <= now_ms() + 1_000,
+        "B's stamp is {} ms ahead",
+        stamp_b.wall_ms - now_ms()
+    );
+
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    phone.edit(b, rename(task, "phone, later"));
+    phone.sync(&env).await;
+    assert_eq!(env.server_data(b).tasks[&task].title, "phone, later");
+}
+
+/// The control: without anyone's skew, the phone's later edit wins too.
+#[tokio::test]
+async fn without_skew_the_later_edit_wins() {
+    let env = env().await;
+    let bob = env.user("bob").await;
+    let b = env.create_space(&bob, "B").await.id;
+    let mut phone = Device::new(&bob, 2);
+    phone.sync(&env).await;
+    let task = phone.add_task(b, "original");
+    phone.sync(&env).await;
+    write(&env, &bob.caller(), b, rename(task, "agent, earlier"))
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    phone.edit(b, rename(task, "phone, later"));
+    phone.sync(&env).await;
+    assert_eq!(env.server_data(b).tasks[&task].title, "phone, later");
+}

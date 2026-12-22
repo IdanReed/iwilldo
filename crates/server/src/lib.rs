@@ -37,7 +37,7 @@ use axum::http::HeaderMap;
 use chrono_tz::Tz;
 use iwilldo_domain::{AgentId, LocalDate, SpaceData, SpaceId, UserId, Write};
 use iwilldo_store::{ServerStore, StoreError};
-use iwilldo_sync::{EventHint, HlcClock};
+use iwilldo_sync::{EventHint, Hlc, HlcClock};
 use sha2::{Digest, Sha256};
 use tokio::sync::{broadcast, watch};
 
@@ -151,7 +151,11 @@ pub(crate) struct Inner {
     pub(crate) clock: Clock,
     pub(crate) tz: Tz,
     pub(crate) node: u64,
-    hlc: Mutex<HlcClock>,
+    /// One HLC per space, created from the space's newest stamp: a space's
+    /// stamps (one member's accepted clock skew included) only ever reach
+    /// server writes in that space (review S1 #5). Order matters only
+    /// within a space; the node keeps every stamp unique.
+    clocks: Mutex<HashMap<SpaceId, HlcClock>>,
     /// When each space last had its throttled upkeep (generation, purge).
     upkept_at: Mutex<HashMap<SpaceId, i64>>,
 }
@@ -166,8 +170,16 @@ impl Inner {
         lock(&self.store)
     }
 
-    pub(crate) fn hlc(&self) -> MutexGuard<'_, HlcClock> {
-        lock(&self.hlc)
+    /// One stamp for a server-side batch in `space`, from that space's
+    /// clock: newer than `newest` (the space's newest register) and than
+    /// every stamp the server gave in that space before.
+    pub(crate) fn tick(&self, space: SpaceId, newest: Hlc, now_ms: i64) -> Hlc {
+        let mut clocks = lock(&self.clocks);
+        let clock = clocks
+            .entry(space)
+            .or_insert_with(|| HlcClock::new(self.node));
+        clock.observe(newest, now_ms);
+        clock.tick(now_ms)
     }
 
     pub(crate) fn now(&self) -> (i64, LocalDate) {
@@ -190,9 +202,10 @@ impl Inner {
         }
     }
 
-    /// A space that no longer exists: drop its upkeep throttle.
+    /// A space that no longer exists: drop its upkeep throttle and clock.
     pub(crate) fn forget(&self, space: SpaceId) {
         lock(&self.upkept_at).remove(&space);
+        lock(&self.clocks).remove(&space);
     }
 }
 
@@ -209,7 +222,7 @@ impl AppState {
                 clock,
                 tz: config.tz,
                 node,
-                hlc: Mutex::new(HlcClock::new(node)),
+                clocks: Mutex::new(HashMap::new()),
                 upkept_at: Mutex::new(HashMap::new()),
             }),
             verifier: Verifier::new(config.oidc.clone()),
