@@ -19,7 +19,7 @@ use ratatui::{
 
 use super::{
     LeftColumn, Pane, focused_left, focused_pane,
-    geometry::{self, DAY_ACROSS_MIN, DAY_COLUMN_MIN, DAY_MIN, SectionColumn},
+    geometry::{self, DAY_ACROSS_FIT, DAY_ACROSS_MIN, DAY_COLUMN_MIN, DAY_MIN, SectionColumn},
     list_focused,
     rows::{Drawn, EditSpot, Fit, entry_line, list_lines, restyle, row_line, rule_line},
     text::{self, inline, left_right},
@@ -662,6 +662,9 @@ fn draw_days(
     let Grid { columns, kind } = grid;
     let (min, fit) = match kind {
         GridKind::Down => (DAY_COLUMN_MIN, Fit::Column),
+        GridKind::Across if area.width + 1 >= 7 * (DAY_ACROSS_FIT + 1) => {
+            (DAY_ACROSS_FIT, Fit::Column)
+        }
         GridKind::Across => (DAY_ACROSS_MIN, Fit::Column),
         GridKind::Calendar => (CELL_MIN, Fit::Compact),
     };

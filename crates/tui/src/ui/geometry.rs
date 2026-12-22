@@ -33,6 +33,8 @@ const COLUMN_MIN: u16 = 20;
 const PEEK_MIN: u16 = 6;
 /// A day's column in a row of days.
 pub const DAY_ACROSS_MIN: u16 = 14;
+/// Unless a little narrower shows the whole week.
+pub const DAY_ACROSS_FIT: u16 = 10;
 /// The narrowest a column of days (or the overdue group's) gets before the
 /// plan shows fewer of them (the ones around the focus).
 pub const DAY_COLUMN_MIN: u16 = 18;
