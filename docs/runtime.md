@@ -95,6 +95,8 @@ space = "none"         # unbind a default
 [layout]
 sources_width = 28     # percent of the window, 10–60
 detail_width = 32
+plan = "week"          # today, week, two_weeks, month; unset: as last left
+split = "stacked"      # side_by_side, stacked; unset: as last left
 
 [theme]
 accent = "blue"        # "default", a terminal colour name, or "#rrggbb"
@@ -104,7 +106,7 @@ must = "#d14d41"       # the red nature marker
 nice = "green"
 ```
 
-- **Keys.** The defaults are `CommandId::default_keys` for every command. Keys are `modifier-…-key` with `ctrl`, `alt`, `shift`, `super`, one canonical spelling each (`"Ctrl-N"` → `ctrl-n`; a lone capital is shift: `"O"` → `shift-o`; shifted punctuation is the character: `"?"`). Sequences have up to four chords. A bound key that starts longer sequences makes them untypable: they are dropped and reported (`Issue::Shadowed`), so `g = "help"` costs `g t` and `g s`.
+- **Keys.** The defaults are `CommandId::default_keys` for every command. Keys are `modifier-…-key` with `ctrl`, `alt`, `shift`, `super`, one canonical spelling each (`"Ctrl-N"` → `ctrl-n`; a lone capital is shift: `"O"` → `shift-o`; shifted punctuation is the character: `"?"`). Sequences have up to four chords. A bound key that starts longer sequences makes them untypable: they are dropped and reported (`Issue::Shadowed`), so `g = "help"` costs every `g …` sequence.
 - **Shells.** The TUI feeds every key through a `Sequencer` (`g` → pending, then `t` → `OpenTrash`; a key that doesn't continue a sequence is tried on its own). The GUI binds each sequence as a gpui `KeyBinding` (gpui supports sequences natively) to `RunCommand { command }` in the panes' key context, so typing in the text line never fires a command.
 - **Help.** `Keymap::help()` lists every command with its serde name, its keys in this keymap and a one-sentence doc (`iwilldo keys` prints it); `Keymap::hint(command)` ("j / Down") and `fill_hints(&mut [ActionVm])` replace the core's default-key hints in menus and the help overlay.
 - **Problems.** Everything wrong is an `Issue` and the rest still applies: TOML syntax, an unreadable file, unknown settings, a non-table section, a bad key or modifier, an over-long sequence, an unknown command, a non-string value, two spellings of one key, a shadowed sequence, an out-of-range width, a bad colour. Both shells show the issues (TUI notice lines, GUI notice area).

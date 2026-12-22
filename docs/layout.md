@@ -64,7 +64,7 @@ Columns, left to right, in both directions:
 - `FocusUp` / `FocusDown` run through a column's lists.
 - Between plan columns, `FocusLeft` / `FocusRight` keep the segment (the weekday in 2 weeks, the week in Month).
 - From the left side into the plan, focus lands on today's list if it is shown, else on the first day. From the plan's first column, focus goes back to the last left column.
-- Between left columns: the same index, clamped; entering the tree lands on the selected entry.
+- Between left columns: the same index, clamped. Entering the tree lands on the selected entry; leaving it to the right lands on the first row of the next column.
 - With nothing focused, the first move focuses today in the plan, else the plan's first day.
 
 ## Moving
@@ -73,7 +73,7 @@ Keyboard:
 
 | | Up / down (`Ctrl-k` / `Ctrl-j`) | Right (`Ctrl-l`) | Left (`Ctrl-h`) |
 |---|---|---|---|
-| A list on the left | reorder; past the end, the previous / next section (in both directions of the split) | **schedule**: the end of today if today is shown, else of the first shown day | nothing |
+| A list on the left | reorder; past the end, the previous / next section (in both directions of the split) | **schedule**: the end of today if today is shown, else of the first shown day (Month: the 1st, never a neighbouring month's day) | nothing |
 | Today | reorder; overdue rows move down into today | nothing | unschedule |
 | Week, 2 weeks | reorder; past the end, the previous / next day, running on from Sunday to the next column's Monday | the same weekday a week later when shown | a week earlier; from the first column, unschedule |
 | Month | reorder; past the end, the same weekday in the previous / next week | the next day, running on from Sunday to the next Monday | the previous day; from the first day, unschedule |
@@ -95,7 +95,7 @@ Keyboard:
 
 ## Preferences (device)
 
-`ui.plan_mode` (`today`, `week`, `two_weeks`, `month`; default `today`), `ui.split` (`side_by_side`, `stacked`), `ui.plan_share.<split>.<mode>`, `ui.stash_pane` (`1` / `0`).
+`ui.plan_mode` (`today`, `week`, `two_weeks`, `month`; default `today`, on phones `two_weeks`), `ui.split` (`side_by_side`, `stacked`), `ui.plan_share.<split>.<mode>`, `ui.stash_pane` (`1` / `0`).
 
 `config.toml` `[layout]`: `plan` takes the four modes, `split` takes the two directions; both apply at start and are optional. `sources_width` sizes the tree, as a percentage of the window.
 
