@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.core.view.WindowCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.idanreed.iwilldo.shared.Event
@@ -16,6 +17,8 @@ import com.idanreed.iwilldo.shared.OverlayVm
 import com.idanreed.iwilldo.shared.PlanMode
 import com.idanreed.iwilldo.shared.RowKind
 import com.idanreed.iwilldo.shared.RowVm
+import com.idanreed.iwilldo.shared.SettingsEvent
+import com.idanreed.iwilldo.shared.ThemeChoice
 import com.idanreed.iwilldo.shared.ViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -250,6 +253,24 @@ class MobileFlowsTest {
         choose("Delete project")
         compose.tap("dialog-confirm")
         compose.awaitCore { entry("Garden plot") == null }
+    }
+
+    /** "Light appearance" (dark icons) of the activity's status bar. */
+    private fun lightStatusBar(): Boolean {
+        var light = false
+        scenario.onActivity { light = WindowCompat.getInsetsController(it.window, it.window.decorView).isAppearanceLightStatusBars }
+        return light
+    }
+
+    /** The status bar's icons follow the app's theme, not the (light) system's (T5 D10). */
+    @Test
+    fun theStatusBarFollowsTheAppsTheme() {
+        core().update(Event.Settings(SettingsEvent.SetTheme(ThemeChoice.DARK)))
+        compose.awaitCore { it.theme.dark }
+        compose.waitOrShot("light status bar icons") { !lightStatusBar() }
+        core().update(Event.Settings(SettingsEvent.SetTheme(ThemeChoice.LIGHT)))
+        compose.awaitCore { !it.theme.dark }
+        compose.waitOrShot("dark status bar icons") { lightStatusBar() }
     }
 
     @Test

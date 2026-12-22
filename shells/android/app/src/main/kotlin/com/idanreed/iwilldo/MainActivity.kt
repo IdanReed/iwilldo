@@ -6,7 +6,6 @@ import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +19,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.idanreed.iwilldo.core.UiRequest
 import com.idanreed.iwilldo.ui.AppContent
+import com.idanreed.iwilldo.ui.applySystemBars
 
 /**
  * The app's activity: renders the core's view model (`AppContent`) and
@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        applySystemBars(app.core.viewState.theme.dark)
         setContent {
             val core = app.core
             val view = LocalView.current
@@ -65,6 +65,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            // The status bar's icons follow the app's theme, not the system's.
+            val dark = core.viewState.theme.dark
+            LaunchedEffect(dark) { applySystemBars(dark) }
             // Test tags double as resource ids for UI Automator (real-time gesture tests).
             Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                 AppContent(core.viewState, core::update)
