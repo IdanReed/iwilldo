@@ -6,8 +6,9 @@
 //! WAL file before it publishes the new WAL index in shared memory (which
 //! inotify can't see), so a check right at the event can be too early: each
 //! event schedules a short burst of re-checks. A slow fallback poll covers a
-//! watcher that couldn't start or missed an event; on Windows, where change
-//! notifications for an open file can come late, it does most of the work.
+//! watcher that couldn't start or missed an event. On Windows it is what
+//! notices a program that keeps the replica open: NTFS reported none of its
+//! commits.
 
 use std::{
     ffi::OsString,
@@ -28,9 +29,12 @@ pub const RECHECKS: [Duration; 3] = [
 /// The fallback poll interval when nothing is happening.
 #[cfg(not(windows))]
 pub const FALLBACK_POLL: Duration = Duration::from_secs(5);
-/// The fallback poll interval when nothing is happening. Short on Windows:
-/// NTFS may report a write to a file another process keeps open (the WAL)
-/// only when that process closes it, and the check is one SQLite pragma.
+/// The fallback poll interval when nothing is happening. Short on Windows,
+/// where it bounds how late a commit is seen. Measured on Windows Server
+/// 2025 (the test below): a writer that closes the replica is reported, and
+/// noticed within 0.4 ms of its commit; one that keeps it open is never
+/// reported, and noticed by this poll 30 to 470 ms after. The check is one
+/// SQLite pragma.
 #[cfg(windows)]
 pub const FALLBACK_POLL: Duration = Duration::from_millis(500);
 
@@ -151,8 +155,8 @@ mod tests {
     };
 
     /// Both ways another program writes: the TUI keeps the replica open, and
-    /// `iwilldo add` closes it at once. The system may report them
-    /// differently, so the output says what was reported when.
+    /// `iwilldo add` closes it at once. Windows reports only the second, so
+    /// the output says what was reported when.
     #[test]
     fn a_commit_is_noticed_within_a_second_whether_or_not_the_writer_closes() {
         const COMMITS: usize = 5;

@@ -46,7 +46,7 @@ IWillDo registers no global key itself. Windows can start any Start menu shortcu
 - **Editing a description in the TUI** opens the `editor` from `config.toml`, else `%VISUAL%` or `%EDITOR%`, else Notepad. An editor that returns at once needs its waiting option, such as `code --wait`.
 - **Links** open through the Windows shell, and only `http`, `https` and `mailto` ones.
 - **Clipboard**: the Win32 clipboard; it keeps the text after the program ends.
-- **Seeing another process's change** (the TUI showing what quick add saved) uses the same file watcher. The fallback check of the replica runs every 500 ms, against 5 s on Linux.
+- **Seeing another process's change** (the TUI showing what quick add saved) takes a few hundredths of a second when that process exits, as quick add and `iwilldo add` do. From one that stays open (the TUI beside the desktop app) it takes up to half a second: Windows reports no change to a file that is still open, so only the fallback check sees it. That check runs every 500 ms, against 5 s on Linux.
 
 ## Code
 
@@ -60,7 +60,7 @@ The icon is `crates/desktop/windows/iwilldo.ico`, from `iwilldo.svg` beside it. 
 
 - clippy and the tests of core, store, config, runtime, tui and desktop, with the MSVC target;
 - the release build and zip, which must need no Visual C++ runtime DLL;
-- the zip's programs: a task added and listed with `iwilldo`, and both windows of `iwilldo-desktop` opened, with a task typed into quick add. The artifact `screenshots` shows them.
+- the zip's programs: a task added and listed with `iwilldo`, and both windows of `iwilldo-desktop` opened, with a task typed into quick add and the main window inside the screen. The artifact `screenshots` shows them.
 
 **From Linux**, for a quick answer: the GNU target type-checks everything, and wine runs the test programs of every crate but the desktop. It needs the Rust target `x86_64-pc-windows-gnu` and nixpkgs' mingw compiler (`pkgsCross.mingw-msvcrt-x86_64.stdenv.cc`, with `windows.pthreads`).
 
