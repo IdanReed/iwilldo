@@ -408,7 +408,11 @@ let
           if [ "''${IWILLDO_RELEASE_REQUIRE_PIN:-0}" = 1 ]; then
             refuse "no release certificate is pinned (releaseCertSha256 in nix/android.nix), and IWILLDO_RELEASE_REQUIRE_PIN=1"
           fi
-          echo "android-release: WARNING: no release certificate is pinned (releaseCertSha256 in nix/android.nix, [CONFIRM]); any key but the debug key passes" >&2
+          if [ "''${#expected[@]}" -eq 0 ]; then
+            echo "android-release: WARNING: no release certificate is pinned (releaseCertSha256 in nix/android.nix, [CONFIRM]); any key but the debug key passes" >&2
+          else
+            echo "android-release: WARNING: no release certificate is pinned (releaseCertSha256 in nix/android.nix, [CONFIRM]); checking IWILLDO_RELEASE_CERT_SHA256 only" >&2
+          fi
         fi
 
         echo "::: release key"
