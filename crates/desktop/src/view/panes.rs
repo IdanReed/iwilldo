@@ -861,7 +861,8 @@ impl MainView {
                     format!("detail:{}", serde_name(command)),
                     Button::new(sid(&["detail-action", &serde_name(command)]))
                         .outline()
-                        .xsmall()
+                        // The size whose text is the body's.
+                        .large()
                         .label(a.label.clone())
                         .tooltip(if hint.is_empty() {
                             a.label.clone()

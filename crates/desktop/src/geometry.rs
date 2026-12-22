@@ -9,8 +9,10 @@ use iwilldo_core::event::{Flow, PaneId, PlanMode, SplitDirection};
 
 /// The tree is `layout.sources_width` percent of the window, at least this.
 const TREE_MIN: f32 = 140.;
-/// The most a tree nobody sized takes: the default share is a lot on a wide
-/// window, and more than this only takes room from task titles.
+/// What a tree nobody sized takes at least and at most: under this the
+/// default share cuts project names short, and above it only takes room
+/// from task titles.
+const TREE_DEFAULT_MIN: f32 = 180.;
 const TREE_DEFAULT_MAX: f32 = 300.;
 /// The selected source's lists, side by side.
 const LISTS_MIN: f32 = 200.;
@@ -124,15 +126,17 @@ impl Geometry {
             )
         };
         let left = if stacked { width } else { width - plan_width };
-        let tree_max = if input.tree_sized {
-            f32::INFINITY
+        let (tree_min, tree_max) = if input.tree_sized {
+            (TREE_MIN, f32::INFINITY)
         } else {
-            TREE_DEFAULT_MAX
+            (TREE_DEFAULT_MIN, TREE_DEFAULT_MAX)
         };
+        // In a small window the lists' and the stash's minimum comes first.
+        let room = (left - LISTS_MIN - stash_min).max(TREE_MIN);
         let tree = between(
             input.width * input.tree_percent / 100.,
-            TREE_MIN,
-            tree_max.min(left - LISTS_MIN - stash_min),
+            tree_min.min(room),
+            tree_max.min(room),
         );
         let rest = (left - tree).max(0.);
         let stash = match (input.stash, input.stash_width) {

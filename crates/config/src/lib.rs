@@ -111,7 +111,7 @@ impl Layout {
 impl Default for Layout {
     fn default() -> Self {
         Layout {
-            sources_width: 25,
+            sources_width: 16,
             detail_width: 30,
             sources: None,
             detail: None,

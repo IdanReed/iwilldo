@@ -23,6 +23,10 @@ use super::{
 use crate::{geometry::Geometry, layout::Pane};
 
 const HEADER_ROW: f32 = 32.;
+/// The plan's width from which the mode switch fits beside the title, and
+/// from which the period's buttons and the overdue count fit there too.
+const MODES_WITH_TITLE: f32 = 400.;
+const MODES_WITH_ALL: f32 = 680.;
 /// A day's header in the week columns and the calendar.
 const DAY_HEADER: f32 = 24.;
 /// A week's day never gets smaller than its header and one row.
@@ -69,13 +73,20 @@ impl MainView {
     }
 
     /// The plan's header and its height: the title and the period's
-    /// navigation, what is overdue, and the mode switch; on two lines when
-    /// the plan is narrow.
+    /// navigation, what is overdue, and the mode switch. On two lines when
+    /// the plan is narrow, the switch still at the first one's end, where
+    /// every mode has it; the switch only fills a line of its own when
+    /// there is no room for the title beside it.
     fn plan_header(&self, width: f32, cx: &mut Context<Self>) -> (AnyElement, f32) {
         let theme = cx.theme().clone();
         let plan = &self.vm.plan;
         let today = plan.mode == PlanMode::Today;
-        let one_line = width >= if today { 400. } else { 680. };
+        let one_line = width
+            >= if today {
+                MODES_WITH_TITLE
+            } else {
+                MODES_WITH_ALL
+            };
         let title = div()
             .flex_shrink_1()
             .min_w_0()
@@ -117,7 +128,8 @@ impl MainView {
                 .gap_1()
                 .px_2()
         };
-        let modes = self.mode_switch(!one_line, cx);
+        let fill = width < MODES_WITH_TITLE;
+        let modes = self.mode_switch(fill, cx);
         let spacer = || div().flex_1();
         let header = div()
             .flex_none()
@@ -136,15 +148,20 @@ impl MainView {
             );
             (header.into_any_element(), HEADER_ROW + 1.)
         } else {
-            let header = header.child(row().child(modes.flex_1())).child(
-                row()
-                    .h(px(HEADER_ROW - 4.))
-                    .pb_1()
-                    .child(title)
-                    .child(spacer())
-                    .children(overdue)
-                    .children(nav),
-            );
+            let second = row().h(px(HEADER_ROW - 4.)).pb_1();
+            let header = if fill {
+                header.child(row().child(modes.flex_1())).child(
+                    second
+                        .child(title)
+                        .child(spacer())
+                        .children(overdue)
+                        .children(nav),
+                )
+            } else {
+                header
+                    .child(row().child(title).child(spacer()).child(modes.ml_2()))
+                    .child(second.children(nav).child(spacer()).children(overdue))
+            };
             (header.into_any_element(), 2. * HEADER_ROW - 3.)
         }
     }
