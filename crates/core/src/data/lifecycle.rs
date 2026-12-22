@@ -113,6 +113,8 @@ pub enum Pending {
     Startup(u64),
     Foreground,
     Midnight,
+    /// Two hours before midnight, a reading that re-arms it (DST).
+    MidnightCheck,
     Tick,
     /// A sync round starts with a fresh clock (token expiry).
     Sync(RoundTag),
@@ -262,7 +264,10 @@ pub(crate) fn on_now(time: TimeResult, pending: Pending, model: &mut Model) -> C
         }
         Pending::Foreground => foreground_now(model),
         Pending::Midnight => new_day(model),
-        Pending::Tick => Command::done(),
+        // Still the same day (else the catch-up below runs a new day, which
+        // arms the timers): midnight again, from this reading's offset.
+        Pending::MidnightCheck if !catch_up => midnight_timer(model),
+        Pending::MidnightCheck | Pending::Tick => Command::done(),
         Pending::Sync(tag) => sync::start_round(tag, model),
         Pending::Refresh { refused } => account::on_refresh_due(refused, model),
     };
@@ -282,12 +287,28 @@ fn new_day(model: &mut Model) -> Cmd {
     maintain.and(midnight_timer(model))
 }
 
+/// The next local midnight, as the current offset puts it. A DST change
+/// during the night moves the real midnight up to two hours earlier
+/// (spring forward), which only a later reading knows: so when it is
+/// further off than that, a check reads the clock [`MIDNIGHT_CHECK_MS`]
+/// before it and arms the midnight timer again from the fresh offset.
 fn midnight_timer(model: &mut Model) -> Cmd {
     let Some(now) = model.data.clock.now else {
         return Command::done();
     };
-    cmd::timer(model, TimerKind::Midnight, now.millis_until_tomorrow())
+    let until = now.millis_until_tomorrow();
+    let check = if until > MIDNIGHT_CHECK_MS {
+        cmd::timer(model, TimerKind::MidnightCheck, until - MIDNIGHT_CHECK_MS)
+    } else {
+        model.data.timers.cancel(TimerKind::MidnightCheck);
+        Command::done()
+    };
+    cmd::timer(model, TimerKind::Midnight, until).and(check)
 }
+
+/// How long before the next local midnight the clock is read again (the
+/// largest DST shift in use is two hours: Antarctica/Troll).
+pub const MIDNIGHT_CHECK_MS: u64 = 2 * 3_600_000;
 
 fn tick_timer(model: &mut Model) -> Cmd {
     if !model.data.life.foreground || model.data.life.capture_only() {
@@ -303,6 +324,7 @@ pub(crate) fn on_timer(kind: TimerKind, generation: u64, model: &mut Model) -> C
     }
     match kind {
         TimerKind::Midnight => cmd::now(Pending::Midnight),
+        TimerKind::MidnightCheck => cmd::now(Pending::MidnightCheck),
         TimerKind::Tick => tick_timer(model).and(cmd::now(Pending::Tick)),
         TimerKind::SyncDebounce => sync::trigger(model),
         TimerKind::SyncRetry => sync::on_retry_timer(model),
