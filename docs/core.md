@@ -167,9 +167,10 @@ An open search or trash overlay is a column of its own and owns focus until it c
 Within a list, focus runs over the todo rows (or the placeholder), then upcoming occurrences, then done rows unless they are folded. `FocusDown` at the end of a list continues into the next list of the column and stops at the column's end. `FocusLeft`/`FocusRight` go to the adjacent column:
 
 - between plan columns, to the same index in the same weekday (2 weeks) or week (Month), clamped;
-- into the plan from the left, to the first row of today's list, or of the first shown day when today isn't shown;
+- into the plan from the left, to the first row of today's list, or of the period's first day when today isn't shown (in Month the 1st, not the neighbouring month's days above it);
 - into the plan from the checklist, to the task it belongs to when the plan's last column shows it, else as from the left;
 - into the tree, to the selected entry;
+- out of the tree, to the first row of the next column (its placeholder when it is empty);
 - anywhere else, to the same index counted over the column's lists, clamped.
 
 With nothing focused, the first move lands where entering the plan from the left does. Focus is `(row, pane)`, and no row is shown twice.
@@ -178,7 +179,7 @@ With nothing focused, the first move lands where entering the plan from the left
 
 - `MoveDown` drops on the next todo row with edge `Bottom`. Past the last one, it drops at the top of the next list: the next section on the left, the next day in Week and 2 weeks (Sunday runs on to the next column's Monday), the same weekday a week later in Month. `MoveUp` is the same in the other direction, into the end of that list.
 - A selection moves as a block past the next unselected row.
-- `MoveRight` from the left side **schedules**: the end of today when it is shown, else of the first shown day. The task keeps its section and the focus stays on its row. A stash row leaves the stash, and the focus goes to the next row there.
+- `MoveRight` from the left side **schedules**: the end of today when it is shown, else of the period's first day (in Month the 1st). The task keeps its section and the focus stays on its row. A stash row leaves the stash, and the focus goes to the next row there.
 - `MoveRight` in the plan drops at the same index a week later in 2 weeks, and a day later in Month (appended when the index is past that list's end). It does nothing in Today and Week, or when that day isn't shown.
 - `MoveLeft` in the plan is the same in the other direction; when the earlier day isn't shown it **unschedules** the task, and the focus goes to the next row of the day. On the left side it does nothing.
 - An overdue row moves down to the top of today and left to unschedule. It doesn't move up, and today's first row doesn't move up into the overdue group.
