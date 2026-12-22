@@ -2,13 +2,13 @@
 source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
-" Home        All│ Week          2 left│ Month        1 left│ Ideas              "
-"  Inbox        3│▍○ Fix the sink      │ ○ Paint the fence  │ No tasks           "
-"  Stash        2│ ○ Vacuum       N 1/3│                    │                    "
-"▾ Areas     5 !1│ ↻ Take out the trash│                    │                    "
-"    🏠 Home 3 !1│ ✓ Water the plants  │                    │                    " Hidden by multi-width symbols: [(5, " ")]
-"    💼 Work    2│                     │                    │                    " Hidden by multi-width symbols: [(5, " ")]
-"▾ ● Side proje… │                     │                    │                    "
+" Home                All│ Week                2 left│ Month            1 left 1›"
+"  Inbox                3│▍○ Fix the sink  overdue 2d│ ○ Paint the fence         "
+"  Stash                2│ ○ Vacuum    N 1/3 Tomorrow│                           "
+"▾ Areas             5 !1│ ↻ Take out the trash      │                           "
+"    🏠 Home         3 !1│ ✓ Water the plants   Today│                           " Hidden by multi-width symbols: [(5, " ")]
+"    💼 Work            2│                           │                           " Hidden by multi-width symbols: [(5, " ")]
+"▾ ● Side project        │                           │                           "
 "    🌐 W┌ Edit project ────────────────────────────────────────────────┐        " Hidden by multi-width symbols: [(5, " ")]
 "        │› Title             Home                                      │        "
 "        │  Icon (emoji)      🏠                                        │        " Hidden by multi-width symbols: [(30, " ")]
@@ -17,18 +17,18 @@ expression: terminal.backend()
 "        │                                                              │        "
 "        │↑↓ field · ←→ choose · Enter save · Esc cancel                │        "
 "        └──────────────────────────────────────────────────────────────┘        "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
-"                │                     │                    │                    "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
+"                        │                           │                           "
 "Sources pane                             Synced just now · All · ? help · q quit"

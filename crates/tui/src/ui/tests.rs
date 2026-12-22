@@ -339,6 +339,28 @@ fn narrow_terminals_show_one_pane() {
 /// The plan pane's text, as the text of each of its columns (split at the
 /// rules between them), whitespace collapsed, so a title wrapped over lines
 /// reads as one.
+#[test]
+fn the_tree_keeps_project_names_readable_until_it_is_sized() {
+    let tree = |fixture_name: &str, window: u16, share: Option<u16>, stored: Option<u32>| {
+        let mut config = Config::default();
+        config.layout.sources_width = share.unwrap_or(config.layout.sources_width);
+        let mut app = App::new(config, Vec::new());
+        let mut vm = fixture(fixture_name);
+        vm.layout.sizes.tree = stored;
+        app.set_view(vm);
+        let panes = super::geometry::panes(&app, Rect::new(0, 0, window, 40));
+        panes.tree.map_or(0, |t| t.width)
+    };
+    assert_eq!(tree("app__plan_week", 120, None, None), 24);
+    // The default share, once it is wider.
+    assert_eq!(tree("app__plan_week", 200, None, None), 32);
+    // The user's sizes win.
+    assert_eq!(tree("app__plan_week", 120, Some(15), None), 18);
+    assert_eq!(tree("app__plan_week", 120, None, Some(150)), 18);
+    // The lists and the stash get their room first.
+    assert_eq!(tree("app__stash_column", 120, None, None), 16);
+}
+
 fn plan_columns(app: &App, width: u16, height: u16) -> Vec<String> {
     let terminal = render(app, width, height);
     let buffer = terminal.backend().buffer();
