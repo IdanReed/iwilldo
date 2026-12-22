@@ -91,6 +91,7 @@ PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake che
 
 ## Log
 
+- 2026-12-21 ~19:00: C1 (TUI) found stalled (no change since 12:40); stopped and resumed by message with its 3 uncommitted files to commit first. Stopped a leftover iOS shell. F2 in its final T4. P3 progressing.
 - 2026-12-21: D1 merged (deploy drafts, runbook, install guide; repo-only). Two user-facing items recorded under Blocked on user (identity binding at migration; iPhone app slots).
 - 2026-12-21: C3 (Android) merged; T2 + T3 green on main (android 202/202 + 127 goldens; emulator 31/31 + server check). M3 left: C1 (TUI), then the T5 review and the manual passes.
 - 2026-12-21: C2 (GUI) merged (6b13cd3); T2 on main green (goldens 112/112, Wayland e2e 5/5). F2 now carries 11 additive core requests from C1/C2/C4. M4 S1 security review merged (8c3e0f3); F3 brief written.
