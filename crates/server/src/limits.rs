@@ -56,7 +56,7 @@ struct Bucket {
 }
 
 /// A request counted in the window that started at `start`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Charge {
     start: Instant,
 }
@@ -65,6 +65,9 @@ pub(crate) struct Charge {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Limited {
     retry_after: Duration,
+    /// The window's first refused request (the only one logged, so a flood
+    /// of 429s doesn't flood the log).
+    first: bool,
 }
 
 impl Limited {
@@ -142,6 +145,7 @@ impl RateLimiter {
         if bucket.count > self.max {
             Err(Limited {
                 retry_after: self.window - now.duration_since(bucket.start),
+                first: bucket.count == self.max + 1,
             })
         } else {
             Ok(Charge {
@@ -259,7 +263,9 @@ pub(crate) async fn middleware(
         Some(ip) => match limiter.charge(RateKey::Ip(ip)) {
             Ok(charge) => Some((ip, charge)),
             Err(limited) => {
-                tracing::info!(%ip, "rate limited");
+                if limited.first {
+                    tracing::warn!(%ip, "rate limited (logged once a window)");
+                }
                 return too_many_requests(limiter.max, limited);
             }
         },
@@ -299,7 +305,9 @@ pub(crate) fn admit(state: &AppState, caller: &Caller) -> Result<(), ApiFailure>
     match limiter.charge(key) {
         Ok(_) => Ok(()),
         Err(limited) => {
-            tracing::info!(caller = ?key, "rate limited");
+            if limited.first {
+                tracing::warn!(caller = ?key, "rate limited (logged once a window)");
+            }
             *lock(&scope.limited) = Some(limited);
             Err(ApiFailure::new(429, "rate_limited", limited.message()))
         }
@@ -375,6 +383,7 @@ mod tests {
         assert_eq!(after(500), "500 ms");
         let limited = Limited {
             retry_after: Duration::from_millis(58_001),
+            first: true,
         };
         assert_eq!(limited.secs(), 59);
         assert_eq!(
@@ -391,7 +400,9 @@ mod tests {
         let first = limiter.charge(key).unwrap();
         limiter.charge(key).unwrap();
         limiter.charge(key).unwrap();
-        assert!(limiter.charge(key).is_err());
+        assert!(limiter.charge(key).unwrap_err().first, "logged");
+        assert!(!limiter.charge(key).unwrap_err().first, "not logged again");
+        limiter.refund(key, first);
         assert!(limiter.charge(other).is_ok(), "keys are apart");
         // Over the limit, a refund makes room for one more.
         limiter.refund(key, first);
