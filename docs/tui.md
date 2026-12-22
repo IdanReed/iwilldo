@@ -9,28 +9,36 @@ Contents: [The screen](#the-screen) · [Keys](#keys) · [Dialogs and forms](#dia
 ## The screen
 
 ```
-┌ Home ───────────── All ┐┌ 14 – 27 Dec 2026 ───────────────────────────────────────┐┌ Details ─────────┐
-│  Today            2 !1 ││Mon 14  1 left│Tue 15      │Wed 16 • 2 left│…             ││○ Vacuum          │
-│  Inbox               3 ││▍○ Fix the    │ ·          │ ○ Call the    │              ││Home › Week · Tom…│
-│  Stash               2 ││   sink       │            │   plumber    N│              ││                  │
-│▾ Areas            5 !1 ││              │            │▍○ Prepare     │              ││Checklist      1/3│
-│    🏠 Home        3 !1 ││              │            │   slides     ≡│              ││ ○ Bedroom        │
-│ …the selected source's lists (Today: overdue, then today) …                          ││ ✓ Living room    │
-└────────────────────────┘└──────────────────────────────────────────────────────────┘└──────────────────┘
+ Personal            │ 🏠 Home                          6 left┃ Today [Week] 2 weeks Month        ‹ [  .  ] ›
+  Inbox             1│ Week ─────────────────────────── 3 left┃ 21 – 27 Dec 2026       1 overdue R: to today
+  Stash             2│▍○ Fix the sink               overdue 3d┃ Mon 21 • ───────────────────────────── 2 left
+   🏠 Home          6│ ○ Paint the hallway before the guests  ┃▍○ Call the plumber                       1/3
+   🌱 Garden    12 !1│   arrive                               ┃ ○ Collect the receipts for the tax return
+                     │                                        ┃ Tue 22 ──────────────────────────────────────
+                     │ Month ────────────────────────── 1 left┃
+                     │ ○ Replace the smoke alarm batteries    ┃ Wed 23 ─────────────────────────────── 4 left
+                     │                                        ┃ ○ Wrap the presents
 Unscheduled 1 task  u: undo                                     Synced just now · All · ? help · q quit
 ```
 
-- **Sources pane** (left): Today, Inbox, Stash, then the project tree (folders ▾/▸, projects with their icon or colour dot), each with its open count and overdue count (`!1`). Under the entries, the selected source's lists: Today is the overdue group and today's list; a project is one list per section. The pane's title is the space, with **All** or **Yours** in a shared space.
-- **Plan** (middle): two rows of seven day columns, Monday first, separated by rules; today's label is bold with a dot, past days are muted. `w` switches to Today (one column).
-  - **Titles wrap in their day column**, under the title's first letter, up to three lines (the third is cut with "…" if needed); the chips that fit follow the last line. A day column is at least 12 cells, which leaves 9 for the title, so most titles take two lines.
-  - **A plan narrower than seven 12-cell columns lists the two weeks as days** (one wide list with "Monday, 14 December" headers, scrolled to the focus): an 80-column terminal, or 100 columns with the sources pane.
-  - Why wrap rather than switch to the days list sooner (T5 review D1): the fortnight at a glance is the plan's point (PLAN §5), and the week rows are more than half empty at 45 rows, so wrapping spends those empty lines on whole titles. The days list needs a screen per week, and with 18-cell columns as its threshold it would replace the grid at 160 columns whenever a side pane is open.
+The left side is where tasks live, the plan is when they happen, and tasks move from left to right (`docs/layout.md`, the contract for both desktop shells). `ui/geometry.rs` places the panes for drawing and for the mouse.
+
+- **Tree** (far left): Inbox, Stash, then folders (▾/▸) and projects with their icon or colour dot, each with its open count and overdue count (`!1`). The title is the space, with **All** or **Yours** in a shared space.
+- **Lists**: the selected source's. Side by side they are one scrolling column, a section under the other. Stacked, each section is a column with its own scroll; columns are at least 28 cells, and `2›` or `‹1` in a header counts the ones off screen. The project's title isn't repeated over section columns; the tree shows it in bold.
+- **Stash column** (`\`): beside the lists, whatever is selected. Not shown while the Stash is the selected source.
+- **Divider** (`┃`, or `━` stacked): between the left side and the plan. Drag it, or `<` and `>` step it by 5%; `=` or a double-click resets it. `|` turns the split. The core keeps a size per plan mode and direction.
+- **Plan** (right): the mode switch, the period, the overdue count with its roll-to-today key, and the keys that page. `w` cycles the modes; today's label is bold with a dot, past days are muted.
+  - **Today**: the overdue group, then today.
+  - **Week**: Monday at the top, Sunday at the bottom. The days share the height: each takes what its rows need, days with room to spare give it to the full ones, a day that is still cut ends in "+3 more", and when every day is down to its header and one row the column scrolls ("+2 days").
+  - **2 weeks**: two such columns, the first week on the left. Each shares its own height, so the same weekday can sit at different heights.
+  - **Month**: Monday to Sunday across, a row per week; weeks share the height as days do. Cells clip with "+N more", and the focused cell scrolls. Cells too narrow for it drop the `○` (done and template marks stay), and empty days show "·".
+- **Titles wrap** under their first letter, up to three lines where there is room (the last is cut with "…"); the chips that fit follow the last line.
 - **Detail** (right, `v`): the focused task, template or occurrence: title, home, day, stash, rule in words, nature, assignee, the description (Markdown, lightly styled), the checklist, who created it, and the keys of its actions in this keymap.
-- **Rows**: a nature marker (`▍` in the must or nice colour), `○` todo / `✓` done / `↻` template or upcoming occurrence, the title (inline Markdown: bold, italic, code, strike, links), then chips as room allows: the assignee's initial in the member's colour, the checklist count, the day ("overdue 2d" in red), "stash", the home ("💼 Work › Week" in the project's colour), `≡` for a description, `↻` for a recurring instance. Done rows are muted and struck through; a pending cut is dim and italic; selected rows are bold and underlined; the focused row is reversed. Only the focused pane's copy of a row shown twice is highlighted.
-- **Panes are sized to the terminal**: the sources and detail panes take `[layout]`'s percentages, shrunk (down to 24 and 32 columns) while the plan would have less than seven 12-cell day columns; each pane scrolls to keep its focused row in view ("↓ 3 more" when rows are cut).
-- **Narrow terminals** (below `layout.narrow_below`, 100 columns by default) show one pane at a time: the one holding the focus (`h`/`l` move between them), with the detail pane below when it is open and there are 24 rows. The status line names the pane.
-- **Zen** (`z`) hides the sources and detail panes; `P` toggles the sources pane.
-- **The open editor** types on the bottom line, and the panes show where the text goes: ✎ on the row, tree entry or section header being renamed; for a new task, checklist item, project, folder or section, a ghost line with ✎ and the core's placeholder ("✎ New task") where it will appear: after its row, or before it for `O` (`EditingVm.above`); in place of an empty list's placeholder; after a tree entry's subtree. A row shown twice is marked only in the focused pane.
+- **Rows**: a nature marker (`▍` in the must or nice colour), `○` todo / `✓` done / `↻` template or upcoming occurrence, the title (inline Markdown: bold, italic, code, strike, links), then chips as room allows: the assignee's initial in the member's colour, the checklist count, the day ("overdue 2d" in red), "stash", the home ("💼 Work › Week" in the project's colour), `≡` for a description, `↻` for a recurring instance. Done rows are muted and struck through; a pending cut is dim and italic; selected rows are bold and underlined; the focused row is reversed.
+- **Sizes.** On top of the core's share: the tree is at least 16 cells wide, the lists 22 and the stash 20; the plan is at least 26 wide (Today, Week), 41 (2 weeks) or 62 (Month); stacked, the left side is at least 6 rows high and the plan 8. The tree takes `sources_width` of the window but leaves the other left columns three fifths of the left side. When the left side is too narrow for all of its columns, the tree goes first, then the stash, never the one with the focus. The detail pane is outside the split: `detail_width` of the window, down to 32 cells. Every pane scrolls to keep its focused row in view.
+- **Narrow terminals** (below `layout.narrow_below`, 100 columns by default) show one side at a time, the one holding the focus (`h`/`l` move between them): the left side's columns, or the plan. There is no divider to drag. The open detail pane sits below when there are 24 rows. The status line names the pane.
+- **Zen** (`z`) hides the left side and the detail pane; `P` toggles the left side.
+- **The open editor** types on the bottom line, and the panes show where the text goes: ✎ on the row, tree entry or section header being renamed; for a new task, checklist item, project, folder or section, a ghost line with ✎ and the core's placeholder ("✎ New task") where it will appear: after its row, or before it for `O` (`EditingVm.above`); in place of an empty list's placeholder; after a tree entry's subtree.
 - **Overlays** cover the panes: search (`/`), the trash (`g t`), the keys (`?`), settings (`g s`). **Dialogs** sit over everything.
 - **The bottom lines**: config problems and notices (red), the toast with its undo key, then either the open text field or the status line (pending key sequence, selection, clipboard, the sync label coloured by state, All/Yours, the help and quit keys).
 - **Look**: no backgrounds; every default colour is the terminal's own palette, so the terminal's light or dark theme carries over. `[theme]` overrides any role.
@@ -42,15 +50,17 @@ Every key outside a text field goes through the keymap (`config.toml`'s `[keymap
 | Group | Keys |
 |---|---|
 | Focus and selection | `j`/`k`/`h`/`l` and arrows; `J`/`K` extend; `Ctrl-Space` toggle; `Esc` clears; `Enter` opens/edits |
-| Move | `Ctrl-j`/`Ctrl-k` reorder or into the next list; `Ctrl-h`/`Ctrl-l` to the previous/next day or column (tree: nest/unnest) |
+| Move | `Ctrl-j`/`Ctrl-k` reorder, or into the next list or day; `Ctrl-l` on the left schedules (today, else the first shown day), in the plan a week later (Month: a day later); `Ctrl-h` the way back, and off the plan from its first column (tree: nest/unnest) |
 | Create and edit | `o`/`O` new below/above; `i` title; `e` description (`$EDITOR`); `c` checklist item; `Ctrl-a` quick add |
 | Task | `Space` done; `1`/`2`/`3` must, nice, clear |
 | Plan | `s` date; `t` today; `r` unschedule; `S` stash; `m` move to a project; `T` template; `@` assign; `R` roll overdue to today |
 | Remove | `d`/`x`/`Backspace` remove from this list; `Ctrl-Backspace` trash; `U` restore |
 | Clipboard and history | `y`/`Ctrl-c` copy; `Ctrl-x` cut; `p`/`Ctrl-v` paste; `u`/`Ctrl-z` undo; `Ctrl-r`/`Ctrl-Shift-z` redo |
-| Views | `/` search; `a` action menu; `?` keys; `\` stash; `v` detail; `P` sources; `z` zen; `w` two weeks/today; `[` `]` `.` weeks; `Y` Yours/All; `D` fold done; `g t` trash; `g s` settings; `Ctrl-s` sync |
+| Views | `/` search; `a` action menu; `?` keys; `\` stash column; `v` detail; `P` left side; `z` zen; `w` next plan mode; `g d` today, `g w` week, `g 2` 2 weeks, `g m` month; `[` `]` `.` previous, next, this period; `\|` turns the split; `<` `>` `=` grow, shrink, reset the plan; `Y` Yours/All; `D` fold done; `g t` trash; `g s` settings; `Ctrl-s` sync |
 
 `q` and `Ctrl-q` quit unless your keymap binds them. Key sequences (`g t`) wait for their next key, shown on the status line; a key that doesn't continue the sequence acts on its own. Where the terminal supports it, the TUI asks for disambiguated keys (the kitty protocol), so `Ctrl-h`/`Ctrl-j` never read as Backspace/Enter.
+
+**The mouse** works the divider: drag it, or double-click it to reset. The wheel moves the focus like Up and Down. Because the TUI takes the mouse, hold Shift while dragging to select text in the terminal.
 
 **Text fields** take every key: the editor (titles, new tasks, checklist items, tree titles, quick add), the search box, a list dialog's filter, a typed date and settings prompts. Readline keys work: Left/Right, Home/End, `Ctrl-a`/`Ctrl-e`, `Ctrl-b`/`Ctrl-f`, `Alt-b`/`Alt-f` and `Ctrl`-arrows by word, Backspace/Delete, `Ctrl-w`/`Alt-Backspace` (word), `Ctrl-u`/`Ctrl-k` (to the start/end); bracketed paste inserts. Enter submits (in a checklist item it saves and opens the next one; `Esc` stops), Esc cancels. The search box: Enter hands the keys to the results, `/` goes back to the box. Only the search query, filters and the quick-add line reach the core on every keystroke; the rest on Enter.
 
@@ -111,12 +121,13 @@ space = "none"           # unbind a default
 "ctrl-n" = "focus_down"  # modifiers: ctrl, alt, shift, super; "O" is shift-o
 
 [layout]
-sources_width = 25       # percent of the window, 10–60
+sources_width = 25       # the tree: percent of the window, 10–60
 detail_width = 30
-sources = true           # open (true) or close (false) at start; unset: as you left it
+sources = true           # the left side open (true) or closed (false) at start; unset: as you left it
 detail = false
-plan = "today"           # "two_weeks" or "today" at start; unset: as you left it
-narrow_below = 100       # columns below which the TUI shows one pane at a time
+plan = "today"           # "today", "week", "two_weeks" or "month" at start; unset: as you left it
+split = "side_by_side"   # or "stacked" at start; unset: as you left it
+narrow_below = 100       # columns below which the TUI shows one side at a time
 # The week always starts on Monday.
 
 [theme]                  # "default" (the terminal's), a colour name or "#rrggbb"
@@ -146,7 +157,7 @@ server_url = "http://127.0.0.1:10312"   # debug builds only, with issuer
 issuer = "http://127.0.0.1:9000"
 ```
 
-Colour names: `black red green yellow blue magenta cyan white` and their `bright_` forms (`grey` is bright black). The start layout is sent to the core once, after the first load, as the commands a user would type (`ToggleSources`, `ToggleDetail`, `SetPlanMode`).
+Colour names: `black red green yellow blue magenta cyan white` and their `bright_` forms (`grey` is bright black). The start layout is sent to the core once, after the first load, as `ToggleSources`, `ToggleDetail`, `SetPlanMode` and `SetSplit`.
 
 ## Home-manager
 
@@ -190,10 +201,10 @@ let iwilldo = inputs.iwilldo.packages.${pkgs.stdenv.hostPlatform.system}; in
 
 Every row of the TUI column, and the tests that prove it (`crates/tui/tests/*.rs`, `crates/tui/src/**/tests`). `flows` drives the TUI's `App` by keys on the real core and store (`InlineRuntime`) and checks the core and the drawn screen; `live` does the same on the threaded runtime against testkit's server and dev-oidc; `cli` runs the real binary against them.
 
-- [x] **Sources: Today, Inbox, Stash, Projects tree** — `flows::sources_are_picked_from_the_tree_by_keys`; snapshots `std__app__{inbox,stash,project,tree_collapsed,loaded}`.
-- [x] **Plan: 2 weeks (Monday start) ⇄ Today; previous/next week** — `flows::the_plan_toggles_today_and_pages_weeks`; `std__app__{plan_today,plan_next_week}`; `ui::tests::narrow_terminals_show_one_pane` (the days as a list when narrow); `ui::tests::plan_titles_stay_whole_beside_the_side_panes` (whole titles at 160×45 beside either side pane, both or neither, and at 80×30), `ui::tests::day_columns_wrap_titles`.
+- [x] **Sources: Inbox, Stash, Projects tree; the stash column** — `flows::sources_are_picked_from_the_tree_by_keys`; snapshots `std__app__{inbox,stash,stash_column,project,project_stash,tree_collapsed,loaded}`.
+- [x] **Plan: Today, Week, 2 weeks (Monday start), Month; previous/next period** — `flows::the_plan_cycles_its_modes_and_pages`; `std__app__plan_*`; `ui::tests::the_layout_at_three_sizes` (every mode in both directions), `ui::tests::plan_titles_stay_whole_beside_the_side_panes`, `ui::tests::day_columns_wrap_titles`, `ui::tests::clipping_counts_what_is_cut_and_keeps_the_focus_in_view`.
 - [x] **Create, edit, complete, nature, assignee, checklists** — `flows::create_edit_complete_and_nature`, `flows::checklist_items_from_the_keys`, `flows::descriptions_are_edited_externally`, `external::tests`, `live::settings_sharing_and_live_updates_against_the_server` (assign from the member list); `std__app__editing_*`, `std__dialog__assignee`.
-- [x] **Move by keys: reorder, schedule to a day, stash, move to a section, unschedule** — `flows::moves_by_keys` (Ctrl-j/k, `t`, `s` by shortcut and typed date, Ctrl-h/l across days, `r`, `S`, `m` with the filter); `std__dialog__{date,projects,projects_filtered}`.
+- [x] **Move by keys: reorder, schedule to a day, stash, move to a section, unschedule** — `flows::tasks_move_from_the_left_to_the_plan` (`Ctrl-l` `j` `Ctrl-l`, and `Ctrl-h` off the plan), `flows::moves_by_keys` (Ctrl-j/k, `t`, `s` by shortcut and typed date, Ctrl-h/l across days, `r`, `S`, `m` with the filter); `std__dialog__{date,projects,projects_filtered}`.
 - [x] **Multi-select with bulk actions; copy, cut and paste** — `flows::selection_clipboard_and_undo`; `std__app__{selection,clipboard_cut}`, `std__dialog__actions_bulk`.
 - [x] **Undo `u` / redo `Ctrl-r`** — `flows::selection_clipboard_and_undo`; the toast's undo key, `ui::tests::key_hints_follow_a_remapped_keymap`.
 - [x] **Recurring templates: create, edit the RRULE, convert task ⇄ template** — `flows::templates_convert_edit_and_convert_back`, `flows::the_rule_editor_shows_the_cores_error`, `forms::tests::the_rule_form_edits_every_part_of_a_rule`; `std__dialog__{rule,rule_error}`, `std__app__detail_{template,upcoming}`.
@@ -207,18 +218,18 @@ Every row of the TUI column, and the tests that prove it (`crates/tui/tests/*.rs
 - [x] **Today widget** — not in the TUI column (—).
 - [x] **Configurable keymap, layout and theme (TOML)** — `app::tests::every_default_binding_dispatches_its_command`, `app::tests::remaps_and_sequences_from_the_config`, `keys::tests`, `iwilldo-config`'s tests, `flows::the_config_sets_the_start_layout`, `ui::tests::{key_hints_follow_a_remapped_keymap,styles_follow_the_view_model_and_the_theme,the_help_overlay_shows_this_keymaps_keys}`, `checks.tui-hm-module`.
 
-Layout rows of the brief: zen and help `flows::panes_zen_and_help`; the narrow fallback `ui::tests::narrow_terminals_show_one_pane` (`narrow__*` snapshots).
+The split: `flows::the_split_turns_and_resizes_by_keys`, `flows::the_divider_is_dragged_with_the_mouse`, `ui::tests::the_mouse_grabs_only_the_divider`. Zen and help: `flows::panes_zen_and_help`. The narrow fallback: `ui::tests::narrow_terminals_show_one_pane` (`narrow__*` snapshots).
 
 ## Tests and tiers
 
 - **T0**: `cargo nextest run -p iwilldo-tui -p iwilldo-config` (unit, snapshot, `flows`, `live`, `cli`, `shared_replica`); clippy and fmt on the workspace.
-- **Snapshots**: `ui::tests::every_fixture_at_the_standard_size` draws every `fixtures/viewmodels/*.json` at 160×45 (`std__*`), and `narrow_terminals_show_one_pane` ten of them at 80×30 plus one at 60×30 (`narrow*__*`), into `crates/tui/src/ui/snapshots/`. A new or changed fixture fails T1 until its snapshot is reviewed: `INSTA_UPDATE=always cargo nextest run -p iwilldo-tui --lib`, view the diff, commit. Styles (colours, reverse video) are asserted by `styles_follow_the_view_model_and_the_theme` and shown by T5.
+- **Snapshots**: `ui::tests::every_fixture_at_the_standard_size` draws every `fixtures/viewmodels/*.json` at 160×45 (`std__*`), and `narrow_terminals_show_one_pane` ten of them at 80×30 plus one at 60×30 (`narrow*__*`), and `the_layout_at_three_sizes` a hand-made project in every plan mode and split direction at 80×24, 120×40 and 200×50 (`layout__*`), into `crates/tui/src/ui/snapshots/`. A new or changed fixture fails T1 until its snapshot is reviewed: `INSTA_UPDATE=always cargo nextest run -p iwilldo-tui --lib`, view the diff, commit. Styles (colours, reverse video) are asserted by `styles_follow_the_view_model_and_the_theme` and shown by T5.
 - **T1** (`nix flake check`): all of the above (the CLI tests set `IWILLDO_DEBUG=1`, as T1 builds release), plus `checks.tui-hm-module`: `hm-module.nix` evaluated under a stub home-manager twice (TUI-only under sway's options, with the GUI and a profile under niri-flake's), checking the generated `config.toml` loads with no issues (`iwilldo keys`), the helper's command, the bindings and window rules, and the snippets.
-- **T5** (`nix run .#ux-shots`, or `nix run .#tui-shots` alone): every fixture drawn by the real `ui::draw` (`iwilldo dev render --format svg`) on a dark and a light terminal palette at 160×45, plus five at 80×30, rasterised by resvg with pinned fonts (DejaVu Sans Mono, Noto Color Emoji; box lines as strokes) into `$UX_SHOTS_DIR/tui` (default `target/ux-shots/tui`): 117 PNGs.
+- **T5** (`nix run .#ux-shots`, or `nix run .#tui-shots` alone): every fixture drawn by the real `ui::draw` (`iwilldo dev render --format svg`) on a dark and a light terminal palette at 160×45, plus five at 80×30, rasterised by resvg with pinned fonts (DejaVu Sans Mono, Noto Color Emoji; box lines as strokes) into `$UX_SHOTS_DIR/tui` (default `target/ux-shots/tui`): 135 PNGs.
 
 ## Gaps and gotchas
 
-- **No mouse.** The matrix asks keys of the TUI; clicks and drags are the GUI's.
+- **The mouse only works the divider and the wheel.** Clicking and dragging tasks is the GUI's; the matrix asks keys of the TUI.
 - **`status` and `login` read the account from the Settings overlay** (opening it also loads the tokens and invites). They move to `ViewModel.account` when the core gains it (K1).
 - **The external editor hand-off** (pausing the input thread, leaving and re-entering the alternate screen) is exercised by hand; the tests cover the editor call and the App's side.
 - **Settings and the help overlay keep a cursor and a scroll offset in the shell**: the core's `SettingsVm` has no focus. The theme choice there is the GUI's; the TUI follows the terminal.

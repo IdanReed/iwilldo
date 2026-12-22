@@ -11,10 +11,11 @@ use std::{
         mpsc,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use crossterm::{
+    Command,
     event::{
         self, DisableBracketedPaste, DisableFocusChange, EnableBracketedPaste, EnableFocusChange,
         KeyCode, KeyEventKind, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
@@ -85,16 +86,67 @@ pub fn browser(notify: impl Fn(String) + Send + Sync + 'static) -> Browser {
     }))
 }
 
+/// Reports the mouse's buttons, its wheel and drags. crossterm's own
+/// command also asks for every movement, which would wake the loop (and
+/// redraw) all the time.
+struct EnableMouse;
+
+impl Command for EnableMouse {
+    fn write_ansi(&self, f: &mut impl std::fmt::Write) -> std::fmt::Result {
+        f.write_str("\x1b[?1002h\x1b[?1006h")
+    }
+
+    #[cfg(windows)]
+    fn execute_winapi(&self) -> io::Result<()> {
+        event::EnableMouseCapture.execute_winapi()
+    }
+
+    #[cfg(windows)]
+    fn is_ansi_code_supported(&self) -> bool {
+        event::EnableMouseCapture.is_ansi_code_supported()
+    }
+}
+
+struct DisableMouse;
+
+impl Command for DisableMouse {
+    fn write_ansi(&self, f: &mut impl std::fmt::Write) -> std::fmt::Result {
+        f.write_str("\x1b[?1006l\x1b[?1002l")
+    }
+
+    #[cfg(windows)]
+    fn execute_winapi(&self) -> io::Result<()> {
+        event::DisableMouseCapture.execute_winapi()
+    }
+
+    #[cfg(windows)]
+    fn is_ansi_code_supported(&self) -> bool {
+        event::DisableMouseCapture.is_ansi_code_supported()
+    }
+}
+
+/// A panic must not leave the shell with the mouse on: ratatui's own hook
+/// restores the rest and then calls this one.
+fn release_mouse_on_panic() {
+    let next = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = execute!(io::stdout(), DisableMouse);
+        next(info);
+    }));
+}
+
 /// The terminal's modes, on and off.
 struct Modes {
     enhanced: bool,
+    mouse: bool,
 }
 
 impl Modes {
     /// `enhance`: ask for disambiguated keys (kitty protocol), so Ctrl-h/j
     /// never alias Backspace/Enter. Whether the terminal supports it is
-    /// asked once, before the input thread starts reading.
-    fn on(enhance: bool) -> Modes {
+    /// asked once, before the input thread starts reading. `mouse`: take the
+    /// mouse, for the divider.
+    fn on(enhance: bool, mouse: bool) -> Modes {
         let enhanced = enhance
             && execute!(
                 io::stdout(),
@@ -102,10 +154,16 @@ impl Modes {
             )
             .is_ok();
         let _ = execute!(io::stdout(), EnableFocusChange, EnableBracketedPaste);
-        Modes { enhanced }
+        if mouse {
+            let _ = execute!(io::stdout(), EnableMouse);
+        }
+        Modes { enhanced, mouse }
     }
 
     fn off(&self) {
+        if self.mouse {
+            let _ = execute!(io::stdout(), DisableMouse);
+        }
         let _ = execute!(io::stdout(), DisableFocusChange, DisableBracketedPaste);
         if self.enhanced {
             let _ = execute!(io::stdout(), PopKeyboardEnhancementFlags);
@@ -207,8 +265,12 @@ pub fn run(
     runtime.send(Event::App(AppEvent::Foreground));
 
     let editor = external::editor_command(config.defaults.editor.as_deref());
+    let mouse = mode == Mode::Full;
+    if mouse {
+        release_mouse_on_panic();
+    }
     let mut terminal = ratatui::init();
-    let modes = Modes::on(supports_keyboard_enhancement().unwrap_or(false));
+    let modes = Modes::on(supports_keyboard_enhancement().unwrap_or(false), mouse);
     let input = match InputThread::start(tx) {
         Ok(input) => input,
         Err(e) => {
@@ -267,6 +329,10 @@ impl Looped<'_> {
                         }
                         app.on_key(key)
                     }
+                    UiMsg::Term(event::Event::Mouse(mouse)) => {
+                        let size = self.terminal.size()?;
+                        app.on_mouse(mouse, size.into(), Instant::now())
+                    }
                     UiMsg::Term(event::Event::Paste(text)) => app.on_paste(&text),
                     UiMsg::Term(event::Event::FocusGained) => {
                         vec![Action::Send(Event::App(AppEvent::Foreground))]
@@ -319,7 +385,7 @@ impl Looped<'_> {
         let out = f();
         enable_raw_mode()?;
         execute!(io::stdout(), EnterAlternateScreen)?;
-        self.modes = Modes::on(self.modes.enhanced);
+        self.modes = Modes::on(self.modes.enhanced, self.modes.mouse);
         self.terminal.clear()?;
         self.input.resume();
         Ok(out)

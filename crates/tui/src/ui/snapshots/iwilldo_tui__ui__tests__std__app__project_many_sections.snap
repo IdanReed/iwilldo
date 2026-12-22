@@ -1,0 +1,49 @@
+---
+source: crates/tui/src/ui/tests.rs
+expression: terminal.backend()
+---
+" Personal                               │ 🔨 Renovation                                                 24 left┃ [Today] Week 2 weeks Month                     " Hidden by multi-width symbols: [(43, " ")]
+"  Inbox                                3│ Kitchen ────────────────────────────────────────────────────── 8 left┃ Today, Wed 16 Dec                              "
+"  Stash                                2│ ○ Order the cabinets                                       overdue 2d┃ Overdue ─────────────────────────────── 3 tasks"
+"▾ Areas                            29 !3│ ○ Pick a countertop                                        overdue 1d┃▍○ Fix the sink        overdue 2d 🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"    🏠 Home                         3 !1│ ○ Move the gas line                                                  ┃ ○ Order the cabinets              overdue 2d 🔨" Hidden by multi-width symbols: [(5, " "), (159, " ")]
+"    💼 Work                            2│ ○ Tile the backsplash                                                ┃ ○ Pick a countertop               overdue 1d 🔨" Hidden by multi-width symbols: [(5, " "), (159, " ")]
+"    🔨 Renovation                  24 !2│ ○ Replace the extractor fan, and vent it outside instead of into the ┃                                                " Hidden by multi-width symbols: [(5, " ")]
+"▾ ● Side project                        │   attic                                                              ┃ Wed 16 • ─────────────────────────────── 3 left"
+"    🌐 Website                         1│ ○ Hang the shelves                                                   ┃ ○ Call the plumber                        Inbox" Hidden by multi-width symbols: [(5, " ")]
+"                                        │ ○ Paint the ceiling                                                  ┃▍○ Prepare slides               💼 Work › Week ≡" Hidden by multi-width symbols: [(145, " ")]
+"                                        │ ○ Seal the sink                                                      ┃ ○ Fix the leak         🔨 Renovation › Bathroom" Hidden by multi-width symbols: [(137, " ")]
+"                                        │                                                                      ┃ ✓ Expense report                 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
+"                                        │ Bathroom ───────────────────────────────────────────────────── 3 left┃ ✓ Water the plants               🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"                                        │ ○ Fix the leak                                                  Today┃                                                "
+"                                        │ ○ Regrout the shower                                         Tomorrow┃                                                "
+"                                        │ ○ Swap the mirror                                                    ┃                                                "
+"                                        │                                                                      ┃                                                "
+"                                        │ Bedroom ────────────────────────────────────────────────────── 4 left┃                                                "
+"                                        │ ○ Sand the floor                                               Fri 18┃                                                "
+"                                        │ ○ Paint the walls                                              Sat 19┃                                                "
+"                                        │ ○ Fit blackout blinds                                                ┃                                                "
+"                                        │ ○ Rehang the door                                                    ┃                                                "
+"                                        │                                                                      ┃                                                "
+"                                        │ Hallway ────────────────────────────────────────────────────── 2 left┃                                                "
+"                                        │ ○ Rewire the lights                                            Sun 20┃                                                "
+"                                        │ ○ Add a coat rack                                              Mon 21┃                                                "
+"                                        │                                                                      ┃                                                "
+"                                        │ Garden ─────────────────────────────────────────────────────── 5 left┃                                                "
+"                                        │ ○ Level the patio                                              Tue 22┃                                                "
+"                                        │ ○ Plant the hedge                                              23 Dec┃                                                "
+"                                        │ ○ Fix the gate                                                       ┃                                                "
+"                                        │ ○ Build a raised bed                                                 ┃                                                "
+"                                        │ ○ Clear the gutters                                                  ┃                                                "
+"                                        │                                                                      ┃                                                "
+"                                        │ Garage ─────────────────────────────────────────────────────── 2 left┃                                                "
+"                                        │ ○ Insulate the door                                            24 Dec┃                                                "
+"                                        │ ○ Mount the bikes                                              25 Dec┃                                                "
+"                                        │                                                                      ┃                                                "
+"                                        │ Someday ─────────────────────────────────────────────────────────────┃                                                "
+"                                        │ No tasks                                                             ┃                                                "
+"                                        │                                                                      ┃                                                "
+"                                        │                                                                      ┃                                                "
+"                                        │                                                                      ┃                                                "
+"                                        │                                                                      ┃                                                "
+"                                                                                                                               Synced just now · ? help · q quit"

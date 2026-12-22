@@ -4,7 +4,9 @@
 
 #![allow(dead_code)]
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::time::Instant;
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use iwilldo_core::{
     Event, ViewModel,
     event::{NavEvent, PlatformKind, Source},
@@ -17,7 +19,7 @@ use iwilldo_runtime::{
 /// Wednesday 2026-12-16, 12:00 UTC.
 pub const TODAY_NOON_MS: i64 = 1_797_422_400_000;
 use iwilldo_tui::{Action, App, ui};
-use ratatui::{Terminal, backend::TestBackend};
+use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 
 /// A key from its config spelling: `j`, `ctrl-j`, `shift-o` (sent as the
 /// capital, as terminals do), `enter`, `esc`, `space`, `tab`, `?`.
@@ -164,6 +166,18 @@ impl Tui {
         self.perform(actions);
     }
 
+    /// A mouse event at a cell of a terminal with this area.
+    pub fn mouse(&mut self, kind: MouseEventKind, x: u16, y: u16, area: Rect, now: Instant) {
+        let event = MouseEvent {
+            kind,
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        };
+        let actions = self.app.on_mouse(event, area, now);
+        self.perform(actions);
+    }
+
     /// Types text, one character at a time.
     pub fn type_text(&mut self, text: &str) {
         for c in text.chars() {
@@ -194,11 +208,13 @@ impl Tui {
             .join("\n")
     }
 
-    /// Every list on screen: the sources pane's, the plan's days, the
-    /// detail's checklist.
+    /// Every list on screen: the selected source's, the stash column, the
+    /// plan's overdue group and days, the detail's checklist.
     pub fn lists(&self) -> Vec<&ListVm> {
         let vm = self.vm();
         let mut out: Vec<&ListVm> = vm.sources.lists.iter().collect();
+        out.extend(&vm.sources.stash);
+        out.extend(&vm.plan.overdue);
         out.extend(vm.plan.days.iter().map(|d| &d.list));
         if let Some(d) = &vm.detail {
             out.push(&d.checklist);
@@ -265,35 +281,45 @@ impl Tui {
         panic!("never focused {title:?}; focus is {:?}", self.focused());
     }
 
-    /// Whether the focus is in the sources pane (an entry or a list row).
+    /// Whether the focus is in the selected source's lists or the stash
+    /// column.
     pub fn in_sources(&self) -> bool {
-        let vm = self.vm();
-        vm.sources.entries.iter().any(|e| e.focused)
-            || vm
-                .sources
-                .lists
-                .iter()
-                .flat_map(|l| l.rows.iter().chain(&l.done))
-                .any(|r| r.focused)
+        let sources = &self.vm().sources;
+        sources
+            .lists
+            .iter()
+            .chain(&sources.stash)
+            .flat_map(|l| l.rows.iter().chain(&l.done))
+            .any(|r| r.focused)
     }
 
-    /// Into the sources pane by keys: `j` (with nothing focused, the first
-    /// move focuses today's plan column), then `h` until there, whichever
-    /// weekday today is.
+    /// Whether the focus is on a tree entry.
+    pub fn in_tree(&self) -> bool {
+        self.vm().sources.entries.iter().any(|e| e.focused)
+    }
+
+    /// Into the left side's lists by keys: `j` (with nothing focused, the
+    /// first move focuses the plan), then `h` until there.
     pub fn enter_sources(&mut self) {
+        self.go_left("the sources", Tui::in_sources);
+    }
+
+    /// Into the tree by keys, as [`Tui::enter_sources`].
+    pub fn enter_tree(&mut self) {
+        self.go_left("the tree", Tui::in_tree);
+    }
+
+    fn go_left(&mut self, place: &str, there: fn(&Tui) -> bool) {
         if self.focused().is_none() {
             self.keys("j");
         }
-        for _ in 0..10 {
-            if self.in_sources() {
+        for _ in 0..12 {
+            if there(self) {
                 return;
             }
             self.keys("h");
         }
-        panic!(
-            "never reached the sources pane; focus is {:?}",
-            self.focused()
-        );
+        panic!("never reached {place}; focus is {:?}", self.focused());
     }
 
     /// Focuses `title` in the current column, going down, then up.
@@ -319,7 +345,7 @@ impl Tui {
     /// back to the Inbox source with nothing focused.
     pub fn add_project(&mut self, name: &str) {
         self.keys("esc esc esc");
-        self.enter_sources();
+        self.enter_tree();
         self.focus_by("k", "Inbox");
         self.keys("o");
         self.type_text(name);

@@ -3,7 +3,7 @@
 
 use iwilldo_core::{
     ViewModel,
-    event::{ItemRef, ListRef, PlanMode, RowRef, Source},
+    event::{ItemRef, ListRef, PlanMode, RowRef, Source, SplitDirection},
     view_model::{
         ChipVm, DayVm, ListVm, NatureVm, Phase, RowKind, RowVm, SourceEntryVm, SpaceVm, SyncState,
     },
@@ -92,8 +92,137 @@ fn entry(source: Source, id: &str, title: &str, count: &str) -> SourceEntryVm {
 
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/// A ready view: Today selected (overdue + today), Inbox, Stash and a Home
-/// project; the plan for 14–27 Dec 2026 with today Wed 16.
+/// The first (month, day) shown in each mode around today, Mon 21 Dec 2026,
+/// and how many days.
+fn period(mode: PlanMode) -> ((u8, u8), usize, &'static str) {
+    match mode {
+        PlanMode::Today => ((12, 21), 1, "Today, Mon 21 Dec"),
+        PlanMode::Week => ((12, 21), 7, "21 – 27 Dec 2026"),
+        PlanMode::TwoWeeks => ((12, 21), 14, "21 Dec 2026 – 3 Jan 2027"),
+        PlanMode::Month => ((11, 30), 35, "December 2026"),
+    }
+}
+
+/// The days of `mode`'s period, with some tasks around today; "Call the
+/// plumber" (today) is focused.
+fn days(mode: PlanMode) -> Vec<DayVm> {
+    let ((mut month, mut day), count, _) = period(mode);
+    (0..count)
+        .map(|i| {
+            let year = if month == 1 { 2027 } else { 2026 };
+            let date = format!("{year}-{month:02}-{day:02}");
+            let list_ref = ListRef::Day { date: date.clone() };
+            let task = |id: &str, title: &str| task_row(list_ref.clone(), id, title);
+            let mut rows = Vec::new();
+            let mut done = Vec::new();
+            let mut upcoming = Vec::new();
+            match (month, day) {
+                (12, 18) => rows.push(task("sink", "Fix the sink")),
+                (12, 21) => {
+                    let mut call = task("call", "Call the plumber");
+                    call.nature = NatureVm::Green;
+                    call.checklist = Some("1/3".into());
+                    call.focused = true;
+                    rows.push(call);
+                    rows.push(task("tax", "Collect the receipts for the tax return"));
+                    let mut milk = task("milk", "Buy milk");
+                    milk.done = true;
+                    done.push(milk);
+                }
+                (12, 23) => {
+                    for (i, title) in [
+                        "Wrap the presents",
+                        "Order the groceries for Christmas dinner",
+                        "Pick up Noa at the airport",
+                        "Clean the oven",
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        rows.push(task(&format!("w{i}"), title));
+                    }
+                }
+                (12, 29) => rows.push(task("dentist", "Dentist")),
+                _ => {}
+            }
+            if (month, day) == (12, 25) {
+                let mut plants = task("plants", "Water the plants");
+                plants.kind = RowKind::Upcoming;
+                plants.recurring = true;
+                upcoming.push(plants);
+            }
+            let label = format!("{} {day}", WEEKDAYS[i % 7]);
+            let mut list = list(list_ref, &label, rows);
+            list.done = done;
+            let out = DayVm {
+                date,
+                long_label: label.clone(),
+                label,
+                is_today: (month, day) == (12, 21),
+                is_past: month == 11 || month == 12 && day < 21,
+                in_period: mode != PlanMode::Month || month == 12,
+                list,
+                upcoming,
+            };
+            let last = if month == 11 { 30 } else { 31 };
+            (month, day) = if day == last {
+                (month % 12 + 1, 1)
+            } else {
+                (month, day + 1)
+            };
+            out
+        })
+        .collect()
+}
+
+/// Shows the plan in `mode`, at the core's default share for it.
+pub fn set_mode(vm: &mut ViewModel, mode: PlanMode) {
+    let sink = {
+        let mut sink = task_row(ListRef::Overdue, "sink", "Fix the sink");
+        sink.nature = NatureVm::Red;
+        sink.day = Some("overdue 3d".into());
+        sink.home = Some(ChipVm {
+            label: "Home › Week".into(),
+            short: "🏠".into(),
+            color: Some("green".into()),
+        });
+        sink
+    };
+    vm.plan.mode = mode;
+    vm.plan.title = period(mode).2.into();
+    vm.plan.days = days(mode);
+    vm.plan.overdue_label = "1 overdue".into();
+    vm.plan.overdue =
+        (mode == PlanMode::Today).then(|| list(ListRef::Overdue, "Overdue", vec![sink]));
+    vm.layout.plan_share = match (vm.layout.split, mode) {
+        (SplitDirection::SideBySide, PlanMode::Today) => 30,
+        (SplitDirection::SideBySide, PlanMode::Week) => 40,
+        (SplitDirection::SideBySide, PlanMode::TwoWeeks) => 55,
+        (SplitDirection::SideBySide, PlanMode::Month) => 65,
+        (SplitDirection::Stacked, PlanMode::Today) => 40,
+        (SplitDirection::Stacked, PlanMode::Month) => 60,
+        (SplitDirection::Stacked, _) => 55,
+    };
+}
+
+/// Splits the window in `direction`, at the default share.
+pub fn set_split(vm: &mut ViewModel, direction: SplitDirection) {
+    vm.layout.split = direction;
+    set_mode(vm, vm.plan.mode);
+}
+
+/// Opens the stash beside the selected source.
+pub fn open_stash(vm: &mut ViewModel) {
+    let rows = ["Learn to solder", "Sort the photos of the summer trip"]
+        .iter()
+        .enumerate()
+        .map(|(i, title)| task_row(ListRef::Stash, &format!("st{i}"), title))
+        .collect();
+    vm.sources.stash = Some(list(ListRef::Stash, "Stash", rows));
+}
+
+/// A ready view: the Home project selected (three sections), the plan on
+/// the week of Mon 21 Dec 2026 (today).
 pub fn ready() -> ViewModel {
     let mut vm = loading();
     vm.phase = Phase::Ready;
@@ -104,81 +233,53 @@ pub fn ready() -> ViewModel {
         yours_only: false,
         others: Vec::new(),
     });
-    let mut today_entry = entry(Source::Today, "t", "Today", "2");
-    today_entry.overdue = "1".into();
-    today_entry.selected = true;
-    let mut home = entry(Source::Project { id: "p1".into() }, "p1", "Home", "3");
+    let mut home = entry(Source::Project { id: "p1".into() }, "p1", "Home", "6");
     home.icon = "🏠".into();
-    home.has_children = true;
-    home.expanded = true;
+    home.selected = true;
+    let mut garden = entry(Source::Project { id: "p2".into() }, "p2", "Garden", "12");
+    garden.icon = "🌱".into();
+    garden.overdue = "1".into();
     vm.sources.entries = vec![
-        today_entry,
         entry(Source::Inbox, "i", "Inbox", "1"),
-        entry(Source::Stash, "st", "Stash", ""),
+        entry(Source::Stash, "st", "Stash", "2"),
         home,
+        garden,
     ];
-    let mut sink = task_row(ListRef::Overdue, "a", "Fix the sink");
-    sink.nature = NatureVm::Red;
-    sink.day = Some("overdue 2d".into());
-    sink.home = Some(ChipVm {
-        label: "Home › Week".into(),
-        short: "🏠".into(),
-        color: Some("green".into()),
-    });
-    let today = ListRef::Day {
-        date: "2026-12-16".into(),
+    vm.sources.selected = Source::Project { id: "p1".into() };
+    let section = |id: &str, title: &str, titles: &[&str]| {
+        let list_ref = ListRef::Section { id: id.into() };
+        let rows = titles
+            .iter()
+            .enumerate()
+            .map(|(i, t)| task_row(list_ref.clone(), &format!("{id}{i}"), t))
+            .collect();
+        list(list_ref, title, rows)
     };
-    let mut call = task_row(today.clone(), "b", "Call the plumber");
-    call.nature = NatureVm::Green;
-    call.checklist = Some("1/3".into());
-    let mut milk = task_row(today.clone(), "c", "Buy milk");
-    milk.done = true;
-    let mut today_list = list(today.clone(), "Today", vec![call.clone()]);
-    today_list.done = vec![milk.clone()];
-    vm.sources.selected = Source::Today;
+    let mut week = section(
+        "week",
+        "Week",
+        &[
+            "Fix the sink",
+            "Call the plumber",
+            "Paint the hallway before the guests arrive",
+        ],
+    );
+    week.rows[0].nature = NatureVm::Red;
+    week.rows[0].day = Some("overdue 3d".into());
+    week.rows[1].nature = NatureVm::Green;
+    week.rows[1].checklist = Some("1/3".into());
+    week.rows[1].day = Some("Today".into());
     vm.sources.lists = vec![
-        list(ListRef::Overdue, "Overdue", vec![sink.clone()]),
-        today_list,
+        week,
+        section("month", "Month", &["Replace the smoke alarm batteries"]),
+        section("ideas", "Ideas", &["Bookshelf for the study", "Heat pump"]),
     ];
-
-    vm.plan.mode = PlanMode::TwoWeeks;
-    vm.plan.title = "14 – 27 Dec 2026".into();
-    vm.plan.days = (0..14)
-        .map(|i| {
-            let n = 14 + i;
-            let date = format!("2026-12-{n}");
-            let list_ref = ListRef::Day { date: date.clone() };
-            let mut rows = Vec::new();
-            let mut done = Vec::new();
-            if n == 14 {
-                let mut s = sink.clone();
-                s.row.list = list_ref.clone();
-                s.day = None;
-                rows.push(s);
-            }
-            if n == 16 {
-                let mut c = call.clone();
-                c.focused = true;
-                rows.push(c);
-                done.push(milk.clone());
-            }
-            let label = format!("{} {n}", WEEKDAYS[i % 7]);
-            let mut day_list = list(list_ref, &label, rows);
-            day_list.done = done;
-            DayVm {
-                date,
-                long_label: label.clone(),
-                label,
-                is_today: n == 16,
-                is_past: n < 16,
-                list: day_list,
-                upcoming: Vec::new(),
-            }
-        })
-        .collect();
+    set_mode(&mut vm, PlanMode::Week);
     vm.selection.focus = Some(RowRef {
-        list: today,
-        item: ItemRef::Task { id: "b".into() },
+        list: ListRef::Day {
+            date: "2026-12-21".into(),
+        },
+        item: ItemRef::Task { id: "call".into() },
     });
     vm.sync.state = SyncState::Idle;
     vm.sync.label = "Synced just now".into();

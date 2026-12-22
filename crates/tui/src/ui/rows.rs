@@ -16,17 +16,44 @@ use super::{
     theme::Palette,
 };
 
-/// How much room a row has: wide lists show every chip, day columns only
-/// the short ones.
+/// How a row uses its room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fit {
+    /// Every chip that fits, the title cut to one line.
     Wide,
+    /// Every chip that fits, the title wrapped (the panes' columns).
+    Column,
+    /// Only the short chips, the title wrapped (calendar cells).
     Compact,
+    /// Only the short chips, the title cut to one line.
+    Dense,
 }
+
+impl Fit {
+    /// The same chips on one line per row, for a list out of height.
+    pub fn one_line(self) -> Fit {
+        match self {
+            Fit::Wide | Fit::Column => Fit::Wide,
+            Fit::Compact | Fit::Dense => Fit::Dense,
+        }
+    }
+
+    fn wraps(self) -> bool {
+        matches!(self, Fit::Column | Fit::Compact)
+    }
+
+    fn all_chips(self) -> bool {
+        matches!(self, Fit::Wide | Fit::Column)
+    }
+}
+
+/// Calendar cells narrower than this leave out the todo mark: the title
+/// needs the two columns more.
+const MARK_FROM: usize = 12;
 
 /// The marker and done mark before a row's title (three columns; one for
 /// a placeholder, which has neither).
-fn prefix(p: &Palette, row: &RowVm) -> Vec<Span<'static>> {
+fn prefix(p: &Palette, row: &RowVm, width: usize, fit: Fit) -> Vec<Span<'static>> {
     if row.kind == RowKind::Placeholder {
         return vec![Span::raw(" ")];
     }
@@ -38,6 +65,9 @@ fn prefix(p: &Palette, row: &RowVm) -> Vec<Span<'static>> {
         RowKind::Placeholder => Span::raw("  "),
         RowKind::Upcoming | RowKind::Template => Span::styled("↻ ", p.muted()),
         RowKind::Task | RowKind::ChecklistItem if row.done => Span::styled("✓ ", p.muted()),
+        RowKind::Task | RowKind::ChecklistItem if !fit.all_chips() && width < MARK_FROM => {
+            Span::raw("")
+        }
         RowKind::Task | RowKind::ChecklistItem => Span::raw("○ "),
     };
     vec![marker, mark]
@@ -45,16 +75,16 @@ fn prefix(p: &Palette, row: &RowVm) -> Vec<Span<'static>> {
 
 /// A home chip as text: its icon (when it has one) and its label.
 pub fn home_text(chip: &ChipVm) -> String {
-    let icon = chip
-        .short
-        .chars()
-        .next()
-        .is_some_and(|c| !c.is_alphanumeric());
-    if icon {
-        format!("{} {}", chip.short, chip.label)
-    } else {
-        chip.label.clone()
+    match icon(chip) {
+        Some(icon) => format!("{icon} {}", chip.label),
+        None => chip.label.clone(),
     }
+}
+
+/// A home chip's project icon (`short` is an initial without one).
+fn icon(chip: &ChipVm) -> Option<&str> {
+    let first = chip.short.chars().next()?;
+    (!first.is_alphanumeric()).then_some(&chip.short)
 }
 
 /// The title's style for the row's state.
@@ -75,8 +105,23 @@ fn title_style(p: &Palette, row: &RowVm) -> Style {
     style
 }
 
-/// The chips after a title, most important first.
-fn extras(p: &Palette, row: &RowVm, fit: Fit) -> Vec<Vec<Span<'static>>> {
+type Chip = Vec<Span<'static>>;
+
+/// The chips after a title that `fits` lets through: all of them, else with
+/// the home as its icon alone, else without the least important ones.
+fn chips_that_fit(p: &Palette, row: &RowVm, fit: Fit, fits: impl Fn(&[Chip]) -> bool) -> Vec<Chip> {
+    let mut chips = extras(p, row, fit, false);
+    if !fits(&chips) {
+        chips = extras(p, row, fit, true);
+    }
+    while !chips.is_empty() && !fits(&chips) {
+        chips.pop();
+    }
+    chips
+}
+
+/// A row's chips, most important first; `short`: a home is its icon.
+fn extras(p: &Palette, row: &RowVm, fit: Fit, short: bool) -> Vec<Chip> {
     let mut out = Vec::new();
     if let Some(assignee) = &row.assignee {
         out.push(vec![Span::styled(
@@ -87,7 +132,7 @@ fn extras(p: &Palette, row: &RowVm, fit: Fit) -> Vec<Vec<Span<'static>>> {
     if let Some(checklist) = &row.checklist {
         out.push(vec![Span::styled(checklist.clone(), p.muted())]);
     }
-    if fit == Fit::Wide {
+    if fit.all_chips() {
         if let Some(day) = &row.day {
             let style = if day.starts_with("overdue") {
                 p.danger()
@@ -100,7 +145,12 @@ fn extras(p: &Palette, row: &RowVm, fit: Fit) -> Vec<Vec<Span<'static>>> {
             out.push(vec![Span::styled("stash", p.muted())]);
         }
         if let Some(home) = &row.home {
-            out.push(vec![Span::styled(home_text(home), p.chip(home))]);
+            let text = if short {
+                icon(home).map(str::to_owned)
+            } else {
+                Some(home_text(home))
+            };
+            out.extend(text.map(|t| vec![Span::styled(t, p.chip(home))]));
         }
     }
     if row.has_description {
@@ -112,7 +162,7 @@ fn extras(p: &Palette, row: &RowVm, fit: Fit) -> Vec<Vec<Span<'static>>> {
     out
 }
 
-/// The most lines a title wraps to in a day column; the last one is cut.
+/// The most lines a title wraps to; the last one is cut.
 pub const WRAP_LINES: usize = 3;
 
 /// Removes trailing spaces from the end of `spans` (a wrapped line keeps
@@ -131,11 +181,10 @@ fn trim_end(spans: &mut Vec<Span<'static>>) {
     }
 }
 
-/// One row as lines, `width` columns wide. Wide lists cut the title to one
-/// line; day columns (`Fit::Compact`) wrap it, up to [`WRAP_LINES`] lines
-/// under the title's first column, so a narrow column still shows whole
-/// titles, with the chips that fit after its last line. `editing` marks
-/// the row the open editor renames.
+/// One row as lines, `width` columns wide. Where `fit` wraps, a title takes
+/// up to [`WRAP_LINES`] lines under its first column, so a narrow column
+/// still shows whole titles, with the chips that fit after its last line.
+/// `editing` marks the row the open editor renames.
 pub fn row_lines(
     p: &Palette,
     row: &RowVm,
@@ -143,10 +192,10 @@ pub fn row_lines(
     fit: Fit,
     editing: bool,
 ) -> Vec<Line<'static>> {
-    if fit == Fit::Wide || row.kind == RowKind::Placeholder {
+    if !fit.wraps() || row.kind == RowKind::Placeholder {
         return vec![row_line(p, row, width, fit, editing)];
     }
-    let mut left = prefix(p, row);
+    let mut left = prefix(p, row, width, fit);
     if editing {
         left.push(Span::styled("✎ ", p.accent()));
     }
@@ -174,12 +223,9 @@ pub fn row_lines(
     }
     // The chips that fit after the last line, most important first.
     let last_w = lines.last().map_or(0, |l| spans_width(l));
-    let mut chips = extras(p, row, fit);
-    let chips_w =
-        |chips: &[Vec<Span<'static>>]| -> usize { chips.iter().map(|c| spans_width(c) + 1).sum() };
-    while !chips.is_empty() && last_w + chips_w(&chips) > room {
-        chips.pop();
-    }
+    let chips = chips_that_fit(p, row, fit, |chips| {
+        last_w + chips.iter().map(|c| spans_width(c) + 1).sum::<usize>() <= room
+    });
     let mut right: Vec<Span<'static>> = Vec::new();
     for (i, chip) in chips.into_iter().enumerate() {
         if i > 0 {
@@ -219,29 +265,23 @@ pub fn row_lines(
 /// One row on one line, `width` columns wide. `editing` marks the row the
 /// open editor renames.
 pub fn row_line(p: &Palette, row: &RowVm, width: usize, fit: Fit, editing: bool) -> Line<'static> {
-    let mut left = prefix(p, row);
+    let mut left = prefix(p, row, width, fit);
     if editing {
         left.push(Span::styled("✎ ", p.accent()));
     }
     let base = title_style(p, row);
     let mut title = inline(&row.title, base);
-    // A day column too narrow for "Nothing planned" shows a dot.
-    if row.kind == RowKind::Placeholder
-        && fit == Fit::Compact
-        && spans_width(&left) + spans_width(&title) > width
-    {
+    // A calendar full of "Nothing planned" is noise.
+    if row.kind == RowKind::Placeholder && !fit.all_chips() {
         title = vec![Span::styled("·", base)];
     }
     let title_w = spans_width(&title);
-    let mut chips = extras(p, row, fit);
-    let room = |chips: &[Vec<Span<'static>>]| {
+    // Chips give way to a readable title.
+    let chips = chips_that_fit(p, row, fit, |chips| {
         let chips_w: usize = chips.iter().map(|c| spans_width(c) + 1).sum();
-        width.saturating_sub(spans_width(&left) + chips_w + usize::from(!chips.is_empty()))
-    };
-    // Chips give way (least important first) to a readable title.
-    while !chips.is_empty() && room(&chips) < title_w.min(12) {
-        chips.pop();
-    }
+        let gap = usize::from(!chips.is_empty());
+        width.saturating_sub(spans_width(&left) + chips_w + gap) >= title_w.min(12)
+    });
     let mut right: Vec<Span<'static>> = Vec::new();
     for (i, chip) in chips.into_iter().enumerate() {
         if i > 0 {
@@ -281,6 +321,8 @@ pub fn restyle(line: Line<'static>, f: impl Fn(Style) -> Style) -> Line<'static>
 pub struct Drawn {
     pub lines: Vec<Line<'static>>,
     pub focus: Option<usize>,
+    /// The first line of each row (headers and gaps are not rows).
+    pub rows: Vec<usize>,
 }
 
 impl Drawn {
@@ -298,6 +340,7 @@ impl Drawn {
     /// A row drawn on several lines; scrolling keeps its last one in view.
     pub fn push_lines(&mut self, lines: Vec<Line<'static>>, focused: bool) {
         let last = lines.len().saturating_sub(1);
+        self.rows.push(self.lines.len());
         for (i, line) in lines.into_iter().enumerate() {
             self.push(line, focused && i == last);
         }
@@ -307,6 +350,8 @@ impl Drawn {
         if let Some(f) = other.focus {
             self.focus = Some(self.lines.len() + f);
         }
+        let base = self.lines.len();
+        self.rows.extend(other.rows.iter().map(|r| base + r));
         self.lines.extend(other.lines);
     }
 }
@@ -333,6 +378,8 @@ impl EditSpot {
             .sources
             .lists
             .iter()
+            .chain(&vm.sources.stash)
+            .chain(&vm.plan.overdue)
             .chain(vm.plan.days.iter().map(|d| &d.list))
             .chain(vm.detail.iter().map(|d| &d.checklist));
         let focused_copy = lists
@@ -371,7 +418,7 @@ impl EditSpot {
     }
 
     /// The editor renames this list's section.
-    fn renames_list(&self, list: &ListVm) -> bool {
+    pub fn renames_list(&self, list: &ListVm) -> bool {
         self.kind == EditKind::TreeTitle && self.row.list == list.list && list.list != ListRef::Tree
     }
 
@@ -387,8 +434,8 @@ impl EditSpot {
         self.kind == EditKind::TreeTitle && self.at(&e.row, e.focused)
     }
 
-    /// A new project or folder (beside it), or a task (from the Today or
-    /// Stash entry, under it), goes next to this entry: the ghost's depth.
+    /// A new project or folder (beside it), or a task (from the Inbox
+    /// or Stash entry, under it), goes next to this entry: the ghost's depth.
     pub fn new_beside_entry(&self, e: &SourceEntryVm) -> Option<u32> {
         if !self.at(&e.row, e.focused) {
             return None;
@@ -413,6 +460,33 @@ impl EditSpot {
     }
 }
 
+/// A header inside a pane: the title, a rule, then the subtitle where there
+/// is room for both.
+pub fn rule_line(
+    p: &Palette,
+    title: Vec<Span<'static>>,
+    subtitle: &str,
+    width: usize,
+) -> Line<'static> {
+    // In line with the pane's title, past the rows' markers.
+    let title = std::iter::once(Span::raw(" ")).chain(title).collect();
+    let mut spans = text::fit(title, width);
+    let used = spans_width(&spans);
+    let right = if subtitle.is_empty() || used + 3 + text::width(subtitle) > width {
+        String::new()
+    } else {
+        format!(" {subtitle}")
+    };
+    let rule = width.saturating_sub(used + 1 + text::width(&right));
+    if rule > 0 {
+        spans.push(Span::styled(
+            format!(" {}{right}", "─".repeat(rule)),
+            p.muted(),
+        ));
+    }
+    Line::from(spans)
+}
+
 /// A list: optionally its header, then its todo rows (or placeholder), its
 /// upcoming occurrences, and its done rows (or the fold that hides them);
 /// with the open editor's mark or ghost line (`edit`).
@@ -432,15 +506,7 @@ pub fn list_lines(
             title.push(Span::styled("✎ ", p.accent()));
         }
         title.extend(inline(&list.title, p.bold()));
-        out.push(
-            text::left_right(
-                title,
-                vec![Span::styled(list.subtitle.clone(), p.muted())],
-                width,
-                Style::new(),
-            ),
-            false,
-        );
+        out.push(rule_line(p, title, &list.subtitle, width), false);
     }
     let renames = |r: &RowVm| edit.is_some_and(|e| e.renames(r));
     let ghost = |e: &EditSpot| e.ghost(p, " ", width);

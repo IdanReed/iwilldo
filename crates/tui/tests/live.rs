@@ -334,6 +334,8 @@ fn settings_sharing_and_live_updates_against_the_server() {
     // list), set from the keys.
     tui.keys("esc esc esc");
     tui.enter_sources();
+    // The tree is the column left of the lists.
+    tui.keys("h");
     for _ in 0..20 {
         if tui
             .vm()
@@ -447,18 +449,15 @@ fn focused_title(vm: &ViewModel) -> Option<String> {
 }
 
 impl Live {
-    /// Into the sources pane by keys (`j` focuses today's plan column when
-    /// nothing is focused, then `h` until there), whichever weekday today
-    /// is.
+    /// Into the selected source's lists by keys (`j` focuses the plan when
+    /// nothing is focused, then `h` until there).
     fn enter_sources(&mut self) {
         let in_sources = |vm: &ViewModel| {
-            vm.sources.entries.iter().any(|e| e.focused)
-                || vm
-                    .sources
-                    .lists
-                    .iter()
-                    .flat_map(|l| l.rows.iter().chain(&l.done))
-                    .any(|r| r.focused)
+            vm.sources
+                .lists
+                .iter()
+                .flat_map(|l| l.rows.iter().chain(&l.done))
+                .any(|r| r.focused)
         };
         if self.vm().selection.focus.is_none() {
             self.keys("j");
@@ -469,10 +468,7 @@ impl Live {
             }
             self.keys("h");
         }
-        panic!(
-            "never reached the sources pane: {:?}",
-            self.vm().selection.focus
-        );
+        panic!("never reached the sources: {:?}", self.vm().selection.focus);
     }
 
     fn send_sync(&mut self) {

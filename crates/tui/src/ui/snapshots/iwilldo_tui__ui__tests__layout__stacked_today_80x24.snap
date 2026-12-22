@@ -1,0 +1,28 @@
+---
+source: crates/tui/src/ui/tests.rs
+expression: terminal.backend()
+---
+" [Today] Week 2 weeks Month   Today, Mon 21 Dec                                 "
+" Overdue ──────────────────────────────────────────────────────────────── 1 left"
+"▍○ Fix the sink                                        overdue 3d 🏠 Home › Week" Hidden by multi-width symbols: [(67, " ")]
+"                                                                                "
+" Mon 21 • ─────────────────────────────────────────────────────────────── 2 left"
+"▍○ Call the plumber                                                          1/3"
+" ○ Collect the receipts for the tax return                                      "
+" ✓ Buy milk                                                                     "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"Plan pane                                      Synced just now · ? help · q quit"
