@@ -1,0 +1,34 @@
+---
+source: crates/tui/src/ui/tests.rs
+expression: terminal.backend()
+---
+"┌ Today, Wed 16 Dec ───────────────────────────────────────────────────────────┐"
+"│Wed 16                                                                  2 left│"
+"│ ○ Call the plumber                                                      Inbox│"
+"│▍○ Prepare slides                                             💼 Work › Week ≡│" Hidden by multi-width symbols: [(64, " ")]
+"│ ✓ Expense report                                               💼 Work › Week│" Hidden by multi-width symbols: [(66, " ")]
+"│ ✓ Water the plants                                             🏠 Home › Week│" Hidden by multi-width symbols: [(66, " ")]
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"└──────────────────────────────────────────────────────────────────────────────┘"
+"Plan pane                                      Synced just now · ? help · q quit"

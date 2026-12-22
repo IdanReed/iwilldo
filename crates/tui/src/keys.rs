@@ -54,12 +54,76 @@ pub fn key_string(key: &KeyEvent) -> Option<String> {
     Some(out)
 }
 
+/// The key event a terminal sends for a canonical chord (`ctrl-j`,
+/// `shift-o` as 'O', `?`), for tests.
+#[cfg(test)]
+pub fn event(chord: &str) -> KeyEvent {
+    let mut modifiers = KeyModifiers::NONE;
+    let mut rest = chord;
+    for (prefix, m) in [
+        ("ctrl-", KeyModifiers::CONTROL),
+        ("alt-", KeyModifiers::ALT),
+        ("shift-", KeyModifiers::SHIFT),
+        ("super-", KeyModifiers::SUPER),
+    ] {
+        if let Some(r) = rest.strip_prefix(prefix).filter(|r| !r.is_empty()) {
+            modifiers |= m;
+            rest = r;
+        }
+    }
+    let code = match rest {
+        "space" => KeyCode::Char(' '),
+        "enter" => KeyCode::Enter,
+        "tab" => KeyCode::Tab,
+        "escape" => KeyCode::Esc,
+        "backspace" => KeyCode::Backspace,
+        "delete" => KeyCode::Delete,
+        "insert" => KeyCode::Insert,
+        "home" => KeyCode::Home,
+        "end" => KeyCode::End,
+        "pageup" => KeyCode::PageUp,
+        "pagedown" => KeyCode::PageDown,
+        "up" => KeyCode::Up,
+        "down" => KeyCode::Down,
+        "left" => KeyCode::Left,
+        "right" => KeyCode::Right,
+        f if f.len() > 1 && f.starts_with('f') => KeyCode::F(f[1..].parse().unwrap()),
+        c => {
+            let ch = c.chars().next().unwrap();
+            if modifiers.contains(KeyModifiers::SHIFT) && ch.is_ascii_lowercase() {
+                KeyCode::Char(ch.to_ascii_uppercase())
+            } else {
+                KeyCode::Char(ch)
+            }
+        }
+    };
+    KeyEvent::new(code, modifiers)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn key(code: KeyCode, modifiers: KeyModifiers) -> Option<String> {
         key_string(&KeyEvent::new(code, modifiers))
+    }
+
+    /// Every canonical chord the default keymap uses becomes a key event
+    /// that reads back as the same chord.
+    #[test]
+    fn every_default_chord_round_trips() {
+        for &command in iwilldo_core::CommandId::ALL {
+            for keys in command.default_keys() {
+                let canonical = iwilldo_config::canonical_sequence(keys).unwrap();
+                for chord in canonical.split(' ') {
+                    assert_eq!(
+                        key_string(&event(chord)).as_deref(),
+                        Some(chord),
+                        "{command:?} {keys}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

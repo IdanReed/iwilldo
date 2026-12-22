@@ -29,6 +29,7 @@ fn sent(actions: &[Action]) -> Vec<String> {
         .map(|a| match a {
             Action::Send(e) => format!("{e:?}"),
             Action::Quit => "Quit".into(),
+            Action::ExternalEdit { text } => format!("ExternalEdit({text:?})"),
         })
         .collect()
 }
@@ -105,6 +106,68 @@ fn remapped_keys_follow_the_config() {
     assert_eq!(commands(&char(&mut app, 'z')), [CommandId::ToggleDone]);
 }
 
+/// Types a key sequence ("g t", "ctrl-j") as terminal key events.
+fn sequence(app: &mut App, keys: &str) -> Vec<Action> {
+    let mut out = Vec::new();
+    for chord in keys.split(' ') {
+        out = app.on_key(crate::keys::event(chord));
+    }
+    out
+}
+
+/// Every default binding of every command, typed as a terminal sends it,
+/// dispatches that command (PLAN §5 "Keyboard": the fork's keys).
+#[test]
+fn every_default_binding_dispatches_its_command() {
+    let mut count = 0;
+    for &command in CommandId::ALL {
+        for keys in command.default_keys() {
+            let mut app = app();
+            let canonical = iwilldo_config::canonical_sequence(keys).unwrap();
+            assert_eq!(
+                commands(&sequence(&mut app, &canonical)),
+                [command],
+                "{keys} → {command:?}"
+            );
+            count += 1;
+        }
+    }
+    assert!(count > CommandId::ALL.len(), "{count}");
+}
+
+/// Remapped keys, new sequences (up to four chords), unbinding, and a
+/// sequence that fails part-way falling back to its last key.
+#[test]
+fn remaps_and_sequences_from_the_config() {
+    let loaded = iwilldo_config::parse(
+        "[keymap]\n\"g i\" = \"open_trash\"\n\", a b c\" = \"sync\"\n\"ctrl-n\" = \"focus_down\"\nj = \"none\"\n\"g t\" = \"none\"\n",
+    );
+    assert_eq!(loaded.issues, []);
+    let mut app = App::new(loaded.config, Vec::new());
+    app.set_view(sample::ready());
+    assert_eq!(commands(&sequence(&mut app, "g i")), [CommandId::OpenTrash]);
+    assert_eq!(commands(&sequence(&mut app, ", a b c")), [CommandId::Sync]);
+    assert_eq!(
+        commands(&sequence(&mut app, "ctrl-n")),
+        [CommandId::FocusDown]
+    );
+    assert!(sequence(&mut app, "j").is_empty(), "unbound");
+    // `g t` unbound: `t` after `g` is taken on its own.
+    assert_eq!(
+        commands(&sequence(&mut app, "g t")),
+        [CommandId::ScheduleToday]
+    );
+    assert_eq!(
+        commands(&sequence(&mut app, "g s")),
+        [CommandId::OpenSettings]
+    );
+    // `, a` then `k`: the sequence is dropped, `k` acts on its own.
+    assert_eq!(commands(&sequence(&mut app, ", a k")), [CommandId::FocusUp]);
+    // The pending keys show on the status line.
+    sequence(&mut app, ", a");
+    assert_eq!(app.keys.pending().as_deref(), Some(", a"));
+}
+
 fn editing(kind: EditKind, text: &str) -> EditingVm {
     EditingVm {
         kind,
@@ -130,10 +193,10 @@ fn an_open_editor_takes_the_keys_and_submits_text() {
     assert!(char(&mut app, 'k').is_empty());
     assert!(char(&mut app, 'j').is_empty());
     press(&mut app, KeyCode::Backspace, KeyModifiers::NONE);
-    assert_eq!(app.input.as_ref().unwrap().text, "Buy milk");
+    assert_eq!(app.input.as_ref().unwrap().text(), "Buy milk");
     // A re-render of the same editor keeps what's typed.
     app.set_view(vm.clone());
-    assert_eq!(app.input.as_ref().unwrap().text, "Buy milk");
+    assert_eq!(app.input.as_ref().unwrap().text(), "Buy milk");
     assert_eq!(
         sent(&press(&mut app, KeyCode::Enter, KeyModifiers::NONE)),
         [format!(
@@ -150,7 +213,7 @@ fn an_open_editor_takes_the_keys_and_submits_text() {
     // Another editor reseeds; closing it closes the input.
     vm.editing = Some(editing(EditKind::NewTask, ""));
     app.set_view(vm.clone());
-    assert_eq!(app.input.as_ref().unwrap().text, "");
+    assert_eq!(app.input.as_ref().unwrap().text(), "");
     vm.editing = None;
     app.set_view(vm);
     assert!(app.input.is_none());
@@ -204,7 +267,7 @@ fn search_types_the_query_then_enter_hands_keys_back() {
         note: "No matches.".into(),
     });
     app.set_view(vm.clone());
-    assert_eq!(app.input.as_ref().unwrap().text, "mi");
+    assert_eq!(app.input.as_ref().unwrap().text(), "mi");
     assert!(press(&mut app, KeyCode::Enter, KeyModifiers::NONE).is_empty());
     assert!(app.input.is_none());
     app.set_view(vm.clone());
@@ -212,7 +275,7 @@ fn search_types_the_query_then_enter_hands_keys_back() {
     assert_eq!(commands(&char(&mut app, 'j')), [CommandId::FocusDown]);
     // `/` goes back into the box, with the query.
     assert!(char(&mut app, '/').is_empty());
-    assert_eq!(app.input.as_ref().unwrap().text, "mi");
+    assert_eq!(app.input.as_ref().unwrap().text(), "mi");
     // A closed overlay forgets; the next search opens in the box.
     let mut closed = vm.clone();
     closed.overlay = None;

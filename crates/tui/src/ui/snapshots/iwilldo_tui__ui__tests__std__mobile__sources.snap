@@ -1,0 +1,49 @@
+---
+source: crates/tui/src/ui/tests.rs
+expression: terminal.backend()
+---
+"┌ Personal ────────────────────────────┐┌ 14 – 27 Dec 2026 ────────────────────────────────────────────────────────────────────────────────────────────────────┐"
+"│  Today                           2 !1││Mon 14    1 left│Tue 15          │Wed 16 •  2 left│Thu 17    1 left│Fri 18    1 left│Sat 19          │Sun 20          │"
+"│  Inbox                              3││▍○ Fix the sink │ Nothing planned│ ○ Call the plu…│ ○ Vacuum    1/3│ ○ Review PR #42│ Nothing planned│ Nothing planned│"
+"│  Stash                              2││                │                │▍○ Prepare slid…│ ↻ Take out the…│                │                │                │"
+"│▾ Areas                           5 !1││                │                │ ✓ Expense repo…│                │                │                │                │"
+"│    🏠 Home                       3 !1││                │                │ ✓ Water the pl…│                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
+"│    💼 Work                          2││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
+"│▾ ● Side project                      ││                │                │                │                │                │                │                │"
+"│    🌐 Website                       1││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
+"│                                      ││                │                │                │                │                │                │                │"
+"│Overdue                         1 task││                │                │                │                │                │                │                │"
+"│▍○ Fix the sink             overdue 2d││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│Today                       Wed 16 Dec││                │                │                │                │                │                │                │"
+"│ ○ Call the plumber              Inbox││                │                │                │                │                │                │                │"
+"│▍○ Prepare slides     💼 Work › Week ≡││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(24, " ")]
+"│ ✓ Expense report       💼 Work › Week││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(26, " ")]
+"│ ✓ Water the plants     🏠 Home › Week││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(26, " ")]
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││────────────────┼────────────────┼────────────────┼────────────────┼────────────────┼────────────────┼────────────────│"
+"│                                      ││Mon 21          │Tue 22          │Wed 23          │Thu 24          │Fri 25          │Sat 26          │Sun 27          │"
+"│                                      ││ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│ Nothing planned│"
+"│                                      ││ ↻ Take out the…│                │                │ ↻ Take out the…│                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
+"└──────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+"                                                                                                                               Synced just now · ? help · q quit"

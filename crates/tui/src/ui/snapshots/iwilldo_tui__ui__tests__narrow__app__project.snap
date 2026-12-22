@@ -1,0 +1,34 @@
+---
+source: crates/tui/src/ui/tests.rs
+expression: terminal.backend()
+---
+"┌ Personal ────────────────────────────────────────────────────────────────────┐"
+"│  Today                                                                   2 !1│"
+"│  Inbox                                                                      3│"
+"│  Stash                                                                      2│"
+"│▾ Areas                                                                   5 !1│"
+"│    🏠 Home                                                               3 !1│" Hidden by multi-width symbols: [(6, " ")]
+"│    💼 Work                                                                  2│" Hidden by multi-width symbols: [(6, " ")]
+"│▾ ● Side project                                                              │"
+"│    🌐 Website                                                               1│" Hidden by multi-width symbols: [(6, " ")]
+"│                                                                              │"
+"│Week                                                                    2 left│"
+"│▍○ Fix the sink                                                     overdue 2d│"
+"│ ○ Vacuum                                                         1/3 Tomorrow│"
+"│ ↻ Take out the trash                                                         │"
+"│ ✓ Water the plants                                                      Today│"
+"│                                                                              │"
+"│Month                                                                   1 left│"
+"│ ○ Paint the fence                                                            │"
+"│                                                                              │"
+"│Ideas                                                                         │"
+"│ No tasks                                                                     │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"│                                                                              │"
+"└──────────────────────────────────────────────────────────────────────────────┘"
+"Sources pane                                   Synced just now · ? help · q quit"
