@@ -29,7 +29,7 @@ docs/layout.md is the contract; this is what the GUI makes of it.
 └ sync status · clipboard · config notices ·                                  toast [Undo] · ? keys ─────────┘
 ```
 
-- **The tree** (left): Inbox, Stash, then folders and projects with chevrons, icons, colours, counts and overdue counts, and "+ New project" under it ("No projects yet" on a first run). `[layout] sources_width` is its share of the window, at least 140 px; at the default share it also stops at 300 px.
+- **The tree** (left): Inbox, Stash, then folders and projects with chevrons, icons, colours, counts and overdue counts, and "+ New project" under it ("No projects yet" on a first run). `[layout] sources_width` is its share of the window, at least 140 px; at the default share it stays between 180 and 300 px.
 - **The selected source's lists**: a project has one list per section, and done rows fold under "Done · n". Side by side they are stacked in one scrolling column; in the stacked split each is a column of its own (240–480 px) and the row of columns scrolls sideways.
 - **The stash column** (`\`, the toolbar's stash button, its ×) sits between the lists and the plan.
 - **Plan**: a Today / Week / 2 weeks / Month switch, the title, ‹ / This week / › (This month in Month; none in Today). On one line when the plan is wide enough, else on two.
@@ -115,7 +115,7 @@ Every screen: `fixtures::every_fixture_renders_in_both_themes` draws all 65 view
 - **Icons** are gpui-component's Lucide names, served from inline SVGs (`icons.rs`, ISC licence): its asset crate's `bundled` feature pulls wasm-only TLS crates into the lockfile.
 - **Light/dark has no config key**: it is the core's in-app preference (Settings → Appearance; `iwilldo-config` says so too); the system's appearance is followed by default.
 
-- **The default tree stops at 300 px.** The default `sources_width` (25%) dates from a pane that held the tree and the lists; for the tree alone it takes room from task titles on a wide window. A width the user sets is used as it is.
+- **A tree nobody sized stays between 180 and 300 px.** Under that the default share (16%) cuts project names short, above it only takes room from task titles. A width the user sets is used as it is, down to 140 px.
 - **Month cells are blank when empty**, without "Nothing planned"; a focused empty cell says it.
 
 ## Contract requests (crates/core)
@@ -129,7 +129,6 @@ M2's four are in (F2): `ChoiceVm.command` and `hint` (the action menu shows this
 5. **Folders marked in "Move to…"** (an icon or a kind on their `ChoiceVm`; review D22, X13): a folder and a project without icon or colour look the same.
 6. **An upcoming occurrence's detail says what it is** ("Upcoming · from the template …") with an "Open template" action (review D9; the GUI hides the empty checklist heading).
 7. **Labels the GUI still writes**: the nature switch's tooltips ("Must do", "Nice to do", "Clear nature"), "Roll to today", "No projects yet", the plan switch's "Today" / "Week" / "2 weeks" / "Month", "This week" / "This month", "+N more", "Anyone" (X3, X5).
-8. **A smaller default `sources_width`** (`crates/config`; about 16), so the 300 px stop can go: an explicit 25 can't be told from the default.
 
 ## Gotchas
 

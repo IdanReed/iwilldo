@@ -21,6 +21,9 @@
 //! accent = "blue"        # a terminal colour name, "#rrggbb" or "default"
 //! must = "#d14d41"
 //! focus = "#334455"      # the focused row's background (default: reversed)
+//! font = "Cascadia Mono" # the GUI's font (unset: Consolas, else the bundled
+//!                        # Inconsolata) and its base size in pixels
+//! font_size = 15
 //! terminal_colors = true # the TUI: the terminal's own 16 colours, not the
 //!                        # theme's palette
 //!
@@ -112,7 +115,7 @@ impl Layout {
 impl Default for Layout {
     fn default() -> Self {
         Layout {
-            sources_width: 25,
+            sources_width: 16,
             detail_width: 30,
             sources: None,
             detail: None,
@@ -243,6 +246,11 @@ pub struct Theme {
     pub selection: Color,
     /// Chips that have no colour of their own (default: muted).
     pub chip: Color,
+    /// The GUI's font family (unset: Consolas where the system has it, else
+    /// the bundled Inconsolata).
+    pub font: Option<String>,
+    /// The GUI's base text size in pixels, 8 to 32 (unset: 14).
+    pub font_size: Option<u16>,
     /// The TUI keeps the terminal's own 16 colours, on a terminal that could
     /// show the theme's palette too.
     pub terminal_colors: bool,
@@ -598,12 +606,33 @@ fn color_expected() -> String {
     )
 }
 
+/// The base text sizes the GUI's rows can hold.
+const FONT_SIZES: std::ops::RangeInclusive<u16> = 8..=32;
+
 fn apply_theme(theme: &mut Theme, table: toml::Table, issues: &mut Vec<Issue>) {
     for (name, value) in table {
         if name == "colors" {
             match value {
                 toml::Value::Table(colors) => apply_presets(&mut theme.colors, colors, issues),
                 _ => issues.push(Issue::NotATable("theme.colors".into())),
+            }
+            continue;
+        }
+        if name == "font" {
+            match value.as_str().map(str::trim).filter(|f| !f.is_empty()) {
+                Some(font) => theme.font = Some(font.to_owned()),
+                None => issues.push(bad_value("theme.font".into(), &value, "a font name".into())),
+            }
+            continue;
+        }
+        if name == "font_size" {
+            match value.as_integer().map(u16::try_from) {
+                Some(Ok(size)) if FONT_SIZES.contains(&size) => theme.font_size = Some(size),
+                _ => issues.push(bad_value(
+                    "theme.font_size".into(),
+                    &value,
+                    "a size in pixels, 8 to 32".into(),
+                )),
             }
             continue;
         }

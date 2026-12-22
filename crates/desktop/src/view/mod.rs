@@ -53,7 +53,7 @@ use iwilldo_config::Config;
 use iwilldo_core::{
     CommandId, Event, ViewModel,
     event::{AppEvent, DialogEvent, DropAt, EditEvent, NavEvent, ProjectForm, RowRef, RuleSpec},
-    view_model::{DialogVm, EditKind, OverlayVm, Phase},
+    view_model::{DialogVm, EditKind, OverlayVm, Phase, ThemeVm},
 };
 
 use crate::{
@@ -62,7 +62,7 @@ use crate::{
         RunCommand, SubmitForm,
     },
     layout::{Control, Layout},
-    theme::{self, Marks},
+    theme::{self, Shades},
 };
 
 pub use crate::layout::Pane;
@@ -128,8 +128,8 @@ impl iwilldo_runtime::Shell for GuiShell {
 /// What the text line is for now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LineMode {
-    /// Quick capture (PLAN §5 syntax).
-    Capture,
+    /// Nothing: the bar shows "Add a task".
+    Idle,
     /// The open one-line editor.
     Editor(EditKind, RowRef),
     Search,
@@ -223,6 +223,8 @@ pub struct MainView {
     pub(crate) drag: DragState,
     /// The divider while it is dragged.
     pub(crate) divider: Option<split::Divider>,
+    /// Another pane's edge while it is dragged.
+    pub(crate) pane_drag: Option<split::PaneDrag>,
     /// Where the split was last painted.
     pub(crate) split_bounds: Rc<Cell<gpui::Bounds<gpui::Pixels>>>,
     /// The height of the bars around the panes, as last painted.
@@ -240,8 +242,9 @@ pub struct MainView {
     pub(crate) form: Option<Form>,
     pub(crate) settings: Option<SettingsForm>,
     /// The theme last applied (`None`: not yet).
-    applied_dark: Option<bool>,
-    pub(crate) marks: Marks,
+    applied_theme: Option<ThemeVm>,
+    /// The active theme's colours.
+    pub(crate) shades: Shades,
     /// Screenshot runs: no caret blink.
     steady: bool,
     /// `config.toml`'s start layout has been asked for.
@@ -265,9 +268,9 @@ impl MainView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let line = cx.new(|cx| InputState::new(window, cx).placeholder(CAPTURE_PLACEHOLDER));
-        let on_line = cx.subscribe_in(&line, window, |this, _, event, window, cx| match event {
-            InputEvent::PressEnter { .. } => this.submit_line(window, cx),
+        let line = cx.new(|cx| InputState::new(window, cx));
+        let on_line = cx.subscribe_in(&line, window, |this, _, event, _, cx| match event {
+            InputEvent::PressEnter { .. } => this.submit_line(cx),
             InputEvent::Change => this.line_changed(cx),
             _ => {}
         });
@@ -300,13 +303,14 @@ impl MainView {
         let panes_focus = cx.focus_handle();
         let modal_focus = cx.focus_handle();
         window.focus(&panes_focus, cx);
-        let marks = Marks::new(&config.theme, false);
+        let vm = crate::loading();
+        let shades = Shades::of(&vm.theme, &config.theme);
         let view = MainView {
-            vm: crate::loading(),
+            vm,
             config,
             link,
             line,
-            line_mode: LineMode::Capture,
+            line_mode: LineMode::Idle,
             line_sent: String::new(),
             panes_focus,
             modal_focus,
@@ -316,6 +320,7 @@ impl MainView {
             revealing: Rc::default(),
             drag: DragState::default(),
             divider: None,
+            pane_drag: None,
             split_bounds: Rc::default(),
             // The top bar and the status bar, until they are painted.
             chrome: Rc::new(Cell::new(64.)),
@@ -326,8 +331,8 @@ impl MainView {
             layout_written: Rc::default(),
             form: None,
             settings: None,
-            applied_dark: None,
-            marks,
+            applied_theme: None,
+            shades,
             steady: false,
             started: false,
             fresh: false,
@@ -477,34 +482,33 @@ impl MainView {
     /// Takes a new view model: the theme, the text line and the dialog's
     /// fields follow it.
     pub fn set_view(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
-        // The core has the divider's new share.
+        // The core has the edge's new place.
         self.divider = self.divider.filter(|d| d.held);
-        if self.applied_dark != Some(vm.theme.dark) {
-            theme::apply(
-                vm.theme.dark,
-                &self.config.theme,
-                self.steady,
-                Some(window),
-                cx,
-            );
-            self.marks = Marks::new(&self.config.theme, vm.theme.dark);
-            self.applied_dark = Some(vm.theme.dark);
+        self.pane_drag = self.pane_drag.filter(|d| d.held);
+        if self.applied_theme.as_ref() != Some(&vm.theme) {
+            self.shades =
+                theme::apply(&vm.theme, &self.config.theme, self.steady, Some(window), cx);
+            self.applied_theme = Some(vm.theme.clone());
         }
         let line = match (&vm.editing, &vm.overlay) {
             (Some(e), _) if e.kind != EditKind::Description => {
                 LineMode::Editor(e.kind, e.row.clone())
             }
             (_, Some(OverlayVm::Search { .. })) => LineMode::Search,
-            _ => LineMode::Capture,
+            _ => LineMode::Idle,
         };
         let line_changed = line != self.line_mode || std::mem::take(&mut self.fresh);
         if line_changed {
             let (text, placeholder) = match (&line, &vm.editing, &vm.overlay) {
+                // Only the name is asked for; where it goes comes next.
+                (LineMode::Editor(EditKind::Capture, _), Some(e), _) => {
+                    (e.text.clone(), "Name of the task".to_owned())
+                }
                 (LineMode::Editor(..), Some(e), _) => (e.text.clone(), e.placeholder.clone()),
                 (LineMode::Search, _, Some(OverlayVm::Search { query, .. })) => {
                     (query.clone(), "Search titles and descriptions…".to_owned())
                 }
-                _ => (String::new(), CAPTURE_PLACEHOLDER.to_owned()),
+                _ => (String::new(), String::new()),
             };
             self.line_sent.clone_from(&text);
             self.line.update(cx, |input, cx| {
@@ -521,6 +525,9 @@ impl MainView {
         }
         self.sync_form(&vm, window, cx);
         if vm.selection.focus.is_some() && vm.selection.focus != self.vm.selection.focus {
+            self.reveal_focus = true;
+        }
+        if vm.placing.is_some() && placing_target(&vm) != placing_target(&self.vm) {
             self.reveal_focus = true;
         }
         self.vm = vm;
@@ -582,9 +589,10 @@ impl MainView {
             Some(OverlayVm::Help { .. }) => "help",
         };
         format!(
-            "{:?}|{:?}|{dialog}|{overlay}",
+            "{:?}|{:?}|{dialog}|{overlay}|{}",
             self.line_mode,
-            self.form.as_ref().map(|f| &f.key)
+            self.form.as_ref().map(|f| &f.key),
+            self.vm.placing.is_some(),
         )
     }
 
@@ -603,7 +611,7 @@ impl MainView {
             }
             Some(FormKind::Rule { .. } | FormKind::Confirm) => window.focus(&self.modal_focus, cx),
             None => {
-                if self.line_mode == LineMode::Capture {
+                if self.line_mode == LineMode::Idle {
                     window.focus(&self.panes_focus, cx);
                 } else {
                     self.line.update(cx, |input, cx| input.focus(window, cx));
@@ -832,18 +840,10 @@ impl MainView {
 
     // ───────────────────────────── the text line ─────────────────────────────
 
-    fn submit_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn submit_line(&mut self, cx: &mut Context<Self>) {
         let text = self.line.read(cx).value().to_string();
         match &self.line_mode {
-            LineMode::Capture => {
-                if text.trim().is_empty() {
-                    return;
-                }
-                self.send(Event::Capture { text });
-                self.line_sent.clear();
-                self.line
-                    .update(cx, |input, cx| input.set_value("", window, cx));
-            }
+            LineMode::Idle => {}
             // Enter in a checklist item chains to the next one (core.md
             // §Editing); Escape ends the chain.
             LineMode::Editor(EditKind::ChecklistItem | EditKind::NewChecklistItem, _) => {
@@ -868,7 +868,7 @@ impl MainView {
             }
             // The editor's mark at its row shows what is typed.
             LineMode::Editor(..) => cx.notify(),
-            LineMode::Capture => {}
+            LineMode::Idle => {}
         }
     }
 
@@ -876,12 +876,7 @@ impl MainView {
         match &self.line_mode {
             LineMode::Editor(..) => self.send(Event::Edit(EditEvent::Cancel)),
             LineMode::Search => self.command(CommandId::Escape),
-            LineMode::Capture => {
-                self.line_sent.clear();
-                self.line
-                    .update(cx, |input, cx| input.set_value("", window, cx));
-                window.focus(&self.panes_focus, cx);
-            }
+            LineMode::Idle => window.focus(&self.panes_focus, cx),
         }
     }
 
@@ -974,6 +969,15 @@ impl MainView {
         }
     }
 
+    /// What holds the text line: Escape leaves it.
+    fn line_keys(&self, cx: &mut Context<Self>) -> gpui::Div {
+        div().key_context(LINE_CONTEXT).on_action(cx.listener(
+            |this, _: &CancelInput, window, cx| {
+                this.cancel_line(window, cx);
+            },
+        ))
+    }
+
     /// Records a painted control's bounds under `name` (for tests and the
     /// headless tools).
     pub(crate) fn tracked(
@@ -1052,6 +1056,7 @@ impl MainView {
         if !std::mem::take(&mut self.reveal_focus) {
             return;
         }
+        let placing = self.vm.placing.is_some();
         // Two in one frame would both scroll by the same painted distance.
         if self.revealing.replace(true) {
             return;
@@ -1061,50 +1066,57 @@ impl MainView {
         let scrolls = Rc::clone(&self.scrolls);
         window.on_next_frame(move |window, _| {
             revealing.set(false);
-            let target = {
+            // The focused row; while a task is placed, its ghost and the tree
+            // entry the cursor is on, which scroll apart.
+            let targets: Vec<_> = {
                 let layout = layout.borrow();
-                layout.lists.iter().find_map(|list| {
-                    let row = list.rows.iter().find(|r| r.focused)?;
-                    Some((list.scrolls.clone(), row.bounds, list.bounds))
-                })
-            };
-            let Some((names, mut row, mut list)) = target else {
-                return;
+                let found = layout.lists.iter().filter_map(|list| {
+                    let row = if placing {
+                        let entry = list.rows.iter().find(|r| r.target);
+                        list.ghost.or(entry.map(|r| r.bounds))?
+                    } else {
+                        list.rows.iter().find(|r| r.focused)?.bounds
+                    };
+                    Some((list.scrolls.clone(), row, list.bounds))
+                });
+                found.take(if placing { 2 } else { 1 }).collect()
             };
             let mut moved = false;
-            for (i, name) in names.iter().enumerate() {
-                let Some(handle) = scrolls.borrow().get(name).cloned() else {
-                    continue;
-                };
-                let view = handle.bounds();
-                let offset = handle.offset();
-                let max = handle.max_offset();
-                // An outer container brings the row's whole list into view
-                // where it fits (its header, its column's width).
-                let goal = if i > 0 { list } else { row };
-                let y = reveal(
-                    (row.top(), row.bottom()),
-                    (goal.top(), goal.bottom()),
-                    (view.top(), view.bottom()),
-                );
-                let x = reveal(
-                    (row.left(), row.right()),
-                    (goal.left(), goal.right()),
-                    (view.left(), view.right()),
-                );
-                let zero = gpui::px(0.);
-                let to = point(
-                    (offset.x + x).min(zero).max(-max.x),
-                    (offset.y + y).min(zero).max(-max.y),
-                );
-                if to != offset {
-                    let by = to - offset;
-                    row.origin += by;
-                    if i > 0 {
-                        list.origin += by;
+            for (names, mut row, mut list) in targets {
+                for (i, name) in names.iter().enumerate() {
+                    let Some(handle) = scrolls.borrow().get(name).cloned() else {
+                        continue;
+                    };
+                    let view = handle.bounds();
+                    let offset = handle.offset();
+                    let max = handle.max_offset();
+                    // An outer container brings the row's whole list into
+                    // view where it fits (its header, its column's width).
+                    let goal = if i > 0 { list } else { row };
+                    let y = reveal(
+                        (row.top(), row.bottom()),
+                        (goal.top(), goal.bottom()),
+                        (view.top(), view.bottom()),
+                    );
+                    let x = reveal(
+                        (row.left(), row.right()),
+                        (goal.left(), goal.right()),
+                        (view.left(), view.right()),
+                    );
+                    let zero = gpui::px(0.);
+                    let to = point(
+                        (offset.x + x).min(zero).max(-max.x),
+                        (offset.y + y).min(zero).max(-max.y),
+                    );
+                    if to != offset {
+                        let by = to - offset;
+                        row.origin += by;
+                        if i > 0 {
+                            list.origin += by;
+                        }
+                        handle.set_offset(to);
+                        moved = true;
                     }
-                    handle.set_offset(to);
-                    moved = true;
                 }
             }
             if moved {
@@ -1138,6 +1150,24 @@ impl MainView {
     }
 }
 
+/// Where quick add's cursor is: a list, a tree entry or both.
+fn placing_target(
+    vm: &ViewModel,
+) -> (
+    Option<iwilldo_core::event::ListRef>,
+    Option<iwilldo_core::event::RowRef>,
+) {
+    let lists = vm.sources.lists.iter().chain(&vm.sources.stash);
+    (
+        lists.filter(|l| l.target).map(|l| l.list.clone()).next(),
+        vm.sources
+            .entries
+            .iter()
+            .find(|e| e.target)
+            .map(|e| e.row.clone()),
+    )
+}
+
 /// How far to scroll (along one axis) to show `goal` in `view`; just `row`
 /// where the whole goal doesn't fit.
 fn reveal(
@@ -1160,8 +1190,6 @@ fn reveal(
     }
 }
 
-pub const CAPTURE_PLACEHOLDER: &str = "Add a task…  title @today #project !r +stash";
-
 impl Focusable for MainView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.panes_focus.clone()
@@ -1180,6 +1208,7 @@ impl Render for MainView {
         let top = self.render_top_bar(cx);
         let bottom = self.render_bottom(cx);
         let modal = self.render_modal(window, cx);
+        let name = self.render_name(cx);
         let settings = self.render_settings(cx);
         div()
             .id("root")
@@ -1189,7 +1218,7 @@ impl Render for MainView {
             .flex_col()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .text_size(theme::FONT_SIZE)
+            .text_size(theme.font_size)
             .font_family(theme.font_family.clone())
             .on_mouse_up(
                 gpui::MouseButton::Left,
@@ -1202,11 +1231,7 @@ impl Render for MainView {
                 }),
             )
             .child(
-                div()
-                    .key_context(LINE_CONTEXT)
-                    .on_action(cx.listener(|this, _: &CancelInput, window, cx| {
-                        this.cancel_line(window, cx);
-                    }))
+                self.line_keys(cx)
                     .capture_action(cx.listener(
                         |this, _: &gpui_component::input::MoveDown, _, cx| {
                             if this.line_nav(true) {
@@ -1269,6 +1294,16 @@ impl Render for MainView {
                     }),
             )
             .child(bottom)
+            // Quick add's name, over everything.
+            .when_some(name, |d, name| {
+                d.child(
+                    self.line_keys(cx)
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .child(name),
+                )
+            })
             .when_some(modal, |d, modal| {
                 d.child(
                     div()

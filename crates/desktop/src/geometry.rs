@@ -5,12 +5,14 @@
 //! All of it is logical pixels, computed before painting: how a row or a
 //! header is drawn depends on the width it will have.
 
-use iwilldo_core::event::{PlanMode, SplitDirection};
+use iwilldo_core::event::{Flow, PaneId, PlanMode, SplitDirection};
 
 /// The tree is `layout.sources_width` percent of the window, at least this.
 const TREE_MIN: f32 = 140.;
-/// The most a tree nobody sized takes: the default share is a lot on a wide
-/// window, and more than this only takes room from task titles.
+/// What a tree nobody sized takes at least and at most: under this the
+/// default share cuts project names short, and above it only takes room
+/// from task titles.
+const TREE_DEFAULT_MIN: f32 = 180.;
 const TREE_DEFAULT_MAX: f32 = 300.;
 /// The selected source's lists, side by side.
 const LISTS_MIN: f32 = 200.;
@@ -19,10 +21,18 @@ const STASH_MAX: f32 = 340.;
 const PLAN_MIN_WIDTH: f32 = 200.;
 const PLAN_MIN_HEIGHT: f32 = 170.;
 const LEFT_MIN_HEIGHT: f32 = 120.;
-/// A list's column when the split is stacked: they share the row between
-/// these, then the row scrolls.
-const COLUMN_MIN: f32 = 240.;
-const COLUMN_MAX: f32 = 480.;
+/// A list's column when each has its own: they share the row down to this,
+/// then the row scrolls. A column the user sized goes a little further.
+const COLUMN_MIN: f32 = 200.;
+const COLUMN_SIZED_MIN: f32 = 140.;
+const DETAIL_MIN: f32 = 240.;
+/// A day's column when a week is a row: they share the row down to this,
+/// then the row scrolls.
+const DAY_COLUMN_MIN: f32 = 140.;
+/// Overdue beside today: its share of the plan, between these.
+const OVERDUE_SHARE: f32 = 0.38;
+const OVERDUE_MIN: f32 = 180.;
+const OVERDUE_MAX: f32 = 460.;
 
 /// What the geometry depends on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,7 +41,7 @@ pub struct Input {
     /// status bar.
     pub width: f32,
     pub height: f32,
-    /// The detail pane's width, 0 when it is closed.
+    /// The detail pane's width (as asked for), 0 when it is closed.
     pub detail: f32,
     /// The left side is on screen, and the stash column in it.
     pub left: bool,
@@ -42,42 +52,64 @@ pub struct Input {
     /// is the user's number.
     pub tree_percent: f32,
     pub tree_sized: bool,
+    /// The width the user gave a list's column and the stash column.
+    pub column: Option<f32>,
+    pub stash_width: Option<f32>,
     pub split: SplitDirection,
+    /// How the days of a week run.
+    pub plan_flow: Flow,
     /// The plan's share of the split, 0–1 (a divider being dragged has a
     /// share of its own).
     pub share: f32,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Geometry {
     /// The split's area: the window without the detail pane.
     pub width: f32,
+    pub detail: f32,
     pub height: f32,
     pub tree: f32,
     pub lists: f32,
-    /// One list's column when the split is stacked.
+    /// One list's column when each has its own.
     pub column: f32,
     pub stash: f32,
     pub plan_width: f32,
     pub plan_height: f32,
+    plan_flow: Flow,
 }
 
 impl Geometry {
     pub fn new(input: &Input) -> Geometry {
-        let width = (input.width - input.detail).max(0.);
+        let stacked = input.split == SplitDirection::Stacked;
+        let stash_min = if input.stash { STASH_MIN } else { 0. };
+        let left_min = TREE_MIN + LISTS_MIN + stash_min;
+        let detail = if input.detail > 0. {
+            let beside = match (input.left, stacked) {
+                (false, _) => PLAN_MIN_WIDTH,
+                (true, true) => left_min,
+                (true, false) => left_min + PLAN_MIN_WIDTH,
+            };
+            between(input.detail, DETAIL_MIN, input.width - beside)
+        } else {
+            0.
+        };
+        let width = (input.width - detail).max(0.);
         let height = input.height.max(0.);
         if !input.left {
             return Geometry {
                 width,
                 height,
+                detail,
+                plan_flow: input.plan_flow,
                 plan_width: width,
                 plan_height: height,
-                ..Geometry::default()
+                tree: 0.,
+                lists: 0.,
+                column: 0.,
+                stash: 0.,
             };
         }
-        let stash_min = if input.stash { STASH_MIN } else { 0. };
-        let left_min = TREE_MIN + LISTS_MIN + stash_min;
-        let stacked = input.split == SplitDirection::Stacked;
         let (plan_width, plan_height) = if stacked {
             (
                 width,
@@ -94,33 +126,45 @@ impl Geometry {
             )
         };
         let left = if stacked { width } else { width - plan_width };
-        let tree_max = if input.tree_sized {
-            f32::INFINITY
+        let (tree_min, tree_max) = if input.tree_sized {
+            (TREE_MIN, f32::INFINITY)
         } else {
-            TREE_DEFAULT_MAX
+            (TREE_DEFAULT_MIN, TREE_DEFAULT_MAX)
         };
+        // In a small window the lists' and the stash's minimum comes first.
+        let room = (left - LISTS_MIN - stash_min).max(TREE_MIN);
         let tree = between(
             input.width * input.tree_percent / 100.,
-            TREE_MIN,
-            tree_max.min(left - LISTS_MIN - stash_min),
+            tree_min.min(room),
+            tree_max.min(room),
         );
         let rest = (left - tree).max(0.);
-        let stash = if input.stash {
-            let share = if stacked { 0.28 } else { 0.42 };
-            between(rest * share, STASH_MIN, STASH_MAX)
-        } else {
-            0.
+        let stash = match (input.stash, input.stash_width) {
+            (false, _) => 0.,
+            (true, Some(sized)) => between(sized, STASH_MIN, rest - LISTS_MIN),
+            (true, None) => {
+                let share = if stacked { 0.28 } else { 0.42 };
+                between(rest * share, STASH_MIN, STASH_MAX.min(rest - LISTS_MIN))
+            }
         };
         let lists = (rest - stash).max(0.);
+        let column = match input.column {
+            Some(sized) => between(sized, COLUMN_SIZED_MIN, lists),
+            None => (lists / input.lists.max(1) as f32)
+                .max(COLUMN_MIN)
+                .min(lists),
+        };
         Geometry {
             width,
             height,
+            detail,
             tree,
             lists,
-            column: between(lists / input.lists.max(1) as f32, COLUMN_MIN, COLUMN_MAX),
+            column,
             stash,
             plan_width,
             plan_height,
+            plan_flow: input.plan_flow,
         }
     }
 
@@ -134,13 +178,31 @@ impl Geometry {
         (share * 100.).round().clamp(15., 85.) as u32
     }
 
+    /// How wide a pane is painted (what a released edge sends).
+    pub fn pane(&self, pane: PaneId) -> f32 {
+        match pane {
+            PaneId::Tree => self.tree,
+            PaneId::Section => self.column,
+            PaneId::Stash => self.stash,
+            PaneId::Detail => self.detail,
+        }
+    }
+
     /// How wide one of the plan's columns is.
     pub fn plan_column(&self, mode: PlanMode) -> f32 {
-        match mode {
-            PlanMode::Today | PlanMode::Week => self.plan_width,
-            PlanMode::TwoWeeks => self.plan_width / 2.,
-            PlanMode::Month => self.plan_width / 7.,
+        match (mode, self.plan_flow) {
+            (PlanMode::Month, _) => self.plan_width / 7.,
+            (PlanMode::Week | PlanMode::TwoWeeks, Flow::Across) => {
+                (self.plan_width / 7.).max(DAY_COLUMN_MIN)
+            }
+            (PlanMode::TwoWeeks, Flow::Down) => self.plan_width / 2.,
+            (PlanMode::Today | PlanMode::Week, _) => self.plan_width,
         }
+    }
+
+    /// Overdue's column beside today.
+    pub fn overdue_column(&self) -> f32 {
+        between(self.plan_width * OVERDUE_SHARE, OVERDUE_MIN, OVERDUE_MAX)
     }
 }
 
@@ -194,7 +256,10 @@ mod tests {
             lists: 3,
             tree_percent: 25.,
             tree_sized: false,
+            column: None,
+            stash_width: None,
             split: SplitDirection::SideBySide,
+            plan_flow: Flow::Down,
             share,
         }
     }
@@ -262,6 +327,68 @@ mod tests {
             ..wide
         });
         assert_eq!(g.tree, 1024.);
+    }
+
+    #[test]
+    fn a_size_the_user_gave_holds_until_a_pane_gets_too_small() {
+        let sized = Input {
+            stash: true,
+            detail: 400.,
+            tree_percent: 20.,
+            tree_sized: true,
+            column: Some(180.),
+            stash_width: Some(260.),
+            split: SplitDirection::Stacked,
+            ..input(1600., 800., 0.5)
+        };
+        let g = Geometry::new(&sized);
+        assert_eq!(
+            (g.detail, g.tree, g.column, g.stash),
+            (400., 320., 180., 260.)
+        );
+        // In a small window every pane still has room.
+        let g = Geometry::new(&Input {
+            width: 900.,
+            detail: 500.,
+            stash_width: Some(500.),
+            ..sized
+        });
+        assert_eq!(g.detail, 900. - TREE_MIN - LISTS_MIN - STASH_MIN);
+        assert!(
+            g.tree >= TREE_MIN && g.lists >= LISTS_MIN && g.stash >= STASH_MIN,
+            "{g:?}"
+        );
+        assert_eq!(g.tree + g.lists + g.stash + g.detail, 900.);
+    }
+
+    #[test]
+    fn list_columns_share_the_room_down_to_a_minimum() {
+        let stacked = Input {
+            split: SplitDirection::Stacked,
+            ..input(1500., 800., 0.5)
+        };
+        let g = Geometry::new(&stacked);
+        assert_eq!((g.lists, g.column), (1200., 400.));
+        let g = Geometry::new(&Input {
+            lists: 9,
+            ..stacked
+        });
+        assert_eq!(g.column, COLUMN_MIN);
+    }
+
+    #[test]
+    fn a_weeks_days_side_by_side_stop_shrinking() {
+        let across = |width| {
+            Geometry::new(&Input {
+                split: SplitDirection::Stacked,
+                plan_flow: Flow::Across,
+                ..input(width, 800., 0.5)
+            })
+        };
+        assert_eq!(across(1400.).plan_column(PlanMode::Week), 200.);
+        assert_eq!(across(1400.).plan_column(PlanMode::TwoWeeks), 200.);
+        assert_eq!(across(800.).plan_column(PlanMode::Week), DAY_COLUMN_MIN);
+        assert_eq!(across(1400.).plan_column(PlanMode::Today), 1400.);
     }
 
     #[test]

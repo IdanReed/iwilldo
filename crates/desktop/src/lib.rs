@@ -26,7 +26,12 @@ use gpui::{
     TitlebarOptions, Window, WindowBounds, WindowKind, WindowOptions, px, size,
 };
 use gpui_component::Root;
-use iwilldo_core::{ViewModel, event::PlatformKind};
+use iwilldo_core::{
+    ViewModel,
+    event::{PaletteName, PlatformKind},
+    palette,
+    view_model::ThemeVm,
+};
 use iwilldo_runtime::{Options, Profile, Runtime};
 
 pub use iwilldo_runtime::loading_view as loading;
@@ -245,16 +250,24 @@ pub struct Launch {
     pub mode: Mode,
 }
 
-/// Loads a `fixtures/viewmodels` file; `dark` overrides its theme.
+/// Loads a `fixtures/viewmodels` file; `theme` overrides its theme.
 ///
 /// # Errors
 /// If the file can't be read or isn't a view model.
-pub fn load_fixture(path: &std::path::Path, dark: Option<bool>) -> Result<ViewModel, String> {
+pub fn load_fixture(
+    path: &std::path::Path,
+    theme: Option<PaletteName>,
+) -> Result<ViewModel, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut vm: ViewModel =
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    if let Some(dark) = dark {
-        vm.theme.dark = dark;
+    if let Some(name) = theme {
+        vm.theme = ThemeVm {
+            choice: vm.theme.choice,
+            dark: palette::is_dark(name),
+            name,
+            palette: palette::palette(name),
+        };
     }
     Ok(vm)
 }
@@ -316,6 +329,7 @@ pub fn run(launch: Launch) -> Result<(), String> {
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
             gpui_component::init(cx);
+            notices.extend(theme::load_fonts(cx).err());
             notices.extend(keymap::bind(&config.keymap, cx));
             if quick_add {
                 let opening = open_quick_add(link, rx, config, cx);

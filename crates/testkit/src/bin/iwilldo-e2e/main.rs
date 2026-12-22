@@ -518,6 +518,30 @@ fn choreography(
     report: &mut Report,
 ) -> Result<(), String> {
     let today = days.today.to_string();
+    // ── the phone joins (the others joined before it was started) ──
+    // Until it has, no update can reach it live: a task created earlier
+    // would time its launch and sign-in, not a live update.
+    if let Some(phone) = phone.as_deref_mut() {
+        let signed_in = wait(Duration::from_secs(120), || {
+            if phone.report("signedIn").is_some() {
+                Ok(true)
+            } else if phone.running() {
+                Err("no sign-in reported".to_owned())
+            } else {
+                Ok(false)
+            }
+        })
+        .and_then(|joined| {
+            if joined {
+                Ok("before anyone creates a task".to_owned())
+            } else {
+                Err("the test ended first".to_owned())
+            }
+        });
+        if !report.check("the phone signs in", signed_in) {
+            return Err("the phone never joined".into());
+        }
+    }
     // ── phase 1: everyone creates ──
     for t in plan::tasks_of(LAPTOP) {
         laptop.capture(&format!("{t} @{today}"));

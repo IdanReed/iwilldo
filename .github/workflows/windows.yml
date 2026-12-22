@@ -122,7 +122,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           $dir = "$env:RUNNER_TEMP\dist"
-          $files = "target\$env:TARGET\release\iwilldo.exe", "target\$env:TARGET\release\iwilldo-desktop.exe", 'LICENSE'
+          $files = "target\$env:TARGET\release\iwilldo.exe", "target\$env:TARGET\release\iwilldo-desktop.exe", 'LICENSE', 'crates\desktop\fonts\Inconsolata-LICENSE.txt'
           New-Item -ItemType Directory $dir | Out-Null
           Compress-Archive $files "$dir\iwilldo-windows-x86_64.zip"
           $hash = (Get-FileHash "$dir\iwilldo-windows-x86_64.zip" -Algorithm SHA256).Hash.ToLower()

@@ -9,7 +9,8 @@ use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, TestAppContext, point,
 use iwilldo_core::{
     CommandId, Event,
     event::{
-        DropAt, Edge, ItemRef, ListRef, NavEvent, PlanMode, PointerEvent, Source, SplitDirection,
+        DropAt, Edge, Flow, ItemRef, ListRef, NavEvent, PaneId, PlanMode, PointerEvent, Source,
+        SplitDirection,
     },
 };
 use iwilldo_desktop::{Pane, layout::ListBox};
@@ -310,6 +311,246 @@ fn the_stash_beside_a_project_plans_and_takes_tasks(cx: &mut TestAppContext) {
     assert!(matches!(h.vm().sources.selected, Source::Project { .. }));
 }
 
+// ───────────────────────────── the other edges ─────────────────────────────
+
+fn window_width(h: &mut Harness) -> Pixels {
+    h.cx.update(|window, _| window.viewport_size().width)
+}
+
+/// A pane's width as painted: from its own bounds or its edge.
+fn pane_width(h: &mut Harness, pane: PaneId) -> f32 {
+    let width = match pane {
+        PaneId::Tree => h.button("divider:tree").center().x,
+        PaneId::Section => {
+            let id = h.week.home_week.to_string();
+            let list = h.list(Pane::Sources, &ListRef::Section { id });
+            list.bounds.size.width
+        }
+        PaneId::Stash => {
+            let left = h.button("divider:stash").center().x;
+            h.button("divider").center().x - left
+        }
+        PaneId::Detail => {
+            let left = h.button("divider:detail").center().x;
+            window_width(h) - left
+        }
+    };
+    f32::from(width)
+}
+
+fn permille(h: &Harness, pane: PaneId) -> Option<u32> {
+    let sizes = h.vm().layout.sizes;
+    match pane {
+        PaneId::Tree => sizes.tree,
+        PaneId::Section => sizes.section,
+        PaneId::Stash => sizes.stash,
+        PaneId::Detail => sizes.detail,
+    }
+}
+
+/// Home beside its stash, with the detail pane open.
+fn all_panes(cx: &mut TestAppContext) -> Harness {
+    let mut h = Harness::plan(cx, PlanMode::Today);
+    h.cx.simulate_resize(size(px(2400.), px(1000.)));
+    h.click_row(Pane::Sources, "Home");
+    h.keys("\\");
+    h.click_row(Pane::Sources, "Vacuum");
+    h.keys("v");
+    assert!(h.has_button("divider:detail"));
+    h.take_events();
+    h
+}
+
+/// Every edge follows the pointer, tells the core once, when it is let go,
+/// and a double click forgets the width.
+#[gpui::test]
+fn every_edge_drags_and_a_double_click_forgets_it(cx: &mut TestAppContext) {
+    let mut h = all_panes(cx);
+    let none = Modifiers::none();
+    for (pane, name, by, wider) in [
+        (PaneId::Tree, "divider:tree", -40., -40.),
+        (PaneId::Section, "divider:section:0", 30., 30.),
+        // The third column's edge: all three grow, it stays under the
+        // pointer.
+        (PaneId::Section, "divider:section:1", 40., 20.),
+        (PaneId::Stash, "divider:stash", -24., 24.),
+        (PaneId::Detail, "divider:detail", -60., 60.),
+    ] {
+        if !h.has_button(name) {
+            panic!("no {name}:\n{}", h.layout().describe());
+        }
+        let before = pane_width(&mut h, pane);
+        let grab = h.button(name);
+        assert!(grab.size.width >= px(8.), "{name}: {grab:?}");
+        assert_eq!(permille(&h, pane).is_some(), name.ends_with(":1"));
+        let from = grab.center();
+        h.cx.simulate_mouse_down(from, MouseButton::Left, none);
+        h.cx.simulate_mouse_move(from + point(px(by / 2.), px(40.)), MouseButton::Left, none);
+        h.settle();
+        let half = pane_width(&mut h, pane);
+        assert!(
+            (half - before - wider / 2.).abs() < 1.,
+            "{name} follows: {before} → {half}"
+        );
+        assert!(
+            h.events().is_empty(),
+            "{name}: the core hears of it on release"
+        );
+        let to = from + point(px(by), px(40.));
+        h.cx.simulate_mouse_move(to, MouseButton::Left, none);
+        h.cx.simulate_mouse_up(to, MouseButton::Left, none);
+        h.settle();
+        let after = pane_width(&mut h, pane);
+        assert!(
+            (after - before - wider).abs() < 2.,
+            "{name}: {before} → {after}"
+        );
+        assert!(
+            (f32::from(h.button(name).center().x - to.x)).abs() < 3.,
+            "{name} is under the pointer"
+        );
+        let share = f32::from(window_width(&mut h)) / 1000.;
+        let sized = permille(&h, pane).expect("the core has it");
+        assert!((sized as f32 * share - after).abs() < 2., "{name}: {sized}");
+        assert_eq!(
+            h.events(),
+            [debug(Event::Nav(NavEvent::SetPaneSize {
+                pane,
+                permille: Some(sized)
+            }))]
+        );
+        // Let go, it follows no more.
+        h.cx.simulate_mouse_move(from, None, none);
+        h.settle();
+        assert!((pane_width(&mut h, pane) - after).abs() < 0.5);
+        h.take_events();
+    }
+    for (pane, name) in [
+        (PaneId::Detail, "divider:detail"),
+        (PaneId::Stash, "divider:stash"),
+        (PaneId::Section, "divider:section:0"),
+        (PaneId::Tree, "divider:tree"),
+    ] {
+        let at = h.button(name).center();
+        h.double_click(at);
+        assert_eq!(
+            h.events(),
+            [debug(Event::Nav(NavEvent::SetPaneSize {
+                pane,
+                permille: None
+            }))]
+        );
+        assert_eq!(permille(&h, pane), None);
+    }
+}
+
+/// An edge stops where a pane would get too small to use, whatever the
+/// pointer does, and a window that shrinks hides no pane.
+#[gpui::test]
+fn no_edge_hides_a_pane(cx: &mut TestAppContext) {
+    let mut h = all_panes(cx);
+    for (name, dx) in [
+        ("divider:tree", -2000.),
+        ("divider:tree", 2000.),
+        ("divider:stash", -2000.),
+        ("divider:stash", 2000.),
+        ("divider:detail", -2000.),
+        ("divider:detail", 2000.),
+        ("divider:section:0", -2000.),
+        ("divider:section:0", 2000.),
+    ] {
+        let from = h.button(name).center();
+        h.drag(from, from + point(px(dx), px(0.)));
+        let tree = pane_width(&mut h, PaneId::Tree);
+        let stash = pane_width(&mut h, PaneId::Stash);
+        let detail = pane_width(&mut h, PaneId::Detail);
+        let lists =
+            f32::from(h.button("divider:stash").center().x - h.button("divider:tree").center().x);
+        let plan =
+            f32::from(h.button("divider:detail").center().x - h.button("divider").center().x);
+        let widths = [tree, lists, stash, plan, detail];
+        assert!(
+            widths.iter().all(|w| *w >= 120.),
+            "{name} by {dx}: tree, lists, stash, plan, detail = {widths:?}"
+        );
+    }
+    h.cx.simulate_resize(size(px(1024.), px(700.)));
+    h.settle();
+    for name in ["Home", "Vacuum"] {
+        assert!(h.has_row(Pane::Sources, name));
+    }
+    let edges = ["divider:tree", "divider:stash", "divider", "divider:detail"]
+        .map(|name| f32::from(h.button(name).center().x));
+    assert!(edges.windows(2).all(|e| e[1] - e[0] >= 120.), "{edges:?}");
+    assert!(1024. - edges[3] >= 120., "{edges:?}");
+}
+
+/// A week as a row: seven columns as wide as each other, which scroll
+/// sideways before they get too narrow, with the focused day in sight.
+#[gpui::test]
+fn a_week_across_scrolls_sideways_rather_than_squeeze(cx: &mut TestAppContext) {
+    let mut h = Harness::plan(cx, PlanMode::Week);
+    h.keys("g p");
+    assert_eq!(h.vm().layout.plan_flow, Flow::Across);
+    h.keys("|");
+    // Stacked has a flow of its own, across from the start.
+    assert_eq!(h.vm().layout.plan_flow, Flow::Across);
+    let days = plan_lists(&mut h);
+    assert_eq!(days.len(), 7);
+    let width = window_width(&mut h);
+    for pair in days.windows(2) {
+        assert!(left_of(pair[0].bounds, pair[1].bounds));
+        assert_eq!(pair[0].bounds.top(), pair[1].bounds.top());
+        // But for the line between them and rounding.
+        let differ = pair[0].bounds.size.width - pair[1].bounds.size.width;
+        assert!(differ.abs() <= px(2.), "{differ}");
+    }
+    assert!(
+        days[6].bounds.right() <= width + px(0.5),
+        "{width} {days:#?}"
+    );
+    h.cx.simulate_resize(size(px(700.), px(700.)));
+    h.settle();
+    let days = plan_lists(&mut h);
+    assert!(days[0].bounds.size.width >= px(140.));
+    assert!(days[6].bounds.right() > px(700.), "the row scrolls");
+    // A task on Sunday, focused: its column comes into view.
+    errands(&mut h, 1, "sunday");
+    let (row, _) = h.row(Pane::Plan, "Errand 00");
+    h.core
+        .core
+        .borrow_mut()
+        .send(Event::Pointer(PointerEvent::Click {
+            row,
+            modifiers: iwilldo_core::event::Modifiers::default(),
+        }));
+    h.settle();
+    assert_eq!(focused(&h.vm()).as_deref(), Some("Errand 00"));
+    let (_, row) = h.row(Pane::Plan, "Errand 00");
+    assert!(row.right() <= px(700.), "{row:?}");
+}
+
+/// Two weeks across are two rows; today has what is overdue on its left.
+#[gpui::test]
+fn two_weeks_and_today_across(cx: &mut TestAppContext) {
+    let mut h = Harness::plan(cx, PlanMode::TwoWeeks);
+    h.keys("g p");
+    let days = plan_lists(&mut h);
+    assert_eq!(days.len(), 14);
+    assert_eq!(days[0].bounds.left(), days[7].bounds.left());
+    assert!(above(days[0].bounds, days[7].bounds));
+    assert!(left_of(days[7].bounds, days[8].bounds));
+    h.click_button("plan-mode:today");
+    let across = |h: &mut Harness| {
+        let overdue = h.list(Pane::Plan, &ListRef::Overdue).bounds;
+        let today = h.day_column(0).bounds;
+        left_of(overdue, today)
+    };
+    assert!(!across(&mut h), "side by side it runs down");
+    h.keys("g p");
+    assert!(across(&mut h));
+}
+
 // ───────────────────────────── the plan's modes ─────────────────────────────
 
 /// Days share the height equally until one needs more; no day loses its
@@ -317,6 +558,9 @@ fn the_stash_beside_a_project_plans_and_takes_tasks(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_full_day_takes_room_from_the_others(cx: &mut TestAppContext) {
     let mut h = Harness::plan(cx, PlanMode::Week);
+    // Room enough that no day needs more than its share.
+    h.cx.simulate_resize(size(px(1536.), px(1400.)));
+    h.settle();
     let heights = |h: &mut Harness| -> Vec<f32> {
         plan_lists(h)
             .iter()

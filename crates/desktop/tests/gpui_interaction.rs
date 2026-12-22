@@ -344,19 +344,31 @@ fn the_config_keymap_is_what_gets_bound(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn typing_in_the_line_captures(cx: &mut TestAppContext) {
+fn typing_in_the_popup_names_a_task_to_place(cx: &mut TestAppContext) {
     let mut h = open(cx, &SEED, Config::default());
+    h.cx.simulate_keystrokes("ctrl-a");
+    h.settle();
     let input = h.input_bounds();
     h.click(input.center());
     // "milk" contains l and k: in the line they are text, not commands.
     h.cx.simulate_input("Buy milk @today");
     let events = h.core.take_events();
-    assert!(events.is_empty(), "{events:?}");
+    assert!(!events.iter().any(|e| e.contains("Focus")), "{events:?}");
     h.cx.simulate_keystrokes("enter");
     assert_eq!(
         h.core.take_events(),
-        strings(&["Capture { text: \"Buy milk @today\" }"])
+        [format!(
+            "{:?}",
+            Event::Edit(EditEvent::Submit {
+                text: "Buy milk @today".into()
+            })
+        )]
     );
+    // Named, not added: Enter on the highlighted list adds it.
+    assert_eq!(today(&h.core.vm()), ["delta"]);
+    h.settle();
+    h.cx.simulate_keystrokes("enter");
+    assert_eq!(h.core.take_events(), ["Command { command: Open }"]);
     assert_eq!(today(&h.core.vm()), ["delta", "Buy milk"]);
     h.settle();
     let cleared = h
@@ -370,8 +382,11 @@ fn ime_composition_commits_before_capturing(cx: &mut TestAppContext) {
     // The platform IME path (text-input-v3 / XIM → PlatformInputHandler)
     // ends in these EntityInputHandler calls on the focused input.
     let mut h = open(cx, &[], Config::default());
+    h.cx.simulate_keystrokes("ctrl-a");
+    h.settle();
     let input_bounds = h.input_bounds();
     h.click(input_bounds.center());
+    h.core.take_events();
     let input = h.view.read_with(&h.cx, |v, _| v.input().clone());
 
     input.update_in(&mut h.cx, |state, window, cx| {
@@ -403,13 +418,21 @@ fn ime_composition_commits_before_capturing(cx: &mut TestAppContext) {
     });
     assert_eq!(value, "日本");
     assert_eq!(marked, None);
-    assert!(h.core.take_events().is_empty());
+    let sent = h.core.take_events();
+    assert!(!sent.iter().any(|e| e.contains("Submit")), "{sent:?}");
 
     h.cx.simulate_keystrokes("enter");
     assert_eq!(
         h.core.take_events(),
-        strings(&["Capture { text: \"日本\" }"])
+        [format!(
+            "{:?}",
+            Event::Edit(EditEvent::Submit {
+                text: "日本".into()
+            })
+        )]
     );
+    h.settle();
+    h.cx.simulate_keystrokes("enter");
     assert_eq!(inbox(&h.core.vm()), ["日本"]);
 }
 
@@ -431,7 +454,7 @@ fn the_line_is_the_open_editor(cx: &mut TestAppContext) {
     h.settle();
     assert_eq!(
         h.view.read_with(&h.cx, |v, _| v.line().clone()),
-        LineMode::Capture
+        LineMode::Idle
     );
     // Escape cancels an editor.
     h.cx.simulate_keystrokes("i");
@@ -581,8 +604,9 @@ fn a_drop_below_the_rows_appends(cx: &mut TestAppContext) {
 fn a_drop_outside_the_lists_or_a_plain_click_is_no_drag(cx: &mut TestAppContext) {
     let mut h = open(cx, &SEED, Config::default());
     let (alpha, from) = h.row(Pane::Sources, "alpha");
-    let input = h.input_bounds().center();
-    h.drag(from.center(), input);
+    let bar = h.view.read_with(&h.cx, |v, _| v.layout());
+    let bar = bar.button("quick-add").expect("the bar's button").center();
+    h.drag(from.center(), bar);
     assert!(h.core.take_events().is_empty());
     assert_eq!(inbox(&h.core.vm()), ["alpha", "bravo", "charlie", "delta"]);
 
