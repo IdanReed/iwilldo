@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 
 use gpui::{Bounds, Pixels, Point};
-use iwilldo_core::event::{DropAt, Edge, ListRef, RowRef};
+use iwilldo_core::event::{DropAt, Edge, ItemRef, ListRef, RowRef};
 
 /// Which pane a list is painted in: the left side (the tree, the selected
 /// source's lists, the stash column), the plan, the detail, an overlay.
@@ -91,6 +91,23 @@ pub fn list_key(list: &ListRef) -> String {
         ListRef::Trash => "trash".into(),
         ListRef::Tree => "tree".into(),
         ListRef::Checklist { parent } => format!("checklist:{parent}"),
+    }
+}
+
+/// What a row is, unique in its list: the row's element id. gpui finds the
+/// row a press began on by its id, so the id must stay with the task. Were
+/// it the row's place in the list, a sync that moves rows between a press
+/// and the first move would hand the press to another task, and that one
+/// would be dragged (or none, when the list got shorter).
+pub fn item_key(item: &ItemRef) -> String {
+    match item {
+        ItemRef::Task { id } => format!("task:{id}"),
+        ItemRef::Template { id } => format!("template:{id}"),
+        ItemRef::Upcoming { template, date } => format!("upcoming:{template}:{date}"),
+        ItemRef::ChecklistItem { id } => format!("item:{id}"),
+        ItemRef::Folder { id } => format!("folder:{id}"),
+        ItemRef::Project { id } => format!("project:{id}"),
+        ItemRef::Placeholder => "placeholder".into(),
     }
 }
 

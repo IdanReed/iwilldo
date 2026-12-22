@@ -19,7 +19,7 @@ use iwilldo_core::{
 
 use super::{DragState, MainView, sid};
 use crate::{
-    layout::{ListBox, Pane, RowBox, list_key},
+    layout::{ListBox, Pane, RowBox, item_key, list_key},
     markdown::{self, Span},
     theme,
 };
@@ -778,7 +778,7 @@ impl MainView {
         if is_task && density != (Density::Cell { checkbox: false }) {
             markers.push(lead(
                 div()
-                    .id(sid(&["toggle", &list.to_string(), &slot.to_string()]))
+                    .id(sid(&["toggle", &item_key(&row.row.item)]))
                     .relative()
                     .size(px(14.))
                     .flex_none()
@@ -950,7 +950,7 @@ impl MainView {
             }
         };
         let element = div()
-            .id(sid(&["row", &list.to_string(), &slot.to_string()]))
+            .id(sid(&["row", &item_key(&row.row.item)]))
             .relative()
             .flex_none()
             .flex()
