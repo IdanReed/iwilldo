@@ -286,7 +286,7 @@ fn settings_sharing_and_live_updates_against_the_server() {
     });
 
     // Assign it to bob (`@`, the member list), then Yours/All (`Y`).
-    tui.keys("j h");
+    tui.to_sources();
     for _ in 0..10 {
         if focused_title(tui.vm()).as_deref() == Some("From bob") {
             break;
@@ -332,7 +332,8 @@ fn settings_sharing_and_live_updates_against_the_server() {
 
     // A project whose default assignee is bob (the project form's member
     // list), set from the keys.
-    tui.keys("esc esc esc j h");
+    tui.keys("esc esc esc");
+    tui.to_sources();
     for _ in 0..20 {
         if tui
             .vm()
@@ -446,6 +447,34 @@ fn focused_title(vm: &ViewModel) -> Option<String> {
 }
 
 impl Live {
+    /// Into the sources pane by keys (`j` focuses today's plan column when
+    /// nothing is focused, then `h` until there), whichever weekday today
+    /// is.
+    fn to_sources(&mut self) {
+        let in_sources = |vm: &ViewModel| {
+            vm.sources.entries.iter().any(|e| e.focused)
+                || vm
+                    .sources
+                    .lists
+                    .iter()
+                    .flat_map(|l| l.rows.iter().chain(&l.done))
+                    .any(|r| r.focused)
+        };
+        if self.vm().selection.focus.is_none() {
+            self.keys("j");
+        }
+        for _ in 0..10 {
+            if in_sources(self.vm()) {
+                return;
+            }
+            self.keys("h");
+        }
+        panic!(
+            "never reached the sources pane: {:?}",
+            self.vm().selection.focus
+        );
+    }
+
     fn send_sync(&mut self) {
         self.rt
             .send(Event::Settings(iwilldo_core::event::SettingsEvent::SyncNow));

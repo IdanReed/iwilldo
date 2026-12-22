@@ -10,7 +10,12 @@ use iwilldo_core::{
     event::{NavEvent, PlatformKind, Source},
     view_model::{ListVm, RowVm},
 };
-use iwilldo_runtime::{InlineRuntime, Options, Profile, SessionStorage, dev::seed_local_space};
+use iwilldo_runtime::{
+    Clock, InlineRuntime, ManualClock, Options, Profile, SessionStorage, dev::seed_local_space,
+};
+
+/// Wednesday 2026-12-16, 12:00 UTC.
+pub const TODAY_NOON_MS: i64 = 1_797_422_400_000;
 use iwilldo_tui::{Action, App, ui};
 use ratatui::{Terminal, backend::TestBackend};
 
@@ -79,6 +84,9 @@ pub fn options(replica: &std::path::Path) -> Options {
     options.auth.storage = SessionStorage::memory(None);
     // As a release build (T1 builds release): no server override.
     options.debug = false;
+    // A fixed day (Wednesday 16 December 2026, noon UTC), so the plan's
+    // geometry doesn't depend on when the tests run.
+    options.clock = Clock::Manual(ManualClock::new(TODAY_NOON_MS, 0));
     options
 }
 
@@ -257,6 +265,37 @@ impl Tui {
         panic!("never focused {title:?}; focus is {:?}", self.focused());
     }
 
+    /// Whether the focus is in the sources pane (an entry or a list row).
+    pub fn in_sources(&self) -> bool {
+        let vm = self.vm();
+        vm.sources.entries.iter().any(|e| e.focused)
+            || vm
+                .sources
+                .lists
+                .iter()
+                .flat_map(|l| l.rows.iter().chain(&l.done))
+                .any(|r| r.focused)
+    }
+
+    /// Into the sources pane by keys: `j` (with nothing focused, the first
+    /// move focuses today's plan column), then `h` until there, whichever
+    /// weekday today is.
+    pub fn to_sources(&mut self) {
+        if self.focused().is_none() {
+            self.keys("j");
+        }
+        for _ in 0..10 {
+            if self.in_sources() {
+                return;
+            }
+            self.keys("h");
+        }
+        panic!(
+            "never reached the sources pane; focus is {:?}",
+            self.focused()
+        );
+    }
+
     /// Focuses `title` in the current column, going down, then up.
     pub fn focus(&mut self, title: &str) {
         for step in ["j", "k"] {
@@ -279,7 +318,8 @@ impl Tui {
     /// Creates a project with the keys (`o` on the Inbox entry), then goes
     /// back to the Inbox source with nothing focused.
     pub fn add_project(&mut self, name: &str) {
-        self.keys("esc esc esc j h");
+        self.keys("esc esc esc");
+        self.to_sources();
         self.focus_by("k", "Inbox");
         self.keys("o");
         self.type_text(name);
