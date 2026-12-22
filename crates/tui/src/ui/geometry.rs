@@ -277,6 +277,9 @@ fn left_widths(
         let width = if columns.len() == 1 {
             room
         } else {
+            // Titles matter more: the tree leaves the others most of the
+            // room, however wide the window.
+            let others = others.max(room * 3 / 5);
             tree.min(room.saturating_sub(others)).max(TREE_MIN)
         };
         out.push((LeftColumn::Tree, width));
@@ -417,8 +420,8 @@ mod tests {
     fn the_left_side_drops_columns_it_has_no_room_for() {
         use LeftColumn::*;
         // Everything fits: the tree gives way to the lists.
-        assert_eq!(left_widths(90, 40, false, None), [(Tree, 40), (Lists, 49)]);
-        assert_eq!(left_widths(71, 30, false, None), [(Tree, 30), (Lists, 40)]);
+        assert_eq!(left_widths(90, 40, false, None), [(Tree, 36), (Lists, 53)]);
+        assert_eq!(left_widths(71, 30, false, None), [(Tree, 28), (Lists, 42)]);
         assert_eq!(left_widths(45, 30, false, None), [(Tree, 16), (Lists, 28)]);
         assert_eq!(
             left_widths(64, 30, true, None),

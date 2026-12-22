@@ -187,11 +187,11 @@ fn escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The arms (up, down, left, right) of a light box-drawing character.
+/// The arms (up, down, left, right) of a box-drawing character.
 fn box_arms(symbol: &str) -> Option<[bool; 4]> {
     Some(match symbol {
-        "│" => [true, true, false, false],
-        "─" => [false, false, true, true],
+        "│" | "┃" => [true, true, false, false],
+        "─" | "━" => [false, false, true, true],
         "┌" => [false, true, false, true],
         "┐" => [false, true, true, false],
         "└" => [true, false, false, true],
@@ -284,9 +284,14 @@ pub fn svg(buffer: &Buffer, scheme: Scheme) -> String {
                         } else {
                             ""
                         };
+                        let heavy = if matches!(symbol, "┃" | "━") {
+                            3
+                        } else {
+                            1
+                        };
                         let _ = write!(
                             out,
-                            r#"<path d="{}" stroke="{fg}" stroke-width="1"{opacity}/>"#,
+                            r#"<path d="{}" stroke="{fg}" stroke-width="{heavy}"{opacity}/>"#,
                             box_path(f32::from(i) * CELL_W, y0, arms)
                         );
                         run.push(' ');

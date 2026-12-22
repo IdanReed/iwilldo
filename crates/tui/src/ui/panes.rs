@@ -92,9 +92,12 @@ pub fn clip(
     if height > 1 {
         let above = rows.iter().filter(|r| **r < *offset).count();
         let below = rows.iter().filter(|r| **r >= end).count();
+        let text_below = lines[end..].iter().any(|l| l.width() > 0);
         lines.truncate(end);
         lines.push(Line::styled(
             match (above, below) {
+                // The rest of a row, or text without rows (a description).
+                (0, 0) if text_below => " …".to_owned(),
                 (0, 0) => String::new(),
                 (0, n) => format!(" +{n} {unit}"),
                 (n, 0) => format!(" ↑ {n}"),
@@ -674,13 +677,20 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     let header = Line::styled(format!(" {title}"), title_style(p, focused));
     let inner = draw_header(frame, header, area);
     let width = inner.width as usize;
+    // The text stands in line with the checklist's rows, past their marker.
+    let text_w = width.saturating_sub(1);
+    let inset = |mut line: Line<'static>| {
+        line.spans.insert(0, Span::raw(" "));
+        line
+    };
     let mut drawn = Drawn::new();
 
     // The title with its done mark and nature marker.
+    let marker = match p.nature(d.nature) {
+        Some(c) => Span::styled("▍", Style::new().fg(c)),
+        None => Span::raw(" "),
+    };
     let mut head = Vec::new();
-    if let Some(c) = p.nature(d.nature) {
-        head.push(Span::styled("▍", Style::new().fg(c)));
-    }
     let mark = match d.kind {
         RowKind::Template | RowKind::Upcoming => "↻ ",
         _ if d.done => "✓ ",
@@ -693,7 +703,13 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
         p.bold()
     };
     head.extend(inline(&d.title, title_style));
-    for line in text::wrap(head, width, "  ") {
+    for (i, mut line) in text::wrap(head, text_w, "  ").into_iter().enumerate() {
+        let first = if i == 0 {
+            marker.clone()
+        } else {
+            Span::raw(" ")
+        };
+        line.spans.insert(0, first);
         drawn.push(line, false);
     }
 
@@ -733,8 +749,8 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     if let Some(a) = &d.assignee {
         fact(&mut facts, Span::styled(format!("@{}", a.label), p.chip(a)));
     }
-    for line in text::wrap(facts, width, "") {
-        drawn.push(line, false);
+    for line in text::wrap(facts, text_w, "") {
+        drawn.push(inset(line), false);
     }
     drawn.push(Line::from(""), false);
 
@@ -744,7 +760,8 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
         Some(e) if e.kind == iwilldo_core::view_model::EditKind::Description
     );
     if editing_description {
-        drawn.push(Line::styled("Editing the description…", p.muted()), false);
+        let hint = Line::from(Span::styled("Editing the description…", p.muted()));
+        drawn.push(inset(hint), false);
     } else if d.description.trim().is_empty() {
         let keys = app
             .config
@@ -755,10 +772,10 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
         } else {
             format!("No description · {keys} to write one")
         };
-        drawn.push(Line::styled(hint, p.muted()), false);
+        drawn.push(inset(Line::from(Span::styled(hint, p.muted()))), false);
     } else {
-        for line in text::markdown(&d.description, width, p.muted(), p.accent()) {
-            drawn.push(line, false);
+        for line in text::markdown(&d.description, text_w, p.muted(), p.accent()) {
+            drawn.push(inset(line), false);
         }
     }
 
@@ -791,7 +808,8 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     // Who made it, and what the keys do here.
     drawn.push(Line::from(""), false);
     if !d.created.is_empty() {
-        drawn.push(Line::styled(d.created.clone(), p.muted()), false);
+        let created = Line::from(Span::styled(d.created.clone(), p.muted()));
+        drawn.push(inset(created), false);
     }
     let mut actions = d.actions.clone();
     app.config.keymap.fill_hints(&mut actions);
@@ -805,13 +823,13 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
         ];
         let w = text::spans_width(&entry);
         let used = text::spans_width(&line);
-        if used > 0 && used + 2 + w > width {
+        if used > 0 && used + 2 + w > text_w {
             lines.push(Line::from(std::mem::take(&mut line)));
         }
         if !line.is_empty() {
             line.push(Span::raw("  "));
         }
-        line.extend(text::fit(entry.to_vec(), width));
+        line.extend(text::fit(entry.to_vec(), text_w));
     }
     if !line.is_empty() {
         lines.push(Line::from(line));
@@ -819,7 +837,7 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     if !lines.is_empty() {
         drawn.push(Line::from(""), false);
         for l in lines {
-            drawn.push(l, false);
+            drawn.push(inset(l), false);
         }
     }
     let slot = Slot::Detail(d.row.clone());
