@@ -72,9 +72,29 @@ pub struct Stats {
     cut: AtomicUsize,
     /// `"METHOD /path"` (no query) → count.
     requests: Mutex<BTreeMap<String, usize>>,
+    /// Sync requests forwarded whose response hasn't started.
+    syncs_in_flight: AtomicUsize,
+    /// The most there ever were at once.
+    max_syncs_in_flight: AtomicUsize,
 }
 
 impl Stats {
+    /// The most `POST /api/v1/sync` requests that were at the server at
+    /// once (forwarded, their response not started): 1 when the processes
+    /// of a device sync one at a time.
+    pub fn max_syncs_in_flight(&self) -> usize {
+        self.max_syncs_in_flight.load(Ordering::SeqCst)
+    }
+
+    fn sync_sent(&self) {
+        let now = self.syncs_in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.max_syncs_in_flight.fetch_max(now, Ordering::SeqCst);
+    }
+
+    fn sync_answered(&self) {
+        self.syncs_in_flight.fetch_sub(1, Ordering::SeqCst);
+    }
+
     /// Connections the device opened (refused ones included).
     pub fn connections(&self) -> usize {
         self.connections.load(Ordering::SeqCst)
@@ -276,6 +296,8 @@ impl Link {
         // Set by the request side before a request whose response is to be
         // cut is forwarded; the response side cuts the next bytes it sees.
         let cut_next = Arc::new(AtomicBool::new(false));
+        // A sync request is at the server and its response hasn't started.
+        let awaiting_sync = Arc::new(AtomicBool::new(false));
         let up = requests(
             client_read,
             server_write,
@@ -283,12 +305,22 @@ impl Link {
             Arc::clone(&self.stats),
             Arc::clone(&self.rng),
             Arc::clone(&cut_next),
+            Arc::clone(&awaiting_sync),
         );
-        let down = responses(server_read, client_write, cut_next, Arc::clone(&self.stats));
+        let down = responses(
+            server_read,
+            client_write,
+            cut_next,
+            Arc::clone(&awaiting_sync),
+            Arc::clone(&self.stats),
+        );
         // Either side ending (or a cut) ends the connection.
         tokio::select! {
             () = up => {}
             () = down => {}
+        }
+        if awaiting_sync.swap(false, Ordering::SeqCst) {
+            self.stats.sync_answered();
         }
     }
 }
@@ -304,6 +336,7 @@ async fn requests(
     stats: Arc<Stats>,
     rng: Arc<Rng>,
     cut_next: Arc<AtomicBool>,
+    awaiting_sync: Arc<AtomicBool>,
 ) {
     let mut buf: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 16 * 1024];
@@ -343,6 +376,10 @@ async fn requests(
         if rng.chance(now.cut_response) {
             cut_next.store(true, Ordering::SeqCst);
         }
+        if method == "POST" && path == "/api/v1/sync" {
+            awaiting_sync.store(true, Ordering::SeqCst);
+            stats.sync_sent();
+        }
         stats.record(format!("{method} {path}"));
         let Some(length) = length else {
             // Unframed body: plain forwarding from here on.
@@ -373,6 +410,7 @@ async fn responses(
     mut from: OwnedReadHalf,
     mut to: OwnedWriteHalf,
     cut_next: Arc<AtomicBool>,
+    awaiting_sync: Arc<AtomicBool>,
     stats: Arc<Stats>,
 ) {
     let mut chunk = [0u8; 16 * 1024];
@@ -381,6 +419,9 @@ async fn responses(
             Ok(0) | Err(_) => return,
             Ok(n) => n,
         };
+        if awaiting_sync.swap(false, Ordering::SeqCst) {
+            stats.sync_answered();
+        }
         if cut_next.swap(false, Ordering::SeqCst) {
             stats.cut.fetch_add(1, Ordering::SeqCst);
             // Never the whole of what arrived: the device sees a response
