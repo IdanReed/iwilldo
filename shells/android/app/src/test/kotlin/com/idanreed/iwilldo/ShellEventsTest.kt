@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -42,6 +43,7 @@ import com.idanreed.iwilldo.ui.AppContent
 import com.idanreed.iwilldo.ui.LocalInlineDialogs
 import com.idanreed.iwilldo.ui.canGoBack
 import com.idanreed.iwilldo.ui.RuleField
+import com.idanreed.iwilldo.ui.choiceDetail
 import com.idanreed.iwilldo.ui.ruleErrorField
 import com.idanreed.iwilldo.ui.splitBulkActions
 import org.junit.Assert.assertEquals
@@ -431,6 +433,38 @@ class ShellEventsTest {
                 val detail = compose.onNodeWithTag("choice-detail:${choice.label}", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
                 assertTrue("${choice.label}'s detail is on its line", detail.top >= bounds.top && detail.bottom <= bounds.bottom)
             }
+        }
+    }
+
+    /** Action sheets on a touch screen show no desktop keys, but keep real details (paths, emails) (T5 D5). */
+    @Test
+    fun actionSheetsShowNoKeyHints() {
+        val vm = show("dialog__actions")
+        val choices = (vm.dialog as DialogVm.Choose).choices
+        assertTrue(choices.any { it.hint.isNotEmpty() })
+        for (choice in choices) {
+            assertTrue(choice.label, compose.onAllNodesWithTag("choice-detail:${choice.label}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    @Test
+    fun choiceDetailsKeepPathsAndDropHints() {
+        val projects = (FixtureJson.load<ViewModel>("dialog__projects").dialog as DialogVm.Choose).choices
+        assertEquals(projects.map { it.detail }, projects.map { choiceDetail(it) })
+        val actions = (FixtureJson.load<ViewModel>("dialog__actions_project").dialog as DialogVm.Choose).choices
+        assertTrue(actions.all { choiceDetail(it).isEmpty() || choiceDetail(it) != it.hint })
+        assertEquals("", choiceDetail(actions.first { it.label == "Rename" }))
+    }
+
+    /** Help on a phone explains the gestures and shows no desktop keys (T5 D5). */
+    @Test
+    fun helpExplainsTheGesturesWithoutKeys() {
+        val vm = show("overlay__help")
+        compose.onNodeWithTag("gesture:Long-press and drag", useUnmergedTree = true).assertIsDisplayed()
+        val hints = (vm.overlay as OverlayVm.Help).groups.flatMap { g -> g.commands.map { it.hint } }.filter { it.length > 1 }.toSet()
+        assertTrue(hints.isNotEmpty())
+        for (hint in hints) {
+            assertTrue(hint, compose.onAllNodesWithText(hint, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         }
     }
 

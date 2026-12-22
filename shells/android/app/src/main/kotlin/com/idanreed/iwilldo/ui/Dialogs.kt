@@ -197,6 +197,14 @@ private fun ChooseSheet(dialog: DialogVm.Choose, send: (Event) -> Unit, cancel: 
 }
 
 /**
+ * What a list dialog's entry shows after its label: its detail (a path, an
+ * email, a date), never a desktop key hint (`ChoiceVm.hint`: a touch screen
+ * has no keymap; for one round the core still repeats the hint in `detail`).
+ * T5 D5.
+ */
+fun choiceDetail(choice: ChoiceVm): String = choice.detail.takeUnless { it == choice.hint }.orEmpty()
+
+/**
  * One entry of a list dialog on one line: the label, and its detail (a
  * day's date, a project's path, a member's email) muted at the end, so the
  * schedule sheet's dozen entries stay short (T5 D15).
@@ -223,9 +231,10 @@ private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, lead: Boolean, onPick: ()
             }
         }
         Text(choice.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (choice.detail.isNotEmpty()) {
+        val detail = choiceDetail(choice)
+        if (detail.isNotEmpty()) {
             Text(
-                choice.detail,
+                detail,
                 style = MaterialTheme.typography.labelMedium,
                 color = LocalExtraColors.current.muted,
                 maxLines = 1,
