@@ -1,15 +1,17 @@
-# Track: android (M0 S2-mobile, M2 B5, the M3 C3 shell; Idid's nix/android.nix,
-# renamed). The Android SDK (nixpkgs androidenv), the `android` devshell, and
-# the scripts behind
+# Track: android (M0 S2-mobile, M2 B5, the M3 C3 shell, M5 D2 release; Idid's
+# nix/android.nix, renamed). The Android SDK (nixpkgs androidenv), the `android`
+# devshell, and the scripts behind
 #   nix run .#android-build        Rust .so + Kotlin bindings/types + assembleDebug
+#   nix run .#android-release      release .so + signed assembleRelease → shells/android/out/
+#   nix run .#android-release-selftest  android-release with throwaway keys (in T2)
 #   nix run .#android-emulator     headless AVD boot (`-- stop` to stop it)
 #   nix run .#android-test-e2e     build, boot if needed, start dev-oidc + the
 #                                  server, connectedDebugAndroidTest, check the server
 #   nix run .#android-screenshots  Roborazzi goldens: verify | record | compare
 #   nix run .#android-ux-shots     T5: the goldens + emulator captures
-# plus verify.t2 (JVM + Roborazzi + assembleDebug), verify.t3 (e2e) and
-# verify.t5 (ux shots). Pins: docs/adr/0001-toolchain-and-pins.md; the shell:
-# docs/android.md.
+# plus verify.t2 (JVM + Roborazzi + assembleDebug + the release self-test),
+# verify.t3 (e2e) and verify.t5 (ux shots). Pins:
+# docs/adr/0001-toolchain-and-pins.md; the shell: docs/android.md.
 {
   pkgs,
   lib,
@@ -365,12 +367,17 @@ let
   # the pin), then release .so's (cargo's release profile), assembleRelease
   # (app/build.gradle.kts signs it), and the APK checked: the package, not
   # debuggable, exactly the core's ABIs, signed by that key alone. Then
-  # shells/android/out/iwilldo-<versionName>.apk with a .sha256 beside it.
+  # <out>/iwilldo-<versionName>.apk with a .sha256 beside it.
   # IWILLDO_RELEASE_CERT_SHA256 adds an expected certificate (it can't
   # replace the pin); IWILLDO_RELEASE_REQUIRE_PIN=1 refuses to run unpinned.
-  # Extra arguments go to Gradle.
-  androidRelease =
-    mkScript "android-release"
+  # Extra arguments go to Gradle. `out` is a shell word.
+  mkAndroidRelease =
+    {
+      name,
+      pin,
+      out,
+    }:
+    mkScript name
       (
         buildInputs
         ++ [
@@ -381,7 +388,7 @@ let
       )
       ''
         refuse() {
-          echo "android-release: $*" >&2
+          echo "${name}: $*" >&2
           exit 1
         }
 
@@ -397,7 +404,7 @@ let
         export IWILLDO_RELEASE_PROPERTIES="$props"
 
         expected=()
-        pinned=${lib.escapeShellArg (toString releaseCertSha256)}
+        pinned=${lib.escapeShellArg (toString pin)}
         if [ -n "$pinned" ]; then
           expected+=("the pin in nix/android.nix=$pinned")
         fi
@@ -409,9 +416,9 @@ let
             refuse "no release certificate is pinned (releaseCertSha256 in nix/android.nix), and IWILLDO_RELEASE_REQUIRE_PIN=1"
           fi
           if [ "''${#expected[@]}" -eq 0 ]; then
-            echo "android-release: WARNING: no release certificate is pinned (releaseCertSha256 in nix/android.nix, [CONFIRM]); any key but the debug key passes" >&2
+            echo "${name}: WARNING: no release certificate is pinned (releaseCertSha256 in nix/android.nix, [CONFIRM]); any key but the debug key passes" >&2
           else
-            echo "android-release: WARNING: no release certificate is pinned (releaseCertSha256 in nix/android.nix, [CONFIRM]); checking IWILLDO_RELEASE_CERT_SHA256 only" >&2
+            echo "${name}: WARNING: no release certificate is pinned (releaseCertSha256 in nix/android.nix, [CONFIRM]); checking IWILLDO_RELEASE_CERT_SHA256 only" >&2
           fi
         fi
 
@@ -462,14 +469,14 @@ let
           printf '%s\n' "$certs" >&2
           refuse "$apk does not verify"
         fi
-        printf '%s\n' "$certs" | grep -E '^(Verified using|Number of signers|Signer #[0-9]+ certificate (DN|SHA-256))'
+        printf '%s\n' "$certs" | grep -E '^Verified using .*: true$|^Number of signers|[Ss]igner.*certificate (DN|SHA-256 digest):'
         # Every signer line names one certificate.
         signers="$(printf '%s\n' "$certs" | sed -n 's/.*[Ss]igner.*certificate SHA-256 digest: //p' | sort -u)"
         if [ "$signers" != "$cert" ]; then
           refuse "$apk is not signed by the release key ($cert) alone: $(printf '%s' "$signers" | tr '\n' ' ')"
         fi
 
-        out="$repo/shells/android/out"
+        out=${out}
         mkdir -p "$out"
         name="iwilldo-$version"
         cp "$apk" "$out/$name.apk.part"
@@ -479,6 +486,93 @@ let
         echo "::: signed by $cert''${pinned:+ (pinned)}"
         echo "::: sha256 $(cut -d' ' -f1 "$out/$name.sha256")"
       '';
+
+  androidRelease = mkAndroidRelease {
+    name = "android-release";
+    pin = releaseCertSha256;
+    out = ''"$repo/shells/android/out"'';
+  };
+
+  # android-release end to end (T2), with throwaway keys made in a temp dir,
+  # never a real one. It runs an unpinned copy of android-release that
+  # writes to the temp dir: shells/android/out never holds a
+  # throwaway-signed APK, and pinning the real key doesn't stop the test
+  # (the pin check itself is release-signing's, in the T1 check above).
+  # Three refusals that must come before anything is built, then the build,
+  # its .sha256 and apksigner's certificate.
+  androidReleaseSelftest =
+    let
+      unpinned = mkAndroidRelease {
+        name = "android-release-unpinned";
+        pin = null;
+        out = ''"''${IWILLDO_RELEASE_OUT:?}"'';
+      };
+    in
+    mkScript "android-release-selftest" [ jdk unpinned ] ''
+      unset IWILLDO_RELEASE_PROPERTIES IWILLDO_RELEASE_CERT_SHA256 IWILLDO_RELEASE_REQUIRE_PIN
+      tmp="$(mktemp -d -t iwilldo-release-selftest.XXXXXX)"
+      trap 'rm -rf "$tmp"' EXIT
+      pw="selftest-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+      # keystore <alias>: a throwaway PKCS12 key; prints its certificate's SHA-256
+      keystore() {
+        keytool -genkeypair -keystore "$tmp/$1.jks" -storetype PKCS12 -storepass "$pw" -keypass "$pw" \
+          -alias "$1" -keyalg RSA -keysize 2048 -validity 1 \
+          -dname "CN=IWillDo release self-test $1 (throwaway), O=test" >/dev/null 2>&1
+        keytool -exportcert -keystore "$tmp/$1.jks" -storepass "$pw" -alias "$1" | sha256sum | cut -d' ' -f1
+      }
+      good="$(keystore throwaway)"
+      other="$(keystore other)"
+      printf '%s\n' storeFile=throwaway.jks "storePassword=$pw" keyAlias=throwaway "keyPassword=$pw" \
+        >"$tmp/release.properties"
+      export IWILLDO_RELEASE_OUT="$tmp/out"
+      passed=0
+
+      # refused <name> <message> <env arguments...>
+      refused() {
+        local name=$1 message=$2
+        shift 2
+        if env "$@" android-release-unpinned >"$tmp/log" 2>&1; then
+          cat "$tmp/log" >&2
+          echo "android-release-selftest: FAIL $name: accepted" >&2
+          exit 1
+        fi
+        if ! grep -qF -- "$message" "$tmp/log" || grep -q '^::: boltffi' "$tmp/log"; then
+          cat "$tmp/log" >&2
+          echo "android-release-selftest: FAIL $name: not refused with '$message' before the build" >&2
+          exit 1
+        fi
+        echo "::: refused, as it should be ($name): $(grep -F -- "$message" "$tmp/log" | head -n 1)"
+        passed=$((passed + 1))
+      }
+      refused "no properties" "IWILLDO_RELEASE_PROPERTIES is not set" -u IWILLDO_RELEASE_PROPERTIES
+      refused "another certificate" "IWILLDO_RELEASE_CERT_SHA256 pins $other" \
+        "IWILLDO_RELEASE_PROPERTIES=$tmp/release.properties" "IWILLDO_RELEASE_CERT_SHA256=$other"
+      refused "unpinned, the pin required" "IWILLDO_RELEASE_REQUIRE_PIN=1" \
+        "IWILLDO_RELEASE_PROPERTIES=$tmp/release.properties" IWILLDO_RELEASE_REQUIRE_PIN=1
+
+      echo "::: the release build, signed with the throwaway key"
+      IWILLDO_RELEASE_PROPERTIES="$tmp/release.properties" IWILLDO_RELEASE_CERT_SHA256="$good" \
+        android-release-unpinned
+      shopt -s nullglob
+      apks=("$tmp"/out/iwilldo-*.apk)
+      shopt -u nullglob
+      if [ "''${#apks[@]}" -ne 1 ]; then
+        echo "android-release-selftest: FAIL want one APK in $tmp/out, got ''${#apks[@]}" >&2
+        exit 1
+      fi
+      (cd "$tmp/out" && sha256sum -c "$(basename "''${apks[0]}" .apk).sha256")
+      certs="$(${buildToolsDir}/apksigner verify --print-certs "''${apks[0]}")"
+      signers="$(printf '%s\n' "$certs" | sed -n 's/.*[Ss]igner.*certificate SHA-256 digest: //p' | sort -u)"
+      if [ "$signers" != "$good" ]; then
+        printf '%s\n' "$certs" >&2
+        echo "android-release-selftest: FAIL the signers aren't the throwaway certificate $good alone" >&2
+        exit 1
+      fi
+      echo "::: apksigner verify --print-certs: signed by the throwaway certificate $good"
+      passed=$((passed + 1))
+      echo "::: android-release-selftest: $passed/4 passed"
+      [ "$passed" -eq 4 ]
+    '';
 
   androidEmulator = mkScript "android-emulator" [ sdk pkgs.procps ] ''
     ${emulatorPrelude}
@@ -716,7 +810,7 @@ let
       '';
 
   # T2: JVM unit tests (Robolectric + the Roborazzi goldens of every view
-  # model fixture, light and dark), then the APK.
+  # model fixture, light and dark), then the APK, then the release self-test.
   verifyT2 = mkScript "android-verify-t2" buildInputs ''
     ${generate}
     ${gradleRun}
@@ -729,6 +823,8 @@ let
     [ "$status" -eq 0 ] || exit "$status"
     echo "::: android screenshots: $(find "$repo/shells/android/app/src/test/screenshots" -name '*.png' | wc -l) goldens verified"
     echo "::: android assembleDebug: $(ls "$repo"/shells/android/app/build/outputs/apk/debug/*.apk)"
+    # The release path (docs/android.md "Releases"), with throwaway keys.
+    ${lib.getExe androidReleaseSelftest}
   '';
 
   # Screenshot goldens (shells/android/app/src/test/screenshots). `record`
@@ -959,6 +1055,7 @@ in
     android-screenshots = app "Roborazzi goldens: verify (default), record or compare" androidScreenshots;
     android-ux-shots = app "T5: the Roborazzi set and emulator captures under target/ux-shots/android" androidUxShots;
     android-release = app "Signed release APK and its .sha256 in shells/android/out (IWILLDO_RELEASE_PROPERTIES)" androidRelease;
+    android-release-selftest = app "android-release end to end with throwaway keys (part of T2)" androidReleaseSelftest;
   };
 
   devShells.android = pkgs.mkShell (
