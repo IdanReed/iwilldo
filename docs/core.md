@@ -17,9 +17,9 @@ Contents: [Lifecycle](#lifecycle) · [Effects](#effects) · [Auth](#auth) · [Sy
 
 | Effect | Who | Contract |
 |---|---|---|
-| `Render` | shell | Re-read `view()`. Sent after every event. |
+| `Render` | shell | Re-read `view()`. Sent once an event has run: what a user does runs on its clock reading's answer (see `Time`). |
 | `Store` | Rust (`iwilldo-ffi` worker / `iwilldo-runtime`) | Mirrors `iwilldo_store::DeviceStore` one to one: `Load → Loaded(Snapshot)`, `ApplyLocal → Applied(local_seq)`, `SyncRequest { limit } → Request(request, last outbox id)` (`DeviceStore::sync_request`), `Outbox → Outbox(entries)`, `Ack → Done`, `ApplyResponse → Responded(outcome)` (the handler supplies the export directory, normally `PlatformInfo.files_dir`), `ChangesSince → Feed(local_seq, changes, reload)`, `SetPref → Done`, `Reset → Loaded(snapshot)` (reset, then a fresh load; `Done` also works: the core then loads), `Restamp { server_now_ms } → Loaded(snapshot)` (`DeviceStore::restamp`, then a fresh load). Any failure: `Error(message)`. Operations must run in the order issued (a FIFO worker). |
-| `Time` | shell | `Now → Now { epoch_ms, utc_offset_ms }` with the zone's current offset (the core derives "today" from it). `After { millis } → Elapsed` after that long. Timers are never cancelled: the core ignores stale ones by generation, so a shell may also drop timers when suspended, as long as `Foreground` follows. |
+| `Time` | shell | `Now → Now { epoch_ms, utc_offset_ms }` with the zone's current offset (the core derives "today" from it). Every event but `App` ones asks for it and runs on the answer, so an edit carries the time it was made; events run in the order they were sent. Answer at once: the user waits for it. `After { millis } → Elapsed` after that long. Timers are never cancelled: the core ignores stale ones by generation, so a shell may also drop timers when suspended, as long as `Foreground` follows. |
 | `Http` | shell | `crux_http`'s protocol. Answer every request with `HttpResult::Ok(response)` whatever the status (the core reads 4xx/5xx itself) or `HttpResult::Err(Io/Timeout/Url)` when the exchange didn't complete. A request that hangs blocks its sync round, so use a timeout (30 s is fine). |
 | `Auth` | shell | See [Auth](#auth). |
 | `Platform` | shell | Fire and forget. `ListenEvents { url, bearer }`: open (or re-open) `GET url` as server-sent events with `Authorization: Bearer <bearer>` (`bearer` is the bare access token) and send `AppEvent::ServerHint { space, seq }` for each `data: {"space","seq"}` event; it is re-sent after every token refresh, so replace the old stream. `StopEvents`: close it. `CopyText`, `OpenUrl`, `Haptic`, `CloseWindow` (a capture-only window may close). |
@@ -108,6 +108,8 @@ The core is two halves (ADR 0003): `crate::data` (lifecycle, the replica, undo, 
 - `send`, `send_together`, `view`, `commit(label, op)`, `create_task`, `undo`, `redo`; `fire_timers`, `fire_timers_of(ms)`, `timer_millis`; `resolve_http`, `serve(&mut FakeServer)`, `lose_http`; `park_store`/`resolve_store`, `park_auth`/`resolve_auth`; logs of every Store, Auth, Platform, Widgets and HTTP request.
 - `FakeStore`: `DeviceStore`'s rules in memory (outbox ids never reused, the dataset and server-id checks, forbidden spaces, the local feed and its reload marker, exports).
 - `FakeServer`: `/api/v1/sync` with per-space logs, memberships and the server's identity rules, the management API and the token endpoint; tokens map to the fixture users (`access-1` → `me_id()`, `partner-1` → `partner_id()`).
+
+`Shell::commit`, `create_task` and `undo` go through the seam and act at the last reading; send an `Event` to test the time an edit carries.
 
 The data half's tests are `crates/core/tests/data_*.rs`; their insta snapshots are in `crates/core/tests/data_snapshots/`.
 
