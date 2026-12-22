@@ -16,7 +16,7 @@ expression: terminal.backend()
 "│▍○ Fix the sink             overdue 2d││                │                │                │                │                │                │                │"
 "│                                      ││                │                │                │                │                │                │                │"
 "│Today                       Wed 16 Dec││                │                │                │                │                │                │                │"
-"│ ○ ✎ Call the plumber            Inbox││                │                │                │                │                │                │                │"
+"│ ○ Call the plumber              Inbox││                │                │                │                │                │                │                │"
 "│▍○ Prepare slides     💼 Work › Week ≡││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(24, " ")]
 "│ ✓ Expense report       💼 Work › Week││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(26, " ")]
 "│ ✓ Water the plants     🏠 Home › Week││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(26, " ")]

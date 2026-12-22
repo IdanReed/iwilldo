@@ -6,8 +6,8 @@ expression: terminal.backend()
 "│  Today                 2 !1││Mon 14      │Tue 15      │Wed 16 •    │Thu 17      │Fri 18      │Sat 19      │Sun 20      ││▍○ Prepare slides                   │"
 "│  Inbox                    3││▍○ Fix the  │ ·          │ ○ Call the │ ○ Vacuum   │ ○ Review PR│ ·          │ ·          ││Work › Week · Today · nice to do    │"
 "│  Stash                    2││   sink     │            │   plumber  │ ↻ Take out │   #42      │            │            ││                                    │"
-"│▾ Areas                 5 !1││            │            │▍○ ✎ Prepare│   the trash│            │            │            ││Editing the description…            │"
-"│    🏠 Home             3 !1││            │            │     slides │            │            │            │            ││                                    │" Hidden by multi-width symbols: [(6, " ")]
+"│▾ Areas                 5 !1││            │            │▍○ Prepare  │   the trash│            │            │            ││Editing the description…            │"
+"│    🏠 Home             3 !1││            │            │   slides  ≡│            │            │            │            ││                                    │" Hidden by multi-width symbols: [(6, " ")]
 "│    💼 Work                2││            │            │ ✓ Expense  │            │            │            │            ││Created by Idan · 15 Dec            │" Hidden by multi-width symbols: [(6, " ")]
 "│▾ ● Side project            ││            │            │   report   │            │            │            │            ││                                    │"
 "│    🌐 Website             1││            │            │ ✓ Water the│            │            │            │            ││Space Mark as done  s Schedule date │" Hidden by multi-width symbols: [(6, " ")]
@@ -17,7 +17,7 @@ expression: terminal.backend()
 "│                            ││            │            │            │            │            │            │            ││c Add checklist item                │"
 "│Today             Wed 16 Dec││            │            │            │            │            │            │            ││T Convert to template               │"
 "│ ○ Call the plumber    Inbox││            │            │            │            │            │            │            ││Ctrl-Backspace Move to trash        │"
-"│▍○ ✎ Prepare slides         ││            │            │            │            │            │            │            ││                                    │"
+"│▍○ Prepare slides           ││            │            │            │            │            │            │            ││                                    │"
 "│ ✓ Expense report           ││            │            │            │            │            │            │            ││                                    │"
 "│ ✓ Water the plants         ││            │            │            │            │            │            │            ││                                    │"
 "│                            ││            │            │            │            │            │            │            ││                                    │"

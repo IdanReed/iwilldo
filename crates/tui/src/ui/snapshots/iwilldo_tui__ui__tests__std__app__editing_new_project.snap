@@ -11,7 +11,8 @@ expression: terminal.backend()
 "│    💼 Work                          2││                │                │ ✓ Expense      │                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
 "│▾ ● Side project                      ││                │                │   report       │                │                │                │                │"
 "│    🌐 Website                       1││                │                │ ✓ Water the    │                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
-"│                                      ││                │                │   plants       │                │                │                │                │"
+"│  ✎ Project name                      ││                │                │   plants       │                │                │                │                │"
+"│                                      ││                │                │                │                │                │                │                │"
 "│Week                                  ││                │                │                │                │                │                │                │"
 "│ No tasks                             ││                │                │                │                │                │                │                │"
 "│                                      ││                │                │                │                │                │                │                │"
@@ -20,7 +21,6 @@ expression: terminal.backend()
 "│                                      ││                │                │                │                │                │                │                │"
 "│Ideas                                 ││                │                │                │                │                │                │                │"
 "│ No tasks                             ││                │                │                │                │                │                │                │"
-"│                                      ││                │                │                │                │                │                │                │"
 "│                                      ││                │                │                │                │                │                │                │"
 "│                                      ││                │                │                │                │                │                │                │"
 "│                                      ││────────────────┼────────────────┼────────────────┼────────────────┼────────────────┼────────────────┼────────────────│"

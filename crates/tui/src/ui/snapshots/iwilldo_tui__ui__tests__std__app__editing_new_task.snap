@@ -4,19 +4,19 @@ expression: terminal.backend()
 ---
 "┌ Personal ────────────────────────────┐┌ 14 – 27 Dec 2026 ────────────────────────────────────────────────────────────────────────────────────────────────────┐"
 "│  Today                           2 !1││Mon 14    1 left│Tue 15          │Wed 16 •  2 left│Thu 17    1 left│Fri 18    1 left│Sat 19          │Sun 20          │"
-"│  Inbox                              3││▍○ Fix the sink │ Nothing planned│ ○ ✎ Call the   │ ○ Vacuum    1/3│ ○ Review PR #42│ Nothing planned│ Nothing planned│"
-"│  Stash                              2││                │                │     plumber    │ ↻ Take out the │                │                │                │"
-"│▾ Areas                           5 !1││                │                │▍○ Prepare      │   trash        │                │                │                │"
-"│    🏠 Home                       3 !1││                │                │   slides      ≡│                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
-"│    💼 Work                          2││                │                │ ✓ Expense      │                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
-"│▾ ● Side project                      ││                │                │   report       │                │                │                │                │"
-"│    🌐 Website                       1││                │                │ ✓ Water the    │                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
-"│                                      ││                │                │   plants       │                │                │                │                │"
-"│Overdue                         1 task││                │                │                │                │                │                │                │"
+"│  Inbox                              3││▍○ Fix the sink │ Nothing planned│ ○ Call the     │ ○ Vacuum    1/3│ ○ Review PR #42│ Nothing planned│ Nothing planned│"
+"│  Stash                              2││                │                │   plumber      │ ↻ Take out the │                │                │                │"
+"│▾ Areas                           5 !1││                │                │ ✎ New task     │   trash        │                │                │                │"
+"│    🏠 Home                       3 !1││                │                │▍○ Prepare      │                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
+"│    💼 Work                          2││                │                │   slides      ≡│                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
+"│▾ ● Side project                      ││                │                │ ✓ Expense      │                │                │                │                │"
+"│    🌐 Website                       1││                │                │   report       │                │                │                │                │" Hidden by multi-width symbols: [(6, " ")]
+"│                                      ││                │                │ ✓ Water the    │                │                │                │                │"
+"│Overdue                         1 task││                │                │   plants       │                │                │                │                │"
 "│▍○ Fix the sink             overdue 2d││                │                │                │                │                │                │                │"
 "│                                      ││                │                │                │                │                │                │                │"
 "│Today                       Wed 16 Dec││                │                │                │                │                │                │                │"
-"│ ○ ✎ Call the plumber            Inbox││                │                │                │                │                │                │                │"
+"│ ○ Call the plumber              Inbox││                │                │                │                │                │                │                │"
 "│▍○ Prepare slides     💼 Work › Week ≡││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(24, " ")]
 "│ ✓ Expense report       💼 Work › Week││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(26, " ")]
 "│ ✓ Water the plants     🏠 Home › Week││                │                │                │                │                │                │                │" Hidden by multi-width symbols: [(26, " ")]
