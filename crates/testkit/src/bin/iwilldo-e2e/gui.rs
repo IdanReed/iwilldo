@@ -59,6 +59,9 @@ impl Gui {
             log,
         };
         gui.await_line("input line", Duration::from_secs(60))?;
+        // The plan opens on Today; the edits need the days after it too.
+        let mode = gui.await_line("button plan-mode:two-weeks", Duration::from_secs(10))?;
+        gui.click(&mode)?;
         Ok(gui)
     }
 
@@ -174,7 +177,12 @@ impl Gui {
     /// Clicks the done checkbox of the task titled `title` in the plan.
     pub fn toggle(&mut self, title: &str) -> Result<(), String> {
         let toggle = self.await_line(&format!("toggle plan {title}"), Duration::from_secs(10))?;
-        let (x, y) = Gui::point(&toggle, 0.5, 0.5);
+        self.click(&toggle)
+    }
+
+    /// Clicks the middle of a layout line's bounds.
+    fn click(&mut self, line: &str) -> Result<(), String> {
+        let (x, y) = Gui::point(line, 0.5, 0.5);
         self.vnc(&[
             "move".into(),
             x.to_string(),
