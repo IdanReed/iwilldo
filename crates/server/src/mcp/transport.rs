@@ -111,13 +111,37 @@ fn essence(content_type: Option<&str>) -> Option<String> {
     })
 }
 
+/// Fastify's 413 for a body over the limit (before the route runs).
+pub fn body_too_large() -> HttpAnswer {
+    fastify_error(
+        413,
+        "FST_ERR_CTP_BODY_TOO_LARGE",
+        "Payload Too Large",
+        "Request body is too large",
+    )
+}
+
+fn invalid_json() -> HttpAnswer {
+    fastify_error(
+        400,
+        "FST_ERR_CTP_INVALID_JSON_BODY",
+        "Bad Request",
+        "Body is not valid JSON but content-type is set to 'application/json'",
+    )
+}
+
 /// What Fastify's body parsers make of the body.
 enum Body {
-    Json(Value),
+    Json,
     Text,
 }
 
-fn parse_body(headers: &HeaderMap, body: &[u8]) -> Result<Body, HttpAnswer> {
+/// Fastify's body parsers, which run before the bearer check: their 400s
+/// and 415 come first. Only the syntax is checked here
+/// (`serde::de::IgnoredAny`: the same errors and depth limit, nothing
+/// allocated per element); the body becomes a tree only once the caller is
+/// authenticated (review S1 #1).
+fn check_body(headers: &HeaderMap, body: &[u8]) -> Result<Body, HttpAnswer> {
     let content_type = headers.get("content-type").and_then(|v| v.to_str().ok());
     match essence(content_type).as_deref() {
         Some("application/json") => {
@@ -129,14 +153,9 @@ fn parse_body(headers: &HeaderMap, body: &[u8]) -> Result<Body, HttpAnswer> {
                     "Body cannot be empty when content-type is set to 'application/json'",
                 ));
             }
-            serde_json::from_slice(body).map(Body::Json).map_err(|_| {
-                fastify_error(
-                    400,
-                    "FST_ERR_CTP_INVALID_JSON_BODY",
-                    "Bad Request",
-                    "Body is not valid JSON but content-type is set to 'application/json'",
-                )
-            })
+            serde_json::from_slice::<serde::de::IgnoredAny>(body)
+                .map(|_| Body::Json)
+                .map_err(|_| invalid_json())
         }
         Some("text/plain") => Ok(Body::Text),
         None if body.is_empty() => Ok(Body::Text),
@@ -471,8 +490,8 @@ async fn respond<B: Backend>(
 
 /// `POST /api/mcp`.
 pub async fn post<B: Backend>(backend: &B, headers: &HeaderMap, body: &[u8]) -> HttpAnswer {
-    let parsed = match parse_body(headers, body) {
-        Ok(parsed) => parsed,
+    let kind = match check_body(headers, body) {
+        Ok(kind) => kind,
         Err(answer) => return answer,
     };
     let caller = match backend.authenticate(headers).await {
@@ -487,6 +506,17 @@ pub async fn post<B: Backend>(backend: &B, headers: &HeaderMap, body: &[u8]) -> 
         Err(failure) => {
             return transport_error(failure.status, -32603, &failure.message);
         }
+    };
+    // Authenticated: now the body becomes a tree. Where serde_json's syntax
+    // check and its parse disagree (invalid UTF-8 or a lone surrogate in a
+    // string, a number out of range), the answer is the body parser's 400,
+    // still before any other check, as it was.
+    let raw = match kind {
+        Body::Json => match serde_json::from_slice::<Value>(body) {
+            Ok(raw) => Some(raw),
+            Err(_) => return invalid_json(),
+        },
+        Body::Text => None,
     };
     let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
     let accept = header("accept").unwrap_or_default();
@@ -504,7 +534,7 @@ pub async fn post<B: Backend>(backend: &B, headers: &HeaderMap, body: &[u8]) -> 
             "Unsupported Media Type: Content-Type must be application/json",
         );
     }
-    let Body::Json(raw) = parsed else {
+    let Some(raw) = raw else {
         unreachable!("a JSON content type parsed as JSON");
     };
     if let Value::Array(items) = &raw

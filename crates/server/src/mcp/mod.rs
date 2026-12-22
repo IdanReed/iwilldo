@@ -27,7 +27,8 @@ mod tests;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::rejection::BytesRejection;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
@@ -58,7 +59,7 @@ async fn endpoint<B: Backend>(
     State(backend): State<std::sync::Arc<B>>,
     method: Method,
     headers: HeaderMap,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Response {
     if method != Method::POST && method != Method::GET && method != Method::DELETE {
         // The fork's catch-all for unregistered `/api/*` routes.
@@ -69,6 +70,13 @@ async fn endpoint<B: Backend>(
         )
             .into_response();
     }
+    let body = match body {
+        Ok(body) => body,
+        Err(r) if r.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+            return transport::body_too_large().into_response();
+        }
+        Err(r) => return r.into_response(),
+    };
     transport::handle(backend.as_ref(), &method, &headers, &body)
         .await
         .into_response()
@@ -81,6 +89,10 @@ pub fn router_with<B: Backend>(backend: std::sync::Arc<B>) -> Router {
         .with_state(backend)
 }
 
+/// `/api/mcp` with its own body limit (`config::MAX_MCP_REST_BODY_BYTES`,
+/// or `IWILLDO_MAX_BODY_BYTES` if that is lower): the largest legal tool
+/// call is about a hundredth of it (review S1 #1).
 pub fn router(state: SharedState) -> Router {
-    router_with(state)
+    let limit = state.config.mcp_rest_body_limit();
+    router_with(state).layer(DefaultBodyLimit::max(limit))
 }

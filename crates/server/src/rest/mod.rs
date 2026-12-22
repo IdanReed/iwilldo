@@ -19,6 +19,7 @@ mod tests;
 
 use axum::Router;
 use axum::body::Bytes;
+use axum::extract::rejection::BytesRejection;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -28,7 +29,6 @@ use iwilldo_domain::{
     Assignee, Creator, Id, LocalDate, Nature, SpaceData, SpaceId, Task, TaskState, Template,
 };
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::mcp::args::Placement;
 use crate::mcp::backend::Backend;
@@ -334,21 +334,35 @@ pub async fn space_route<B: Backend>(
     body: &[u8],
 ) -> Answer {
     let has_body = !matches!(route, Route::DayItems { .. } | Route::SectionItems { .. });
-    let json = if has_body {
-        match validate::parse_body(headers, body) {
-            Ok(json) => json,
+    // The body parser's errors come first, but before the caller is known
+    // the body is only checked, never built into a tree (review S1 #1).
+    let kind = if has_body {
+        match validate::check_body(headers, body) {
+            Ok(kind) => kind,
             Err(answer) => return answer,
         }
     } else {
-        Value::Null
+        validate::BodyKind::Empty
     };
     let caller = backend.authenticate(headers).await;
-    let space = match &caller {
-        Ok(caller) => match space_access(backend, caller, space).await {
-            Ok(space) => Some(space),
+    let (json, space) = match &caller {
+        Ok(caller) => {
+            // As the fork parsed it, before the space access.
+            let json = match validate::parse_body(kind, body) {
+                Ok(json) => json,
+                Err(answer) => return answer,
+            };
+            match space_access(backend, caller, space).await {
+                Ok(space) => (json, Some(space)),
+                Err(answer) => return answer,
+            }
+        }
+        // Validation still answers before the 401 (the fork's order); it
+        // needs no more of the body than `parse_shallow` keeps.
+        Err(f) if f.status == 401 => match validate::parse_shallow(kind, body) {
+            Ok(json) => (json, None),
             Err(answer) => return answer,
         },
-        Err(f) if f.status == 401 => None,
         Err(f) => return from_failure(f, "Failed to prepare space data"),
     };
     let request = match validate::request(&route, &json, query) {
@@ -603,12 +617,27 @@ async fn spaces_endpoint<B: Backend>(State(b): Shared<B>, headers: HeaderMap) ->
     list_spaces(b.as_ref(), &headers).await
 }
 
+/// The body, or the fork's 413 inside v1 (`{"code":"BAD_REQUEST",…}`).
+fn body_or_413(body: Result<Bytes, BytesRejection>) -> Result<Bytes, Response> {
+    body.map_err(|r| {
+        if r.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            error(413, "BAD_REQUEST", "Request body is too large").into_response()
+        } else {
+            r.into_response()
+        }
+    })
+}
+
 async fn move_endpoint<B: Backend>(
     State(b): Shared<B>,
     Path((space, task)): Path<(String, String)>,
     headers: HeaderMap,
-    body: Bytes,
-) -> Answer {
+    body: Result<Bytes, BytesRejection>,
+) -> Response {
+    let body = match body_or_413(body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
     space_route(
         b.as_ref(),
         &headers,
@@ -618,14 +647,19 @@ async fn move_endpoint<B: Backend>(
         &body,
     )
     .await
+    .into_response()
 }
 
 async fn schedule_endpoint<B: Backend>(
     State(b): Shared<B>,
     Path((space, task)): Path<(String, String)>,
     headers: HeaderMap,
-    body: Bytes,
-) -> Answer {
+    body: Result<Bytes, BytesRejection>,
+) -> Response {
+    let body = match body_or_413(body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
     space_route(
         b.as_ref(),
         &headers,
@@ -635,6 +669,7 @@ async fn schedule_endpoint<B: Backend>(
         &body,
     )
     .await
+    .into_response()
 }
 
 async fn day_items_endpoint<B: Backend>(
@@ -680,6 +715,9 @@ pub fn router_with<B: Backend>(backend: std::sync::Arc<B>) -> Router {
         .with_state(backend)
 }
 
+/// The REST subset with its own body limit, as `/api/mcp`
+/// (`config::MAX_MCP_REST_BODY_BYTES`, review S1 #1).
 pub fn router(state: SharedState) -> Router {
-    router_with(state)
+    let limit = state.config.mcp_rest_body_limit();
+    router_with(state).layer(axum::extract::DefaultBodyLimit::max(limit))
 }

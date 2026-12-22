@@ -13,6 +13,138 @@ use iwilldo_dev_oidc::Alg;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
+// ─────────── #1: bodies are checked, not parsed, before auth ───────────
+
+async fn raw_post(
+    env: &Env,
+    path: &str,
+    token: Option<&str>,
+    body: impl Into<reqwest::Body>,
+) -> (StatusCode, String) {
+    let mut req = env
+        .http
+        .post(env.url(path))
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .body(body);
+    if let Some(token) = token {
+        req = req.bearer_auth(token);
+    }
+    let resp = req.send().await.unwrap();
+    (resp.status(), resp.text().await.unwrap())
+}
+
+const INVALID_JSON: &str = r#"{"statusCode":400,"code":"FST_ERR_CTP_INVALID_JSON_BODY","error":"Bad Request","message":"Body is not valid JSON but content-type is set to 'application/json'"}"#;
+
+/// Before authentication the body is only checked, yet every answer is the
+/// fork's: bad JSON is 400 before the 401, MCP answers a valid body without
+/// a token 401, and REST still validates it first (400) and only then
+/// answers 401.
+#[tokio::test]
+async fn bodies_are_checked_before_auth_and_parsed_after() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let (_, agent) = env
+        .post(&alice.token, "/api/v1/agents", json!({ "name": "Claude" }))
+        .await;
+    let agent = agent["token"].as_str().unwrap().to_owned();
+    let space = env.create_space(&alice, "Home").await.id;
+    let task = add_task(&env, &alice.caller(), space, "a task").await;
+
+    assert_eq!(
+        raw_post(&env, "/api/mcp", None, "{oops").await,
+        (StatusCode::BAD_REQUEST, INVALID_JSON.into())
+    );
+    assert_eq!(
+        raw_post(&env, "/api/mcp", None, "[0,0,0]").await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    // Valid syntax that doesn't parse (invalid UTF-8 in a string): an
+    // authenticated caller still gets the body parser's 400, as before.
+    let bad_utf8 =
+        b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"x\":\"\xff\"}}".to_vec();
+    assert_eq!(
+        raw_post(&env, "/api/mcp", Some(&agent), bad_utf8.clone()).await,
+        (StatusCode::BAD_REQUEST, INVALID_JSON.into())
+    );
+    let (status, ping) = raw_post(
+        &env,
+        "/api/mcp",
+        Some(&agent),
+        r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ping}");
+
+    let path = format!("/api/v1/spaces/{space}/tasks/{task}/move");
+    let invalid = json!({"projectSectionId": "", "placement": {"kind": "middle"}, "extra": [0, 0, {"a": [1]}]});
+    let validation = json!({"code": "BAD_REQUEST", "message": "body/projectSectionId Too small: expected string to have >=1 characters, body/placement/kind Invalid discriminator value. Expected 'first' | 'last' | 'before' | 'after', body/ Unrecognized key: \"extra\""}).to_string();
+    for token in [None, Some(agent.as_str())] {
+        assert_eq!(
+            raw_post(&env, &path, token, invalid.to_string()).await,
+            (StatusCode::BAD_REQUEST, validation.clone()),
+            "{token:?}"
+        );
+        let (status, body) = raw_post(&env, &path, token, "{oops").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            serde_json::from_str::<Value>(INVALID_JSON).unwrap()
+        );
+    }
+    let section = *env.server_data(space).sections.keys().next().unwrap();
+    let valid = json!({"projectSectionId": section.to_string(), "placement": {"kind": "last"}});
+    assert_eq!(
+        raw_post(&env, &path, None, valid.to_string()).await,
+        (
+            StatusCode::UNAUTHORIZED,
+            r#"{"code":"UNAUTHORIZED","message":"A valid bearer token is required"}"#.into()
+        )
+    );
+    assert_eq!(
+        raw_post(&env, &path, Some(&agent), valid.to_string())
+            .await
+            .0,
+        StatusCode::OK
+    );
+}
+
+/// `/api/mcp` and the REST subset take at most 1 MiB (with the fork's 413
+/// bodies); sync, which authenticates first, keeps its 16 MiB.
+#[tokio::test]
+async fn mcp_and_rest_bodies_are_limited_to_a_mebibyte() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let space = env.create_space(&alice, "Home").await.id;
+    let limit = iwilldo_server::config::MAX_MCP_REST_BODY_BYTES;
+    let string = |len: usize| format!("\"{}\"", "a".repeat(len - 2));
+    assert_eq!(
+        raw_post(&env, "/api/mcp", None, string(limit + 1)).await,
+        (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            r#"{"statusCode":413,"code":"FST_ERR_CTP_BODY_TOO_LARGE","error":"Payload Too Large","message":"Request body is too large"}"#.into()
+        )
+    );
+    assert_eq!(
+        raw_post(&env, "/api/mcp", None, string(limit)).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let path = format!("/api/v1/spaces/{space}/tasks/{space}/schedule");
+    assert_eq!(
+        raw_post(&env, &path, Some(&alice.token), string(limit + 1)).await,
+        (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            r#"{"code":"BAD_REQUEST","message":"Request body is too large"}"#.into()
+        )
+    );
+    let big_sync = format!(
+        r#"{{"api_version":1,"node":1,"spaces":[],"padding":{}}}"#,
+        string(2 * limit)
+    );
+    let (status, body) = raw_post(&env, "/api/v1/sync", Some(&alice.token), big_sync).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 // ───────────────────── #7: the 503 names nothing ─────────────────────
 
 /// The JWKS can't be fetched (nothing listens at the configured, internal

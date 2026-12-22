@@ -13,6 +13,12 @@ pub const DB_FILE: &str = "iwilldo.db";
 pub const DEFAULT_LISTEN: &str = "0.0.0.0:8080";
 /// Largest accepted request body (a device's sync batch is the largest).
 pub const DEFAULT_MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+/// Largest body `/api/mcp` and the REST subset accept: about a hundred
+/// times the largest legal tool call (10,000 elements). Their bodies are
+/// checked before the caller is authenticated, as the fork's are, so they
+/// get a much smaller limit than sync, which authenticates first (review S1
+/// #1).
+pub const MAX_MCP_REST_BODY_BYTES: usize = 1024 * 1024;
 /// How often the trash purge job runs (ADR 0003 §Server).
 pub const DEFAULT_PURGE_INTERVAL: Duration = Duration::from_secs(15 * 60);
 /// Recurring generation (and the purge) before an MCP/REST access runs at
@@ -180,6 +186,11 @@ impl Config {
 
     pub fn db_path(&self) -> PathBuf {
         db_path(&self.data_dir)
+    }
+
+    /// The body limit of `/api/mcp` and the REST subset.
+    pub fn mcp_rest_body_limit(&self) -> usize {
+        self.max_body_bytes.min(MAX_MCP_REST_BODY_BYTES)
     }
 }
 
