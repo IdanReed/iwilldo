@@ -3,5 +3,25 @@ source: crates/core/tests/data_vm.rs
 ---
 {
   "choice": "system",
-  "dark": true
+  "dark": true,
+  "name": "claude_dark",
+  "palette": {
+    "window": "#141414",
+    "tree": "#1f1f1f",
+    "lists": "#191919",
+    "plan": "#242424",
+    "detail": "#1f1f1f",
+    "popup": "#2b2b2b",
+    "card": "#333333",
+    "card_hover": "#3d3d3d",
+    "card_selected": "#4a352c",
+    "border": "#454545",
+    "text": "#f2f0ea",
+    "muted": "#b8b5ac",
+    "accent": "#e08a6b",
+    "on_accent": "#191919",
+    "danger": "#f58a80",
+    "must": "#f58a80",
+    "nice": "#8fcf7c"
+  }
 }

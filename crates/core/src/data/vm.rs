@@ -256,7 +256,18 @@ pub(crate) fn theme(model: &Model) -> ThemeVm {
         ThemeChoice::Light => false,
         ThemeChoice::Dark => true,
     };
-    let name = crate::palette::default_name(dark);
+    let side = if dark {
+        keys::PALETTE_DARK
+    } else {
+        keys::PALETTE_LIGHT
+    };
+    let name = model
+        .data
+        .prefs
+        .get(side)
+        .and_then(crate::palette::from_pref)
+        .filter(|&name| crate::palette::is_dark(name) == dark)
+        .unwrap_or(crate::palette::default_name(dark));
     ThemeVm {
         choice,
         dark,
