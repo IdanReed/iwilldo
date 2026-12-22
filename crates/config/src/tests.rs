@@ -602,3 +602,45 @@ fn defaults_apply_and_are_checked() {
         loaded.issues
     );
 }
+
+#[test]
+#[cfg(windows)]
+fn the_default_path_is_in_roaming_app_data() {
+    use std::path::Path;
+
+    use crate::default_path;
+
+    let set = |name: &str, value: Option<&str>| {
+        // SAFETY: nextest runs each test in its own process, and no other
+        // test here reads these.
+        match value {
+            Some(value) => unsafe { std::env::set_var(name, value) },
+            None => unsafe { std::env::remove_var(name) },
+        }
+    };
+    set("XDG_CONFIG_HOME", None);
+    set("APPDATA", Some(r"C:\Users\u\AppData\Roaming"));
+    set("USERPROFILE", Some(r"D:\u"));
+    assert_eq!(
+        default_path().unwrap(),
+        Path::new(r"C:\Users\u\AppData\Roaming\iwilldo\config.toml")
+    );
+    set("APPDATA", None);
+    assert_eq!(
+        default_path().unwrap(),
+        Path::new(r"D:\u\AppData\Roaming\iwilldo\config.toml")
+    );
+    // An absolute XDG path wins; another is ignored.
+    set("XDG_CONFIG_HOME", Some(r"E:\config"));
+    assert_eq!(
+        default_path().unwrap(),
+        Path::new(r"E:\config\iwilldo\config.toml")
+    );
+    set("XDG_CONFIG_HOME", Some("config"));
+    assert_eq!(
+        default_path().unwrap(),
+        Path::new(r"D:\u\AppData\Roaming\iwilldo\config.toml")
+    );
+    set("USERPROFILE", None);
+    assert_eq!(default_path(), None);
+}
