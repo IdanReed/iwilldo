@@ -581,6 +581,23 @@ class ShellEventsTest {
         )
     }
 
+    /** Signed out, Members doesn't list the device's placeholder member ("me · owner") or offer invites (T5 D20). */
+    @Test
+    fun aSignedOutDeviceHasNoMembersToShow() {
+        val vm =
+            show("overlay__settings") { v ->
+                val settings = (v.overlay as OverlayVm.Settings).value
+                v.copy(overlay = OverlayVm.Settings(settings.copy(account = com.idanreed.iwilldo.shared.AccountVm.SignedOut)))
+            }
+        val space = (vm.overlay as OverlayVm.Settings).value.space!!
+        assertTrue(space.members.isNotEmpty())
+        compose.onNodeWithTag("members-signed-out", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        for (member in space.members) {
+            assertTrue(compose.onAllNodesWithTag("member:${member.chip.label}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
+        assertTrue(compose.onAllNodesWithTag("invite-username", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun theWelcomeScreenSignsIn() {
         show("app__welcome")
