@@ -126,13 +126,13 @@ pub const DRAG_SCENES: &[(&str, &str, &str)] = &[
     ),
     (
         "drag-day-empty",
-        "app__plan_two_weeks",
+        "app__plan_week",
         "sources/Paint the fence -> plan/Review PR #42/end",
     ),
     (
         "drag-month",
         "app__plan_month",
-        "sources/Paint the fence -> plan/Review PR #42/end",
+        "sources/Vacuum -> plan/Review PR #42/end",
     ),
     (
         "drag-entry",
