@@ -180,11 +180,6 @@ pub(crate) fn new_next_to(h: &mut dyn Host, screen: &Screen, below: bool) {
             );
             return;
         }
-        Some(Row::TodayEntry) => {
-            let today = h.today();
-            new_in_list(h, screen, ListKey::Day(today), focus);
-            return;
-        }
         Some(Row::StashEntry) => {
             new_in_list(h, screen, ListKey::Stash, focus);
             return;

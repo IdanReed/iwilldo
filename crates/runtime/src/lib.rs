@@ -762,7 +762,7 @@ fn store_worker(mut store: store::StoreHandler, rx: &Receiver<StoreJob>, core: &
 /// everything empty), for shells to start from.
 pub fn loading_view() -> ViewModel {
     use iwilldo_core::{
-        event::{MobileTab, PlanMode, Source, ThemeChoice},
+        event::{MobileTab, PlanMode, Source, SplitDirection, ThemeChoice},
         view_model::{
             LayoutVm, Phase, PlanVm, SelectionVm, SourcesVm, SyncState, SyncVm, ThemeVm,
             TodayWidgetVm,
@@ -777,12 +777,15 @@ pub fn loading_view() -> ViewModel {
         space: None,
         sources: SourcesVm {
             entries: Vec::new(),
-            selected: Source::Today,
+            selected: Source::Inbox,
             lists: Vec::new(),
+            stash: None,
         },
         plan: PlanVm {
-            mode: PlanMode::TwoWeeks,
+            mode: PlanMode::Today,
             title: String::new(),
+            overdue: None,
+            overdue_label: String::new(),
             days: Vec::new(),
         },
         detail: None,
@@ -791,6 +794,8 @@ pub fn loading_view() -> ViewModel {
         overlay: None,
         layout: LayoutVm {
             sources_visible: true,
+            split: SplitDirection::SideBySide,
+            plan_share: 30,
             detail_visible: false,
             zen: false,
             mobile_tab: MobileTab::Plan,

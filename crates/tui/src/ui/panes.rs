@@ -172,7 +172,10 @@ fn draw_sources(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
         {
             drawn.push(ghost, false);
         }
-        if let Some((s, depth)) = edit.as_ref().and_then(|s| Some((s, s.new_beside_entry(e)?))) {
+        if let Some((s, depth)) = edit
+            .as_ref()
+            .and_then(|s| Some((s, s.new_beside_entry(e)?)))
+        {
             let ghost = s.ghost(p, &"  ".repeat(depth as usize + 1), width);
             if s.above {
                 drawn.push(ghost, false);
@@ -479,7 +482,9 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     if items.clone().next().is_some()
         || list_has_focus(&d.checklist)
         || !d.checklist.done.is_empty()
-        || edit.as_ref().is_some_and(|e| e.row.list == d.checklist.list)
+        || edit
+            .as_ref()
+            .is_some_and(|e| e.row.list == d.checklist.list)
     {
         drawn.push(Line::from(""), false);
         drawn.extend(list_lines(

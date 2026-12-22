@@ -372,9 +372,7 @@ impl EditSpot {
 
     /// The editor renames this list's section.
     fn renames_list(&self, list: &ListVm) -> bool {
-        self.kind == EditKind::TreeTitle
-            && self.row.list == list.list
-            && list.list != ListRef::Tree
+        self.kind == EditKind::TreeTitle && self.row.list == list.list && list.list != ListRef::Tree
     }
 
     /// A new section goes after this list.
@@ -407,10 +405,7 @@ impl EditSpot {
         let spans = vec![
             Span::raw(indent.to_owned()),
             Span::styled("✎ ", p.accent()),
-            Span::styled(
-                self.label.clone(),
-                p.muted().add_modifier(Modifier::ITALIC),
-            ),
+            Span::styled(self.label.clone(), p.muted().add_modifier(Modifier::ITALIC)),
         ];
         let mut spans = text::fit(spans, width);
         text::pad(&mut spans, width, Style::new());

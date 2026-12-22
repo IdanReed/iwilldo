@@ -1,6 +1,6 @@
 //! View models (ADR 0003 §View models). Everything is pre-formatted: labels,
 //! dates, counts, colours (preset keys or `#rrggbb`), enabled flags. Shells
-//! lay them out (TUI/GUI: sources | plan | detail panes; mobile: Plan and
+//! lay them out (TUI/GUI: sources | plan | detail panes, docs/layout.md; mobile: Plan and
 //! Sources destinations, the plan as one list with sticky day headers) and
 //! never decide what to show. Shell-visible types use only structs, enums,
 //! `Vec`, `Option`, strings, integers and booleans.
@@ -12,7 +12,9 @@
 use facet::Facet;
 use serde::{Deserialize, Serialize};
 
-use crate::event::{CommandId, ListRef, MobileTab, PlanMode, RowRef, Source, ThemeChoice};
+use crate::event::{
+    CommandId, ListRef, MobileTab, PlanMode, RowRef, Source, SplitDirection, ThemeChoice,
+};
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ViewModel {
@@ -156,12 +158,15 @@ pub struct ListVm {
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct SourcesVm {
-    /// Today, Inbox, Stash, then the project tree (depth-first).
+    /// Inbox, Stash, then the project tree (depth-first).
     pub entries: Vec<SourceEntryVm>,
     pub selected: Source,
-    /// The selected source's content: Today = overdue group + today's list;
-    /// Inbox/Stash = one list; a project = one list per section.
+    /// The selected source's content: Inbox/Stash = one list; a project =
+    /// one list per section.
     pub lists: Vec<ListVm>,
+    /// The stash, open beside the selected source (`ToggleStash`); `None`
+    /// while the stash itself is selected.
+    pub stash: Option<ListVm>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -177,11 +182,11 @@ pub struct SourceEntryVm {
     pub has_children: bool,
     /// Todo count ("" when zero).
     pub count: String,
-    /// Overdue count for Today and projects ("" when zero).
+    /// Overdue count for projects ("" when zero).
     pub overdue: String,
     pub selected: bool,
     pub focused: bool,
-    /// Whether the entry can be dragged (tree reorders): false for Today,
+    /// Whether the entry can be dragged (tree reorders): false for the
     /// Stash and the Inbox.
     pub draggable: bool,
 }
@@ -189,9 +194,16 @@ pub struct SourceEntryVm {
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PlanVm {
     pub mode: PlanMode,
-    /// "14 – 27 Dec 2026", or "Today, Sun 20 Dec".
+    /// "Today, Sun 20 Dec", "14 – 27 Dec 2026", or "December 2026".
     pub title: String,
-    /// 14 days (Monday first) or 1.
+    /// Unfinished tasks of earlier days, above today (today mode only;
+    /// `None` when there are none).
+    pub overdue: Option<ListVm>,
+    /// "3 overdue" in every mode ("" when none), for the header's roll
+    /// button.
+    pub overdue_label: String,
+    /// In date order: 1 day, 7, 14, or a month's whole weeks (28–42). Weeks
+    /// start on Monday, so `days.chunks(7)` are the weeks.
     pub days: Vec<DayVm>,
 }
 
@@ -203,6 +215,8 @@ pub struct DayVm {
     pub long_label: String,
     pub is_today: bool,
     pub is_past: bool,
+    /// False for the days of the neighbouring months in month mode.
+    pub in_period: bool,
     pub list: ListVm,
     /// Upcoming recurring occurrences (greyed, read-only).
     pub upcoming: Vec<RowVm>,
@@ -450,6 +464,10 @@ pub struct TokenVm {
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct LayoutVm {
     pub sources_visible: bool,
+    pub split: SplitDirection,
+    /// The plan's share of the split, in percent: of the width side by side,
+    /// of the height stacked. The detail pane is outside the split.
+    pub plan_share: u32,
     pub detail_visible: bool,
     pub zen: bool,
     pub mobile_tab: MobileTab,

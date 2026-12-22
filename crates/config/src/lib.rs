@@ -513,10 +513,12 @@ fn apply_layout(layout: &mut Layout, table: toml::Table, issues: &mut Vec<Issue>
             "plan" => match value.as_str() {
                 Some("two_weeks") => layout.plan = Some(PlanMode::TwoWeeks),
                 Some("today") => layout.plan = Some(PlanMode::Today),
+                Some("week") => layout.plan = Some(PlanMode::Week),
+                Some("month") => layout.plan = Some(PlanMode::Month),
                 _ => issues.push(bad_value(
                     setting,
                     &value,
-                    "\"two_weeks\" or \"today\"".into(),
+                    "\"today\", \"week\", \"two_weeks\" or \"month\"".into(),
                 )),
             },
             "narrow_below" => match value {

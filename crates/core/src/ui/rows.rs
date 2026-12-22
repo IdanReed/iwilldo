@@ -7,12 +7,8 @@ use iwilldo_domain::{ChecklistParent, Id, LocalDate, SpaceData};
 
 use crate::event::{DropAt, Edge, ItemRef, ListRef, RowRef};
 
-/// The Today and Stash entries of the sources pane are `Project` rows with
-/// these fixed ids (the Inbox entry is the inbox project's row).
-pub(crate) fn today_entry_id() -> Id {
-    Id::v5(Id::NIL, "source", "today")
-}
-
+/// The Stash entry of the tree is a `Project` row with this fixed id (the
+/// Inbox entry is the inbox project's row).
 pub(crate) fn stash_entry_id() -> Id {
     Id::v5(Id::NIL, "source", "stash")
 }
@@ -140,7 +136,6 @@ pub(crate) enum Row {
     /// A tree project (the inbox included).
     Project(Id),
     Folder(Id),
-    TodayEntry,
     StashEntry,
 }
 
@@ -176,7 +171,6 @@ pub(crate) fn parse(row: &RowRef) -> Option<Row> {
         (_, Item::Template(id)) => Row::Template(id),
         (_, Item::Upcoming(template, date)) => Row::Upcoming { template, date },
         (ListKey::Checklist(parent), Item::Checklist(id)) => Row::Checklist { id, parent },
-        (ListKey::Tree, Item::Project(id)) if id == today_entry_id() => Row::TodayEntry,
         (ListKey::Tree, Item::Project(id)) if id == stash_entry_id() => Row::StashEntry,
         (ListKey::Tree, Item::Project(id)) => Row::Project(id),
         (ListKey::Tree, Item::Folder(id)) => Row::Folder(id),
@@ -260,9 +254,8 @@ pub(crate) fn list_target(space: &SpaceData, list: ListKey) -> Option<DropTarget
 }
 
 /// A sources-pane entry as a drop target for tasks.
-pub(crate) fn entry_target(space: &SpaceData, today: LocalDate, row: Row) -> Option<DropTarget> {
+pub(crate) fn entry_target(space: &SpaceData, row: Row) -> Option<DropTarget> {
     Some(match row {
-        Row::TodayEntry => DropTarget::Day(today),
         Row::StashEntry => DropTarget::Stash,
         Row::Project(id) => DropTarget::Project(id),
         Row::Folder(_) => return None,
@@ -277,7 +270,7 @@ pub(crate) fn entry_target(space: &SpaceData, today: LocalDate, row: Row) -> Opt
 /// Where a drop of rows lands (`None`: nowhere a task can go).
 pub(crate) fn drop_target(
     space: &SpaceData,
-    today: LocalDate,
+    _today: LocalDate,
     at: &DropAt,
 ) -> Option<(DropTarget, DomainEdge)> {
     match at {
@@ -292,8 +285,8 @@ pub(crate) fn drop_target(
                 Row::Template(id) => DropTarget::Template(id),
                 Row::Checklist { id, .. } => DropTarget::Checklist(id),
                 Row::Placeholder(list) => list_target(space, list)?,
-                entry @ (Row::Project(_) | Row::TodayEntry | Row::StashEntry | Row::Folder(_)) => {
-                    entry_target(space, today, entry)?
+                entry @ (Row::Project(_) | Row::StashEntry | Row::Folder(_)) => {
+                    entry_target(space, entry)?
                 }
                 Row::Upcoming { .. } => return None,
             };
@@ -304,14 +297,12 @@ pub(crate) fn drop_target(
         }
         DropAt::Project { id, edge } => {
             let id: Id = id.parse().ok()?;
-            let row = if id == today_entry_id() {
-                Row::TodayEntry
-            } else if id == stash_entry_id() {
+            let row = if id == stash_entry_id() {
                 Row::StashEntry
             } else {
                 Row::Project(id)
             };
-            Some((entry_target(space, today, row)?, domain_edge(*edge)))
+            Some((entry_target(space, row)?, domain_edge(*edge)))
         }
     }
 }

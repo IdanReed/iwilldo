@@ -34,6 +34,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: NavEvent) -> Cmd {
             select_source(h, source);
         }
         NavEvent::SetPlanMode { mode } => set_plan_mode(h, mode),
+        NavEvent::SetPlanShare { .. } => {}
         NavEvent::ShowWeek { date } => {
             if let Ok(date) = date.parse::<iwilldo_domain::LocalDate>() {
                 let monday = date.monday();

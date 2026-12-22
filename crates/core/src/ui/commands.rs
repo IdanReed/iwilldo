@@ -171,11 +171,18 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
         }
         TogglePlanMode => {
             let mode = match prefs(h).plan_mode {
-                PlanMode::TwoWeeks => PlanMode::Today,
-                PlanMode::Today => PlanMode::TwoWeeks,
+                PlanMode::Today => PlanMode::Week,
+                PlanMode::Week => PlanMode::TwoWeeks,
+                PlanMode::TwoWeeks => PlanMode::Month,
+                PlanMode::Month => PlanMode::Today,
             };
             set_plan_mode(h, mode);
         }
+        PlanToday => set_plan_mode(h, PlanMode::Today),
+        PlanWeek => set_plan_mode(h, PlanMode::Week),
+        PlanTwoWeeks => set_plan_mode(h, PlanMode::TwoWeeks),
+        PlanMonth => set_plan_mode(h, PlanMode::Month),
+        ToggleSplit | GrowPlan | ShrinkPlan | ResetSplit => {}
         PrevWeek => shift_week(h, -7),
         NextWeek => shift_week(h, 7),
         ThisWeek => h.ui_mut().plan_from = None,
@@ -558,7 +565,6 @@ fn open(h: &mut dyn Host, screen: &Screen) -> Cmd {
             }
         }
         Some(Row::Folder(id)) => toggle_expanded(h, id),
-        Some(Row::TodayEntry) => select_source(h, Source::Today),
         Some(Row::StashEntry) => select_source(h, Source::Stash),
         None => {}
     }
@@ -600,7 +606,7 @@ fn toggle_stash(h: &mut dyn Host) {
         screen::resolve_source(s, &prefs(h).source)
     });
     if current == Source::Stash {
-        let back = h.ui().previous_source.clone().unwrap_or(Source::Today);
+        let back = h.ui().previous_source.clone().unwrap_or(Source::Inbox);
         select_source(h, back);
     } else {
         select_source(h, Source::Stash);
@@ -1382,7 +1388,7 @@ fn drop_tree_nodes(h: &mut dyn Host, before: &Screen, nodes: &[Id], at: &DropAt)
                 sibling: id,
                 after: *edge == crate::event::Edge::Bottom,
             },
-            Some(Row::TodayEntry | Row::StashEntry) => TreePlacement::Under {
+            Some(Row::StashEntry) => TreePlacement::Under {
                 parent: None,
                 last: false,
             },

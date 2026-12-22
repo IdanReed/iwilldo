@@ -1,0 +1,104 @@
+# Desktop layout
+
+The contract for the TUI and the GUI. The core decides everything here except pixels; shells render `SourcesVm`, `PlanVm` and `LayoutVm`.
+
+The idea: tasks move one way, from the **left side** (where they live) to the **plan** (when they happen).
+
+```
+side by side (default)                     stacked
+┌──────┬───────────┬───────┐│┌──────────┐  ┌──────┬─────────┬─────────┬───────┐
+│ Inbox│ Section A │ Stash │││ Mon 21   │  │ Inbox│Section A│Section B│ Stash │
+│ Stash│  task     │  task │││ Tue 22   │  │ Stash│ task    │ task    │ task  │
+│ Proj…│ Section B │       │││ …        │  │ Proj…│         │         │       │
+│      │  task     │       │││ Sun 27   │  ├──────┴─────────┴─────────┴───────┤
+└──────┴───────────┴───────┘│└──────────┘  │ the plan                         │
+```
+
+## Left side
+
+- The **tree**: Inbox, Stash, then folders and projects. Today is not an entry.
+- The **selected source's lists**: one list for the Inbox or the Stash, one per section for a project. Side by side, the lists are stacked in one scrolling column. Stacked, each list is a column of its own with its own vertical scroll, and the row of columns scrolls horizontally when it doesn't fit.
+- The **stash column** (`SourcesVm.stash`): `ToggleStash` (`\`) opens and closes it beside whatever is selected. It isn't shown while the Stash is the selected source. Persisted.
+- A device with no stored source, or whose stored source is gone (including the old `today`), starts on the Inbox.
+
+## Plan
+
+| Mode | Shows | `days` |
+|---|---|---|
+| Today | the overdue group, then today | 1 |
+| Week | one column, Monday at the top, Sunday at the bottom | 7 |
+| 2 weeks | two such columns, the first week on the left | 14 |
+| Month | a calendar: Monday to Sunday across, one row per week | 28–42 |
+
+- The header has a segmented control (Today / Week / 2 weeks / Month), the title, and previous / this / next.
+- `PrevWeek` and `NextWeek` step a week in Week and 2 weeks and a month in Month; in Today mode they do nothing. `ThisWeek` returns to the period holding today. Changing the mode keeps the shown period: Month shows the month of the shown week's Thursday; from Month, Week and 2 weeks show the week of today when that month holds today, else the month's first week. The period isn't persisted.
+- The overdue group shows in Today mode. The other modes show `overdue_label` in the header with the roll-to-today action.
+- Week and 2 weeks: the seven days share the height. A day takes what its rows need, days with room to spare give it to the full ones, and the whole column scrolls once nothing more can shrink. Every day keeps its header and one row.
+- Month: cells clip with "+N more"; the focused cell scrolls.
+- The week arrangement is the same in both split directions.
+
+## The split
+
+- `LayoutVm.split` and `LayoutVm.plan_share` (percent of the width side by side, of the height stacked). The detail pane, when open, is outside the split.
+- Defaults:
+
+| | Today | Week | 2 weeks | Month |
+|---|---|---|---|---|
+| Side by side | 30 | 40 | 55 | 65 |
+| Stacked | 40 | 55 | 55 | 60 |
+
+- Dragging the divider sends `NavEvent::SetPlanShare` (the GUI moves it live and sends the final value on release). Double-clicking it runs `ResetSplit`. `GrowPlan` / `ShrinkPlan` step 5. All are clamped to 15–85 and stored per mode and direction on the device, so each mode remembers its own size; `ResetSplit` forgets the current one.
+- `ToggleSplit` (`|`) switches direction. Persisted.
+- Shells enforce their own minimum sizes on top of the share.
+
+## Focus geometry
+
+Columns, left to right, in both directions:
+
+1. The tree.
+2. The selected source's lists: one column of stacked lists side by side; one column per list stacked.
+3. The stash column, when open.
+4. The plan: Today one column (overdue, today); Week one column of seven days; 2 weeks two columns of seven; Month seven weekday columns, one segment per week.
+5. The detail's checklist, when open.
+
+- `FocusUp` / `FocusDown` run through a column's lists.
+- Between plan columns, `FocusLeft` / `FocusRight` keep the segment (the weekday in 2 weeks, the week in Month).
+- From the left side into the plan, focus lands on today's list if it is shown, else on the first day. From the plan's first column, focus goes back to the last left column.
+- Between left columns: the same index, clamped; entering the tree lands on the selected entry.
+- With nothing focused, the first move focuses today in the plan, else the plan's first day.
+
+## Moving
+
+Keyboard:
+
+| | Up / down (`Ctrl-k` / `Ctrl-j`) | Right (`Ctrl-l`) | Left (`Ctrl-h`) |
+|---|---|---|---|
+| A list on the left | reorder; past the end, the previous / next section (in both directions of the split) | **schedule**: the end of today if today is shown, else of the first shown day | nothing |
+| Today | reorder; overdue rows move down into today | nothing | unschedule |
+| Week, 2 weeks | reorder; past the end, the previous / next day, running on from Sunday to the next column's Monday | the same weekday a week later when shown | a week earlier; from the first column, unschedule |
+| Month | reorder; past the end, the same weekday in the previous / next week | the next day, running on from Sunday to the next Monday | the previous day; from the first day, unschedule |
+
+- A keyboard move never changes a task's project. `MoveToProject` (`m`) does.
+- Scheduling from the left keeps the task in its section, and focus stays on the left on the next row (the fork's removed-row rule isn't needed: the row is still there), so `Ctrl-l` `j` `Ctrl-l` plans several in a row.
+- A stash row that is scheduled leaves the stash, as a drag does.
+- Pointer drops keep the domain's rules on every list, day and tree entry.
+
+## Commands
+
+| Command | Key |
+|---|---|
+| `TogglePlanMode` | `w` (Today → Week → 2 weeks → Month) |
+| `PlanToday`, `PlanWeek`, `PlanTwoWeeks`, `PlanMonth` | `g d`, `g w`, `g 2`, `g m` |
+| `ToggleSplit` | `\|` |
+| `GrowPlan`, `ShrinkPlan` | `<`, `>` (the way the divider moves side by side) |
+| `ResetSplit` | `=` |
+
+## Preferences (device)
+
+`ui.plan_mode` (`today`, `week`, `two_weeks`, `month`; default `today`), `ui.split` (`side_by_side`, `stacked`), `ui.plan_share.<split>.<mode>`, `ui.stash_pane` (`1` / `0`).
+
+`config.toml` `[layout]`: `plan` takes the four modes, `split` takes the two directions; both apply at start and are optional. `sources_width` sizes the tree, as a percentage of the window.
+
+## Mobile
+
+Unchanged for now except that Today is no longer a source. The Plan destination keeps offering Today and 2 weeks; a wide screen shows the panes as before.

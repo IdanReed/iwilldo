@@ -96,7 +96,6 @@ fn click(h: &mut dyn Host, row: &RowRef, modifiers: Modifiers) {
     let parsed = rows::parse(row);
     // Sources entries select their source.
     match parsed {
-        Some(Row::TodayEntry) => select_source(h, Source::Today),
         Some(Row::StashEntry) => select_source(h, Source::Stash),
         Some(Row::Project(id)) => {
             // A stale row (the space is gone) selects nothing.
@@ -172,7 +171,7 @@ fn activate(h: &mut dyn Host, row: RowRef) -> Cmd {
             edit::edit_title(h, &screen);
         }
         Some(Row::Folder(id)) => toggle_expanded(h, id),
-        Some(Row::Project(_) | Row::TodayEntry | Row::StashEntry) => {
+        Some(Row::Project(_) | Row::StashEntry) => {
             click(h, &row, Modifiers::default());
         }
         _ => {}

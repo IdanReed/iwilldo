@@ -79,7 +79,6 @@ pub(crate) struct Entry {
 impl Entry {
     pub fn row_ref(&self) -> RowRef {
         let item = match self.row {
-            Row::TodayEntry => Item::Project(rows::today_entry_id()),
             Row::StashEntry => Item::Project(rows::stash_entry_id()),
             Row::Project(id) => Item::Project(id),
             Row::Folder(id) => Item::Folder(id),
@@ -127,7 +126,7 @@ pub(crate) struct Screen {
     pub me: Option<UserId>,
     /// The Yours/All filter (data's).
     pub yours: bool,
-    /// The selected source (an unknown project falls back to Today).
+    /// The selected source (an unknown project falls back to the Inbox).
     pub source: Source,
     pub entries: Vec<Entry>,
     pub source_lists: Vec<ListModel>,
@@ -197,11 +196,15 @@ pub(crate) fn build(h: &dyn Host) -> Screen {
     screen.entries = entries(space, &screen.prefs);
     screen.source_lists = source_lists(space, today, &screen.source, &screen.prefs, &filter);
     let from = match screen.plan_mode {
-        PlanMode::TwoWeeks => ui.plan_from.unwrap_or(today.monday()),
+        PlanMode::Week | PlanMode::TwoWeeks | PlanMode::Month => {
+            ui.plan_from.unwrap_or(today.monday())
+        }
         PlanMode::Today => today,
     };
     let days = match screen.plan_mode {
+        PlanMode::Week => 7,
         PlanMode::TwoWeeks => 14,
+        PlanMode::Month => 35,
         PlanMode::Today => 1,
     };
     screen.plan_days = query::plan(space, from, days)
@@ -235,13 +238,13 @@ pub(crate) fn build(h: &dyn Host) -> Screen {
 }
 
 /// A project source that no longer exists (or is the inbox) resolves to
-/// Today (or Inbox).
+/// the Inbox.
 pub(crate) fn resolve_source(space: &SpaceData, source: &Source) -> Source {
     match source {
         Source::Project { id } => match id.parse::<Id>() {
             Ok(id) if id == rows::inbox(space) => Source::Inbox,
             Ok(id) if space.projects.contains_key(&id) => source.clone(),
-            _ => Source::Today,
+            _ => Source::Inbox,
         },
         other => other.clone(),
     }
@@ -257,13 +260,7 @@ fn detail_exists(space: &SpaceData, row: &RowRef) -> bool {
 }
 
 fn entries(space: &SpaceData, prefs: &Prefs) -> Vec<Entry> {
-    let mut entries = vec![Entry {
-        row: Row::TodayEntry,
-        source: Some(Source::Today),
-        depth: 0,
-        has_children: false,
-        expanded: false,
-    }];
+    let mut entries = Vec::new();
     if space.projects.contains_key(&rows::inbox(space)) {
         entries.push(Entry {
             row: Row::Project(rows::inbox(space)),
@@ -376,30 +373,12 @@ pub(crate) fn upcoming_assignee(space: &SpaceData, template: Id) -> Assignee {
 
 fn source_lists(
     space: &SpaceData,
-    today: LocalDate,
+    _today: LocalDate,
     source: &Source,
     prefs: &Prefs,
     filter: &Filter,
 ) -> Vec<ListModel> {
     match source {
-        Source::Today => {
-            let mut lists = Vec::new();
-            let overdue = task_items(&query::overdue(space, today), space, filter);
-            if !overdue.is_empty() {
-                let mut list = ListModel::new(ListKey::Overdue);
-                list.todo = overdue;
-                lists.push(list);
-            }
-            // Upcoming occurrences show in the plan only.
-            lists.push(day_model(
-                space,
-                today,
-                &query::day_list(space, today),
-                &[],
-                filter,
-            ));
-            lists
-        }
         Source::Inbox => query::project_sections(space, rows::inbox(space))
             .into_iter()
             .map(|s| section_model(space, s, prefs, filter))

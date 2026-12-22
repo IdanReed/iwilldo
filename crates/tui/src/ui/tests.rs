@@ -449,7 +449,11 @@ fn the_editor_shows_where_its_text_goes() {
     assert_eq!(text.matches('✎').count(), 1, "{text}");
     assert!(text.contains("○ ✎ Call the"), "{text}");
     // `c`: a new checklist item after the last one (not a rename of it).
-    let text = screen(&render(&app_with(fixture("app__editing_checklist")), 160, 45));
+    let text = screen(&render(
+        &app_with(fixture("app__editing_checklist")),
+        160,
+        45,
+    ));
     let detail_x = 120;
     let ghost = line_of(&text, "✎ Checklist item", detail_x);
     assert_eq!(ghost, line_of(&text, "Living room", detail_x) + 1, "{text}");
@@ -480,7 +484,12 @@ fn the_editor_shows_where_its_text_goes() {
     let ghost = line_of(&text, "✎ Project name", 0);
     assert_eq!(line_of(&text, "Website", 0), entry + 1, "{text}");
     assert_eq!(ghost, entry + 2, "{text}");
-    assert!(text.lines().nth(ghost).unwrap().starts_with("│  ✎ Project name"));
+    assert!(
+        text.lines()
+            .nth(ghost)
+            .unwrap()
+            .starts_with("│  ✎ Project name")
+    );
     // Renaming a tree entry marks it.
     let mut vm = fixture("app__editing_new_project");
     vm.editing.as_mut().unwrap().kind = iwilldo_core::view_model::EditKind::TreeTitle;

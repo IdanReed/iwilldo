@@ -10,7 +10,7 @@ use iwilldo_domain::query::{self, TreeKind};
 use iwilldo_domain::recurrence::rule_text;
 use iwilldo_domain::{Assignee, Creator, Id, LocalDate, SpaceData, TaskState};
 
-use crate::event::{CommandId, ListRef, PlanMode, RowRef};
+use crate::event::{CommandId, ListRef, PlanMode, RowRef, SplitDirection};
 use crate::view_model::{
     ActionVm, ChipVm, ChoiceVm, DateChoiceVm, DayVm, DetailVm, DialogVm, EditKind, EditingVm,
     HelpGroupVm, LayoutVm, ListVm, NatureVm, OverlayVm, PlanVm, RowKind, RowVm, SelectionVm,
@@ -42,6 +42,8 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
     let space_vm = h.space_vm();
     let layout = LayoutVm {
         sources_visible: prefs.sources_pane && !zen && !screen.capture_only,
+        split: SplitDirection::SideBySide,
+        plan_share: 30,
         detail_visible: prefs.detail_pane && !zen && !screen.capture_only,
         zen,
         mobile_tab: prefs.mobile_tab,
@@ -55,10 +57,13 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
             entries: Vec::new(),
             selected: screen.source.clone(),
             lists: Vec::new(),
+            stash: None,
         },
         plan: PlanVm {
             mode: screen.plan_mode,
             title: String::new(),
+            overdue: None,
+            overdue_label: String::new(),
             days: Vec::new(),
         },
         detail: None,
@@ -391,13 +396,6 @@ fn entry_vm(c: &Ctx, entry: &Entry, counts: &Counts) -> SourceEntryVm {
     let space = c.space;
     let row = entry.row_ref();
     let (title, icon, color, is_folder, (todo, overdue)) = match entry.row {
-        Row::TodayEntry => (
-            "Today".to_owned(),
-            String::new(),
-            None,
-            false,
-            (counts.today, counts.overdue),
-        ),
         Row::StashEntry => (
             "Stash".to_owned(),
             String::new(),
@@ -442,7 +440,7 @@ fn entry_vm(c: &Ctx, entry: &Entry, counts: &Counts) -> SourceEntryVm {
         count: format::count(todo),
         overdue: format::count(overdue),
         draggable: match entry.row {
-            Row::TodayEntry | Row::StashEntry => false,
+            Row::StashEntry => false,
             Row::Project(id) => space.projects.get(&id).is_some_and(|p| !p.inbox),
             _ => true,
         },
@@ -457,12 +455,14 @@ fn plan_vm(c: &Ctx) -> PlanVm {
         screen.plan_days.last(),
     ) {
         (PlanMode::Today, Some(day), _) => format!("Today, {}", format::day_month(day.date)),
-        (PlanMode::TwoWeeks, Some(first), Some(last)) => format::range_title(first.date, last.date),
+        (_, Some(first), Some(last)) => format::range_title(first.date, last.date),
         _ => String::new(),
     };
     PlanVm {
         mode: screen.plan_mode,
         title,
+        overdue: None,
+        overdue_label: String::new(),
         days: screen
             .plan_days
             .iter()
@@ -472,6 +472,7 @@ fn plan_vm(c: &Ctx) -> PlanVm {
                 long_label: format::long_label(day.date),
                 is_today: day.date == c.today,
                 is_past: day.date < c.today,
+                in_period: true,
                 list: list_vm(c, &day.list, Pane::Plan, false),
                 upcoming: day
                     .list
@@ -840,7 +841,6 @@ fn row_title(space: &SpaceData, row: &RowRef) -> String {
         Some(Row::Checklist { id, .. }) => space.checklist.get(&id).map(|c| c.text.clone()),
         Some(Row::Project(id)) => space.projects.get(&id).map(|p| p.title.clone()),
         Some(Row::Folder(id)) => space.folders.get(&id).map(|f| f.title.clone()),
-        Some(Row::TodayEntry) => Some("Today".to_owned()),
         Some(Row::StashEntry) => Some("Stash".to_owned()),
         Some(Row::Placeholder(_)) | None => None,
     }

@@ -55,7 +55,9 @@ fn a_round_started_during_a_reload_isnt_orphaned() {
     shell.store.local_seq += 1;
     shell.park_store = true;
     shell.send(Event::App(AppEvent::ReplicaChanged));
-    answer_one(&mut shell, |op| matches!(op, StoreOperation::ChangesSince { .. }));
+    answer_one(&mut shell, |op| {
+        matches!(op, StoreOperation::ChangesSince { .. })
+    });
     assert!(
         shell
             .parked_store

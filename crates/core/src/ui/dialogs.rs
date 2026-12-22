@@ -335,7 +335,7 @@ fn sheet_choices(space: &SpaceData, today: LocalDate, row: &RowRef) -> Vec<Choic
 /// The action menu: the fork's list for tasks and templates, plus what a
 /// row of another kind offers (tree nodes, checklist items, the trash,
 /// sections in a project).
-fn menu(h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
+fn menu(_h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
     use CommandId::*;
     let parsed: Vec<Row> = rows.iter().filter_map(rows::parse).collect();
     let bulk = rows.len() > 1;
@@ -350,14 +350,6 @@ fn menu(h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
     match single {
         Some(Row::Project(id)) => return project_menu(space, id, &rows[0]),
         Some(Row::Folder(id)) => return folder_menu(id),
-        Some(Row::TodayEntry) => {
-            return vec![
-                Choice::new("Open", Action::SelectSource(Source::Today)).hint(Open),
-                Choice::new(format::label(RollOverdue), Action::Command(RollOverdue))
-                    .hint(RollOverdue)
-                    .enabled(!query::overdue(space, h.today()).is_empty()),
-            ];
-        }
         Some(Row::StashEntry) => {
             return vec![Choice::new("Open", Action::SelectSource(Source::Stash)).hint(Open)];
         }
@@ -1029,7 +1021,7 @@ fn confirmed(h: &mut dyn Host, action: ConfirmAction) -> Cmd {
             if prefs(h).source == (Source::Project { id: id.to_string() })
                 && h.space().is_some_and(|s| !s.projects.contains_key(&id))
             {
-                select_source(h, Source::Today);
+                select_source(h, Source::Inbox);
             }
             cmd
         }

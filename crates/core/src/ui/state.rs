@@ -250,10 +250,12 @@ pub(crate) fn prefs(h: &dyn Host) -> Prefs {
         source: h
             .pref(keys::SOURCE)
             .and_then(|s| decode_source(&s))
-            .unwrap_or(Source::Today),
+            .unwrap_or(Source::Inbox),
         plan_mode: match h.pref(keys::PLAN_MODE).as_deref() {
-            Some("today") => PlanMode::Today,
-            _ => PlanMode::TwoWeeks,
+            Some("week") => PlanMode::Week,
+            Some("two_weeks") => PlanMode::TwoWeeks,
+            Some("month") => PlanMode::Month,
+            _ => PlanMode::Today,
         },
         sources_pane: flag(keys::SOURCES_PANE, true),
         detail_pane: flag(keys::DETAIL_PANE, false),
@@ -285,7 +287,6 @@ pub(crate) fn set_flag(h: &mut dyn Host, key: &str, on: bool) {
 
 pub(crate) fn encode_source(source: &Source) -> String {
     match source {
-        Source::Today => "today".to_owned(),
         Source::Inbox => "inbox".to_owned(),
         Source::Stash => "stash".to_owned(),
         Source::Project { id } => format!("project:{id}"),
@@ -294,7 +295,6 @@ pub(crate) fn encode_source(source: &Source) -> String {
 
 pub(crate) fn decode_source(value: &str) -> Option<Source> {
     Some(match value {
-        "today" => Source::Today,
         "inbox" => Source::Inbox,
         "stash" => Source::Stash,
         other => Source::Project {
@@ -311,6 +311,8 @@ pub(crate) fn set_plan_mode(h: &mut dyn Host, mode: PlanMode) {
     let value = match mode {
         PlanMode::TwoWeeks => "two_weeks",
         PlanMode::Today => "today",
+        PlanMode::Week => "week",
+        PlanMode::Month => "month",
     };
     h.set_pref(keys::PLAN_MODE, value.to_owned());
 }

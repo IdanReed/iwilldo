@@ -109,27 +109,40 @@ pub struct Modifiers {
     pub toggle: bool,
 }
 
-/// The sources pane's selection (PLAN §5 Layout).
+/// The left side's selection (PLAN §5 Layout). Today is a plan mode, not a
+/// source.
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 #[repr(C)]
 pub enum Source {
-    /// Today's list plus overdue unfinished tasks.
-    Today,
     Inbox,
     Stash,
-    Project {
-        id: String,
-    },
+    Project { id: String },
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 #[repr(C)]
 pub enum PlanMode {
-    /// Two rows of seven day columns, Monday first.
-    TwoWeeks,
+    /// The overdue group, then today.
     Today,
+    /// One column of seven days, Monday at the top.
+    Week,
+    /// Two such columns side by side, this week then the next.
+    TwoWeeks,
+    /// A calendar: seven weekday columns, one row per week.
+    Month,
+}
+
+/// How the left side and the plan share the window.
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum SplitDirection {
+    /// The sources on the left, the plan on the right.
+    SideBySide,
+    /// The sources above, the plan below; a project's sections are columns.
+    Stacked,
 }
 
 // ───────────────────────────── the command set ─────────────────────────────
@@ -207,7 +220,18 @@ pub enum CommandId {
     ToggleDetail,
     ToggleSources,
     ToggleZen,
+    /// Today → week → 2 weeks → month → today.
     TogglePlanMode,
+    PlanToday,
+    PlanWeek,
+    PlanTwoWeeks,
+    PlanMonth,
+    /// Side by side ⇄ stacked.
+    ToggleSplit,
+    GrowPlan,
+    ShrinkPlan,
+    /// The mode's default share again.
+    ResetSplit,
     PrevWeek,
     NextWeek,
     ThisWeek,
@@ -270,6 +294,14 @@ impl CommandId {
         CommandId::ToggleSources,
         CommandId::ToggleZen,
         CommandId::TogglePlanMode,
+        CommandId::PlanToday,
+        CommandId::PlanWeek,
+        CommandId::PlanTwoWeeks,
+        CommandId::PlanMonth,
+        CommandId::ToggleSplit,
+        CommandId::GrowPlan,
+        CommandId::ShrinkPlan,
+        CommandId::ResetSplit,
         CommandId::PrevWeek,
         CommandId::NextWeek,
         CommandId::ThisWeek,
@@ -334,6 +366,14 @@ impl CommandId {
             ToggleSources => &["P"],
             ToggleZen => &["z"],
             TogglePlanMode => &["w"],
+            PlanToday => &["g d"],
+            PlanWeek => &["g w"],
+            PlanTwoWeeks => &["g 2"],
+            PlanMonth => &["g m"],
+            ToggleSplit => &["|"],
+            GrowPlan => &["<"],
+            ShrinkPlan => &[">"],
+            ResetSplit => &["="],
             PrevWeek => &["["],
             NextWeek => &["]"],
             ThisWeek => &["."],
@@ -479,7 +519,12 @@ pub enum NavEvent {
     SetPlanMode {
         mode: PlanMode,
     },
-    /// Show the plan from the Monday of the week containing `date`.
+    /// The divider was dragged: the plan's share of the split in percent
+    /// (clamped; kept per mode and direction on this device).
+    SetPlanShare {
+        percent: u32,
+    },
+    /// Show the week (or, in month mode, the month) containing `date`.
     ShowWeek {
         date: String,
     },
