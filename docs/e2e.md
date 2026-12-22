@@ -46,7 +46,7 @@ M4's hardening (PLAN §6 T3, §9 M4; brief `docs/briefs/m4-h1-hardening.md`). Wh
 
 The plan (`crates/testkit/src/bin/iwilldo-e2e/plan.rs`; the Kotlin test carries its part and the final state):
 
-1. Everyone creates two tasks scheduled today; the laptop also makes a daily template. Every participant must show every other participant's tasks; the time from the server's receipt to each observer's screen (the TUI's emulated screen, the GUI's painted layout, testkit views, the phone's view model, reported with its clock calibrated) must stay within **3 s**.
+1. Once every participant has joined (the phone's sign-in included: before it, nothing can reach the phone live), everyone creates two tasks scheduled today; the laptop also makes a daily template. Every participant must show every other participant's tasks; the time from the server's receipt to each observer's screen (the TUI's emulated screen, the GUI's painted layout, testkit views, the phone's view model, reported with its clock calibrated) must stay within **3 s**.
 2. Everyone edits others' tasks: toggles, moves across days (the TUI's date picker, a GUI drag, drops), trashes, a trash and restore (the phone), and the template's rule (the phone: every 2 days).
 3. The server reaches the final state; every host replica (the TUI's and the GUI's read from their files) equals the server's registers with nothing to send; the laptop adds a last task; the phone sees it, syncs, and leaves a copy of its replica (taken with its core closed), which the host pulls (`run-as`) and compares with the server's registers.
 
