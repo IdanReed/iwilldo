@@ -163,12 +163,20 @@ jobs:
             $bitmap = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
             [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
             $bitmap.Save("$shots\$($run.name).png")
-            $exited = $p.HasExited
-            if (-not $exited) { $p.Kill(); $p.WaitForExit() }
+            if ($p.HasExited) { Get-Content $err; throw "$($run.name): exited with $($p.ExitCode)" }
+            if (-not (Test-Path $ready)) { $p.Kill(); Get-Content $err; throw "$($run.name): nothing drawn within a minute" }
+            if ($run.name -eq 'quick-add') {
+              # It has the keyboard as soon as it opens: Enter saves the task
+              # and closes it.
+              [System.Windows.Forms.SendKeys]::SendWait('Typed in quick add{ENTER}')
+              if (-not $p.WaitForExit(20000)) { $p.Kill(); throw 'quick add is still open after Enter' }
+            } else {
+              $p.Kill(); $p.WaitForExit()
+            }
             Get-Content $err
-            if ($exited) { throw "$($run.name): exited with $($p.ExitCode)" }
-            if (-not (Test-Path $ready)) { throw "$($run.name): nothing drawn within a minute" }
           }
+          $tasks = & "$env:RUNNER_TEMP\app\iwilldo.exe" --profile smoke dev tasks | Out-String
+          if ($tasks -notmatch 'Typed in quick add') { throw "quick add saved nothing: $tasks" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
