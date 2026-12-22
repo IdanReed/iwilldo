@@ -160,6 +160,37 @@ class ShellEventsTest {
         )
     }
 
+    /** A section's done tasks fold and unfold from the same "Done · n" row (T5 D6). */
+    @Test
+    fun aSectionsDoneTasksFoldAndUnfold() {
+        val vm = show("app__project") { it.copy(layout = it.layout.copy(mobileTab = MobileTab.SOURCES)) }
+        val week = vm.sources.lists.first { it.done.isNotEmpty() }
+        val id = (week.list as com.idanreed.iwilldo.shared.ListRef.Section).id
+        val key = com.idanreed.iwilldo.plan.listKey(week.list)
+        compose.onNodeWithTag("sources-list").performScrollToKey("fold:$key")
+        compose.onNodeWithTag("fold:$key", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("check:${week.done.first().title}", useUnmergedTree = true).assertExists()
+        tap("fold:$key")
+        assertEquals(listOf(Event.Pointer(PointerEvent.ToggleExpanded(id))), takeSent())
+    }
+
+    @Test
+    fun aFoldedSectionUnfolds() {
+        val vm =
+            show("app__project") { v ->
+                v.copy(
+                    layout = v.layout.copy(mobileTab = MobileTab.SOURCES),
+                    sources = v.sources.copy(lists = v.sources.lists.map { if (it.done.isNotEmpty()) it.copy(doneFolded = true) else it }),
+                )
+            }
+        val week = vm.sources.lists.first { it.done.isNotEmpty() }
+        val key = com.idanreed.iwilldo.plan.listKey(week.list)
+        compose.onNodeWithTag("sources-list").performScrollToKey("fold:$key")
+        assertTrue(compose.onAllNodesWithTag("check:${week.done.first().title}", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        tap("fold:$key")
+        assertEquals(listOf(Event.Pointer(PointerEvent.ToggleExpanded((week.list as com.idanreed.iwilldo.shared.ListRef.Section).id))), takeSent())
+    }
+
     @Test
     fun theOverdueGroupRollsToToday() {
         show("mobile__sources")

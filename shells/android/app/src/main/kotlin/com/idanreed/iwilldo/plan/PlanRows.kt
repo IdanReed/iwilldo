@@ -24,8 +24,12 @@ data class PlanList(
     val extras: List<PlanExtra> = emptyList(),
 )
 
-/** A row drawn after a list's tasks: [row] (a done task, an upcoming occurrence) or a fold toggle [label]. */
-data class PlanExtra(val key: String, val row: RowVm?, val label: String? = null)
+/**
+ * A row drawn after a list's tasks: [row] (a done task, an upcoming
+ * occurrence), or the done rows' header [label] ("Done · 3"), [folded] when
+ * the core hides them.
+ */
+data class PlanExtra(val key: String, val row: RowVm?, val label: String? = null, val folded: Boolean = false)
 
 /** The plan's days (`ViewModel.plan.days`) as drag lists. */
 fun planLists(days: List<DayVm>, withExtras: Boolean = false): List<PlanList> =
@@ -53,13 +57,17 @@ fun sourceLists(lists: List<ListVm>, withExtras: Boolean = true): List<PlanList>
         )
     }
 
-/** Upcoming occurrences, then the done rows (or the fold that hides them). */
-private fun extrasOf(key: String, list: ListVm, upcoming: List<RowVm>): List<PlanExtra> {
+/**
+ * Upcoming occurrences, then, when the list has done tasks, their header
+ * ("Done · 3", always drawn, so a section's fold can be closed again as well
+ * as opened) and the done rows unless the core folds them.
+ */
+fun extrasOf(key: String, list: ListVm, upcoming: List<RowVm>): List<PlanExtra> {
     val extras = ArrayList<PlanExtra>()
     for (row in upcoming) extras += PlanExtra("upcoming:${itemKey(row.row.item)}", row)
-    if (list.doneFolded) {
-        extras += PlanExtra("fold:$key", null, "${list.done.size} done")
-    } else {
+    if (list.done.isEmpty()) return extras
+    extras += PlanExtra("fold:$key", null, "Done · ${list.done.size}", folded = list.doneFolded)
+    if (!list.doneFolded) {
         for (row in list.done) extras += PlanExtra("done:${itemKey(row.row.item)}", row)
     }
     return extras

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -233,7 +235,7 @@ fun DragList(
                                     modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                                 )
                             } else {
-                                FoldRow(extra.label.orEmpty(), headers[row.day]?.foldId, send, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+                                FoldRow(row.day, extra, headers[row.day]?.foldId, send, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
                             }
                         }
                 }
@@ -285,20 +287,40 @@ private fun ListHeader(row: PlanRow.Header, info: HeaderInfo?, send: (Event) -> 
     }
 }
 
-/** "3 done ▸": a section's folded done tasks. */
+/**
+ * "▾ Done · 3" above a list's done tasks: in a section a tap folds them
+ * (▸ while folded) or unfolds them (`ToggleExpanded` with the section's id);
+ * a day's done tasks don't fold, so there it is a plain label.
+ */
 @Composable
-private fun FoldRow(label: String, foldId: String?, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+private fun FoldRow(list: String, extra: com.idanreed.iwilldo.plan.PlanExtra, foldId: String?, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+    val muted = LocalExtraColors.current.muted
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier.fillMaxWidth()
-                .then(if (foldId != null) Modifier.clickable { send(Event.Pointer(PointerEvent.ToggleExpanded(foldId))) } else Modifier)
+                .then(
+                    if (foldId != null) {
+                        Modifier.clickable(onClickLabel = if (extra.folded) "Show done tasks" else "Hide done tasks") {
+                            send(Event.Pointer(PointerEvent.ToggleExpanded(foldId)))
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(horizontal = 16.dp)
-                .height(36.dp)
-                .testTag("fold:$label"),
+                .height(32.dp)
+                .testTag("fold:$list"),
     ) {
-        Icon(Icons.ChevronRight, null, tint = LocalExtraColors.current.muted, modifier = Modifier.padding(end = 6.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = LocalExtraColors.current.muted)
+        if (foldId != null) {
+            Icon(
+                Icons.ExpandMore,
+                contentDescription = if (extra.folded) "Folded" else "Unfolded",
+                tint = muted,
+                modifier = Modifier.padding(end = 4.dp).size(18.dp).rotate(if (extra.folded) -90f else 0f),
+            )
+        }
+        Text(extra.label.orEmpty(), style = MaterialTheme.typography.labelMedium, color = muted)
     }
 }
 

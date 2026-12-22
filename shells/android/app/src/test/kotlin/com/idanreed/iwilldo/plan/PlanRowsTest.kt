@@ -56,6 +56,20 @@ class PlanRowsTest {
         assertEquals("a", taskId(task(A, "a")))
     }
 
+    /** A list's done tasks always have their header, folded or not (T5 D6: a fold that can be closed again). */
+    @Test
+    fun doneTasksHaveAHeaderFoldedOrNot() {
+        val done = listOf(task(A, "d1").copy(done = true), task(A, "d2").copy(done = true))
+        val open = ListVm(ListRef.Day(A), "Mon", "", listOf(task(A, "a")), done, false, true)
+        assertEquals(
+            listOf(PlanExtra("fold:$A", null, "Done · 2", folded = false), PlanExtra("done:d1", done[0]), PlanExtra("done:d2", done[1])),
+            extrasOf(A, open, emptyList()),
+        )
+        assertEquals(listOf(PlanExtra("fold:$A", null, "Done · 2", folded = true)), extrasOf(A, open.copy(doneFolded = true), emptyList()))
+        assertEquals(emptyList<PlanExtra>(), extrasOf(A, open.copy(done = emptyList()), emptyList()))
+        assertEquals(emptyList<PlanExtra>(), extrasOf(A, open.copy(done = emptyList(), doneFolded = true), emptyList()))
+    }
+
     private fun day(date: String, label: String, today: Boolean, rows: List<com.idanreed.iwilldo.shared.RowVm>) =
         DayVm(
             date = date,
