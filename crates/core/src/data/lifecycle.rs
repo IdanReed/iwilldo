@@ -304,7 +304,8 @@ pub(crate) fn on_timer(kind: TimerKind, generation: u64, model: &mut Model) -> C
     match kind {
         TimerKind::Midnight => cmd::now(Pending::Midnight),
         TimerKind::Tick => tick_timer(model).and(cmd::now(Pending::Tick)),
-        TimerKind::SyncDebounce | TimerKind::SyncRetry => sync::trigger(model),
+        TimerKind::SyncDebounce => sync::trigger(model),
+        TimerKind::SyncRetry => sync::on_retry_timer(model),
         TimerKind::SyncPeriodic => sync::on_periodic(model),
         TimerKind::Toast => {
             model.data.toasts.expire();

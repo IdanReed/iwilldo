@@ -126,6 +126,10 @@ pub(crate) struct SyncState {
     /// The clock skew (whole hours, signed: + = this device is behind) a
     /// toast last reported, so it isn't repeated every round.
     warned_skew: Option<i64>,
+    /// After a failed round, an event-stream hint (the server is reachable
+    /// again) may start one round before the backoff timer: once per
+    /// backoff period, so a flapping link can't turn hints into a loop.
+    hint_retry: bool,
 }
 
 impl SyncState {
@@ -208,7 +212,10 @@ pub(crate) fn on_periodic(model: &mut Model) -> Cmd {
 }
 
 /// `AppEvent::ServerHint`: sync when the hint is past the space's cursor,
-/// or names a space this device doesn't hold yet (a new membership).
+/// or names a space this device doesn't hold yet (a new membership). After
+/// a round failed (offline, a server error), any hint also means the server
+/// is reachable again (the stream reconnected and sent the heads): sync
+/// then instead of waiting out the backoff, once per backoff period.
 pub(crate) fn on_hint(space: &str, seq: u64, model: &mut Model) -> Cmd {
     let Ok(space) = space.parse::<SpaceId>() else {
         return Command::done();
@@ -216,8 +223,23 @@ pub(crate) fn on_hint(space: &str, seq: u64, model: &mut Model) -> Cmd {
     if let Some(held) = model.data.replica.spaces.get(&space)
         && seq <= held.cursor
     {
-        return Command::done();
+        let sync = &mut model.data.sync;
+        let failed = matches!(
+            sync.problem,
+            Some(Problem::Offline | Problem::Failed(_) | Problem::ServerRefused)
+        );
+        if !(failed && sync.hint_retry && sync.round.is_none()) {
+            return Command::done();
+        }
+        sync.hint_retry = false;
     }
+    trigger(model)
+}
+
+/// The backoff timer fired: a round now, and a hint may start one early
+/// again if it fails.
+pub(crate) fn on_retry_timer(model: &mut Model) -> Cmd {
+    model.data.sync.hint_retry = true;
     trigger(model)
 }
 
@@ -697,6 +719,11 @@ fn record_failure(problem: Problem, model: &mut Model) {
 /// Ends the round with `problem` and retries with exponential backoff.
 fn fail(problem: Problem, model: &mut Model) -> Cmd {
     record_failure(problem, model);
+    if model.data.sync.failures == 1 {
+        // The first failure of a streak: the stream's next hint may retry
+        // before the backoff (then not again until the timer fires).
+        model.data.sync.hint_retry = true;
+    }
     let exponent = model.data.sync.failures.saturating_sub(1).min(16);
     let delay = BACKOFF_MS.saturating_mul(1 << exponent).min(MAX_BACKOFF_MS);
     cmd::timer(model, TimerKind::SyncRetry, delay)
