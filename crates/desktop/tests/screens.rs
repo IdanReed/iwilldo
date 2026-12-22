@@ -171,6 +171,19 @@ fn done_tasks_fold_under_their_section(cx: &mut TestAppContext) {
     assert!(h.has_row(Pane::Sources, "Water the plants"), "unfolded");
 }
 
+/// docs/desktop.md's contract request 4, now `CommandId::ToggleDoneFold`:
+/// the keyboard folds a section's done tasks too (`D`, from the keymap).
+#[gpui::test]
+fn a_key_folds_the_focused_section_s_done_tasks(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    h.click_row(Pane::Sources, "Home");
+    h.click_row(Pane::Sources, "Vacuum");
+    h.keys("D");
+    assert!(!h.has_row(Pane::Sources, "Water the plants"), "folded");
+    h.keys("D");
+    assert!(h.has_row(Pane::Sources, "Water the plants"), "unfolded");
+}
+
 #[gpui::test]
 fn the_plan_moves_by_week_and_switches_to_today(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);
