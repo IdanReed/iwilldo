@@ -148,7 +148,7 @@ impl MainView {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(11.))
+                    .text_size(px(12.))
                     .text_color(theme.muted_foreground)
                     .child(hint.to_owned()),
             )
@@ -265,7 +265,7 @@ impl MainView {
                     d.child(
                         div()
                             .flex_none()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme.muted_foreground)
                             .child(detail),
                     )
@@ -276,7 +276,7 @@ impl MainView {
                             .flex_none()
                             .min_w(px(28.))
                             .text_right()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme.muted_foreground)
                             .child(key),
                     )
@@ -403,7 +403,7 @@ impl MainView {
                 div()
                     .w(px(30.))
                     .text_center()
-                    .text_size(px(11.))
+                    .text_size(px(12.))
                     .text_color(theme.muted_foreground)
                     .child(*w)
             })))
@@ -882,7 +882,7 @@ impl MainView {
             })
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(px(12.))
                     .text_color(theme.muted_foreground)
                     .child("New tasks scheduled in this project go to the default assignee."),
             )

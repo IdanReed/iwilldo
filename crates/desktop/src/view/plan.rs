@@ -26,7 +26,7 @@ const HEADER_ROW: f32 = 32.;
 /// A day's header in the week columns and the calendar.
 const DAY_HEADER: f32 = 24.;
 /// A week's day never gets smaller than its header and one row.
-const DAY_MIN: f32 = DAY_HEADER + 24. + 5.;
+const DAY_MIN: f32 = DAY_HEADER + 32. + 5.;
 /// A calendar's row never gets smaller than its header and two rows.
 const WEEK_MIN: f32 = DAY_HEADER + 2. * 19. + 4.;
 const WEEKDAYS: f32 = 20.;
@@ -57,6 +57,7 @@ impl MainView {
         div()
             .id("plan")
             .size_full()
+            .bg(self.shades.plan)
             .flex()
             .flex_col()
             .child(header)
@@ -90,8 +91,8 @@ impl MainView {
                 .when(one_line, |d| {
                     d.child(
                         div()
-                            .text_size(px(11.))
-                            .text_color(self.marks.must)
+                            .text_size(px(12.))
+                            .text_color(self.shades.must)
                             .child(plan.overdue_label.clone()),
                     )
                 })
@@ -387,7 +388,7 @@ impl MainView {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(11.))
+                    .text_size(px(12.))
                     .text_color(theme.muted_foreground)
                     .child(day.list.subtitle.clone()),
             )
@@ -449,7 +450,7 @@ impl MainView {
                 .flex_1()
                 .min_w_0()
                 .px(px(6.))
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .text_color(theme.muted_foreground)
                 // "Mon 21".
                 .child(day.label.split(' ').next().unwrap_or("").to_owned())

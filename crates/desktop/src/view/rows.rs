@@ -26,6 +26,11 @@ use crate::{
 
 pub const ROW_HEIGHT: Pixels = px(24.);
 
+/// The space around a task's block, top and bottom: half the gap between
+/// two of them. It belongs to the row, so a pointer between two blocks is
+/// over one of them.
+const BLOCK_GAP: Pixels = px(2.);
+
 /// What a drag carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DragKind {
@@ -71,7 +76,7 @@ impl Render for DragPreview {
             .border_color(theme.drag_border)
             .bg(theme.popover)
             .text_color(theme.popover_foreground)
-            .text_size(theme::FONT_SIZE)
+            .text_size(theme.font_size)
             .opacity(0.92)
             .child(self.title.clone())
             .when(self.count > 1, |d| {
@@ -249,8 +254,8 @@ pub(crate) fn assignee_chip(chip: &ChipVm, dark: bool, cx: &gpui::App) -> impl I
         .items_center()
         .justify_center()
         .bg(bg)
-        .text_color(gpui::white())
-        .text_size(px(9.))
+        .text_color(theme::readable_on(bg))
+        .text_size(px(10.))
         .font_weight(FontWeight::SEMIBOLD)
         .child(chip.short.clone())
 }
@@ -267,7 +272,7 @@ pub(crate) fn home_chip(chip: &ChipVm, compact: bool, dark: bool, cx: &gpui::App
     if compact && emoji {
         return div()
             .flex_none()
-            .text_size(px(11.))
+            .text_size(px(12.))
             .text_color(color.unwrap_or(theme.muted_foreground))
             .child(chip.short.clone())
             .into_any_element();
@@ -281,7 +286,7 @@ pub(crate) fn home_chip(chip: &ChipVm, compact: bool, dark: bool, cx: &gpui::App
         .rounded(theme.radius)
         .border_1()
         .border_color(color.map_or(theme.border, |c| c.opacity(0.5)))
-        .text_size(px(11.))
+        .text_size(px(12.))
         .text_color(theme.muted_foreground)
         .when_some(color, |d, c| {
             d.child(div().size(px(6.)).rounded_full().bg(c))
@@ -293,8 +298,8 @@ pub(crate) fn home_chip(chip: &ChipVm, compact: bool, dark: bool, cx: &gpui::App
 impl MainView {
     pub(crate) fn nature_color(&self, nature: NatureVm) -> Option<Hsla> {
         match nature {
-            NatureVm::Red => Some(self.marks.must),
-            NatureVm::Green => Some(self.marks.nice),
+            NatureVm::Red => Some(self.shades.must),
+            NatureVm::Green => Some(self.shades.nice),
             NatureVm::Unknown => None,
         }
     }
@@ -515,7 +520,7 @@ impl MainView {
                 .items_center()
                 .px(px(6.))
                 .rounded(theme.radius)
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .text_color(theme.muted_foreground)
                 .cursor_pointer()
                 .hover(|s| s.bg(theme.list_hover).text_color(theme.foreground))
@@ -567,7 +572,7 @@ impl MainView {
             return div()
                 .px(px(8.))
                 .pt_1()
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .text_color(theme.muted_foreground)
                 .child(label)
                 .into_any_element();
@@ -585,7 +590,7 @@ impl MainView {
                 .px_2()
                 .pt_1()
                 .cursor_pointer()
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .text_color(theme.muted_foreground)
                 .child(
                     Icon::new(if list.done_folded {
@@ -699,7 +704,9 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme().clone();
+        let shades = self.shades;
         let dark = self.vm.theme.dark;
+        let cell = matches!(density, Density::Cell { .. });
         let slot = self.push_row(list, row);
         let hint = match &self.drag.hint {
             Some(DropAt::Row { row: r, edge }) if *r == row.row => Some(*edge),
@@ -743,7 +750,7 @@ impl MainView {
             let overdue = day.starts_with("overdue");
             meta.push(meta_text(
                 day.clone(),
-                if overdue { self.marks.must } else { muted },
+                if overdue { self.shades.must } else { muted },
             ));
         }
         if let Some(home) = &row.home {
@@ -846,7 +853,7 @@ impl MainView {
             .text_color(title_color)
             .when(row.done, |d| d.line_through())
             .when(row.kind == RowKind::Upcoming, |d| d.italic())
-            .child(title_text(&title_str, theme.muted));
+            .child(title_text(&title_str, shades.window.opacity(0.6)));
         let chips = |meta: Vec<AnyElement>| {
             div()
                 .flex()
@@ -956,54 +963,35 @@ impl MainView {
             .flex()
             .gap(px(6.))
             .map(|d| match density {
-                Density::Full => d.px(px(6.)).h(ROW_HEIGHT).items_center(),
+                Density::Full => d.px(px(8.)).h(ROW_HEIGHT + px(4.)).items_center(),
                 Density::Cell { .. } => d
                     .px(px(4.))
                     .gap(px(4.))
-                    .h(CELL_ROW)
+                    .h(CELL_ROW - px(2.))
                     .text_size(px(12.))
                     .items_center(),
-                Density::Wide | Density::Compact => {
-                    d.px(px(6.)).min_h(ROW_HEIGHT).py(px(3.)).items_start()
-                }
-                Density::Tight => d.px(px(4.)).min_h(ROW_HEIGHT).py(px(3.)).items_start(),
+                Density::Wide | Density::Compact => d.px(px(8.)).py(px(4.)).items_start(),
+                Density::Tight => d.px(px(5.)).py(px(4.)).items_start(),
             })
-            .rounded(theme.radius)
-            .border_l_2()
+            .rounded(if cell { px(3.) } else { theme.radius })
+            .border_1()
             .border_color(gpui::transparent_black())
             .cursor_pointer()
-            .when(row.selected, |d| d.bg(theme.selection.opacity(0.6)))
+            .when(!placeholder, |d| d.bg(shades.card))
+            .when(row.selected, |d| d.bg(shades.card_selected))
             .when(row.focused, |d| {
-                d.bg(theme.list_active)
-                    .border_color(theme.list_active_border)
+                d.border_color(shades.accent)
+                    .when_some(shades.card_focused.filter(|_| !row.selected), |d, bg| {
+                        d.bg(bg)
+                    })
             })
             .when(editing, |d| {
-                d.bg(theme.primary.opacity(0.08))
-                    .border_color(theme.primary)
+                d.bg(shades.card_selected).border_color(shades.accent)
             })
             .when(row.cut, |d| d.opacity(0.45))
-            .when(!row.focused && !row.selected, |d| {
-                d.hover(|s| s.bg(theme.list_hover))
+            .when(!row.selected && !placeholder && !editing, |d| {
+                d.hover(|s| s.bg(shades.card_hover))
             })
-            .child(
-                canvas(
-                    move |bounds, _, _| {
-                        if let Some(r) = layout_row
-                            .borrow_mut()
-                            .lists
-                            .get_mut(list)
-                            .and_then(|l| l.rows.get_mut(slot))
-                        {
-                            r.bounds = bounds;
-                        }
-                    },
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
             .children(body)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 window.focus(&this.panes_focus, cx);
@@ -1039,6 +1027,36 @@ impl MainView {
         } else {
             element.into_any_element()
         };
+        let block = div()
+            .relative()
+            .flex_none()
+            .map(|d| {
+                if cell {
+                    d.px(px(2.)).py(px(1.))
+                } else {
+                    d.px(px(4.)).py(BLOCK_GAP)
+                }
+            })
+            .child(
+                canvas(
+                    move |bounds, _, _| {
+                        if let Some(r) = layout_row
+                            .borrow_mut()
+                            .lists
+                            .get_mut(list)
+                            .and_then(|l| l.rows.get_mut(slot))
+                        {
+                            r.bounds = bounds;
+                        }
+                    },
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+            .child(element);
         div()
             .flex()
             .flex_col()
@@ -1048,7 +1066,7 @@ impl MainView {
             .when(mark == Some(EditMark::NewAbove), |d| {
                 d.child(self.ghost_row(px(0.), cx))
             })
-            .child(element)
+            .child(block)
             .when(mark == Some(EditMark::NewBelow), |d| {
                 d.child(self.ghost_row(px(0.), cx))
             })
@@ -1107,16 +1125,18 @@ impl MainView {
             false,
             "edit:ghost",
             div()
-                .h(ROW_HEIGHT)
+                .h(ROW_HEIGHT + px(4.))
+                .mx(px(4.))
+                .my(BLOCK_GAP)
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .pl(px(6.) + indent)
-                .pr(px(6.))
+                .pl(px(8.) + indent)
+                .pr(px(8.))
                 .rounded(theme.radius)
-                .border_l_2()
+                .border_1()
                 .border_color(theme.primary)
-                .bg(theme.primary.opacity(0.08))
+                .bg(self.shades.card)
                 .child(
                     Icon::new(IconName::Plus)
                         .size(px(12.))
@@ -1184,7 +1204,7 @@ fn meta_icon(icon: IconName, color: Hsla) -> AnyElement {
 fn meta_text(text: String, color: Hsla) -> AnyElement {
     div()
         .flex_none()
-        .text_size(px(11.))
+        .text_size(px(12.))
         .text_color(color)
         .child(text)
         .into_any_element()

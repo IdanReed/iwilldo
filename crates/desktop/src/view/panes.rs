@@ -191,6 +191,7 @@ impl MainView {
             .flex_col()
             .overflow_y_scroll()
             .track_scroll(&self.scroll("sources-lists"))
+            .bg(self.shades.lists)
             .children(lists)
             .into_any_element()
     }
@@ -245,6 +246,7 @@ impl MainView {
                 d
             })
             .track_scroll(&self.scroll("sources-lists"))
+            .bg(self.shades.lists)
             .children(columns)
             .into_any_element()
     }
@@ -276,6 +278,7 @@ impl MainView {
         .w(px(width))
         .h_full()
         .p_1()
+        .bg(self.shades.tree)
         .border_l_1()
         .border_color(theme.border)
         .into_any_element()
@@ -325,7 +328,7 @@ impl MainView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme.muted_foreground)
                             .child(subtitle.to_owned()),
                     ),
@@ -444,7 +447,7 @@ impl MainView {
                             .pl(px(4. + 14. + 6. + 16. + 6.))
                             .pt_2()
                             .pb_1()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme.muted_foreground)
                             .child("No projects yet"),
                     )
@@ -641,8 +644,8 @@ impl MainView {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(11.))
-                        .text_color(self.marks.must)
+                        .text_size(px(12.))
+                        .text_color(self.shades.must)
                         .child(entry.overdue.clone()),
                 )
             })
@@ -650,7 +653,7 @@ impl MainView {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .text_color(theme.muted_foreground)
                         .child(entry.count.clone()),
                 )
@@ -844,6 +847,7 @@ impl MainView {
                 .flex_col()
                 .gap_2()
                 .p_2()
+                .bg(self.shades.detail)
                 .border_l_1()
                 .border_color(theme.border)
                 .overflow_y_scroll()
@@ -924,7 +928,7 @@ impl MainView {
                 .child(div().flex().flex_wrap().gap_1().children(actions))
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .text_color(theme.muted_foreground)
                         .child(detail.created.clone()),
                 )

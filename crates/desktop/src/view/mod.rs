@@ -53,7 +53,7 @@ use iwilldo_config::Config;
 use iwilldo_core::{
     CommandId, Event, ViewModel,
     event::{AppEvent, DialogEvent, DropAt, EditEvent, NavEvent, ProjectForm, RowRef, RuleSpec},
-    view_model::{DialogVm, EditKind, OverlayVm, Phase},
+    view_model::{DialogVm, EditKind, OverlayVm, Phase, ThemeVm},
 };
 
 use crate::{
@@ -62,7 +62,7 @@ use crate::{
         RunCommand, SubmitForm,
     },
     layout::{Control, Layout},
-    theme::{self, Marks},
+    theme::{self, Shades},
 };
 
 pub use crate::layout::Pane;
@@ -240,8 +240,9 @@ pub struct MainView {
     pub(crate) form: Option<Form>,
     pub(crate) settings: Option<SettingsForm>,
     /// The theme last applied (`None`: not yet).
-    applied_dark: Option<bool>,
-    pub(crate) marks: Marks,
+    applied_theme: Option<ThemeVm>,
+    /// The active theme's colours.
+    pub(crate) shades: Shades,
     /// Screenshot runs: no caret blink.
     steady: bool,
     /// `config.toml`'s start layout has been asked for.
@@ -300,9 +301,10 @@ impl MainView {
         let panes_focus = cx.focus_handle();
         let modal_focus = cx.focus_handle();
         window.focus(&panes_focus, cx);
-        let marks = Marks::new(&config.theme, false);
+        let vm = crate::loading();
+        let shades = Shades::of(&vm.theme, &config.theme);
         let view = MainView {
-            vm: crate::loading(),
+            vm,
             config,
             link,
             line,
@@ -326,8 +328,8 @@ impl MainView {
             layout_written: Rc::default(),
             form: None,
             settings: None,
-            applied_dark: None,
-            marks,
+            applied_theme: None,
+            shades,
             steady: false,
             started: false,
             fresh: false,
@@ -479,16 +481,10 @@ impl MainView {
     pub fn set_view(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
         // The core has the divider's new share.
         self.divider = self.divider.filter(|d| d.held);
-        if self.applied_dark != Some(vm.theme.dark) {
-            theme::apply(
-                vm.theme.dark,
-                &self.config.theme,
-                self.steady,
-                Some(window),
-                cx,
-            );
-            self.marks = Marks::new(&self.config.theme, vm.theme.dark);
-            self.applied_dark = Some(vm.theme.dark);
+        if self.applied_theme.as_ref() != Some(&vm.theme) {
+            self.shades =
+                theme::apply(&vm.theme, &self.config.theme, self.steady, Some(window), cx);
+            self.applied_theme = Some(vm.theme.clone());
         }
         let line = match (&vm.editing, &vm.overlay) {
             (Some(e), _) if e.kind != EditKind::Description => {
@@ -1189,7 +1185,7 @@ impl Render for MainView {
             .flex_col()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .text_size(theme::FONT_SIZE)
+            .text_size(theme.font_size)
             .font_family(theme.font_family.clone())
             .on_mouse_up(
                 gpui::MouseButton::Left,

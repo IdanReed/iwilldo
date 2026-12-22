@@ -4,6 +4,7 @@
 use std::{path::PathBuf, process::ExitCode};
 
 use clap::{Parser, ValueEnum};
+use iwilldo_core::{event::PaletteName, palette};
 use iwilldo_desktop::{Launch, Mode, Shot, startup};
 use iwilldo_runtime::Profile;
 
@@ -58,15 +59,27 @@ enum ThemeArg {
     Dark,
 }
 
+/// A shot's theme: `light` or `dark` (the default of each), or a theme by
+/// its serde name (`tokyo_night`).
+fn shot_theme(raw: &str) -> Option<PaletteName> {
+    match raw {
+        "dark" => Some(palette::default_name(true)),
+        "light" => Some(palette::default_name(false)),
+        other => serde_json::from_value(serde_json::Value::String(other.to_owned())).ok(),
+    }
+}
+
 fn shots(cli: &Cli) -> Result<Vec<Shot>, String> {
-    let dark = cli.theme.map(|t| matches!(t, ThemeArg::Dark));
+    let theme = cli
+        .theme
+        .map(|t| palette::default_name(matches!(t, ThemeArg::Dark)));
     let mut shots = Vec::new();
     for path in &cli.fixture {
         let name = path
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        shots.push(Shot::new(name, iwilldo_desktop::load_fixture(path, dark)?));
+        shots.push(Shot::new(name, iwilldo_desktop::load_fixture(path, theme)?));
     }
     if let Some(list) = &cli.shots {
         let text = std::fs::read_to_string(list).map_err(|e| format!("{}: {e}", list.display()))?;
@@ -77,12 +90,9 @@ fn shots(cli: &Cli) -> Result<Vec<Shot>, String> {
             else {
                 return Err(format!("{}: bad line {line:?}", list.display()));
             };
-            let dark = match theme {
-                "dark" => true,
-                "light" => false,
-                other => return Err(format!("{}: bad theme {other:?}", list.display())),
-            };
-            let vm = iwilldo_desktop::load_fixture(std::path::Path::new(path), Some(dark))?;
+            let theme = shot_theme(theme)
+                .ok_or_else(|| format!("{}: bad theme {theme:?}", list.display()))?;
+            let vm = iwilldo_desktop::load_fixture(std::path::Path::new(path), Some(theme))?;
             let shot = Shot::new(name.to_owned(), vm)
                 .with_extra(parts.next().unwrap_or(""))
                 .map_err(|e| format!("{}: {e}", list.display()))?;

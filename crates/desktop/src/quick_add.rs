@@ -20,7 +20,7 @@ use iwilldo_config::Config;
 use iwilldo_core::{
     Event, ViewModel,
     event::{AppEvent, DialogEvent, EditEvent},
-    view_model::DialogVm,
+    view_model::{DialogVm, ThemeVm},
 };
 
 use crate::{
@@ -37,7 +37,7 @@ pub struct QuickAddView {
     input: Entity<InputState>,
     /// The text as the core last heard it.
     sent: String,
-    applied_dark: Option<bool>,
+    applied_theme: Option<ThemeVm>,
     steady: bool,
     /// Where to report, once, that the popup is on screen (the e2e tools).
     ready_file: Option<PathBuf>,
@@ -115,7 +115,7 @@ impl QuickAddView {
             link,
             input,
             sent: String::new(),
-            applied_dark: None,
+            applied_theme: None,
             steady: false,
             ready_file: None,
             layout: Rc::default(),
@@ -169,15 +169,9 @@ impl QuickAddView {
     }
 
     pub fn set_view(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
-        if self.applied_dark != Some(vm.theme.dark) {
-            theme::apply(
-                vm.theme.dark,
-                &self.config.theme,
-                self.steady,
-                Some(window),
-                cx,
-            );
-            self.applied_dark = Some(vm.theme.dark);
+        if self.applied_theme.as_ref() != Some(&vm.theme) {
+            theme::apply(&vm.theme, &self.config.theme, self.steady, Some(window), cx);
+            self.applied_theme = Some(vm.theme.clone());
         }
         if let Some(editing) = &vm.editing
             && self.vm.editing.as_ref().map(|e| &e.placeholder) != Some(&editing.placeholder)
@@ -235,7 +229,7 @@ impl Render for QuickAddView {
             .p_3()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .text_size(theme::FONT_SIZE)
+            .text_size(theme.font_size)
             .font_family(theme.font_family.clone())
             .border_1()
             .border_color(theme.border)
@@ -250,7 +244,7 @@ impl Render for QuickAddView {
                     .child(div().flex_1())
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .font_weight(FontWeight::NORMAL)
                             .text_color(theme.muted_foreground)
                             .child("Enter adds · Esc closes"),

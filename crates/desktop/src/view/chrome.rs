@@ -58,7 +58,7 @@ impl MainView {
                         .py(px(2.))
                         .rounded(theme.radius)
                         .bg(theme.secondary)
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(label)
                         .when_some(target, |d, target| {
@@ -89,7 +89,7 @@ impl MainView {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .text_color(theme.danger)
                         .child(e),
                 )
@@ -393,7 +393,7 @@ impl MainView {
             .border_t_1()
             .border_color(theme.border)
             .bg(theme.status_bar)
-            .text_size(px(11.))
+            .text_size(px(12.))
             .text_color(theme.muted_foreground)
             .child(
                 div()
