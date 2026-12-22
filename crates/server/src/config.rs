@@ -1,7 +1,7 @@
 //! Configuration from the environment, overridable by `serve`'s flags
 //! (`docs/server.md` §Configuration).
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -55,6 +55,114 @@ pub struct Config {
     pub purge_interval: Duration,
     /// Keep-alive comments on `/api/v1/events`, so proxies keep it open.
     pub sse_keepalive: Duration,
+    /// Rate limits, the event stream cap and the connection timeouts.
+    pub limits: Limits,
+}
+
+/// What one client may take (review S1 #3, #4; `docs/server.md` §Limits).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// Requests per [`Limits::rate_window`] per client address (counted
+    /// before authentication, given back when the request authenticates)
+    /// and per authenticated caller (a user, or an agent); `None` is off.
+    /// `IWILLDO_RATE_LIMIT` (a number, or `off`), default the fork's 300.
+    pub rate_limit: Option<u32>,
+    /// The rate limit's fixed window: a minute, as the fork's.
+    pub rate_window: Duration,
+    /// Proxies (Caddy) whose `X-Forwarded-For` names the client
+    /// (`IWILLDO_TRUSTED_PROXIES`: addresses or CIDR ranges, comma-separated;
+    /// default none, so the header is ignored).
+    pub trusted_proxies: Vec<IpNet>,
+    /// Concurrent `/api/v1/events` streams per user; one more is 429
+    /// (`IWILLDO_MAX_EVENT_STREAMS`).
+    pub max_event_streams: usize,
+    /// Once a request's first byte arrives, its head must be complete within
+    /// this long (`IWILLDO_HEADER_TIMEOUT_SECS`).
+    pub header_timeout: Duration,
+    /// A request's body must arrive in full within this long of its head,
+    /// else 408 (`IWILLDO_BODY_TIMEOUT_SECS`).
+    pub body_timeout: Duration,
+    /// A connection with no request in flight is closed when no next
+    /// request starts within this long (`IWILLDO_IDLE_TIMEOUT_SECS`).
+    pub idle_timeout: Duration,
+}
+
+pub const DEFAULT_RATE_LIMIT: u32 = 300;
+pub const DEFAULT_MAX_EVENT_STREAMS: usize = 8;
+pub const DEFAULT_HEADER_TIMEOUT: Duration = Duration::from_secs(30);
+pub const DEFAULT_BODY_TIMEOUT: Duration = Duration::from_secs(60);
+/// Longer than Caddy's (2 min) and reqwest's (90 s) idle upstream
+/// connections, so the client side closes first and never reuses one the
+/// server is closing.
+pub const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(180);
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            rate_limit: Some(DEFAULT_RATE_LIMIT),
+            rate_window: Duration::from_secs(60),
+            trusted_proxies: Vec::new(),
+            max_event_streams: DEFAULT_MAX_EVENT_STREAMS,
+            header_timeout: DEFAULT_HEADER_TIMEOUT,
+            body_timeout: DEFAULT_BODY_TIMEOUT,
+            idle_timeout: DEFAULT_IDLE_TIMEOUT,
+        }
+    }
+}
+
+/// An address range: `10.0.0.0/8`, `fd7a:115c:a1e0::/48`, or one address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IpNet {
+    addr: IpAddr,
+    prefix: u8,
+}
+
+impl IpNet {
+    /// Whether `ip` is in the range (an IPv4-mapped IPv6 address counts as
+    /// its IPv4 address).
+    pub fn contains(&self, ip: IpAddr) -> bool {
+        match (self.addr, ip.to_canonical()) {
+            (IpAddr::V4(net), IpAddr::V4(ip)) => {
+                let mask = u32::MAX
+                    .checked_shl(32 - u32::from(self.prefix))
+                    .unwrap_or(0);
+                u32::from(net) & mask == u32::from(ip) & mask
+            }
+            (IpAddr::V6(net), IpAddr::V6(ip)) => {
+                let mask = u128::MAX
+                    .checked_shl(128 - u32::from(self.prefix))
+                    .unwrap_or(0);
+                u128::from(net) & mask == u128::from(ip) & mask
+            }
+            _ => false,
+        }
+    }
+}
+
+impl std::str::FromStr for IpNet {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<IpNet, String> {
+        let s = s.trim();
+        let (addr, prefix) = match s.split_once('/') {
+            Some((addr, prefix)) => (addr, Some(prefix)),
+            None => (s, None),
+        };
+        let addr: IpAddr = addr
+            .parse::<IpAddr>()
+            .map_err(|_| format!("not an address or range: {s:?}"))?
+            .to_canonical();
+        let max = if addr.is_ipv4() { 32 } else { 128 };
+        let prefix = match prefix {
+            None => max,
+            Some(p) => p
+                .parse::<u8>()
+                .ok()
+                .filter(|p| *p <= max)
+                .ok_or_else(|| format!("not a prefix length: {s:?}"))?,
+        };
+        Ok(IpNet { addr, prefix })
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -165,6 +273,51 @@ impl Config {
         if sse_keepalive.is_zero() {
             return Err(bad("IWILLDO_SSE_KEEPALIVE_SECS", "must be positive"));
         }
+        let positive_secs = |k: &'static str, default: Duration| {
+            let d = secs(k, default.as_secs())?;
+            if d.is_zero() {
+                return Err(bad(k, "must be positive"));
+            }
+            Ok(d)
+        };
+        let defaults = Limits::default();
+        let rate_limit = match var("IWILLDO_RATE_LIMIT") {
+            None => defaults.rate_limit,
+            Some(v) if v.eq_ignore_ascii_case("off") => None,
+            Some(v) => Some(v.parse().ok().filter(|n| *n > 0).ok_or_else(|| {
+                bad(
+                    "IWILLDO_RATE_LIMIT",
+                    format!("not a number of requests per minute, or off: {v:?}"),
+                )
+            })?),
+        };
+        let trusted_proxies = match var("IWILLDO_TRUSTED_PROXIES") {
+            None => Vec::new(),
+            Some(v) => v
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| s.parse().map_err(|e| bad("IWILLDO_TRUSTED_PROXIES", e)))
+                .collect::<Result<_, _>>()?,
+        };
+        let max_event_streams = match var("IWILLDO_MAX_EVENT_STREAMS") {
+            None => defaults.max_event_streams,
+            Some(v) => v.parse().ok().filter(|n| *n > 0).ok_or_else(|| {
+                bad(
+                    "IWILLDO_MAX_EVENT_STREAMS",
+                    format!("not a positive number: {v:?}"),
+                )
+            })?,
+        };
+        let limits = Limits {
+            rate_limit,
+            rate_window: defaults.rate_window,
+            trusted_proxies,
+            max_event_streams,
+            header_timeout: positive_secs("IWILLDO_HEADER_TIMEOUT_SECS", defaults.header_timeout)?,
+            body_timeout: positive_secs("IWILLDO_BODY_TIMEOUT_SECS", defaults.body_timeout)?,
+            idle_timeout: positive_secs("IWILLDO_IDLE_TIMEOUT_SECS", defaults.idle_timeout)?,
+        };
 
         Ok(Config {
             data_dir: data_dir_from_lookup(&get),
@@ -181,6 +334,7 @@ impl Config {
             max_body_bytes,
             purge_interval,
             sse_keepalive,
+            limits,
         })
     }
 
@@ -230,6 +384,79 @@ mod tests {
         assert_eq!(c.max_body_bytes, DEFAULT_MAX_BODY_BYTES);
         assert_eq!(c.purge_interval, DEFAULT_PURGE_INTERVAL);
         assert_eq!(c.sse_keepalive, Duration::from_secs(15));
+        assert_eq!(c.limits, Limits::default());
+        assert_eq!(c.limits.rate_limit, Some(300), "the fork's");
+        assert_eq!(c.limits.rate_window, Duration::from_secs(60));
+        assert!(c.limits.trusted_proxies.is_empty());
+        assert_eq!(c.limits.max_event_streams, 8);
+        assert_eq!(c.limits.header_timeout, Duration::from_secs(30));
+        assert_eq!(c.limits.body_timeout, Duration::from_secs(60));
+        assert_eq!(c.limits.idle_timeout, Duration::from_secs(180));
+        assert_eq!(c.mcp_rest_body_limit(), 1024 * 1024);
+    }
+
+    #[test]
+    fn limits_from_the_environment() {
+        let mut pairs = MIN.to_vec();
+        pairs.extend([
+            ("IWILLDO_RATE_LIMIT", "120"),
+            (
+                "IWILLDO_TRUSTED_PROXIES",
+                " 172.16.0.0/12, 127.0.0.1 ,fd7a:115c:a1e0::/48,",
+            ),
+            ("IWILLDO_MAX_EVENT_STREAMS", "2"),
+            ("IWILLDO_HEADER_TIMEOUT_SECS", "5"),
+            ("IWILLDO_BODY_TIMEOUT_SECS", "6"),
+            ("IWILLDO_IDLE_TIMEOUT_SECS", "7"),
+        ]);
+        let l = Config::from_lookup(lookup(&pairs)).unwrap().limits;
+        assert_eq!(l.rate_limit, Some(120));
+        assert_eq!(l.max_event_streams, 2);
+        assert_eq!(
+            (l.header_timeout, l.body_timeout, l.idle_timeout),
+            (
+                Duration::from_secs(5),
+                Duration::from_secs(6),
+                Duration::from_secs(7)
+            )
+        );
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        let trusted = |s: &str| l.trusted_proxies.iter().any(|n| n.contains(ip(s)));
+        assert_eq!(l.trusted_proxies.len(), 3);
+        for yes in [
+            "172.18.0.2",
+            "172.31.255.255",
+            "127.0.0.1",
+            "::ffff:127.0.0.1",
+            "fd7a:115c:a1e0::1",
+        ] {
+            assert!(trusted(yes), "{yes}");
+        }
+        for no in [
+            "172.32.0.1",
+            "127.0.0.2",
+            "10.0.0.1",
+            "fd7a:115c:a1e1::1",
+            "::1",
+        ] {
+            assert!(!trusted(no), "{no}");
+        }
+        let mut off = MIN.to_vec();
+        off.push(("IWILLDO_RATE_LIMIT", "Off"));
+        assert_eq!(
+            Config::from_lookup(lookup(&off)).unwrap().limits.rate_limit,
+            None
+        );
+        assert!(
+            "0.0.0.0/0"
+                .parse::<IpNet>()
+                .unwrap()
+                .contains(ip("8.8.8.8"))
+        );
+        assert!("::/0".parse::<IpNet>().unwrap().contains(ip("2001:db8::1")));
+        for bad in ["10.0.0.0/33", "::/129", "10.0.0", "10.0.0.0/x", ""] {
+            assert!(bad.parse::<IpNet>().is_err(), "{bad}");
+        }
     }
 
     #[test]
@@ -285,6 +512,14 @@ mod tests {
             ("IWILLDO_JWT_LEEWAY_SECS", "-1"),
             ("IWILLDO_PURGE_INTERVAL_SECS", "0"),
             ("IWILLDO_SSE_KEEPALIVE_SECS", "x"),
+            ("IWILLDO_RATE_LIMIT", "0"),
+            ("IWILLDO_RATE_LIMIT", "lots"),
+            ("IWILLDO_TRUSTED_PROXIES", "caddy"),
+            ("IWILLDO_TRUSTED_PROXIES", "10.0.0.0/40"),
+            ("IWILLDO_MAX_EVENT_STREAMS", "0"),
+            ("IWILLDO_HEADER_TIMEOUT_SECS", "0"),
+            ("IWILLDO_BODY_TIMEOUT_SECS", "0"),
+            ("IWILLDO_IDLE_TIMEOUT_SECS", "-5"),
         ] {
             let mut pairs = MIN.to_vec();
             pairs.push((var, value));

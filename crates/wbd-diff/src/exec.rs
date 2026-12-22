@@ -336,6 +336,12 @@ impl Ours {
             max_body_bytes: config::DEFAULT_MAX_BODY_BYTES,
             purge_interval: config::DEFAULT_PURGE_INTERVAL,
             sse_keepalive: minute,
+            // No rate limit, as the fork's container runs without one
+            // (`WBD_RATE_LIMIT_ENABLED=false` in tools/old-ido).
+            limits: config::Limits {
+                rate_limit: None,
+                ..config::Limits::default()
+            },
         };
         let mut store = iwilldo_store::ServerStore::open(&config.db_path()).expect("a store");
         prepare(&mut store);
