@@ -24,7 +24,7 @@ use crate::{geometry::Geometry, layout::Pane};
 
 const HEADER_ROW: f32 = 32.;
 /// A day's header in the week columns and the calendar.
-const DAY_HEADER: f32 = 22.;
+const DAY_HEADER: f32 = 24.;
 /// A week's day never gets smaller than its header and one row.
 const DAY_MIN: f32 = DAY_HEADER + 24. + 5.;
 /// A calendar's row never gets smaller than its header and two rows.
