@@ -25,7 +25,7 @@ IWillDo registers no global key itself. Windows can start any Start menu shortcu
 1. In the Start menu, right-click **IWillDo Quick Add** → **Open file location**.
 2. Right-click the shortcut → **Properties** → **Shortcut key**, and press for example Ctrl+Alt+A.
 
-`scoop update` removes and recreates the shortcuts, which drops the key. A copy of the shortcut elsewhere in the Start menu folder (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`) keeps it. With PowerToys, Keyboard Manager can bind a key to `iwilldo-desktop.exe --quick-add` instead.
+`scoop update` removes and recreates the shortcuts, which drops the key. A copy of the shortcut elsewhere in the Start menu folder (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`) keeps it. With PowerToys, Keyboard Manager's "Open app" can bind a key to `iwilldo-desktop.exe --quick-add` instead; set "If already running" to "Start another".
 
 ## Files
 
@@ -62,7 +62,7 @@ The icon is `crates/desktop/windows/iwilldo.ico`, from `iwilldo.svg` beside it. 
 - the release build and zip, which must need no Visual C++ runtime DLL;
 - the zip's programs: a task added and listed with `iwilldo`, and both windows of `iwilldo-desktop` opened, with a task typed into quick add. The artifact `screenshots` shows them.
 
-**From Linux**, for a quick answer: the GNU target type-checks everything, and wine runs the test programs of every crate but the desktop. It needs the Rust target `x86_64-pc-windows-gnu` and nixpkgs' mingw compiler (`pkgsCross.mingwW64.stdenv.cc`, with `windows.pthreads`).
+**From Linux**, for a quick answer: the GNU target type-checks everything, and wine runs the test programs of every crate but the desktop. It needs the Rust target `x86_64-pc-windows-gnu` and nixpkgs' mingw compiler (`pkgsCross.mingw-msvcrt-x86_64.stdenv.cc`, with `windows.pthreads`).
 
 ```sh
 cargo clippy --target x86_64-pc-windows-gnu --all-targets -p iwilldo-tui -p iwilldo-desktop -- -D warnings
