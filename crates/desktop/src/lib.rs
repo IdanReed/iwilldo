@@ -22,8 +22,8 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use futures::channel::mpsc;
 use gpui::{
-    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Render, Task, TitlebarOptions,
-    Window, WindowBounds, WindowKind, WindowOptions, px, size,
+    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Pixels, Point, Render, Task,
+    TitlebarOptions, Window, WindowBounds, WindowKind, WindowOptions, px, size,
 };
 use gpui_component::Root;
 use iwilldo_core::{ViewModel, event::PlatformKind};
@@ -42,6 +42,11 @@ pub const QUICK_ADD_APP_ID: &str = "com.idanreed.iwilldo.quickadd";
 /// The main window's size, and the quick-add popup's.
 pub const MAIN_SIZE: (f32, f32) = (1200., 760.);
 pub const QUICK_ADD_SIZE: (f32, f32) = (560., 230.);
+
+/// What the system draws around a window's content (its title bar and
+/// borders): 16 x 39 on Windows, rounded up. gpui sizes the content and adds
+/// this outside it, half on each side.
+const FRAME: (f32, f32) = (16., 40.);
 
 /// What to run.
 pub enum Mode {
@@ -384,6 +389,22 @@ pub fn run(launch: Launch) -> Result<(), String> {
 
 type Opened<V> = Result<(AnyWindowHandle, Entity<V>), String>;
 
+/// Where the main window's content opens: [`MAIN_SIZE`], smaller if the
+/// window would not fit in `visible` (the display without its taskbar) with
+/// its title bar, and centred there. `None` on Wayland, where the compositor
+/// places windows.
+fn main_bounds(visible: Option<Bounds<Pixels>>) -> Bounds<Pixels> {
+    let wanted = size(px(MAIN_SIZE.0), px(MAIN_SIZE.1));
+    let Some(visible) = visible else {
+        return Bounds::new(Point::default(), wanted);
+    };
+    let room = size(
+        (visible.size.width - px(FRAME.0)).max(px(1.)),
+        (visible.size.height - px(FRAME.1)).max(px(1.)),
+    );
+    Bounds::centered_at(visible.center(), wanted.min(&room))
+}
+
 fn open_main(
     link: Rc<dyn CoreLink>,
     rx: mpsc::UnboundedReceiver<ShellMsg>,
@@ -391,7 +412,7 @@ fn open_main(
     notices: Vec<String>,
     cx: &mut App,
 ) -> Task<Opened<MainView>> {
-    let bounds = Bounds::centered(None, size(px(MAIN_SIZE.0), px(MAIN_SIZE.1)), cx);
+    let bounds = main_bounds(cx.primary_display().map(|d| d.visible_bounds()));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
@@ -682,7 +703,47 @@ fn drive_shots<V: ShowsFixtures>(
 
 #[cfg(test)]
 mod tests {
+    use gpui::point;
+
     use super::*;
+
+    #[test]
+    fn the_main_window_fits_the_display_with_its_title_bar() {
+        let display = |x, y, w, h| Bounds::new(point(px(x), px(y)), size(px(w), px(h)));
+        let wanted = size(px(MAIN_SIZE.0), px(MAIN_SIZE.1));
+        for (visible, full_size) in [
+            // 1024x768 and 1920x1080 at 150%, both above a taskbar.
+            (display(0., 0., 1024., 720.), false),
+            (display(0., 0., 1280., 672.), false),
+            // The width fits, the height doesn't.
+            (display(0., 0., 1920., 700.), false),
+            // Beside another display, below a menu bar.
+            (display(-1280., 25., 1280., 700.), false),
+            // The smallest usual screen with room for all of it, and the one
+            // the Linux screenshots are taken on.
+            (display(0., 0., 1280., 800.), true),
+            (display(0., 0., 1920., 1032.), true),
+        ] {
+            let content = main_bounds(Some(visible));
+            let window = Bounds::centered_at(
+                content.center(),
+                size(
+                    content.size.width + px(FRAME.0),
+                    content.size.height + px(FRAME.1),
+                ),
+            );
+            assert!(
+                window.left() >= visible.left()
+                    && window.top() >= visible.top()
+                    && window.right() <= visible.right()
+                    && window.bottom() <= visible.bottom(),
+                "{window:?} is not inside {visible:?}"
+            );
+            assert_eq!(content.center(), visible.center());
+            assert_eq!(content.size == wanted, full_size, "{visible:?}");
+        }
+        assert_eq!(main_bounds(None).size, wanted);
+    }
 
     fn shot() -> Shot {
         Shot::new("x".into(), crate::loading())
