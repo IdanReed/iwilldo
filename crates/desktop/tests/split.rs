@@ -516,13 +516,15 @@ fn a_week_across_scrolls_sideways_rather_than_squeeze(cx: &mut TestAppContext) {
     assert!(days[6].bounds.right() > px(700.), "the row scrolls");
     // A task on Sunday, focused: its column comes into view.
     errands(&mut h, 1, "sunday");
-    h.click_row(Pane::Plan, "Vacuum");
-    for _ in 0..8 {
-        if focused(&h.vm()).as_deref() == Some("Errand 00") {
-            break;
-        }
-        h.keys("l");
-    }
+    let (row, _) = h.row(Pane::Plan, "Errand 00");
+    h.core
+        .core
+        .borrow_mut()
+        .send(Event::Pointer(PointerEvent::Click {
+            row,
+            modifiers: iwilldo_core::event::Modifiers::default(),
+        }));
+    h.settle();
     assert_eq!(focused(&h.vm()).as_deref(), Some("Errand 00"));
     let (_, row) = h.row(Pane::Plan, "Errand 00");
     assert!(row.right() <= px(700.), "{row:?}");
