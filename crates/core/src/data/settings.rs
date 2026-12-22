@@ -1,8 +1,8 @@
 //! Settings (ADR 0003 §Behaviour "Settings"): the account, the server and
 //! issuer (debug builds), the current space (rename, members, invites,
 //! delete — owner only), spaces (switch, create), the profile, agent
-//! tokens (a new one is shown once), the theme and a manual sync. Each
-//! management action is one call to the API in `crates/sync/src/api.rs`;
+//! tokens (a new one is shown once), the theme, the desktop's arrangements
+//! and a manual sync. Each management action is one call to the API in `crates/sync/src/api.rs`;
 //! errors land in `SettingsVm::error`. Sign-out, deleting a space and
 //! removing a member ask for confirmation first.
 
@@ -15,8 +15,13 @@ use super::api::{self, ApiCall};
 use super::cmd;
 use super::prefs::keys;
 use super::{account, format, sync, vm};
-use crate::event::{SettingsEvent, ThemeChoice};
-use crate::view_model::{AccountVm, DialogVm, MemberVm, SettingsVm, SpaceSettingsVm, TokenVm};
+use crate::event::{PlanMode, SettingsEvent, ThemeChoice};
+use crate::palette;
+use crate::ui::state as ui;
+use crate::view_model::{
+    AccountVm, ArrangementVm, DialogVm, MemberVm, PaletteChoiceVm, SettingsVm, SpaceSettingsVm,
+    TokenVm,
+};
 use crate::{Cmd, Model};
 
 /// The project colour presets (`docs/fork/data-model.md`), also used for
@@ -226,16 +231,36 @@ pub(crate) fn update(event: SettingsEvent, model: &mut Model) -> Cmd {
             }
             None => Command::done(),
         },
-        SettingsEvent::SetPalette { .. }
-        | SettingsEvent::SetArrangement { .. }
-        | SettingsEvent::ResetArrangements => Cmd::done(),
-        SettingsEvent::SetTheme { theme } => {
-            let value = match theme {
-                ThemeChoice::System => "system",
-                ThemeChoice::Light => "light",
-                ThemeChoice::Dark => "dark",
+        SettingsEvent::SetPalette { name } => {
+            // It becomes its side's theme, and that side is shown.
+            let (side, choice) = if palette::is_dark(name) {
+                (keys::PALETTE_DARK, ThemeChoice::Dark)
+            } else {
+                (keys::PALETTE_LIGHT, ThemeChoice::Light)
             };
-            model.data.prefs.set(keys::THEME, value.to_owned());
+            model
+                .data
+                .prefs
+                .set(side, palette::pref_name(name).to_owned());
+            set_theme(model, choice);
+            Command::done()
+        }
+        SettingsEvent::SetArrangement {
+            split,
+            mode,
+            sources,
+            plan,
+            plan_share,
+        } => {
+            ui::set_arrangement(model, (split, mode), sources, plan, plan_share);
+            Command::done()
+        }
+        SettingsEvent::ResetArrangements => {
+            ui::reset_arrangements(model);
+            Command::done()
+        }
+        SettingsEvent::SetTheme { theme } => {
+            set_theme(model, theme);
             Command::done()
         }
         SettingsEvent::SyncNow => {
@@ -245,6 +270,15 @@ pub(crate) fn update(event: SettingsEvent, model: &mut Model) -> Cmd {
             sync::trigger(model)
         }
     }
+}
+
+fn set_theme(model: &mut Model, theme: ThemeChoice) {
+    let value = match theme {
+        ThemeChoice::System => "system",
+        ThemeChoice::Light => "light",
+        ThemeChoice::Dark => "dark",
+    };
+    model.data.prefs.set(keys::THEME, value.to_owned());
 }
 
 fn set_server(model: &mut Model, url: &str, issuer: &str) -> Cmd {
@@ -317,6 +351,45 @@ pub(crate) fn confirm_dialog(model: &Model) -> Option<DialogVm> {
             destructive: true,
         },
     })
+}
+
+/// The colour themes, the one on screen selected.
+fn palettes(model: &Model) -> Vec<PaletteChoiceVm> {
+    let shown = vm::theme(model).name;
+    palette::NAMES
+        .into_iter()
+        .map(|name| PaletteChoiceVm {
+            name,
+            label: palette::label(name).to_owned(),
+            dark: palette::is_dark(name),
+            selected: name == shown,
+            palette: palette::palette(name),
+        })
+        .collect()
+}
+
+/// Every split with every plan mode.
+fn arrangements(model: &Model) -> Vec<ArrangementVm> {
+    let shown = ui::prefs(model);
+    ui::ARRANGEMENTS
+        .into_iter()
+        .map(|(split, mode)| {
+            let a = ui::arrangement(model, split, mode);
+            ArrangementVm {
+                split,
+                mode,
+                label: format!(
+                    "{} · {}",
+                    crate::ui::format::split_label(split),
+                    crate::ui::format::plan_mode_label(mode)
+                ),
+                sources: a.sources,
+                plan: (mode != PlanMode::Month).then_some(a.plan),
+                plan_share: a.plan_share,
+                current: (split, mode) == (shown.split, shown.plan_mode),
+            }
+        })
+        .collect()
 }
 
 fn space_name(model: &Model, space: SpaceId) -> String {
@@ -430,8 +503,8 @@ pub(crate) fn view(model: &Model) -> SettingsVm {
         tokens,
         new_token: data.settings.new_token.clone(),
         theme: vm::theme_choice(model),
-        palettes: Vec::new(),
-        arrangements: Vec::new(),
+        palettes: palettes(model),
+        arrangements: arrangements(model),
         about: if version.is_empty() {
             "IWillDo".to_owned()
         } else {

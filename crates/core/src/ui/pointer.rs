@@ -12,11 +12,15 @@ use super::commands::{
 };
 use super::edit;
 use super::host::Host;
+use super::placing;
 use super::rows::{self, Row, TaskList};
 use super::screen::{self, Screen};
 use super::state::{Dialog, Focus, Pane};
 
 pub(crate) fn handle(h: &mut dyn Host, event: PointerEvent) -> Cmd {
+    if h.ui().placing.is_some() {
+        return placing::pointer(h, event);
+    }
     match event {
         PointerEvent::Click { row, modifiers } => {
             click(h, &row, modifiers);

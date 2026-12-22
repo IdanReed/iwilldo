@@ -28,7 +28,9 @@ pub fn doc(command: CommandId) -> &'static str {
         EditTitle => "Edit the focused task's title.",
         EditDescription => "Edit the focused task's description (Markdown).",
         AddChecklistItem => "Add a checklist item to the focused task.",
-        QuickAdd => "Capture a task in one line: title @date #project !r|!g +stash.",
+        QuickAdd => {
+            "Name a task, then place it: arrows pick the list, Enter adds it, t adds it to today."
+        }
         ToggleDone => "Mark the task done, or not done.",
         NatureRed => "Mark the task as a must-do (red).",
         NatureGreen => "Mark the task as nice-to-do (green).",
@@ -74,7 +76,7 @@ pub fn doc(command: CommandId) -> &'static str {
         ThisWeek => "Show the current week (or month).",
         ToggleYours => "In a shared space, show only your tasks, or everyone's.",
         OpenTrash => "Open the trash (restore or purge).",
-        OpenSettings => "Open settings: account, spaces, members, tokens, theme.",
+        OpenSettings => "Open settings: account, spaces, members, tokens, layout, themes.",
         Sync => "Sync with the server now.",
         ToggleDoneFold => "Fold or unfold the focused section's done tasks.",
     }

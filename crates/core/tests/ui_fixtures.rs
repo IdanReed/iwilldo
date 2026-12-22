@@ -26,8 +26,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use iwilldo_core::event::{
-    CommandId::*, DialogEvent, EditEvent, Event, ItemRef, ListRef, MobileTab, NavEvent, PlanMode,
-    PlatformKind, PointerEvent, RowRef, RuleEnd, RuleFreq, RuleSpec, Source,
+    CommandId::*, DialogEvent, EditEvent, Event, Flow, ItemRef, ListRef, MobileTab, NavEvent,
+    PaletteName, PlanMode, PlatformKind, PointerEvent, RowRef, RuleEnd, RuleFreq, RuleSpec,
+    SettingsEvent, Source, SplitDirection,
 };
 use iwilldo_core::testing::*;
 use iwilldo_core::view_model::DialogVm;
@@ -251,7 +252,26 @@ fn cases() -> Vec<(String, String)> {
     shell.command(NextWeek);
     c.add("app__plan_next_month", &shell);
 
+    for (mode, name) in [
+        (PlanMode::Today, "app__plan_today_stacked"),
+        (PlanMode::Week, "app__plan_week_stacked"),
+        (PlanMode::TwoWeeks, "app__plan_two_weeks_stacked"),
+        (PlanMode::Month, "app__plan_month_stacked"),
+    ] {
+        let (mut shell, _) = home_beside(mode);
+        shell.command(ToggleSplit);
+        c.add(name, &shell);
+    }
+
+    let (mut shell, _) = home_beside(PlanMode::Week);
+    shell.command(RotatePlan);
+    c.add("app__plan_week_across", &shell);
+
     // ── app: the left side of the split ──
+    let (mut shell, _) = home_beside(PlanMode::Week);
+    shell.command(RotateSources);
+    c.add("app__project_down", &shell);
+
     let (mut shell, _) = home_beside(PlanMode::Week);
     shell.command(ToggleStash);
     c.add("app__project_stash", &shell);
@@ -420,10 +440,31 @@ fn cases() -> Vec<(String, String)> {
     }));
     c.add("dialog__capture", &shell);
 
+    // ── placing a new task ──
+    let named = |shell: &mut Shell| {
+        shell.command(QuickAdd);
+        shell.send(Event::Edit(EditEvent::Submit {
+            text: "Buy paint".to_owned(),
+        }));
+    };
+    let (mut shell, _) = home_beside(PlanMode::Week);
+    named(&mut shell);
+    shell.command(FocusRight);
+    c.add("app__placing_section", &shell);
+    shell.commands(&[FocusLeft, FocusLeft, FocusDown]);
+    c.add("app__placing_tree", &shell);
+    shell.commands(&[FocusUp, FocusUp]);
+    c.add("app__placing_folder", &shell);
+    let (mut shell, _) = home_beside(PlanMode::Week);
+    shell.command(ToggleStash);
+    named(&mut shell);
+    shell.commands(&[FocusRight, FocusRight, FocusRight]);
+    c.add("app__placing_stash", &shell);
+
     // data's settings confirmation, shown by ui over its own dialogs
     let (mut shell, _) = loaded();
     shell.command(OpenSettings);
-    shell.send(Event::Settings(iwilldo_core::event::SettingsEvent::SignOut));
+    shell.send(Event::Settings(SettingsEvent::SignOut));
     c.add("dialog__confirm_sign_out", &shell);
 
     // ── overlays ──
@@ -458,6 +499,25 @@ fn cases() -> Vec<(String, String)> {
     server.add_space(shared_space(), "Home", &[me_id(), partner_id()]);
     shell.serve(&mut server);
     c.add("overlay__settings", &shell);
+
+    // every arrangement and theme, some of them changed
+    let (mut shell, _) = planning(PlanMode::Week);
+    shell.commands(&[ToggleSplit, OpenSettings]);
+    for event in [
+        SettingsEvent::SetArrangement {
+            split: SplitDirection::SideBySide,
+            mode: PlanMode::TwoWeeks,
+            sources: Some(Flow::Down),
+            plan: Some(Flow::Across),
+            plan_share: Some(70),
+        },
+        SettingsEvent::SetPalette {
+            name: PaletteName::GruvboxDark,
+        },
+    ] {
+        shell.send(Event::Settings(event));
+    }
+    c.add("overlay__settings_layout", &shell);
 
     // ── mobile ──
     let (mut shell, _) = mobile();

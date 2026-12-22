@@ -1489,18 +1489,13 @@ pub(crate) fn capture_preview(h: &dyn Host, text: &str) -> Vec<String> {
         Err(e) => vec![e.message],
         Ok(c) => {
             let mut out = vec![format!("Task: {}", c.title)];
-            let section = c
-                .section
-                .unwrap_or_else(|| iwilldo_domain::ids::inbox_section_id(space.id));
-            let home = match (
-                space.sections.get(&section),
-                space.project_of_section(section),
-            ) {
-                (Some(_), Some(p)) if p.inbox => p.title.clone(),
-                (Some(s), Some(p)) => format!("{} › {}", p.title, s.title),
-                _ => "Inbox".to_owned(),
-            };
-            out.push(format!("In: {home}"));
+            // Without one typed, placing asks for it.
+            if c.section.is_some() || !super::placing::available(h) {
+                let section = c
+                    .section
+                    .unwrap_or_else(|| iwilldo_domain::ids::inbox_section_id(space.id));
+                out.push(format!("In: {}", format::home(space, section)));
+            }
             if let Some(date) = c.date {
                 out.push(format!("On: {}", format::row_day(date, today, false)));
             }

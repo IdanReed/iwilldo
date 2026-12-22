@@ -1,8 +1,8 @@
 //! Text the view model shows: dates, counts, command labels and key hints.
 
-use iwilldo_domain::{LocalDate, Weekday};
+use iwilldo_domain::{Id, LocalDate, SpaceData, Weekday};
 
-use crate::event::CommandId;
+use crate::event::{CommandId, PlanMode, SplitDirection};
 
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -21,6 +21,34 @@ const MONTHS_LONG: [&str; 12] = [
     "November",
     "December",
 ];
+
+/// "Home › Week" (the inbox: "Inbox").
+pub(crate) fn home(space: &SpaceData, section: Id) -> String {
+    match (
+        space.sections.get(&section),
+        space.project_of_section(section),
+    ) {
+        (Some(_), Some(p)) if p.inbox => p.title.clone(),
+        (Some(s), Some(p)) => format!("{} › {}", p.title, s.title),
+        _ => "Inbox".to_owned(),
+    }
+}
+
+pub(crate) fn plan_mode_label(mode: PlanMode) -> &'static str {
+    match mode {
+        PlanMode::Today => "Today",
+        PlanMode::Week => "Week",
+        PlanMode::TwoWeeks => "2 weeks",
+        PlanMode::Month => "Month",
+    }
+}
+
+pub(crate) fn split_label(split: SplitDirection) -> &'static str {
+    match split {
+        SplitDirection::SideBySide => "Side by side",
+        SplitDirection::Stacked => "Stacked",
+    }
+}
 
 pub(crate) fn weekday_short(day: Weekday) -> &'static str {
     ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day.index() as usize]

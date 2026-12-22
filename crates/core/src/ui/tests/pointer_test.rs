@@ -291,7 +291,8 @@ fn sections_fold_their_done_tasks() {
     let week = &vm.sources.lists[0];
     assert!(week.done_folded);
     assert_eq!(week.done.len(), 1);
-    // folded done rows are out of the focus order
+    // folded done rows are out of the focus order of the one column
+    fake.command(crate::event::CommandId::RotateSources);
     fake.focus_in(section_row(s.home_week, s.vacuum), Pane::Sources);
     fake.command(crate::event::CommandId::FocusDown);
     fake.command(crate::event::CommandId::FocusDown);

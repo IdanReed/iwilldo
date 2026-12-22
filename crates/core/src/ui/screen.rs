@@ -2,25 +2,24 @@
 //! 0003 §Focus geometry). The view model and the commands both read a
 //! [`Screen`], so focus and `Move*` act on exactly what is shown.
 //!
-//! Columns, left to right, in both directions of the split
-//! (docs/layout.md §Focus geometry): the tree; the selected source's lists
-//! (stacked in one column side by side, a column each when the split is
-//! stacked); the open stash; the plan (today: the overdue group above the
-//! day; a week: seven stacked days; 2 weeks: two such columns; a month: a
-//! column per weekday, a segment per week); the detail's checklist. An open
-//! search or trash overlay is one column of its own. In a list, focus runs
-//! over the todo rows (or the placeholder when there are none), then
-//! upcoming occurrences, then done rows unless folded.
+//! Columns, left to right (docs/layout.md §Focus geometry), the way the
+//! arrangement's flows lay them out: the tree; the selected source's lists
+//! (one column down, a column each across); the open stash; the plan
+//! ([`plan_columns`]); the detail's checklist. An open search or trash
+//! overlay is one column of its own. In a list, focus runs over the todo rows
+//! (or the placeholder when there are none), then upcoming occurrences, then
+//! done rows unless folded.
 
 use std::collections::BTreeMap;
 
 use iwilldo_domain::query::{self, SectionItem};
 use iwilldo_domain::{Assignee, Id, LocalDate, SpaceData, Task, TaskState, UserId};
 
-use crate::event::{DropAt, Edge, PlanMode, RowRef, Source, SplitDirection};
+use crate::event::{DropAt, Edge, Flow, PlanMode, RowRef, Source};
 
 use super::host::Host;
 use super::period;
+use super::placing::{self, Target};
 use super::rows::{self, Item, ListKey, Row, row_ref};
 use super::state::{Focus, Overlay, Pane, Prefs, prefs};
 
@@ -117,7 +116,7 @@ pub(crate) struct Column {
 }
 
 impl Column {
-    fn is_tree(&self) -> bool {
+    pub fn is_tree(&self) -> bool {
         self.segments.iter().any(|s| s.key == ListKey::Tree)
     }
 
@@ -166,6 +165,8 @@ pub(crate) struct Screen {
     /// Search hits or trashed tasks, while that overlay is open.
     pub overlay_rows: Vec<RowRef>,
     pub columns: Vec<Column>,
+    /// Where the task being placed would go.
+    pub target: Target,
     pub capture_only: bool,
 }
 
@@ -189,7 +190,14 @@ impl Filter {
 }
 
 pub(crate) fn build(h: &dyn Host) -> Screen {
-    let prefs = prefs(h);
+    let mut prefs = prefs(h);
+    // Placing needs the left side, and shows what the target is in.
+    if let Some(placing) = &h.ui().placing {
+        prefs.source = placing.source.clone();
+        prefs.sources_pane = true;
+        prefs.zen = false;
+    }
+    let prefs = prefs;
     let today = h.today();
     let me = h.me();
     let ui = h.ui();
@@ -209,6 +217,7 @@ pub(crate) fn build(h: &dyn Host) -> Screen {
         checklist: None,
         overlay_rows: Vec::new(),
         columns: Vec::new(),
+        target: Target::default(),
         capture_only,
         prefs,
     };
@@ -262,6 +271,9 @@ pub(crate) fn build(h: &dyn Host) -> Screen {
         _ => Vec::new(),
     };
     screen.columns = columns(&screen, ui.overlay.as_ref());
+    if let Some(placing) = &ui.placing {
+        screen.target = placing::target(placing, &screen);
+    }
     screen
 }
 
@@ -447,6 +459,36 @@ fn segment(list: &ListModel) -> Segment {
     }
 }
 
+/// The plan's lists by column. Down: overdue above today, and a column of
+/// seven days per week. Across, and in a month either way: overdue beside
+/// today, and a column per weekday with a segment per week.
+fn plan_columns(screen: &Screen) -> Vec<Vec<Segment>> {
+    let mut days = screen.plan_days.iter().map(|d| segment(&d.list));
+    let down = screen.prefs.arrangement.plan == Flow::Down;
+    match screen.plan_mode {
+        PlanMode::Today => {
+            let lists = screen.overdue.iter().map(segment).chain(days);
+            if down {
+                vec![lists.collect()]
+            } else {
+                lists.map(|list| vec![list]).collect()
+            }
+        }
+        PlanMode::Week | PlanMode::TwoWeeks if down => {
+            let days: Vec<Segment> = days.collect();
+            days.chunks(7).map(<[Segment]>::to_vec).collect()
+        }
+        PlanMode::Week | PlanMode::TwoWeeks | PlanMode::Month => {
+            let mut weekdays = vec![Vec::new(); 7];
+            for column in (0..7).cycle() {
+                let Some(day) = days.next() else { break };
+                weekdays[column].push(day);
+            }
+            weekdays
+        }
+    }
+}
+
 fn columns(screen: &Screen, overlay: Option<&Overlay>) -> Vec<Column> {
     let mut columns = Vec::new();
     let mut push = |pane: Pane, segments: Vec<Segment>| {
@@ -486,12 +528,12 @@ fn columns(screen: &Screen, overlay: Option<&Overlay>) -> Vec<Column> {
                 screen.entries.iter().map(Entry::row_ref).collect(),
             )],
         );
-        match screen.prefs.split {
-            SplitDirection::SideBySide => push(
+        match screen.prefs.arrangement.sources {
+            Flow::Down => push(
                 Pane::Sources,
                 screen.source_lists.iter().map(segment).collect(),
             ),
-            SplitDirection::Stacked => {
+            Flow::Across => {
                 for list in &screen.source_lists {
                     push(Pane::Sources, vec![segment(list)]);
                 }
@@ -501,28 +543,8 @@ fn columns(screen: &Screen, overlay: Option<&Overlay>) -> Vec<Column> {
             push(Pane::Sources, vec![segment(stash)]);
         }
     }
-    let days = &screen.plan_days;
-    match screen.plan_mode {
-        PlanMode::Today => push(
-            Pane::Plan,
-            screen
-                .overdue
-                .iter()
-                .chain(days.iter().map(|d| &d.list))
-                .map(segment)
-                .collect(),
-        ),
-        PlanMode::Week | PlanMode::TwoWeeks => {
-            for week in days.chunks(7) {
-                push(Pane::Plan, week.iter().map(|d| segment(&d.list)).collect());
-            }
-        }
-        PlanMode::Month => {
-            for weekday in 0..7 {
-                let column = days.iter().skip(weekday).step_by(7);
-                push(Pane::Plan, column.map(|d| segment(&d.list)).collect());
-            }
-        }
+    for column in plan_columns(screen) {
+        push(Pane::Plan, column);
     }
     if screen.prefs.detail_pane
         && !zen
@@ -638,7 +660,7 @@ impl Screen {
     }
 
     /// The adjacent column's row. Between plan columns the segment stays (the
-    /// weekday in 2 weeks, the week in a month); entering the plan lands on
+    /// weekday in 2 weeks down, the week across and in a month); entering the plan lands on
     /// today, entering the tree on the selected entry, leaving it on the
     /// first row; anywhere else the index stays, clamped.
     pub fn sideways(&self, pos: Pos, right: bool) -> Option<Pos> {
@@ -720,11 +742,13 @@ impl Screen {
             },
             ListKey::Stash if dir == Dir::Right => self.entry_day().map(into_end),
             ListKey::Overdue => match dir {
-                Dir::Down => self
+                // Today is below, or beside.
+                Dir::Right if self.prefs.arrangement.plan == Flow::Down => None,
+                Dir::Down | Dir::Right => self
                     .day(self.today)
                     .map(|_| into_top(ListKey::Day(self.today))),
                 Dir::Left => Some(MoveTo::Unschedule),
-                Dir::Up | Dir::Right => None,
+                Dir::Up => None,
             },
             ListKey::Day(date) => self.move_from_day(date, pos.row, dir),
             _ => None,
@@ -737,8 +761,10 @@ impl Screen {
             PlanMode::Today => {
                 return (dir == Dir::Left).then_some(MoveTo::Unschedule);
             }
-            PlanMode::Week | PlanMode::TwoWeeks => (1, 7),
-            PlanMode::Month => (7, 1),
+            PlanMode::Week | PlanMode::TwoWeeks if self.prefs.arrangement.plan == Flow::Down => {
+                (1, 7)
+            }
+            PlanMode::Week | PlanMode::TwoWeeks | PlanMode::Month => (7, 1),
         };
         let beside = |days: i32| self.day(date.add_days(days));
         match dir {

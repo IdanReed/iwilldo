@@ -21,6 +21,9 @@ pub mod keys {
     pub const YOURS_ONLY: &str = "yours_only";
     /// `system` | `light` | `dark`.
     pub const THEME: &str = "theme";
+    /// The device's dark and light colour themes (`palette::pref_name`).
+    pub const PALETTE_DARK: &str = "ui.palette.dark";
+    pub const PALETTE_LIGHT: &str = "ui.palette.light";
     /// The sync server (debug builds may change it).
     pub const SERVER_URL: &str = "server_url";
     /// The OIDC issuer (debug builds may change it).

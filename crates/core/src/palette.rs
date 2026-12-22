@@ -45,6 +45,24 @@ pub fn label(name: PaletteName) -> &'static str {
     }
 }
 
+/// How a theme is stored on the device.
+pub(crate) fn pref_name(name: PaletteName) -> &'static str {
+    match name {
+        PaletteName::ClaudeDark => "claude_dark",
+        PaletteName::GruvboxDark => "gruvbox_dark",
+        PaletteName::VsCodeDark => "vs_code_dark",
+        PaletteName::TokyoNight => "tokyo_night",
+        PaletteName::CatppuccinMocha => "catppuccin_mocha",
+        PaletteName::ClaudeLight => "claude_light",
+        PaletteName::GruvboxLight => "gruvbox_light",
+        PaletteName::GithubLight => "github_light",
+    }
+}
+
+pub(crate) fn from_pref(value: &str) -> Option<PaletteName> {
+    NAMES.into_iter().find(|&name| pref_name(name) == value)
+}
+
 pub fn palette(name: PaletteName) -> PaletteVm {
     // window tree lists plan detail popup | card hover selected | border
     // text muted | accent on_accent | danger must nice

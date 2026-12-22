@@ -12,7 +12,7 @@ use iwilldo_domain::{Id, Nature, SpaceData, TaskState, Write};
 
 use crate::effects::PlatformOperation;
 use crate::event::{
-    CommandId, DropAt, ListRef, PlanMode, RowRef, SettingsEvent, Source, SplitDirection,
+    CommandId, DropAt, Flow, ListRef, PlanMode, RowRef, SettingsEvent, Source, SplitDirection,
 };
 use crate::{Cmd, Event};
 
@@ -21,15 +21,23 @@ use super::edit;
 use super::format;
 use super::host::{Host, commit_with};
 use super::period;
+use super::placing;
 use super::rows::{self, Item, ListKey, Row, TaskList, row_ref};
 use super::screen::{self, Dir, MoveTo, Pos, Screen};
 use super::state::{
-    ClipMode, Clipboard, Dialog, Focus, Overlay, Pane, RuleTarget, keys, prefs, set_flag,
-    set_plan_mode, set_plan_share, set_source, set_split,
+    ClipMode, Clipboard, Dialog, Focus, Overlay, Pane, RuleTarget, keys, prefs, set_arrangement,
+    set_flag, set_plan_mode, set_plan_share, set_source, set_split,
 };
 
 /// What `GrowPlan` and `ShrinkPlan` change the plan's share by, in percent.
 const SHARE_STEP: u32 = 5;
+
+fn turned(flow: Flow) -> Flow {
+    match flow {
+        Flow::Down => Flow::Across,
+        Flow::Across => Flow::Down,
+    }
+}
 
 pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     use CommandId::*;
@@ -49,6 +57,9 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     }
     if h.ui().dialog.is_some() {
         return dialogs::command(h, command);
+    }
+    if h.ui().placing.is_some() {
+        return placing::command(h, command);
     }
     // Available everywhere, overlays included.
     match command {
@@ -76,7 +87,7 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
             return h.refresh_settings();
         }
         QuickAdd => {
-            edit::open_capture(h);
+            edit::open_capture(h, "");
             return Cmd::done();
         }
         Escape => return escape(h),
@@ -196,15 +207,25 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
             set_split(h, split);
         }
         GrowPlan => {
-            let share = prefs(h).plan_share;
+            let share = prefs(h).arrangement.plan_share;
             set_plan_share(h, Some(share + SHARE_STEP));
         }
         ShrinkPlan => {
-            let share = prefs(h).plan_share;
+            let share = prefs(h).arrangement.plan_share;
             set_plan_share(h, Some(share - SHARE_STEP));
         }
         ResetSplit => set_plan_share(h, None),
-        RotateSources | RotatePlan => {}
+        RotateSources => {
+            let p = prefs(h);
+            let flow = turned(p.arrangement.sources);
+            set_arrangement(h, (p.split, p.plan_mode), Some(flow), None, None);
+        }
+        // A month stays a calendar.
+        RotatePlan => {
+            let p = prefs(h);
+            let flow = turned(p.arrangement.plan);
+            set_arrangement(h, (p.split, p.plan_mode), None, Some(flow), None);
+        }
         PrevWeek => step_period(h, -1),
         NextWeek => step_period(h, 1),
         ThisWeek => h.ui_mut().period = None,
@@ -637,6 +658,12 @@ fn toggle_stash(h: &mut dyn Host) {
         return;
     }
     set_flag(h, keys::STASH_PANE, true);
+    show_sources(h);
+}
+
+/// Opens the left side of the split: a hidden sources pane, a zen view.
+pub(crate) fn show_sources(h: &mut dyn Host) {
+    let p = prefs(h);
     if !p.sources_pane {
         set_flag(h, keys::SOURCES_PANE, true);
     }
@@ -724,12 +751,7 @@ pub(crate) fn go_to_task(h: &mut dyn Host, id: Id) {
         },
     );
     select_source(h, source);
-    if prefs(h).zen {
-        set_flag(h, keys::ZEN, false);
-    }
-    if !prefs(h).sources_pane {
-        set_flag(h, keys::SOURCES_PANE, true);
-    }
+    show_sources(h);
     let row = row_ref(ListKey::Section(section), Item::Task(id));
     let ui = h.ui_mut();
     ui.selection.clear();
