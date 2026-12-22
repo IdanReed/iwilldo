@@ -8,7 +8,7 @@ Execute M0 through M4 (PLAN.md §8–9), fanning tracks out to worktree subagent
 
 Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; cancel with `~/.claude/skills/deadman/deadman.sh cancel 23bf0aca-2681-433e-b969-1d049cc957f5` when the goal is done or on another pause).
 
-## Current milestone: M2 closing (T3 on main after F2, then tag m2) + M3 polish + M4 F3/H1 (tags m0, m1)
+## Current milestone: M3 closing (C1 TUI, P2/P3 polish, T5 TUI round, K1) + M4 F3/H1 running (tags m0, m1, m2)
 
 | Track | Owner | Branch/worktree | State | Notes |
 |---|---|---|---|---|
@@ -48,9 +48,9 @@ Deadman: `claude-deadman-23bf0aca` (hourly watchdog, re-armed after the pause; c
 | M1 A-domain-rec | agent | merged | done | 642108b; T1 309/309 at merge (216 domain); parity goldens from the fork's own code: rrule expansion 1,062 cases, toText 70, searchSpace 59 queries on 900 tasks (incl. the 500-row cap); proptests (idempotent generation, identical replicas, never regenerate known ids, index == rebuild). Test-port 30 ported (9 adapted), 7 skip; :522 ported by the orchestrator with the id guard. Deviations rec-4b, rec-2b, search-2. Additive API: recurrence::generate_template, search::highlights. Callers stamp Generated.writes with Hlc::generated(date) and checkpoints with their own tick |
 | S3 Android drag | agent | merged | done | d7ad723; T2 on branch: android JVM 30/30 + assembleDebug, swift 17/17; T3 12/12 on emulator-5584; PlanDragTest 20 runs 180/180; 5 mutation checks caught. Hand-rolled long-press detector (Initial pass), nearest-centre drop rule. M2 note: drops must carry ids (the M2 contract's Pointer::Drop does) |
 
-## Gate checklist (M2)
+## Gate checklist (M2) — done, tagged m2
 
-PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake check, android JVM 38/38 + assembleDebug, swift-linux 30/30 (ios SKIP), desktop-wayland-e2e 4/4) and **T3 on main** (`nix run .#verify-e2e`: android-test-e2e on emulator-5582 13/13). Review + fix round done (F2 merged 752b34d; T2 + T4 evidence in the F2 row). Left: T3 on main after F2 (running), then tag m2.
+PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake check, android JVM 38/38 + assembleDebug, swift-linux 30/30 (ios SKIP), desktop-wayland-e2e 4/4) and **T3 on main** (`nix run .#verify-e2e`: android-test-e2e on emulator-5582 13/13). Review + fix round done (F2 merged 752b34d; T2 + T4 evidence in the F2 row). **T3 on main at 752b34d: `nix run .#verify-e2e` → android-test-e2e 31/31 on emulator-5582 + server check 1/1, verify-e2e 1 step passed, exit 0.** **Tagged m2 at 752b34d.**
 
 
 - [x] T1 green on main (782/782 after B2+B3)
@@ -96,6 +96,7 @@ PLAN §9 gate items all met. After B5: **T2 on main** (verify 3 steps: flake che
 
 ## Log
 
+- 2026-12-21 evening: F2 merged (752b34d); T3 on main green; **tagged m2**. Launched F3, H1, P2 (5 agents with C1, P3).
 - 2026-12-21 ~19:00: C1 (TUI) found stalled (no change since 12:40); stopped and resumed by message with its 3 uncommitted files to commit first. Stopped a leftover iOS shell. F2 in its final T4. P3 progressing.
 - 2026-12-21: D1 merged (deploy drafts, runbook, install guide; repo-only). Two user-facing items recorded under Blocked on user (identity binding at migration; iPhone app slots).
 - 2026-12-21: C3 (Android) merged; T2 + T3 green on main (android 202/202 + 127 goldens; emulator 31/31 + server check). M3 left: C1 (TUI), then the T5 review and the manual passes.
