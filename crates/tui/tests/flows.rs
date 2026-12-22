@@ -9,9 +9,10 @@ use std::time::{Duration, Instant};
 
 use crossterm::event::{MouseButton, MouseEventKind};
 use iwilldo_core::{
-    event::{PlanMode, Source, SplitDirection},
-    view_model::{DialogVm, EditKind, NatureVm, OverlayVm, RowKind},
+    event::{Flow, PaletteName, PaneId, PlanMode, Source, SplitDirection, ThemeChoice},
+    view_model::{ArrangementVm, DialogVm, EditKind, NatureVm, OverlayVm, RowKind, SettingsVm},
 };
+use iwilldo_tui::ui;
 use ratatui::layout::Rect;
 use support::Tui;
 
@@ -159,6 +160,303 @@ fn the_divider_is_dragged_with_the_mouse() {
     }
     assert_eq!(t.vm().layout.plan_share, 30);
     assert_eq!(divider(&t), start);
+}
+
+/// Presses the left button at (`x`, `y`) and lets go there.
+fn click(t: &mut Tui, x: u16, y: u16, area: Rect, now: Instant) {
+    t.mouse(MouseEventKind::Down(MouseButton::Left), x, y, area, now);
+    t.mouse(MouseEventKind::Up(MouseButton::Left), x, y, area, now);
+}
+
+/// Where `text` starts on the screen.
+fn find(t: &Tui, text: &str, area: Rect) -> (u16, u16) {
+    let screen = t.screen(area.width, area.height);
+    for (y, line) in screen.lines().enumerate() {
+        if let Some(at) = line.find(text) {
+            let x = line[..at].chars().count();
+            return (x as u16, y as u16);
+        }
+    }
+    panic!("no {text:?} in\n{screen}");
+}
+
+/// Every divider beside the plan's drags with the mouse: the tree's, the
+/// section columns' (sizing them all), the stash's and the detail pane's.
+/// The size is stored on release and drawn from then on; a pane stops at its
+/// minimum; a double click forgets the size.
+#[test]
+fn every_pane_divider_is_dragged_with_the_mouse() {
+    let mut t = Tui::open(&["Task", "Later +stash"], "");
+    let area = Rect::new(0, 0, 200, 40);
+    t.add_project("Errands");
+    t.enter_tree();
+    t.focus_by("j", "Errands");
+    t.keys("enter");
+    t.keys("\\");
+    let sections = t.vm().sources.lists.len();
+    assert!(sections >= 2, "{sections}");
+    let panes = |t: &Tui| ui::live_panes(&t.app, area).expect("panes");
+    let mut now = Instant::now();
+    for (pane, by) in [
+        (PaneId::Tree, 12_i32),
+        (PaneId::Section, 4),
+        (PaneId::Stash, -9),
+        (PaneId::Detail, -9),
+    ] {
+        if pane == PaneId::Detail {
+            t.select(Source::Inbox);
+            t.keys("l");
+            assert_eq!(t.focused().as_deref(), Some("Task"));
+            t.keys("v");
+        }
+        let edge = |t: &Tui| {
+            let panes = panes(t);
+            let edge = panes.edges.iter().find(|e| e.pane == pane);
+            *edge.unwrap_or_else(|| panic!("no {pane:?} divider"))
+        };
+        let stored = |t: &Tui| {
+            let sizes = &t.vm().layout.sizes;
+            match pane {
+                PaneId::Tree => sizes.tree,
+                PaneId::Section => sizes.section,
+                PaneId::Stash => sizes.stash,
+                PaneId::Detail => sizes.detail,
+            }
+        };
+        let start = edge(&t);
+        let from = start.line.x;
+        let to = u16::try_from(i32::from(from) + by).unwrap();
+        now += Duration::from_secs(5);
+        t.mouse(MouseEventKind::Down(MouseButton::Left), from, 5, area, now);
+        t.mouse(MouseEventKind::Drag(MouseButton::Left), to, 5, area, now);
+        assert_eq!(edge(&t).line.x, to, "{pane:?} follows the pointer");
+        assert_eq!(stored(&t), None, "{pane:?} isn't stored yet");
+        t.mouse(MouseEventKind::Up(MouseButton::Left), to, 5, area, now);
+        assert_eq!(edge(&t).line.x, to, "{pane:?} stays");
+        assert_eq!(stored(&t), Some(edge(&t).size()), "{pane:?}");
+
+        // Far past the pane: it stops at a minimum, which is what's stored.
+        let past = if by > 0 { 0 } else { area.width - 1 };
+        t.mouse(
+            MouseEventKind::Down(MouseButton::Left),
+            to,
+            5,
+            area,
+            now + Duration::from_secs(2),
+        );
+        t.mouse(MouseEventKind::Drag(MouseButton::Left), past, 5, area, now);
+        t.mouse(MouseEventKind::Up(MouseButton::Left), past, 5, area, now);
+        let least = edge(&t);
+        assert_ne!(least.line.x, to, "{pane:?} got smaller");
+        assert!(least.line.x.abs_diff(past) >= 16, "{pane:?}: {least:?}");
+        assert_eq!(stored(&t), Some(least.size()), "{pane:?}");
+
+        now += Duration::from_secs(5);
+        for ms in [0, 200] {
+            let at = now + Duration::from_millis(ms);
+            click(&mut t, least.line.x, 5, area, at);
+        }
+        assert_eq!(stored(&t), None, "{pane:?} is forgotten");
+        assert_eq!(edge(&t).line.x, from, "{pane:?} is back");
+    }
+}
+
+/// Quick add by keys: the name, then the place. The arrows walk the
+/// source's lists and reach the tree, Escape goes back to the name with its
+/// text, and the added task has the focus.
+#[test]
+fn a_named_task_is_placed_with_the_arrows() {
+    let mut t = Tui::open(&["First"], "");
+    t.add_project("Errands");
+    t.enter_tree();
+    t.focus_by("j", "Errands");
+    t.keys("enter ctrl-a");
+    // An empty name stays.
+    t.keys("enter");
+    assert!(t.vm().editing.is_some() && t.vm().placing.is_none());
+    t.type_text("Buy milk");
+    t.keys("enter");
+    let place = |t: &Tui| t.vm().placing.clone().expect("placing").destination;
+    let first = place(&t);
+    assert!(first.starts_with("Errands"), "{first}");
+    let screen = t.screen(160, 30);
+    assert!(
+        screen.contains(&format!("Add to {first}")) && screen.contains("┏━"),
+        "{screen}"
+    );
+    t.keys("right");
+    let second = place(&t);
+    assert!(second.starts_with("Errands") && second != first, "{second}");
+    t.keys("left left");
+    // In the tree, on the project, whose first list takes the task.
+    let entry = t.vm().sources.entries.iter().find(|e| e.target);
+    assert_eq!(entry.map(|e| e.title.as_str()), Some("Errands"));
+    assert_eq!(place(&t), first);
+    t.keys("up");
+    let entry = t.vm().sources.entries.iter().find(|e| e.target);
+    assert_eq!(entry.map(|e| e.title.as_str()), Some("Stash"));
+    assert_eq!(place(&t), "Stash");
+    t.keys("down");
+
+    t.keys("esc");
+    assert!(t.vm().placing.is_none());
+    let typed = t.app.input.as_ref().map(|i| i.editor.text().to_owned());
+    assert_eq!(typed.as_deref(), Some("Buy milk"));
+    t.keys("enter");
+    for _ in 0..4 {
+        if place(&t) != second {
+            t.keys("right");
+        }
+    }
+    t.keys("enter");
+    assert!(t.vm().placing.is_none());
+    assert_eq!(t.focused().as_deref(), Some("Buy milk"));
+    let list = second.split(" › ").last().unwrap().to_owned();
+    assert_eq!(t.list_titles(&list), ["Buy milk"]);
+
+    // A second Escape gives the task up.
+    t.keys("ctrl-a");
+    t.type_text("Never");
+    t.keys("enter esc esc");
+    assert!(t.vm().placing.is_none() && t.vm().editing.is_none());
+    assert!(t.row("Never").is_none());
+}
+
+/// `t` while placing puts the task on today as well.
+#[test]
+fn a_task_is_placed_on_today() {
+    let mut t = Tui::open(&["First"], "");
+    t.keys("ctrl-a");
+    t.type_text("Call mum");
+    t.keys("enter t");
+    assert!(t.vm().placing.is_none());
+    assert_eq!(day_of(&t, "Call mum"), Some(today(&t)));
+    assert!(t.list_titles("Inbox").contains(&"Call mum".to_owned()));
+}
+
+/// While placing, a click drops the task on a list (its rows and its empty
+/// space), a day or a tree entry.
+#[test]
+fn a_task_is_placed_with_the_mouse() {
+    let mut t = Tui::open(&["First"], "");
+    t.add_project("Errands");
+    let area = Rect::new(0, 0, 160, 30);
+    let now = Instant::now();
+    let name = |t: &mut Tui, title: &str| {
+        t.keys("ctrl-a");
+        t.type_text(title);
+        t.keys("enter");
+        assert!(t.vm().placing.is_some(), "{title}");
+    };
+
+    name(&mut t, "On a row");
+    let (x, y) = find(&t, "○ First", area);
+    click(&mut t, x + 2, y, area, now);
+    name(&mut t, "Below them");
+    let (x, y) = find(&t, "+ Below them", area);
+    click(&mut t, x + 2, y + 8, area, now);
+    assert!(t.vm().placing.is_none());
+    assert_eq!(t.list_titles("Inbox"), ["First", "On a row", "Below them"]);
+
+    name(&mut t, "On a day");
+    let day = ui::live_panes(&t.app, area).unwrap().plan.unwrap();
+    click(&mut t, day.x + 5, day.y + 6, area, now);
+    assert!(t.vm().placing.is_none());
+    assert_eq!(day_of(&t, "On a day"), Some(today(&t)));
+
+    name(&mut t, "On an entry");
+    let (x, y) = find(&t, "Errands", area);
+    click(&mut t, x, y, area, now);
+    assert!(t.vm().placing.is_none());
+    assert_eq!(t.focused().as_deref(), Some("On an entry"));
+    let title = t.vm().sources.lists[0].title.clone();
+    assert_eq!(t.list_titles(&title), ["On an entry"]);
+}
+
+fn settings(t: &Tui) -> &SettingsVm {
+    match &t.vm().overlay {
+        Some(OverlayVm::Settings(s)) => s,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Settings, Layout: each arrangement's directions and share are set in its
+/// row (left and right between them), and one button forgets them all.
+#[test]
+fn settings_arrange_every_layout() {
+    let mut t = Tui::open(&["Task"], "");
+    let week = |t: &Tui| -> ArrangementVm {
+        let all = &settings(t).arrangements;
+        assert_eq!(all.len(), 8);
+        let at =
+            |a: &&ArrangementVm| (a.split, a.mode) == (SplitDirection::SideBySide, PlanMode::Week);
+        all.iter().find(at).unwrap().clone()
+    };
+    t.keys("g w g s");
+    let start = week(&t);
+    assert_eq!(
+        (start.sources, start.plan),
+        (Flow::Across, Some(Flow::Down))
+    );
+    t.settings_cursor("Side by side · Week");
+    let screen = t.screen(120, 60);
+    assert!(screen.contains("● Side by side · Week"), "{screen}");
+
+    t.keys("enter");
+    assert_eq!(week(&t).sources, Flow::Down);
+    t.keys("l enter");
+    assert_eq!(week(&t).plan, Some(Flow::Across));
+    t.keys("l + +");
+    assert_eq!(week(&t).plan_share, start.plan_share + 10);
+    t.keys("-");
+    assert_eq!(week(&t).plan_share, start.plan_share + 5);
+    // Typed; what isn't a number asks again.
+    t.keys("l enter ctrl-u");
+    t.type_text("wide");
+    t.keys("enter");
+    assert!(t.app.input.is_some());
+    t.keys("ctrl-u");
+    t.type_text("62 %");
+    t.keys("enter");
+    assert!(t.app.input.is_none());
+    assert_eq!(week(&t).plan_share, 62);
+    // Back to the first cell.
+    t.keys("h h h enter");
+    assert_eq!(week(&t).sources, Flow::Across);
+    // The one on screen follows at once.
+    assert_eq!(t.vm().layout.plan_share, 62);
+    assert_eq!(t.vm().layout.plan_flow, Flow::Across);
+    // A month has no direction for its days.
+    t.settings_cursor("Side by side · Month");
+    assert!(settings(&t).arrangements[3].plan.is_none());
+    t.keys("l -");
+    assert_eq!(settings(&t).arrangements[3].plan_share, 60);
+
+    t.settings_cursor("Reset the layout");
+    t.keys("enter");
+    assert_eq!(week(&t), start);
+}
+
+/// Settings, Appearance: a theme picked from the eight is its side's, and
+/// the choice.
+#[test]
+fn settings_pick_a_theme() {
+    let mut t = Tui::open(&["Task"], "");
+    t.keys("g s");
+    assert_eq!(settings(&t).palettes.len(), 8);
+    t.settings_cursor("Gruvbox Light");
+    t.keys("enter");
+    assert_eq!(settings(&t).theme, ThemeChoice::Light);
+    assert_eq!(t.vm().theme.name, PaletteName::GruvboxLight);
+    t.settings_cursor("Tokyo Night");
+    t.keys("enter");
+    assert_eq!(settings(&t).theme, ThemeChoice::Dark);
+    assert_eq!(t.vm().theme.name, PaletteName::TokyoNight);
+    assert!(t.screen(120, 60).contains("● Tokyo Night"));
+    // System switches between the two themes picked.
+    t.settings_cursor("Theme: Dark");
+    t.keys("enter");
+    assert_eq!(settings(&t).theme, ThemeChoice::System);
 }
 
 /// The way tasks move: `Ctrl-l` on the left schedules, `Ctrl-h` in the

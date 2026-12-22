@@ -7,8 +7,8 @@
 
 use iwilldo_core::{
     Event,
-    event::{SettingsEvent, ThemeChoice},
-    view_model::{AccountVm, SettingsVm, SyncState, ViewModel},
+    event::{Flow, PlanMode, SettingsEvent, SplitDirection, ThemeChoice},
+    view_model::{AccountVm, ArrangementVm, PaletteChoiceVm, SettingsVm, SyncState, ViewModel},
 };
 
 /// How a piece of text is drawn.
@@ -19,6 +19,8 @@ pub enum Tone {
     Bold,
     Danger,
     Heading,
+    /// The side a switch is on.
+    Chosen,
     Sync(SyncState),
 }
 
@@ -28,6 +30,9 @@ pub struct Seg {
     pub tone: Tone,
     /// A chip's colour (a preset key or `#rrggbb`).
     pub color: Option<String>,
+    /// A swatch: its own text colour and background, whatever the screen's.
+    /// Drawn only where the themes are.
+    pub paint: Option<(String, String)>,
 }
 
 fn seg(text: impl Into<String>, tone: Tone) -> Seg {
@@ -35,6 +40,14 @@ fn seg(text: impl Into<String>, tone: Tone) -> Seg {
         text: text.into(),
         tone,
         color: None,
+        paint: None,
+    }
+}
+
+fn swatch(text: &str, fg: &str, bg: &str) -> Seg {
+    Seg {
+        paint: Some((fg.to_owned(), bg.to_owned())),
+        ..seg(text, Tone::Plain)
     }
 }
 
@@ -42,13 +55,22 @@ fn seg(text: impl Into<String>, tone: Tone) -> Seg {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Prompt {
     ProfileName,
-    ProfileColor { name: String },
+    ProfileColor {
+        name: String,
+    },
     ServerUrl,
-    ServerIssuer { url: String },
+    ServerIssuer {
+        url: String,
+    },
     RenameSpace,
     Invite,
     CreateSpace,
     CreateToken,
+    /// The plan's share of one arrangement.
+    PlanShare {
+        split: SplitDirection,
+        mode: PlanMode,
+    },
 }
 
 impl Prompt {
@@ -65,6 +87,7 @@ impl Prompt {
             Prompt::Invite => "Invite (Authentik username)",
             Prompt::CreateSpace => "New space's name",
             Prompt::CreateToken => "Token name (e.g. claude-code)",
+            Prompt::PlanShare { .. } => "The plan's share in percent (15 to 85)",
         }
     }
 
@@ -93,6 +116,19 @@ impl Prompt {
             Prompt::Invite => send(SettingsEvent::Invite { username: text }),
             Prompt::CreateSpace => send(SettingsEvent::CreateSpace { name: text }),
             Prompt::CreateToken => send(SettingsEvent::CreateToken { name: text }),
+            Prompt::PlanShare { split, mode } => {
+                match text.trim().trim_end_matches('%').trim_end().parse() {
+                    Ok(share) => send(SettingsEvent::SetArrangement {
+                        split,
+                        mode,
+                        sources: None,
+                        plan: None,
+                        plan_share: Some(share),
+                    }),
+                    // Not a number: ask again.
+                    Err(_) => Answer::Next(Prompt::PlanShare { split, mode }, text),
+                }
+            }
         }
     }
 }
@@ -121,6 +157,20 @@ pub struct Item {
     pub hint: String,
     /// Indented under its heading.
     pub indent: bool,
+    /// The parts of a table's row that do something, left to right: the
+    /// cursor also moves between them. `act` is the first one's.
+    pub cells: Vec<Cell>,
+}
+
+/// One part of a table's row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cell {
+    /// Its place in the row's `segs`.
+    pub segs: std::ops::Range<usize>,
+    pub act: Act,
+    pub hint: String,
+    /// What `-` and `+` do here.
+    pub steps: Option<(SettingsEvent, SettingsEvent)>,
 }
 
 impl Item {
@@ -130,6 +180,7 @@ impl Item {
             act: None,
             hint: String::new(),
             indent: false,
+            cells: Vec::new(),
         }
     }
 
@@ -139,6 +190,7 @@ impl Item {
             act: None,
             hint: String::new(),
             indent: true,
+            cells: Vec::new(),
         }
     }
 
@@ -149,6 +201,7 @@ impl Item {
             segs: vec![seg(label, Tone::Bold)],
             act: Some(act),
             indent: true,
+            cells: Vec::new(),
         }
     }
 
@@ -163,6 +216,7 @@ impl Item {
             act: None,
             hint: String::new(),
             indent: false,
+            cells: Vec::new(),
         }
     }
 }
@@ -208,9 +262,8 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
             out.push(Item::text(vec![
                 seg("Signed in as ", Tone::Plain),
                 Seg {
-                    text: name.clone(),
-                    tone: Tone::Bold,
                     color: color.clone(),
+                    ..seg(name.clone(), Tone::Bold)
                 },
                 seg(format!(" <{email}>"), Tone::Muted),
             ]));
@@ -262,9 +315,8 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
         for member in &space.members {
             let mut segs = vec![
                 Seg {
-                    text: format!("{} ", member.chip.short),
-                    tone: Tone::Bold,
                     color: member.chip.color.clone(),
+                    ..seg(format!("{} ", member.chip.short), Tone::Bold)
                 },
                 seg(member.chip.label.clone(), Tone::Plain),
                 seg(format!("  {}", member.email), Tone::Muted),
@@ -373,16 +425,21 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
     }
 
     out.push(Item::blank());
+    layout(&mut out, &settings.arrangements);
+    out.push(Item::blank());
     out.push(Item::heading("Appearance"));
+    let shown = settings.palettes.iter().find(|c| c.selected);
+    let shown = shown.map_or(String::new(), |c| format!(" (now {})", c.label));
     out.push(
         Item::button(
-            format!("Theme: {} (the desktop app's)", theme_name(settings.theme)),
+            format!("Theme: {}{shown}", theme_name(settings.theme)),
             Act::Send(S::SetTheme {
                 theme: next_theme(settings.theme),
             }),
         )
-        .with_hint("Enter: next theme (System, Light, Dark)"),
+        .with_hint("Enter: System (the terminal's side), Light or Dark"),
     );
+    out.extend(settings.palettes.iter().map(palette));
     if let Some(error) = &settings.error {
         out.push(Item::blank());
         out.push(Item::text(vec![seg(error.clone(), Tone::Danger)]));
@@ -393,6 +450,141 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
         ..Item::text(vec![seg(settings.about.clone(), Tone::Muted)])
     });
     out
+}
+
+/// The table's columns after the arrangement's name.
+const NAME: usize = 26;
+const SWITCH: usize = 16;
+
+/// The Layout section: every arrangement a row, with its two switches and
+/// the plan's share.
+fn layout(out: &mut Vec<Item>, arrangements: &[ArrangementVm]) {
+    if arrangements.is_empty() {
+        return;
+    }
+    out.push(Item::heading("Layout"));
+    out.push(Item::text(vec![seg(
+        format!(
+            "  {:NAME$}{:SWITCH$}{:SWITCH$}Plan's share",
+            "", "Lists run", "Days run"
+        ),
+        Tone::Muted,
+    )]));
+    out.extend(arrangements.iter().map(arrangement));
+    out.push(
+        Item::button(
+            "Reset the layout",
+            Act::Send(SettingsEvent::ResetArrangements),
+        )
+        .with_hint("Enter: every direction, share and pane size back to the defaults"),
+    );
+}
+
+fn arrangement(a: &ArrangementVm) -> Item {
+    let set = |sources, plan, plan_share| SettingsEvent::SetArrangement {
+        split: a.split,
+        mode: a.mode,
+        sources,
+        plan,
+        plan_share,
+    };
+    let mark = if a.current { "● " } else { "  " };
+    let name = NAME - 2;
+    let mut segs = vec![
+        seg(mark, Tone::Chosen),
+        seg(format!("{:name$}", a.label), Tone::Plain),
+    ];
+    let mut cells = Vec::new();
+    let mut switch = |segs: &mut Vec<Seg>, what: &str, now: Flow, event: SettingsEvent| {
+        let start = segs.len();
+        let side = |text: &str, on: bool| {
+            if on {
+                seg(format!("[{text}]"), Tone::Chosen)
+            } else {
+                seg(format!(" {text} "), Tone::Muted)
+            }
+        };
+        segs.push(side("Across", now == Flow::Across));
+        segs.push(side("Down", now == Flow::Down));
+        cells.push(Cell {
+            segs: start..segs.len(),
+            act: Act::Send(event),
+            hint: format!("Enter: run the {what} {}", flow_name(turn(now))),
+            steps: None,
+        });
+        segs.push(seg("  ", Tone::Plain));
+    };
+    let turned = set(Some(turn(a.sources)), None, None);
+    switch(&mut segs, "lists", a.sources, turned);
+    match a.plan {
+        Some(plan) => {
+            let turned = set(None, Some(turn(plan)), None);
+            switch(&mut segs, "days", plan, turned);
+        }
+        None => segs.push(seg(format!("{:SWITCH$}", " a calendar"), Tone::Muted)),
+    }
+    let start = segs.len();
+    segs.extend([
+        seg("− ", Tone::Muted),
+        seg(format!("{:>2}%", a.plan_share), Tone::Plain),
+        seg(" +", Tone::Muted),
+    ]);
+    cells.push(Cell {
+        segs: start..segs.len(),
+        act: Act::Prompt(
+            Prompt::PlanShare {
+                split: a.split,
+                mode: a.mode,
+            },
+            a.plan_share.to_string(),
+        ),
+        hint: "- and +: the plan's share · Enter: type it".to_owned(),
+        steps: Some((
+            set(None, None, Some(a.plan_share.saturating_sub(5))),
+            set(None, None, Some(a.plan_share + 5)),
+        )),
+    });
+    Item {
+        act: cells.first().map(|c| c.act.clone()),
+        cells,
+        ..Item::text(segs)
+    }
+}
+
+fn turn(flow: Flow) -> Flow {
+    match flow {
+        Flow::Across => Flow::Down,
+        Flow::Down => Flow::Across,
+    }
+}
+
+fn flow_name(flow: Flow) -> &'static str {
+    match flow {
+        Flow::Across => "across",
+        Flow::Down => "down",
+    }
+}
+
+/// One theme, with a swatch of its panes, a task and its accent.
+fn palette(choice: &PaletteChoiceVm) -> Item {
+    let c = &choice.palette;
+    let mark = if choice.selected { "● " } else { "  " };
+    Item {
+        segs: vec![
+            seg(mark, Tone::Chosen),
+            seg(format!("{:18}", choice.label), Tone::Plain),
+            swatch("  ", &c.text, &c.tree),
+            swatch("  ", &c.text, &c.lists),
+            swatch("▌", &c.must, &c.card),
+            swatch("Task ", &c.text, &c.card),
+            swatch("2d ", &c.muted, &c.card),
+            swatch("  ", &c.text, &c.plan),
+            swatch(" ● ", &c.on_accent, &c.accent),
+        ],
+        act: Some(Act::Send(SettingsEvent::SetPalette { name: choice.name })),
+        ..Item::text(Vec::new())
+    }
+    .with_hint(&format!("Enter: use {}", choice.label))
 }
 
 /// The welcome screen's lines (no account and no data yet).
@@ -427,4 +619,10 @@ pub fn actionable(items: &[Item]) -> Vec<usize> {
         .filter(|(_, i)| i.act.is_some())
         .map(|(i, _)| i)
         .collect()
+}
+
+/// What the cursor is on in `item`: the cell of a table's row (the last one
+/// if the row has fewer), or nothing for any other line.
+pub fn cell(item: &Item, at: usize) -> Option<&Cell> {
+    item.cells.get(at).or(item.cells.last())
 }
