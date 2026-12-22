@@ -239,7 +239,7 @@ impl Runtime {
             let lock_dir = profile.replica_dir().to_path_buf();
             let clock = options.clock.clone();
             let timers = match options.timers {
-                Timers::Real => TimerMode::Real(time::TimerThread::start()),
+                Timers::Real => TimerMode::Real(time::TimerThread::start_with(clock.clone())),
                 Timers::Manual => TimerMode::Manual(Vec::new()),
             };
             thread::Builder::new()

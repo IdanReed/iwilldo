@@ -7,11 +7,9 @@
 //! or held until the test fires them ([`Timers::Manual`]).
 
 use std::{
-    cmp::Reverse,
-    collections::BinaryHeap,
     sync::{
         Arc,
-        atomic::{AtomicI64, Ordering},
+        atomic::{AtomicI64, AtomicU64, Ordering},
         mpsc::{self, RecvTimeoutError},
     },
     thread,
@@ -164,56 +162,96 @@ pub enum Timers {
 
 type Callback = Box<dyn FnOnce() + Send>;
 
+/// How often a waiting timer thread also looks at the wall clock.
+pub const WALL_CHECK: Duration = Duration::from_secs(5);
+
+/// A timer: due at a monotonic instant or a wall-clock time, whichever
+/// comes first.
+struct Due {
+    at: Instant,
+    wall_ms: i64,
+    seq: u64,
+    callback: Callback,
+}
+
 /// A thread running callbacks after their delay. Dropping it stops the
 /// thread; pending callbacks are dropped unrun.
+///
+/// A timer fires when its delay has passed on the monotonic clock *or* on
+/// the wall clock ([`Clock`]), checked at least every [`WALL_CHECK`]: the
+/// monotonic clock stops while the machine sleeps, so a laptop that slept
+/// over midnight would otherwise wait out the midnight timer's remaining
+/// time after waking. A wall clock set back doesn't delay anything.
 pub struct TimerThread {
-    tx: mpsc::Sender<(Instant, Callback)>,
+    tx: mpsc::Sender<Due>,
+    clock: Clock,
+    seq: AtomicU64,
 }
 
 impl TimerThread {
+    /// On the system clock.
+    ///
     /// # Panics
     /// If the thread can't be spawned.
     pub fn start() -> TimerThread {
-        let (tx, rx) = mpsc::channel::<(Instant, Callback)>();
+        TimerThread::start_with(Clock::System)
+    }
+
+    /// With `clock` as the wall clock.
+    ///
+    /// # Panics
+    /// If the thread can't be spawned.
+    pub fn start_with(clock: Clock) -> TimerThread {
+        let (tx, rx) = mpsc::channel::<Due>();
+        let wall = clock.clone();
         thread::Builder::new()
             .name("iwilldo-timers".into())
             .spawn(move || {
-                let mut due: BinaryHeap<Reverse<(Instant, u64)>> = BinaryHeap::new();
-                let mut callbacks = std::collections::HashMap::<u64, Callback>::new();
-                let mut next_id = 0u64;
+                let mut pending: Vec<Due> = Vec::new();
                 loop {
                     let now = Instant::now();
-                    while due.peek().is_some_and(|Reverse((at, _))| *at <= now) {
-                        let Reverse((_, id)) = due.pop().expect("peeked");
-                        if let Some(callback) = callbacks.remove(&id) {
-                            callback();
-                        }
+                    let wall_now = wall.now().0;
+                    let (mut ready, waiting): (Vec<Due>, Vec<Due>) = pending
+                        .into_iter()
+                        .partition(|d| d.at <= now || d.wall_ms <= wall_now);
+                    pending = waiting;
+                    ready.sort_by_key(|d| (d.at, d.seq));
+                    for due in ready {
+                        (due.callback)();
                     }
-                    let wait = due
-                        .peek()
-                        .map(|Reverse((at, _))| at.saturating_duration_since(now));
+                    let wait = pending
+                        .iter()
+                        .map(|d| d.at.saturating_duration_since(now))
+                        .min()
+                        .map(|w| w.min(WALL_CHECK));
                     let received = match wait {
                         Some(wait) => rx.recv_timeout(wait),
                         None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
                     };
                     match received {
-                        Ok((at, callback)) => {
-                            next_id += 1;
-                            due.push(Reverse((at, next_id)));
-                            callbacks.insert(next_id, callback);
-                        }
+                        Ok(due) => pending.push(due),
                         Err(RecvTimeoutError::Timeout) => {}
                         Err(RecvTimeoutError::Disconnected) => return,
                     }
                 }
             })
             .expect("spawn the timer thread");
-        TimerThread { tx }
+        TimerThread {
+            tx,
+            clock,
+            seq: AtomicU64::new(0),
+        }
     }
 
     /// Runs `callback` after `delay`.
     pub fn after(&self, delay: Duration, callback: impl FnOnce() + Send + 'static) {
-        let _ = self.tx.send((Instant::now() + delay, Box::new(callback)));
+        let delay_ms = i64::try_from(delay.as_millis()).unwrap_or(i64::MAX);
+        let _ = self.tx.send(Due {
+            at: Instant::now() + delay,
+            wall_ms: self.clock.now().0.saturating_add(delay_ms),
+            seq: self.seq.fetch_add(1, Ordering::SeqCst),
+            callback: Box::new(callback),
+        });
     }
 }
 

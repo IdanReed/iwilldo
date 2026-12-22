@@ -353,6 +353,55 @@ fn manual_timers_fire_when_the_clock_says_so() {
     assert_eq!(Clock::Manual(clock.clone()).now(), (switch + 1, 3 * HOUR));
 }
 
+/// A laptop asleep over midnight: its timers wait on the monotonic clock,
+/// which stops while it sleeps, so a midnight timer armed at 23:00 for an
+/// hour would fire an hour after it wakes at 07:00. An unfocused window
+/// (no tick, no focus event) must still move Today within seconds of the
+/// wall clock passing the timer's time. The manual clock stands in for the
+/// wall clock jumping on resume.
+#[test]
+fn real_timers_follow_the_wall_clock_across_a_sleep() {
+    use crate::{Clock, ManualClock};
+    const HOUR: i64 = 3_600_000;
+    let (_dir, replica) = seeded();
+    let day = iwilldo_domain::LocalDate::from_ymd(2027, 1, 14).unwrap();
+    let clock = ManualClock::new(day.utc_midnight_ms() + 23 * HOUR, 0);
+    let mut options = options(&replica);
+    options.clock = Clock::Manual(clock.clone());
+    options.timers = Timers::Real;
+    let (rt, _rx) = start_with(options);
+    rt.send(Event::App(AppEvent::Background));
+    rt.flush();
+    assert!(
+        rt.view().widget.title.contains("14 Jan"),
+        "{}",
+        rt.view().widget.title
+    );
+    // Asleep until 07:00.
+    clock.set(day.utc_midnight_ms() + 31 * HOUR);
+    let woke = Instant::now();
+    let mut title = String::new();
+    while woke.elapsed() < Duration::from_secs(15) {
+        title = rt.view().widget.title;
+        if title.contains("15 Jan") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        title.contains("15 Jan"),
+        "Today hasn't moved {:?} after waking: {title}",
+        woke.elapsed()
+    );
+    let took = woke.elapsed();
+    eprintln!("Today moved {took:?} after waking");
+    // The timer thread looks at the wall clock every WALL_CHECK.
+    assert!(
+        took <= crate::time::WALL_CHECK + Duration::from_secs(2),
+        "{took:?}"
+    );
+}
+
 type Syncs = Arc<Mutex<Vec<iwilldo_sync::SyncRequest>>>;
 
 /// Reads one HTTP request: (head, lowercased; body).
