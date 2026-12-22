@@ -327,6 +327,13 @@ mod tests {
             range_title(d("2026-12-28"), d("2027-01-10")),
             "28 Dec 2026 – 10 Jan 2027"
         );
+        assert_eq!(month_title(d("2027-01-01")), "January 2027");
+    }
+
+    #[test]
+    fn overdue_counts_and_none_is_empty() {
+        assert_eq!(overdue(0), "");
+        assert_eq!(overdue(3), "3 overdue");
     }
 
     #[test]

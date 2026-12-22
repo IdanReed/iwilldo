@@ -10,7 +10,7 @@
 use iwilldo_core::Event;
 use iwilldo_core::data::{self, testing::*};
 use iwilldo_core::effects::{TimeResult, WidgetsOperation};
-use iwilldo_core::event::AppEvent;
+use iwilldo_core::event::{AppEvent, NavEvent, PlanMode};
 use iwilldo_domain::{Id, LocalDate, ops};
 
 const MINUTE: i64 = 60_000;
@@ -229,6 +229,9 @@ fn week_around(zone: Zone, first: LocalDate, foreground: bool) {
     if !foreground {
         device.send(Event::App(AppEvent::Background));
     }
+    device.send(Event::Nav(NavEvent::SetPlanMode {
+        mode: PlanMode::TwoWeeks,
+    }));
     let daily = device.template("Water the plants", "FREQ=DAILY");
     let sundays = device.template("Call home", "FREQ=WEEKLY;BYDAY=SU");
     for offset in 0..7 {

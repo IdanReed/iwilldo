@@ -259,6 +259,7 @@ fn nav_selects_sources_weeks_and_plan_modes() {
         lists,
         [("Week", "2 left"), ("Month", "1 left"), ("Ideas", "")]
     );
+    fake.plan(crate::event::PlanMode::TwoWeeks);
     fake.send(Event::Nav(NavEvent::ShowWeek {
         date: "2027-01-07".to_owned(),
     }));
