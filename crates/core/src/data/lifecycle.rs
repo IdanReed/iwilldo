@@ -2,6 +2,8 @@
 //! timers, foreground/background, the shared desktop replica's feed, and
 //! the events that arrived before the replica was ready.
 
+use std::collections::VecDeque;
+
 use crux_core::Command;
 use iwilldo_domain::{DAY_MS, LocalDate};
 
@@ -25,6 +27,8 @@ pub(crate) struct Life {
     pub system_dark: bool,
     /// Events that arrived before `ready`, handled in order after.
     pub queued: Vec<Event>,
+    /// What the user did, waiting for its clock reading (`data::hold`).
+    pub held: VecDeque<Event>,
     /// Bumped by every `Store::Load`; only the newest answer is installed.
     pub load_epoch: u64,
 }
@@ -97,8 +101,8 @@ impl Clock {
         self.now.map_or(0, |n| n.utc_offset_ms)
     }
 
-    /// The time a batch acts at: the wall clock, strictly after the
-    /// previous batch's.
+    /// The time a batch acts at: the last reading (a user's event has one
+    /// of its own, `data::hold`), strictly after the previous batch's.
     pub fn stamp_now(&mut self) -> i64 {
         let now = self.now_ms().max(self.last_stamp + 1);
         self.last_stamp = now;
@@ -124,6 +128,8 @@ pub enum Pending {
         /// The event stream was refused (else the timer fired).
         refused: bool,
     },
+    /// The oldest held event runs now (`data::hold`).
+    Held,
 }
 
 // ───────────────────────────── start and load ─────────────────────────────
@@ -246,11 +252,13 @@ pub(crate) fn on_now(time: TimeResult, pending: Pending, model: &mut Model) -> C
         utc_offset_ms,
     };
     model.data.clock.now = Some(now);
-    model.data.widget.touch();
     // Another day or another zone than the last reading (travel, DST, a
     // device asleep over midnight): the midnight timer was armed for a
     // boundary that passed or moved; act as if it fired.
     let day_changed = before.is_some_and(|b| b != (now.today(), now.utc_offset_ms));
+    if day_changed || pending != Pending::Held {
+        model.data.widget.touch();
+    }
     let catch_up = day_changed
         && model.data.life.ready
         && !matches!(pending, Pending::Startup(_) | Pending::Midnight);
@@ -270,6 +278,10 @@ pub(crate) fn on_now(time: TimeResult, pending: Pending, model: &mut Model) -> C
         Pending::MidnightCheck | Pending::Tick => Command::done(),
         Pending::Sync(tag) => sync::start_round(tag, model),
         Pending::Refresh { refused } => account::on_refresh_due(refused, model),
+        Pending::Held => match model.data.life.held.pop_front() {
+            Some(event) => crate::dispatch(event, model),
+            None => Command::done(),
+        },
     };
     if catch_up {
         command.and(new_day(model))
