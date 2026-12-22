@@ -70,7 +70,9 @@ Live updates: the core sends `Platform::ListenEvents` after sign-in, after every
 
 Every `SettingsEvent` is handled by the core; results and errors show in `SettingsVm` (the overlay) and toasts:
 
-- `SignIn`, `SignOut` (asks for confirmation; see below), `SetServer` (debug builds), `SetTheme`, `SyncNow`.
+- `SignIn`, `SignOut` (asks for confirmation; see below), `SetServer` (debug builds), `SyncNow`.
+- Themes: `SetTheme` picks light, dark or the system's; `SetPalette` makes a theme its side's and sets the choice to that side. `ThemeVm.palette` holds the colours of the one in effect (`palette.rs`), and shells draw with those.
+- Layout, handled by `ui`: `SetArrangement`, `ResetArrangements` (see Layout and preferences).
 - Spaces: `SwitchSpace`, `CreateSpace` (switches to it once synced), `RenameSpace`, `DeleteSpace` (owner; confirmation), `Invite` / `CancelInvite` (owner; by Authentik username), `RemoveMember` (owner; confirmation; never the owner).
 - `SetProfile { name, color }` (a colour preset — `red orange yellow green teal blue purple pink` — or `#rrggbb`; empty for none).
 - Agent tokens: `CreateToken { name }` shows the token once in `SettingsVm.new_token` until `DismissToken`; `CopyToken` puts it on the clipboard (`Platform::CopyText`); `RevokeToken { agent }`. The token list and the space's invites load when `ui` calls `data::refresh_settings` (when Settings opens).
@@ -150,23 +152,27 @@ Undoable labels (the toast text with Undo): moves, schedules, stashes, removals,
 
 ### Focus geometry
 
-`docs/layout.md` is the contract for the desktop layout; this is how the core implements it (`ui/screen.rs`). Columns run left to right, in both directions of the split:
+`docs/layout.md` is the contract for the desktop layout; this is how the core implements it (`ui/screen.rs`). Columns run left to right, in both directions of the split and in both flows:
 
 1. **The tree** (when the sources pane is visible and not zen): `sources.entries`.
-2. **The selected source's lists**, `sources.lists`: the Inbox, the Stash, or a project's sections. They are one column when the split is side by side, and a column each when it is stacked.
+2. **The selected source's lists**, `sources.lists`: the Inbox, the Stash, or a project's sections. They are a column each in `Across` and one column in `Down` (`layout.sources_flow`).
 3. **The stash**, `sources.stash`, when it is open beside another source.
-4. **The plan.**
-   - Today: one column, `plan.overdue` (when there is one) above the day.
-   - Week: one column of seven days.
-   - 2 weeks: two such columns.
-   - Month: a column per weekday, with a day per week in it.
+4. **The plan**, by `layout.plan_flow`.
+
+   | | `Down` | `Across` |
+   |---|---|---|
+   | Today | one column, `plan.overdue` (when there is one) above the day | the overdue column, then today's |
+   | Week | one column of seven days | a column per day |
+   | 2 weeks | two such columns | a column per weekday, with a day per week in it |
+
+   Month has no flow: a column per weekday, with a day per week in it.
 5. **The detail's checklist** (when the detail pane is visible).
 
 An open search or trash overlay is a column of its own and owns focus until it closes. The main focus and selection come back when it does.
 
 Within a list, focus runs over the todo rows (or the placeholder), then upcoming occurrences, then done rows unless they are folded. `FocusDown` at the end of a list continues into the next list of the column and stops at the column's end. `FocusLeft`/`FocusRight` go to the adjacent column:
 
-- between plan columns, to the same index in the same weekday (2 weeks) or week (Month), clamped;
+- between plan columns, to the same index in the same weekday (2 weeks `Down`) or week (2 weeks `Across` and Month), clamped;
 - into the plan from the left, to the first row of today's list, or of the period's first day when today isn't shown (in Month the 1st, not the neighbouring month's days above it);
 - into the plan from the checklist, to the task it belongs to when the plan's last column shows it, else as from the left;
 - into the tree, to the selected entry;
@@ -177,12 +183,12 @@ With nothing focused, the first move lands where entering the plan from the left
 
 **Moves** (`Ctrl-hjkl`) go from the left side to the plan and around in it. They never change a task's project. Each is one drop or one unschedule, with one undo entry; the domain's drop rules apply.
 
-- `MoveDown` drops on the next todo row with edge `Bottom`. Past the last one, it drops at the top of the next list: the next section on the left, the next day in Week and 2 weeks (Sunday runs on to the next column's Monday), the same weekday a week later in Month. `MoveUp` is the same in the other direction, into the end of that list.
+- `MoveDown` drops on the next todo row with edge `Bottom`. Past the last one, it drops at the top of the next list: the next section on the left (in both flows), the next day in Week and 2 weeks `Down` (Sunday runs on to the next column's Monday), the same weekday a week later in `Across` and Month. `MoveUp` is the same in the other direction, into the end of that list.
 - A selection moves as a block past the next unselected row.
 - `MoveRight` from the left side **schedules**: the end of today when it is shown, else of the period's first day (in Month the 1st). The task keeps its section and the focus stays on its row. A stash row leaves the stash, and the focus goes to the next row there.
-- `MoveRight` in the plan drops at the same index a week later in 2 weeks, and a day later in Month (appended when the index is past that list's end). It does nothing in Today and Week, or when that day isn't shown.
+- `MoveRight` in the plan drops at the same index a week later in `Down`, and a day later in `Across` and Month, Sunday running on to the next Monday (appended when the index is past that list's end). It does nothing when that day isn't shown, so nothing in Today and in Week `Down`.
 - `MoveLeft` in the plan is the same in the other direction; when the earlier day isn't shown it **unschedules** the task, and the focus goes to the next row of the day. On the left side it does nothing.
-- An overdue row moves down to the top of today and left to unschedule. It doesn't move up, and today's first row doesn't move up into the overdue group.
+- An overdue row moves down to the top of today (in `Across`, right does the same) and left to unschedule. It doesn't move up, and today's first row doesn't move up into the overdue group.
 - Templates and done tasks don't move into the plan.
 - Checklist items move up and down within their checklist only.
 - Tree nodes:
@@ -237,7 +243,7 @@ With nothing focused, the first move lands where entering the plan from the left
 | `ChecklistItem` / `NewChecklistItem` | `i` on an item / `c`, `o` on an item | an existing item submitted empty is deleted; `SubmitAndNext` adds the next item after it |
 | `TreeTitle` | `i` on a project or folder, the menu's "Rename section" | empty → error |
 | `NewProject` / `NewFolder` / `NewSection` | `o` on a tree row, the action menus | empty → closes; a new project is selected |
-| `Capture` | `QuickAdd` (`Ctrl-a`) | see Quick capture |
+| `Capture` | `QuickAdd` (`Ctrl-a`) | goes on to placing; empty → stays; see Quick capture |
 
 While an editor is open, commands are ignored except `Escape`, which cancels it.
 
@@ -257,34 +263,43 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 - `Rule`: the repeat-rule editor. Answer with `DialogEvent::Rule { rule }`. The core builds the RRULE, checks it (the editor's own checks, then `recurrence::validate_rule`) and either keeps the dialog open with `error` (also shown in `text`), or converts the task or updates the template. `text` shows the rule in words.
 - `Project`: the project form. Answer with `DialogEvent::Project { form }`. It has no error field, so a refusal (such as an invalid colour) keeps the form open and shows a toast.
 - `Confirm`: answer with `Confirm` or `Cancel`. `ui` uses it to purge from the trash and to delete projects, folders and sections. `data`'s settings confirmations (sign out, delete the space, remove a member, `data::confirm_dialog`) take the same field, over any dialog of `ui`'s, and get the answer first; Esc and Back cancel them.
-- `Capture`: the quick-add preview, updated from `DialogEvent::Filter { text }` on every keystroke.
+- `Capture`: quick add's first step, the name with its preview, updated from `DialogEvent::Filter { text }` on every keystroke.
 
 ### Overlays
 
 - **Search** (`/`): send `NavEvent::SearchQuery` on every keystroke. Results are ranked by the domain (the fork's ranking: todo before done) and capped at 100. When there are more, `note` says "There may be more matches…"; when there are none, "No matches.". The first hit is focused. Commands act on hits as on section rows, and `Open` (Enter) goes to the task in its project.
 - **Trash** (`g t`): trashed tasks, newest first, with "Deleted 3 days ago · 27 days left". The commands are `RestoreFromTrash` (`U`), `RemoveFromList` (purge, after a confirmation), focus and selection.
 - **Help** (`?`): `CommandId::ALL` in eight groups, with labels and the default keys. Shells replace the hints with their own keymap.
-- **Settings** (`g s`): `data`'s `SettingsVm`. Opening it loads the agent tokens and the space's invites (`data::refresh_settings`).
+- **Settings** (`g s`): `data`'s `SettingsVm`. Opening it loads the agent tokens and the space's invites (`data::refresh_settings`). `SettingsVm.arrangements` and the layout events are `ui`'s.
 
 ### Mobile
 
 - Two destinations, `LayoutVm.mobile_tab`, set with `NavEvent::SetMobileTab`.
 - Mobile shells ignore focus geometry: they send `Click`, `Activate`, `ToggleDone`, `Drop`, `Swipe` and `NavEvent::OpenDetail`.
 - **Select mode** is `NavEvent::SelectMode { on }`. In it a tap toggles a row, and `SelectionVm.actions` lists the bulk commands for a toolbar.
-- `NavEvent::Back` unwinds in this order: the editor, the dialog, select mode, an overlay, the detail.
+- `NavEvent::Back` unwinds in this order: a task being placed (back to its name), the editor, the dialog, select mode, an overlay, the detail.
 - The plan is `PlanVm.days`, drawn as one list with sticky headers (`DayVm.long_label`). A drag past a header is `DropAt::List { Day }` or `DropAt::Row` in that day.
 
 ### Quick capture
 
-`Event::Capture { text }` (`iwilldo add`, share targets) and the capture editor parse PLAN §5's syntax. A capture that arrives before the replica is loaded waits for it (`data::defer`). Both with `capture::parse_capture` and create the task. The toast reads "Added “title”".
+`Event::Capture { text }` (`iwilldo add`, share targets) and the capture editor both parse PLAN §5's syntax with `capture::parse_capture`. The event creates the task at once, and one that arrives before the replica is loaded waits for it (`data::defer`). The editor goes on to placing on a desktop, and creates the task at once in a `capture_only` process and on a phone. The toast reads "Added “title”".
 
 - An error goes to `EditingVm.error` when the editor is open, and to a toast otherwise.
-- The preview lists the title, where the task goes, its day, its nature, whether it is stashed, and the parser's warnings.
+- The preview lists the title, where the task goes (left out when placing decides it: no `#section` is typed), its day, its nature, whether it is stashed, and the parser's warnings.
 - In a `capture_only` process the view model holds only the capture editor and its preview (no sources or plan), `Submit` captures even without an open editor, and a successful capture also sends `Platform::CloseWindow`.
+
+**Placing** (`ui/placing.rs`, `docs/layout.md` §Quick add) is quick add's second step: `ViewModel.placing` is set, the editor and the dialog are gone, and the target is marked on `ListVm.target` or `SourceEntryVm.target`.
+
+- Commands: the four focus commands move the target over the columns left of the plan; `Open` places the task, `ScheduleToday` places it on today as well, and `Escape` (or `NavEvent::Back`) goes back to the name. Every other command is ignored.
+- `NavEvent::PlaceIn` places it in a list, on a day or on a tree entry; shells send it for a list's header and empty space, and for a day. An ordinary `Click` on a row places it in that row's list, and one on a tree entry in its first list (a folder opens or closes).
+- `t` or a clicked day replaces a typed `@day`; Enter keeps it. A day chosen from the stash or a folder puts the task in the Inbox.
+- `PlacingVm.destination` is empty on a folder, where Enter opens or closes it.
+- `NavEvent::SetPlanShare` and `SetPaneSize` work while placing. A target that another device deletes gives way to the first list.
+- The new task gets the focus, and the source it was placed from stays selected. Cancelling restores the source and the view from before.
 
 ### Layout and preferences
 
-`LayoutVm` has `sources_visible` and `detail_visible` (both false in zen), `split`, `plan_share`, `zen`, `mobile_tab` and `select_mode`. `ToggleZen` is a toggle (deviation `keys-1`). Turning on the sources or the detail pane ends zen.
+`LayoutVm` has `sources_visible` and `detail_visible` (both false in zen), `split`, `sources_flow`, `plan_flow`, `plan_share`, `sizes`, `zen`, `mobile_tab` and `select_mode`. `ToggleZen` is a toggle (deviation `keys-1`). Turning on the sources or the detail pane ends zen.
 
 `ToggleStash` opens the stash beside the selected source (`SourcesVm.stash`), bringing hidden sources back, and closes it. It does nothing while the Stash is the selected source.
 
@@ -292,7 +307,11 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 
 **The split**: `split` is the direction (`ToggleSplit`, `NavEvent::SetSplit`) and `plan_share` the plan's share of the width or height in percent, 15 to 85. `NavEvent::SetPlanShare` sets it (send it when a drag of the divider ends), `GrowPlan`/`ShrinkPlan` change it by 5 and `ResetSplit` brings back the default. The share is kept per mode and direction.
 
-The `ui` half persists its preferences with `data::set_pref` under a `ui.` prefix. Yours/All (`ToggleYours`) is `data`'s preference (`keys::YOURS_ONLY`), since the Today widget filters with it too.
+**Arrangements**: every split with every mode keeps its own `sources_flow`, `plan_flow` and `plan_share` (`ui/state.rs`, `ARRANGEMENTS`). `RotateSources` and `RotatePlan` turn the current ones. `SettingsVm.arrangements` lists all eight, and `SettingsEvent::SetArrangement` sets one whether it is on screen or not; `ResetArrangements` forgets them and the pane sizes. In Month `plan_flow` means nothing: `ArrangementVm.plan` is `None`, and `RotatePlan` and the `plan` of a `SetArrangement` do nothing.
+
+**Pane sizes**: `NavEvent::SetPaneSize` stores a pane's width in thousandths of the window's (clamped to 50–600), or forgets it. `LayoutVm.sizes` is `None` for a pane without one: the shell then uses `config.toml`'s width or its own.
+
+The `ui` half persists its preferences with `data::set_pref` under a `ui.` prefix. Yours/All (`ToggleYours`) is `data`'s preference (`keys::YOURS_ONLY`), since the Today widget filters with it too, and so are the themes (`ui.palette.dark`, `ui.palette.light`).
 
 | Key | Values |
 |---|---|
@@ -301,6 +320,8 @@ The `ui` half persists its preferences with `data::set_pref` under a `ui.` prefi
 | `ui.stash_pane` | `1` or `0` |
 | `ui.split` | `side_by_side` or `stacked` |
 | `ui.plan_share.<split>.<mode>` | a percentage; unset or empty: the default |
+| `ui.sources_flow.<split>.<mode>`, `ui.plan_flow.<split>.<mode>` | `down` or `across`; unset or empty: the default (`docs/layout.md` §Arrangements) |
+| `ui.size.<pane>` | `tree`, `section`, `stash` or `detail`, in thousandths of the window's width; unset or empty: the shell's default |
 | `ui.sources_pane`, `ui.detail_pane`, `ui.zen` | `1` or `0` |
 | `ui.collapsed` | collapsed tree nodes (new ones start expanded) |
 | `ui.folded` | sections with folded done tasks |
