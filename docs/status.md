@@ -2,14 +2,15 @@
 
 The orchestrator keeps this file up to date. It's the resume point after compaction or a crash: read CLAUDE.md, PLAN.md, then this file. Briefs for running tracks are in `docs/briefs/`; a stopped agent is resumed with SendMessage by its id, or restarted from its brief if its worktree is gone.
 
-## Live since 2026-12-22 (server v0.1.0, desktop 0.2.0)
+## Live since 2026-12-22 (server v0.1.0, desktop 0.3.0)
 
 - **Server:** `https://iwilldo.svc.idanreed.com`, image `ghcr.io/idanreed/iwilldo-server:0.1.0`, deployed from BBS `44206c0` (its `stacks/iwilldo`, not this repo's `deploy/` drafts, is what runs). It starts empty; Ido is untouched.
 - **Desktop:** the user's PC gets `iwilldo`, `iwilldo-desktop` and `iwilldo-quick-add` from this flake through home-manager. A new version there = push main, bump the `iwilldo` input in BBS, `home-manager switch`.
-- **Not verified:** a real sign-in. Only the user can make it.
-- **Windows:** tag `desktop-v0.2.0` is released and in the Scoop bucket `IdanReed/scoop-bucket` (docs/windows.md "Releases").
+- **Sign-in:** the user has signed in and synced a test task from a real device.
+- **Windows:** tag `desktop-v0.3.0` is released and in the Scoop bucket `IdanReed/scoop-bucket` (docs/windows.md "Releases").
+- **0.3.0** is the first feedback round (docs/briefs/feedback.md): eight themes, flows and sizes per arrangement, draggable dividers, monospace font, quick add in two steps. Branch `feedback` is merged. Still open: Android and iOS have no themes, flows or placing; the `--quick-add` window still takes the typed line; docs/desktop.md does not describe the new parts.
 - **Layout:** the projects-left / plan-right layout (docs/layout.md) is on main for every shell. The SwiftUI views are only parsed: no SDK.
-- T3 `e2e-multi-device`: green 5 of 5 on a cold emulator, 13 checks each (branch `drag`, merged into `feedback`). A drag now moves the task it was pressed on when a sync changes the list; the driver scrolls to its row and looks before it presses; live updates are timed once the phone has signed in, limit unchanged. The whole `verify-e2e` has not run since.
+- T3 `e2e-multi-device`: green 5 of 5 on a cold emulator, 13 checks each (branch `drag`, merged). A drag now moves the task it was pressed on when a sync changes the list; the driver scrolls to its row and looks before it presses; live updates are timed once the phone has signed in, limit unchanged. The whole `verify-e2e` has not run since.
 - **Waiting for the user's explicit go:** copying live Ido data (M4 dry run, M5 migration), switching Claude Code's MCP, retiring Ido, the Xcode SDK, the Android signing key.
 
 ## Goal (2026-12-20)
