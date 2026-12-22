@@ -6,4 +6,4 @@ F3 runs at the same time and owns `crates/server/`, `crates/store/src/server.rs`
 - fixes in `crates/runtime/`, `crates/sync/`, `crates/domain/`, `crates/store/src/{device,registers}.rs`, and the core's data half (`crates/core/src/data.rs`, `crates/core/src/data/`, `effects.rs`, `event.rs` additively);
 - not `crates/core/src/ui*` or `view_model.rs` (the core text batch K1 will own them), not the shells, not the server.
 
-A fix needed in the server, the server store, the ui half or a shell: write the failing test (in testkit if you can), mark it `#[ignore = "needs <owner>: …"]` only on your branch with the reason, and list it in your report under "Requests". Emulator console port 5586 (`IWILLDO_EMULATOR_PORT=5586`); T3 uses 5582 and P3 5584.
+A fix needed in the server, the server store, the ui half or a shell: write the failing test in your scratch directory (not committed, never `#[ignore]`d), and list it with its path and the failure under "Requests" in your report; the orchestrator routes it to the owner. Emulator console port 5586 (`IWILLDO_EMULATOR_PORT=5586`); T3 uses 5582 and P3 5584.
