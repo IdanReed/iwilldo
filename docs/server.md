@@ -38,7 +38,13 @@ Everything comes from the environment; `serve --listen ADDR --data-dir DIR --tz 
 | `IWILLDO_DATA_DIR` | `/data` | Holds `iwilldo.db` (created and migrated on start). The admin commands use it too. |
 | `IWILLDO_LISTEN` | `0.0.0.0:8080` | Listen address; also where `healthcheck` probes. |
 | `IWILLDO_TZ` | `UTC` | The users' IANA zone: "today" for server-side writes (recurring generation, MCP, REST) and `import-wbd`'s dates (ADR 0002 §Dates). Not `TZ`: the container's zone isn't the users'. The tz database is compiled in. |
-| `IWILLDO_MAX_BODY_BYTES` | `16777216` (16 MiB) | Largest request body; larger is `413`. |
+| `IWILLDO_MAX_BODY_BYTES` | `16777216` (16 MiB) | Largest request body of sync and the management API; larger is `413`. `/api/mcp` and the REST subset take at most 1 MiB, or this if lower ([Limits](#limits)). |
+| `IWILLDO_RATE_LIMIT` | `300` | Requests per minute per client address (before authentication) and per authenticated caller; `off` turns it off ([Limits](#limits)). |
+| `IWILLDO_TRUSTED_PROXIES` | none | Addresses or CIDR ranges (comma-separated) whose `X-Forwarded-For` names the client, for the rate limit. Behind Caddy: Caddy's address, e.g. its Docker network (`172.16.0.0/12`). Unset, the header is ignored and Caddy counts as one client. |
+| `IWILLDO_MAX_EVENT_STREAMS` | `8` | Concurrent `/api/v1/events` streams per user; one more is `429`. |
+| `IWILLDO_HEADER_TIMEOUT_SECS` | `30` | Once a request's first byte arrives, its head (request line and headers) must be complete within this. |
+| `IWILLDO_BODY_TIMEOUT_SECS` | `60` | A request's body must arrive in full within this of its head, else `408` and the connection closes. |
+| `IWILLDO_IDLE_TIMEOUT_SECS` | `180` | A connection with no request in flight (a new one too) is closed when no next request starts within this. Longer than Caddy's (2 min) and reqwest's (90 s) idle connections, so clients close theirs first. |
 | `IWILLDO_JWT_LEEWAY_SECS` | `60` | Clock skew tolerated on `exp`/`nbf`. |
 | `IWILLDO_JWKS_REFRESH_COOLDOWN_SECS` | `30` | Minimum time between JWKS fetches caused by an unknown `kid` (or a failed fetch). |
 | `IWILLDO_JWKS_TTL_SECS` | `3600` | Cached keys are refetched lazily after this long. |
@@ -81,22 +87,26 @@ The wire types are in `crates/sync/src/lib.rs` (sync) and `crates/sync/src/api.r
 | 400 | `unsupported_api_version` | Sync: `api_version` ≠ 1 (read before the shape, so a future version still gets this) |
 | 400 | `clock_drift` | Sync: a change is stamped more than a day ahead of the server's clock (nothing is applied). The body also carries `server_time` (Unix ms): the device re-stamps its unsynced changes from it and sends them again (`docs/sync.md`, review M1 #2) |
 | 400 | `invalid_change` | Sync: some change fails `Change::validate` (nothing is applied); a server-side write the bounds refuse |
-| 400 | `bad_request` | An empty or overlong name, a bad colour, a path id that isn't a UUID; a domain `Invalid` error |
+| 400 | `bad_request` | An empty or overlong name, or one with a control character or line break; a bad colour, a path id that isn't a UUID; a domain `Invalid` error |
 | 401 | `unauthorized` | No or malformed bearer, bad signature, wrong `iss`/`aud`/`azp`, expired, unknown key, an ID token, an unknown or revoked agent token, an agent token on a user-only route |
 | 403 | `forbidden` | Not a member of the space (or no such space); an owner-only action by a member |
 | 404 | `not_found` | No such invite, member, agent (of the caller) or user; a domain `NotFound` error |
 | 409 | `conflict` | Inviting a member; removing the owner; a domain `Conflict` error |
-| 413 | `payload_too_large` | Body over `IWILLDO_MAX_BODY_BYTES` |
+| 408 | `request_timeout` | The body didn't arrive within `IWILLDO_BODY_TIMEOUT_SECS` (every route; the connection closes) |
+| 413 | `payload_too_large` | Body over `IWILLDO_MAX_BODY_BYTES` (MCP and REST: over 1 MiB, with the fork's bodies, below) |
+| 429 | — | The fork's body, on every route: `{"statusCode":429,"error":"Too Many Requests","message":"Rate limit exceeded, retry in 37 seconds"}` with `x-ratelimit-limit`, `x-ratelimit-remaining`, `x-ratelimit-reset` and `retry-after` ([Limits](#limits)); a user's ninth event stream: the same body with `"message":"Too many event streams: at most 8 per user"` |
 | 500 | `internal` | Database failure (logged) |
-| 503 | `auth_unavailable` | The JWKS can't be fetched and no cached key applies: retry, don't sign out |
+| 503 | `auth_unavailable` | The JWKS can't be fetched and no cached key applies: retry, don't sign out. The message is always `identity provider unavailable`; the JWKS URL and the error go to the log (review S1 #7) |
 
 ### `POST /api/v1/sync`
 
 ADR 0002 §Sync protocol; the store does the work (`ServerStore::sync`, `docs/sync.md`). Order of checks: bearer (before the body is read) → body size → `api_version` → shape → a stamp more than a day ahead (`clock_drift`, with `server_time`) → every change's `Change::validate(now)` → one store transaction. The response covers every space the caller is a member of (from 0 when not asked for), marks requested spaces they aren't in as `forbidden` (nothing applied there), and carries `memberships`, `profiles` (everyone sharing a space with the caller, former members included) and `agents`. Every space the request pushed to gets an SSE hint with its new `seq`.
 
+**A cursor past a space's log end** (`docs/sync.md` §When the server id changes) means the log went back (a restore), so the server id rotates and every device re-sends its data. Any member can send one for their own space, so the rule rotates **at most once an hour per open database** (`ServerStore::sync_outcome`, `PAST_END_ROTATION_INTERVAL_MS`); within the hour such a request is answered from 0 without rotating, as for a foreign server id. The throttle lives in memory: a restore always reopens the database, so the first such request after one always rotates. Every trigger is logged at `warn` with the user and the spaces, rotated or not. A member can still force one rotation an hour: it costs every device one re-send of its data, and loses nothing (review S1 #2).
+
 ### `GET /api/v1/events`
 
-Server-Sent Events, one `data: {"space": "<uuid>", "seq": N}` per change to a space the caller is a member of **at that moment** (membership is checked per hint, so a removed member stops hearing at once). On connect, and after a listener falls behind the broadcast, the stream sends every space at its current `seq`; clients sync when a hint's `seq` is past their cursor (ADR 0003 §Sync). Every write feeds it: device syncs, MCP/REST writes, recurring generation, the purge, space creation. Keep-alive comments every `IWILLDO_SSE_KEEPALIVE_SECS`. The stream ends when its access token expires (plus the leeway) and when the server stops; clients reconnect with a fresh token, as the core does after every refresh.
+Server-Sent Events, one `data: {"space": "<uuid>", "seq": N}` per change to a space the caller is a member of **at that moment** (membership is checked per hint, so a removed member stops hearing at once). On connect, and after a listener falls behind the broadcast, the stream sends every space at its current `seq`; clients sync when a hint's `seq` is past their cursor (ADR 0003 §Sync). Every write feeds it: device syncs, MCP/REST writes, recurring generation, the purge, space creation. Keep-alive comments every `IWILLDO_SSE_KEEPALIVE_SECS`. The stream ends when its access token expires (plus the leeway) and when the server stops; clients reconnect with a fresh token, as the core does after every refresh. A user has at most `IWILLDO_MAX_EVENT_STREAMS` (8) streams open; one more is `429` until one closes (a client that went away frees its place at the next keep-alive). The idle and body timeouts don't apply to a stream; its token's expiry bounds it.
 
 ### Management API
 
@@ -106,14 +116,15 @@ Server-Sent Events, one `data: {"space": "<uuid>", "seq": N}` per change to a sp
 - **Invites** are by Authentik username and bind at that user's next request; inviting a current member is 409. Any member can list them; the owner creates and cancels.
 - **Members**: the owner removes members (not themself: 409). Former members keep their profile, so assignee chips still resolve.
 - **Agents**: `iwd_` + 32 random bytes in base64url; the store keeps only the SHA-256. Imported fork tokens (UUIDs) are hashed the same way, so Claude Code's token keeps working after `import-wbd`. Revoking keeps the agent's row (what it created stays named).
+- **Names** (profile, space, agent, invite username) refuse control characters and line breaks with 400 `bad_request`: they reach other members' screens, Claude's MCP text and the admin's terminal (review S1 #8).
 
 ## The seam for MCP and REST
 
-`crates/server/src/lib.rs`. B3's handlers authenticate with `authenticate(state, headers, Accept::UserOrAgent)` and touch spaces only through:
+`crates/server/src/lib.rs`. B3's handlers authenticate with `authenticate(state, headers, Accept::UserOrAgent)` (which also counts the caller against their rate limit, [Limits](#limits)) and touch spaces only through:
 
 - `spaces_of(state, caller)`: the caller's spaces (`SpaceInfo`: id, name, members), without reading their data.
 - `read_space(state, caller, space)` → `SpaceData`, with `name`, `members`, and the `profiles` and `agents` of the space's members and of everyone its rows name (assignees, default assignees, creators).
-- `write_space(state, caller, space, op)`: runs a domain operation on the current data and applies its writes. The `Ctx` has `now_ms`, `today` in `IWILLDO_TZ`, the caller as actor (`Creator { user, agent }`), and uuidv7 ids from the server clock and OS randomness. All the writes get **one HLC tick** on the server's node, newer than every register the space holds, so a server edit always wins over what it read. They must pass `Change::validate` (else 400 `invalid_change`, nothing applied); an operation's `DomainError` becomes 404/400/409 with its message; an operation that returns no writes writes nothing. Generated instances must not be returned as writes (they need `Hlc::generated` stamps): generation is the upkeep's.
+- `write_space(state, caller, space, op)`: runs a domain operation on the current data and applies its writes. The `Ctx` has `now_ms`, `today` in `IWILLDO_TZ`, the caller as actor (`Creator { user, agent }`), and uuidv7 ids from the server clock and OS randomness. All the writes get **one HLC tick** on the server's node, newer than every register the space holds, so a server edit always wins over what it read. The tick comes from **that space's clock** (one `HlcClock` per space, created from its newest stamp): a member's accepted clock skew (up to a day, hlc-2) moves server writes in their own spaces only, never in a space they aren't in (review S1 #5). They must pass `Change::validate` (else 400 `invalid_change`, nothing applied); an operation's `DomainError` becomes 404/400/409 with its message; an operation that returns no writes writes nothing. Generated instances must not be returned as writes (they need `Hlc::generated` stamps): generation is the upkeep's.
 - `now(state)` → `(Unix ms, today in IWILLDO_TZ)`.
 
 Both run on a blocking thread with the store locked, so a read-modify-write is atomic with respect to every other request. Both are 403 for a non-member.
@@ -145,6 +156,29 @@ Both run on a blocking thread with the store locked, so a read-modify-write is a
 
 In the container the arguments go to the entrypoint: `docker compose run --rm iwilldo agent list --user …` (stop the service first for `import-wbd`, `reset-dataset` and `rotate-server-id`). There is no shell.
 
+What the CLI prints from the database is escaped: control characters in names come out as `\u{1b}`, `\n`, `\t` (`cli::printable`), and nothing else it prints reaches the terminal with a control character other than a line break or tab (`cli::terminal_safe`, the import report included). `agent create` refuses a name with one (exit 2), as the API does (review S1 #8).
+
+## Data at rest
+
+The database, its `-wal` and `-shm` files and `backup_to`'s copies are owner-only (0600): `ServerStore::open` creates the file with that mode before SQLite opens it (SQLite gives its WAL files the database's mode) and takes group and other access away from an existing database or leftover WAL file. `serve` and `import-wbd` create a missing data directory 0700 and warn when an existing one is open to other users; the image's `/data` is 0700. `import-wbd`'s legacy archive is 0700 directories and 0600 files (review S1 #6).
+
+## Limits
+
+Review S1 #1, #3 and #4. The values are in [Configuration](#configuration).
+
+- **Bodies before authentication.** `/api/mcp` and the REST subset keep the fork's check order (the body parser's 400 and 415 come before the 401, and REST validates a body before answering 401), but before the caller is authenticated a body is only **checked** (`serde::de::IgnoredAny`: the same errors and depth limit, nothing allocated per element). It becomes a JSON tree only after authentication. REST's validation of an unauthenticated body reads a shallow copy (`rest::validate::parse_shallow`: arrays and objects below the second level kept empty, of their type), which gives the same answer because no REST body schema looks deeper or into an array. A body that passes the syntax check but doesn't parse (invalid UTF-8 or a lone surrogate inside a string) is still the body parser's 400 for an authenticated caller; without a token it now gets the 401 (the fork, which decodes such text leniently, answers 401 too). `tests/memory.rs` holds an unauthenticated 1 MiB `[0,0,…]` under a few MiB of peak memory (it was ~16 times the body).
+- **Body limits.** `/api/mcp` and the REST subset take at most 1 MiB (`config::MAX_MCP_REST_BODY_BYTES`, about a hundred times the largest legal tool call), answering a larger body with the fork's 413: MCP `{"statusCode":413,"code":"FST_ERR_CTP_BODY_TOO_LARGE","error":"Payload Too Large","message":"Request body is too large"}`, REST `{"code":"BAD_REQUEST","message":"Request body is too large"}`. Sync, which authenticates before it reads a byte of the body, and the management API keep `IWILLDO_MAX_BODY_BYTES` (16 MiB).
+- **Timeouts** (`src/serve.rs`: the server runs hyper with a timer instead of `axum::serve`, which sets none). A request's head must be complete within `IWILLDO_HEADER_TIMEOUT_SECS` of its first byte; its body within `IWILLDO_BODY_TIMEOUT_SECS` of its head (else 408 `request_timeout` and the connection closes); a connection with no request in flight is closed when no next request starts within `IWILLDO_IDLE_TIMEOUT_SECS`. hyper's own header timer (from the moment a connection waits for a request) backs them up at header + idle. An event stream is a request in flight with no body, so only its token's expiry ends it.
+- **Rate limits**, fixed one-minute windows as the fork's `@fastify/rate-limit`:
+  - per **client address**, `IWILLDO_RATE_LIMIT` (300) requests a minute, counted as each request arrives, before its body is read or its token checked: over it, 429 at once, on every route, `/api/health` included (as the fork). A request that then authenticates is given back to its address, so signed-in users never share one budget because they share an address; rejected tokens and unauthenticated requests spend it.
+  - per **authenticated caller** (a user, or an agent apart from its user), the same number, counted where the caller is authenticated: over it, the same 429 on every surface (sync, management API, events, MCP, REST).
+  - the client address is the TCP peer's. Only when the peer is in `IWILLDO_TRUSTED_PROXIES` does `X-Forwarded-For` count: the last address in it that isn't a trusted proxy (Caddy replaces the header for untrusted clients and appends to it). IPv6 addresses count whole (the fork groups them by /56; on the tailnet every node is its own address in one /48).
+  - `IWILLDO_RATE_LIMIT=off` turns both off (T4 does, as its fork container runs with `WBD_RATE_LIMIT_ENABLED=false`). At most 65,536 addresses and callers are tracked; past that, finished windows are dropped first, then all (the limit fails open rather than grow). The first refusal of a window is logged at `warn`.
+- **Event streams**: at most `IWILLDO_MAX_EVENT_STREAMS` (8) per user at once; one more is 429.
+- **Server id rotation** by a cursor past the log end: at most once an hour ([sync](#post-apiv1sync)).
+
+Behind Caddy, set `IWILLDO_TRUSTED_PROXIES` to Caddy's address (or its Docker network); without it every request counts against Caddy's address (still per caller once authenticated). Caddy's own `timeouts` and `request_body` limits are no longer needed, though they don't hurt.
+
 ## Auth model
 
 - **Bearer JWTs from Authentik** (Idid's verifier). Accepted algorithms: `RS256/384/512`, `ES256/384`, matching the published key; no `none`, no HMAC (no algorithm confusion). Required: `exp`, `iss` (exact), `aud` (contains an accepted client id), non-empty `sub`, `azp` (an accepted client id) and `scope` (any value); `nbf` honoured.
@@ -157,11 +191,11 @@ In the container the arguments go to the entrypoint: `docker compose run --rm iw
 
 `nix build .#server-image` produces `ghcr.io/idanreed/iwilldo-server:0.1.0`, a `dockerTools.buildLayeredImage` tarball. Nothing here pushes it (M5, with approval).
 
-- Entrypoint `iwilldo-server`, user `1000:1000`, workdir and volume `/data` (owned by 1000), `/tmp` 1777, port `8080/tcp`; no shell, no curl.
+- Entrypoint `iwilldo-server`, user `1000:1000`, workdir and volume `/data` (owned by 1000, mode 0700), `/tmp` 1777, port `8080/tcp`; no shell, no curl.
 - Env `IWILLDO_DATA_DIR=/data`, `IWILLDO_LISTEN=0.0.0.0:8080`; compose sets `IWILLDO_OIDC_ISSUER`, `IWILLDO_OIDC_AUDIENCE`, `IWILLDO_TZ`.
 - Healthcheck: `iwilldo-server healthcheck` every 30 s.
 - TLS roots (rustls + webpki) and the tz database (chrono-tz) are compiled in.
-- `checks.server-image` builds it in T1. `checks.server-smoke` runs the release binaries in the sandbox: dev-oidc issues, the server creates a space with its inbox and syncs it, an agent token is minted and refused on sync, unauthenticated and unknown requests are refused, `healthcheck` passes, and after a clean stop the admin CLI works on the database.
+- `checks.server-image` builds it in T1, and `checks.server-image-data` reads its layers: `/data` is `drwx------ 1000/1000`. `checks.server-smoke` runs the release binaries in the sandbox: dev-oidc issues, the server creates a space with its inbox and syncs it, an agent token is minted and refused on sync, unauthenticated and unknown requests are refused, the data directory is 0700 and the database files 0600, `healthcheck` passes, and after a clean stop the admin CLI works on the database.
 
 ## Tests
 
@@ -175,6 +209,10 @@ In the container the arguments go to the entrypoint: `docker compose run --rm iw
 | `events.rs` | Hints after device pushes and server writes to every member, the current heads on connect, nothing for a pull; a removed member stops hearing; the stream ends on stop and at token expiry; keep-alives |
 | `seam.rs` | Server stamps (node, newer than a device ahead of time), creators with agents, all or nothing (domain errors, bounds), `now`; generation once a minute with `Hlc::generated` stamps and the project default assignee; the inbox restored; the purge job (30 days strict) and its interval |
 | `cli.rs` | The binary: help and version, missing databases, `rotate-server-id`, `reset-dataset`, `agent create/list/revoke`, `import-wbd` on `fixtures/wbd/m1-shared` (report, archive, new dataset, the fork's agent tokens still valid, a non-empty archive refused before anything is replaced), `serve`'s required config, `healthcheck` |
+| `security.rs` | The M4 security review's scenarios, inverted (`docs/reviews/m4-security.md`): bodies checked before auth and parsed after, with the fork's answers (#1); MCP and REST bodies limited to 1 MiB, sync not (#1); a member rotates the server id at most once an hour (#2); a space's clock skew stays in it, and its control (#5); owner-only database, data directory and legacy archive (#6); a 503 that names nothing (#7); names without control characters, and the CLI's escaping (#8) |
+| `memory.rs` | #1 measured: an unauthenticated 1 MiB body (`[0,0,…]`, MCP and REST, one and eight at once) costs about its size in peak RSS, not a JSON tree. One test per binary: it reads the process's `VmHWM` |
+| `timeouts.rs` | #3 with short timeouts: 200 half-sent heads closed at the header timeout, a slow head cut from its first byte, idle connections (new and kept alive) closed at the idle timeout, a stalled body 408 (and the user-only routes' 401 before their body), a slow body within the timeout served, an event stream outliving them all |
+| `limits.rs` | #4: of 1,000 unauthenticated MCP posts and 1,000 health probes the first 300 are answered and the rest get the fork's 429; authenticated requests count per user and per agent, not per address, on every surface; rejected tokens spend the address's budget until its window ends; `X-Forwarded-For` only from a trusted proxy; `off`; at most 8 event streams per user |
 
 ## dev-oidc
 
