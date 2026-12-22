@@ -3,16 +3,16 @@ source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
 " Personal       │ 🏠 Home                        3 left┃ Today Week 2 weeks [Month]   December 2026                           1 overdue R: to today  ‹ [  .  ] ›" Hidden by multi-width symbols: [(19, " ")]
-"  Inbox        3│Week ────────────────────────── 2 left┃Mon 30 ───────│Tue 1 ────────│Wed 2 ────────│Thu 3 ────────│Fri 4 ────────│Sat 5 ────────│Sun 6 ────────"
+"  Inbox        3│ Week ───────────────────────── 2 left┃ Mon 30 ──────│ Tue 1 ───────│ Wed 2 ───────│ Thu 3 ───────│ Fri 4 ───────│ Sat 5 ───────│ Sun 6 ───────"
 "  Stash        2│▍○ Fix the sink             overdue 2d┃ ·            │ ·            │ ·            │ ·            │ ·            │ ·            │ ·            "
 "▾ Areas     5 !1│ ○ Vacuum                 1/3 Tomorrow┃              │              │              │              │              │              │              "
 "    🏠 Home 3 !1│ ↻ Take out the trash                 ┃              │              │              │              │              │              │              " Hidden by multi-width symbols: [(5, " ")]
 "    💼 Work    2│ ✓ Water the plants              Today┃              │              │              │              │              │              │              " Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side proje… │                                      ┃              │              │              │              │              │              │              "
-"    🌐 Website 1│Month ───────────────────────── 1 left┃              │              │              │              │              │              │              " Hidden by multi-width symbols: [(5, " ")]
+"    🌐 Website 1│ Month ──────────────────────── 1 left┃              │              │              │              │              │              │              " Hidden by multi-width symbols: [(5, " ")]
 "                │ ○ Paint the fence                    ┃              │              │              │              │              │              │              "
 "                │                                      ┃              │              │              │              │              │              │              "
-"                │Ideas ────────────────────────────────┃Mon 7 ────────│Tue 8 ────────│Wed 9 ────────│Thu 10 ───────│Fri 11 ───────│Sat 12 ───────│Sun 13 ───────"
+"                │ Ideas ───────────────────────────────┃ Mon 7 ───────│ Tue 8 ───────│ Wed 9 ───────│ Thu 10 ──────│ Fri 11 ──────│ Sat 12 ──────│ Sun 13 ──────"
 "                │ No tasks                             ┃ ·            │ ·            │ ·            │ ·            │ ·            │ ·            │ ·            "
 "                │                                      ┃              │              │              │              │              │              │              "
 "                │                                      ┃              │              │              │              │              │              │              "
@@ -21,7 +21,7 @@ expression: terminal.backend()
 "                │                                      ┃              │              │              │              │              │              │              "
 "                │                                      ┃              │              │              │              │              │              │              "
 "                │                                      ┃              │              │              │              │              │              │              "
-"                │                                      ┃Mon 14 ───────│Tue 15 ───────│Wed 16 • ─────│Thu 17 ───────│Fri 18 ───────│Sat 19 ───────│Sun 20 ───────"
+"                │                                      ┃ Mon 14 ──────│ Tue 15 ──────│ Wed 16 • ────│ Thu 17 ──────│ Fri 18 ──────│ Sat 19 ──────│ Sun 20 ──────"
 "                │                                      ┃▍○ Fix the    │ ·            │ ○ Call the   │ ○ Vacuum  1/3│ ○ Review PR  │ ·            │ ·            "
 "                │                                      ┃   sink       │              │   plumber    │ ↻ Take out   │   #42        │              │              "
 "                │                                      ┃              │              │▍○ Prepare    │   the trash  │              │              │              "
@@ -30,7 +30,7 @@ expression: terminal.backend()
 "                │                                      ┃              │              │   report     │              │              │              │              "
 "                │                                      ┃              │              │ ✓ Water the  │              │              │              │              "
 "                │                                      ┃              │              │   plants     │              │              │              │              "
-"                │                                      ┃Mon 21 ───────│Tue 22 ───────│Wed 23 ───────│Thu 24 ───────│Fri 25 ───────│Sat 26 ───────│Sun 27 ───────"
+"                │                                      ┃ Mon 21 ──────│ Tue 22 ──────│ Wed 23 ──────│ Thu 24 ──────│ Fri 25 ──────│ Sat 26 ──────│ Sun 27 ──────"
 "                │                                      ┃ ·            │ ·            │ ·            │ ·            │ ·            │ ·            │ ·            "
 "                │                                      ┃ ↻ Take out   │              │              │ ↻ Take out   │              │              │              "
 "                │                                      ┃   the trash  │              │              │   the trash  │              │              │              "
@@ -38,7 +38,7 @@ expression: terminal.backend()
 "                │                                      ┃              │              │              │              │              │              │              "
 "                │                                      ┃              │              │              │              │              │              │              "
 "                │                                      ┃              │              │              │              │              │              │              "
-"                │                                      ┃Mon 28 ───────│Tue 29 ───────│Wed 30 ───────│Thu 31 ───────│Fri 1 ────────│Sat 2 ────────│Sun 3 ────────"
+"                │                                      ┃ Mon 28 ──────│ Tue 29 ──────│ Wed 30 ──────│ Thu 31 ──────│ Fri 1 ───────│ Sat 2 ───────│ Sun 3 ───────"
 "                │                                      ┃ ·            │ ·            │ ·            │ ·            │ ·            │ ·            │ ·            "
 "                │                                      ┃ ↻ Take out   │              │              │ ↻ Take out   │              │              │              "
 "                │                                      ┃   the trash  │              │              │   the trash  │              │              │              "

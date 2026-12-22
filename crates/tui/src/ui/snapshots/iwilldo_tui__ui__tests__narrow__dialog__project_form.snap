@@ -3,7 +3,7 @@ source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
 " Home            All│ 🏠 Home                                             3 left" Hidden by multi-width symbols: [(23, " ")]
-"  Inbox            3│Week ─────────────────────────────────────────────── 2 left"
+"  Inbox            3│ Week ────────────────────────────────────────────── 2 left"
 "  Stash            2│▍○ Fix the sink                                  overdue 2d"
 "▾ Areas         5 !1│ ○ Vacuum                                    N 1/3 Tomorrow"
 "    🏠 Home     3 !1│ ↻ Take out the trash                                      " Hidden by multi-width symbols: [(5, " ")]

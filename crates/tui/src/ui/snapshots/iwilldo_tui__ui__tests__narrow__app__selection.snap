@@ -3,10 +3,10 @@ source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
 " [Today] Week 2 weeks Month   Today, Wed 16 Dec                                 "
-"Overdue ───────────────────────────────────────────────────────────────── 1 task"
+" Overdue ──────────────────────────────────────────────────────────────── 1 task"
 "▍○ Fix the sink                                        overdue 2d 🏠 Home › Week" Hidden by multi-width symbols: [(67, " ")]
 "                                                                                "
-"Wed 16 • ──────────────────────────────────────────────────────────────── 2 left"
+" Wed 16 • ─────────────────────────────────────────────────────────────── 2 left"
 " ○ Call the plumber                                                        Inbox"
 "▍○ Prepare slides                                               💼 Work › Week ≡" Hidden by multi-width symbols: [(65, " ")]
 " ✓ Expense report                                                 💼 Work › Week" Hidden by multi-width symbols: [(67, " ")]

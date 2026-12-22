@@ -3,44 +3,44 @@ source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
 " Personal       │ Inbox                    3 left┃ Today Week [2 weeks] Month                       ‹ [  .  ] ›│ Details                                        "
-"  Inbox        3│▍○ Buy milk                     ┃ 14 – 27 Dec 2026                       1 overdue R: to today│○ Vacuum                                        "
-"  Stash        2│ ○ Call the plumber        Today┃Mon 14 ──────────────── 1 left│Mon 21 ───────────────────────│Home › Week · Tomorrow                          "
+"  Inbox        3│▍○ Buy milk                     ┃ 14 – 27 Dec 2026                       1 overdue R: to today│ ○ Vacuum                                       "
+"  Stash        2│ ○ Call the plumber        Today┃ Mon 14 ─────────────── 1 left│ Mon 21 ──────────────────────│ Home › Week · Tomorrow                         "
 "▾ Areas     5 !1│ ○ Read Dune               stash┃▍○ Fix the sink 🏠 Home › Week│ Nothing planned              │                                                " Hidden by multi-width symbols: [(67, " ")]
-"    🏠 Home 3 !1│                                ┃                              │ ↻ Take out the trash         │No description · e to write one                 " Hidden by multi-width symbols: [(5, " ")]
+"    🏠 Home 3 !1│                                ┃                              │ ↻ Take out the trash       🏠│ No description · e to write one                " Hidden by multi-width symbols: [(5, " "), (110, " ")]
 "    💼 Work    2│                                ┃                              │                              │                                                " Hidden by multi-width symbols: [(5, " ")]
-"▾ ● Side proje… │                                ┃                              │                              │Checklist ────────────────────────────────── 1/3"
+"▾ ● Side proje… │                                ┃                              │                              │ Checklist ───────────────────────────────── 1/3"
 "    🌐 Website 1│                                ┃                              │                              │ ○ Bedroom                                      " Hidden by multi-width symbols: [(5, " ")]
-"                │                                ┃Tue 15 ───────────────────────│Tue 22 ───────────────────────│ ○ Hallway                                      "
+"                │                                ┃ Tue 15 ──────────────────────│ Tue 22 ──────────────────────│ ○ Hallway                                      "
 "                │                                ┃ Nothing planned              │ Nothing planned              │ ✓ Living room                                  "
 "                │                                ┃                              │                              │                                                "
-"                │                                ┃                              │                              │Created by Idan · 15 Dec                        "
+"                │                                ┃                              │                              │ Created by Idan · 15 Dec                       "
 "                │                                ┃                              │                              │                                                "
-"                │                                ┃                              │                              │Space Mark as done  s Schedule date             "
-"                │                                ┃Wed 16 • ────────────── 2 left│Wed 23 ───────────────────────│t Schedule today  r Reset schedule  S Stash     "
-"                │                                ┃ ○ Call the plumber      Inbox│ Nothing planned              │m Move to project  e Edit description           "
-"                │                                ┃▍○ Prepare slides             │                              │c Add checklist item  T Convert to template     "
-"                │                                ┃ ✓ Expense report             │                              │Ctrl-Backspace Move to trash                    "
-"                │                                ┃ ✓ Water the plants           │                              │                                                "
+"                │                                ┃                              │                              │ Space Mark as done  s Schedule date            "
+"                │                                ┃ Wed 16 • ───────────── 2 left│ Wed 23 ──────────────────────│ t Schedule today  r Reset schedule  S Stash    "
+"                │                                ┃ ○ Call the plumber      Inbox│ Nothing planned              │ m Move to project  e Edit description          "
+"                │                                ┃▍○ Prepare slides         💼 ≡│                              │ c Add checklist item  T Convert to template    " Hidden by multi-width symbols: [(77, " ")]
+"                │                                ┃ ✓ Expense report           💼│                              │ Ctrl-Backspace Move to trash                   " Hidden by multi-width symbols: [(79, " ")]
+"                │                                ┃ ✓ Water the plants         🏠│                              │                                                " Hidden by multi-width symbols: [(79, " ")]
 "                │                                ┃                              │                              │                                                "
-"                │                                ┃Thu 17 ──────────────── 1 left│Thu 24 ───────────────────────│                                                "
+"                │                                ┃ Thu 17 ─────────────── 1 left│ Thu 24 ──────────────────────│                                                "
 "                │                                ┃ ○ Vacuum   1/3 🏠 Home › Week│ Nothing planned              │                                                " Hidden by multi-width symbols: [(67, " ")]
-"                │                                ┃ ↻ Take out the trash         │ ↻ Take out the trash         │                                                "
+"                │                                ┃ ↻ Take out the trash       🏠│ ↻ Take out the trash       🏠│                                                " Hidden by multi-width symbols: [(79, " "), (110, " ")]
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │                                                "
-"                │                                ┃Fri 18 ──────────────── 1 left│Fri 25 ───────────────────────│                                                "
-"                │                                ┃ ○ Review PR #42         stash│ Nothing planned              │                                                "
+"                │                                ┃ Fri 18 ─────────────── 1 left│ Fri 25 ──────────────────────│                                                "
+"                │                                ┃ ○ Review PR #42      stash 💼│ Nothing planned              │                                                " Hidden by multi-width symbols: [(79, " ")]
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │                                                "
-"                │                                ┃Sat 19 ───────────────────────│Sat 26 ───────────────────────│                                                "
+"                │                                ┃ Sat 19 ──────────────────────│ Sat 26 ──────────────────────│                                                "
 "                │                                ┃ Nothing planned              │ Nothing planned              │                                                "
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │                                                "
-"                │                                ┃Sun 20 ───────────────────────│Sun 27 ───────────────────────│                                                "
+"                │                                ┃ Sun 20 ──────────────────────│ Sun 27 ──────────────────────│                                                "
 "                │                                ┃ Nothing planned              │ Nothing planned              │                                                "
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │                                                "

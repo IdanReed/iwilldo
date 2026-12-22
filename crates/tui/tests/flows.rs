@@ -5,64 +5,191 @@
 
 mod support;
 
+use std::time::{Duration, Instant};
+
+use crossterm::event::{MouseButton, MouseEventKind};
 use iwilldo_core::{
-    event::{PlanMode, Source},
+    event::{PlanMode, Source, SplitDirection},
     view_model::{DialogVm, EditKind, NatureVm, OverlayVm, RowKind},
 };
+use ratatui::layout::Rect;
 use support::Tui;
 
-/// Sources: Today (overdue + today), Inbox, Stash, the project tree; a
-/// source entry picked with the keys selects it.
+/// The left side: Inbox, Stash and the project tree; an entry picked with
+/// the keys selects it, and `\\` opens the stash beside it.
 #[test]
 fn sources_are_picked_from_the_tree_by_keys() {
     let mut t = Tui::open(&["Buy milk", "Water the plants @today", "Read +stash"], "");
-    // The first move focuses today's plan column; h enters the sources.
-    t.enter_sources();
-    // Up through the selected source's lists to its entries.
-    t.focus_by("k", "Inbox");
-    t.keys("enter");
     assert_eq!(t.vm().sources.selected, Source::Inbox);
-    assert!(t.list_titles("Inbox").contains(&"Buy milk".to_owned()));
-    // `\` toggles the Stash source, and back.
-    t.keys("\\");
+    let entries: Vec<&str> = t
+        .vm()
+        .sources
+        .entries
+        .iter()
+        .map(|e| e.title.as_str())
+        .collect();
+    assert_eq!(entries, ["Inbox", "Stash"], "Today is not a source");
+    // The first move focuses today in the plan; h enters the lists, and h
+    // again the tree, on the selected entry.
+    t.keys("j");
+    assert_eq!(t.focused().as_deref(), Some("Water the plants"));
+    t.keys("h");
+    assert!(t.in_sources(), "{:?}", t.focused());
+    t.keys("h");
+    assert!(t.in_tree());
+    assert_eq!(t.focused().as_deref(), Some("Inbox"));
+    t.keys("j enter");
     assert_eq!(t.vm().sources.selected, Source::Stash);
     assert_eq!(t.list_titles("Stash"), ["Read"]);
+    t.keys("k enter");
+    assert_eq!(t.vm().sources.selected, Source::Inbox);
+    assert!(t.list_titles("Inbox").contains(&"Buy milk".to_owned()));
+    // `\\` opens the stash column beside the Inbox, and closes it.
     t.keys("\\");
     assert_eq!(t.vm().sources.selected, Source::Inbox);
-    // Today: today's list.
-    t.focus_by("k", "Today");
-    t.keys("enter");
-    assert_eq!(t.vm().sources.selected, Source::Today);
+    let stash = t.vm().sources.stash.as_ref().expect("the stash column");
+    assert_eq!(stash.rows[0].title, "Read");
     let screen = t.screen(160, 40);
-    for entry in ["Today", "Inbox", "Stash", "Water the plants"] {
-        assert!(screen.contains(entry), "{entry}\n{screen}");
-    }
+    let head = screen.lines().next().unwrap();
+    let at = |needle: &str| {
+        head.find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {head}"))
+    };
+    assert!(at("Inbox") < at("Stash") && at("Stash") < at("[Today]"));
+    assert!(screen.contains("Water the plants"), "{screen}");
+    t.keys("\\");
+    assert!(t.vm().sources.stash.is_none());
 }
 
-/// Plan: two weeks ⇄ today (`w`), next/previous/this week (`]` `[` `.`).
+/// Plan: Today → Week → 2 weeks → Month (`w`, or `g d`, `g w`, `g 2`,
+/// `g m`), next/previous/this period (`]` `[` `.`).
 #[test]
-fn the_plan_toggles_today_and_pages_weeks() {
+fn the_plan_cycles_its_modes_and_pages() {
     let mut t = Tui::open(&["Call mum @today"], "");
-    assert_eq!(t.vm().plan.mode, PlanMode::TwoWeeks);
-    assert_eq!(t.vm().plan.days.len(), 14);
-    let this_week = t.vm().plan.title.clone();
-    t.keys("]");
-    let next = t.vm().plan.title.clone();
-    assert_ne!(next, this_week);
-    t.keys("[ [");
-    assert_ne!(t.vm().plan.title, next);
-    assert_ne!(t.vm().plan.title, this_week);
-    t.keys(".");
-    assert_eq!(t.vm().plan.title, this_week);
-    // Monday first.
-    assert!(t.vm().plan.days[0].label.starts_with("Mon"));
-    assert!(t.vm().plan.days[7].label.starts_with("Mon"));
-    t.keys("w");
     assert_eq!(t.vm().plan.mode, PlanMode::Today);
-    assert_eq!(t.vm().plan.days.len(), 1);
-    assert!(t.screen(120, 30).contains("Call mum"));
+    for (key, mode, days) in [
+        ("w", PlanMode::Week, 7),
+        ("w", PlanMode::TwoWeeks, 14),
+        ("w", PlanMode::Month, 35),
+        ("w", PlanMode::Today, 1),
+        ("g 2", PlanMode::TwoWeeks, 14),
+        ("g m", PlanMode::Month, 35),
+        ("g d", PlanMode::Today, 1),
+        ("g w", PlanMode::Week, 7),
+    ] {
+        t.keys(key);
+        assert_eq!(t.vm().plan.mode, mode, "{key}");
+        assert_eq!(t.vm().plan.days.len(), days, "{key}");
+        assert!(t.screen(160, 45).contains("Call mum"), "{key}");
+    }
+    let monday = |t: &Tui| t.vm().plan.days[0].date.clone();
+    assert_eq!(monday(&t), "2026-12-14");
+    t.keys("]");
+    assert_eq!(monday(&t), "2026-12-21");
+    assert_eq!(day_of(&t, "Call mum"), None, "not in the shown week");
+    t.keys("[ [");
+    assert_eq!(monday(&t), "2026-12-07");
+    t.keys(".");
+    assert_eq!(monday(&t), "2026-12-14");
+}
+
+/// The split: `|` stacks the plan under the sources, `<`/`>` grow and
+/// shrink it, `=` puts its default size back.
+#[test]
+fn the_split_turns_and_resizes_by_keys() {
+    let mut t = Tui::open(&["Task @today"], "");
+    let share = |t: &Tui| t.vm().layout.plan_share;
+    assert_eq!(t.vm().layout.split, SplitDirection::SideBySide);
+    assert_eq!(share(&t), 30);
+    let column = |t: &Tui| {
+        let screen = t.screen(120, 40);
+        let head = screen.lines().next().unwrap();
+        head.chars().position(|c| c == '┃').expect("the divider")
+    };
+    let default = column(&t);
+    t.keys("<");
+    assert_eq!(share(&t), 35);
+    assert!(column(&t) < default, "the divider moves left");
+    t.keys("> >");
+    assert_eq!(share(&t), 25);
+    assert!(column(&t) > default);
+    t.keys("=");
+    assert_eq!((share(&t), column(&t)), (30, default));
+    t.keys("|");
+    assert_eq!(t.vm().layout.split, SplitDirection::Stacked);
+    assert_eq!(share(&t), 40);
+    let screen = t.screen(120, 40);
+    let rule = screen.lines().position(|l| l.starts_with("━━"));
+    let plan = screen.lines().position(|l| l.contains("[Today]"));
+    assert!(rule.is_some() && plan > rule, "{screen}");
+}
+
+/// Dragging the divider moves it at once and stores the size on release;
+/// a double-click puts the default back.
+#[test]
+fn the_divider_is_dragged_with_the_mouse() {
+    let mut t = Tui::open(&["Task @today"], "");
+    let area = Rect::new(0, 0, 120, 40);
+    let divider = |t: &Tui| {
+        let screen = t.screen(120, 40);
+        let head = screen.lines().next().unwrap();
+        u16::try_from(head.chars().position(|c| c == '┃').expect("the divider")).unwrap()
+    };
+    let start = divider(&t);
+    let now = Instant::now();
+    t.mouse(MouseEventKind::Down(MouseButton::Left), start, 5, area, now);
+    t.mouse(MouseEventKind::Drag(MouseButton::Left), 60, 6, area, now);
+    assert_eq!(divider(&t), 60, "it follows the pointer");
+    assert_eq!(t.vm().layout.plan_share, 30, "not stored yet");
+    t.mouse(MouseEventKind::Up(MouseButton::Left), 60, 6, area, now);
+    assert_eq!(divider(&t), 60);
+    let share = t.vm().layout.plan_share;
+    assert!((49..=50).contains(&share), "{share}");
+    // Kept for this mode only.
     t.keys("w");
-    assert_eq!(t.vm().plan.mode, PlanMode::TwoWeeks);
+    assert_eq!(t.vm().layout.plan_share, 40);
+    t.keys("g d");
+    assert_eq!(t.vm().layout.plan_share, share);
+
+    let later = now + Duration::from_secs(5);
+    for ms in [0, 200] {
+        let at = later + Duration::from_millis(ms);
+        t.mouse(MouseEventKind::Down(MouseButton::Left), 60, 5, area, at);
+        t.mouse(MouseEventKind::Up(MouseButton::Left), 60, 5, area, at);
+    }
+    assert_eq!(t.vm().layout.plan_share, 30);
+    assert_eq!(divider(&t), start);
+}
+
+/// The way tasks move: `Ctrl-l` on the left schedules, `Ctrl-h` in the
+/// plan's first column takes the task off its day again.
+#[test]
+fn tasks_move_from_the_left_to_the_plan() {
+    let mut t = Tui::open(&["Alpha", "Bravo", "Charlie"], "");
+    t.enter_sources();
+    t.focus("Alpha");
+    t.keys("ctrl-l");
+    let today = today(&t);
+    assert_eq!(day_of(&t, "Alpha"), Some(today.clone()));
+    assert!(t.list_titles("Inbox").contains(&"Alpha".to_owned()));
+    assert!(t.in_sources(), "focus stays on the left");
+    // Several in a row.
+    t.focus("Bravo");
+    t.keys("ctrl-l");
+    let planned: Vec<&str> = t.vm().plan.days[0]
+        .list
+        .rows
+        .iter()
+        .map(|r| r.title.as_str())
+        .collect();
+    assert_eq!(planned, ["Alpha", "Bravo"]);
+    // Out of the plan again.
+    t.keys("l");
+    t.focus("Bravo");
+    t.keys("ctrl-h");
+    assert_eq!(day_of(&t, "Bravo"), None);
+    assert_eq!(day_of(&t, "Alpha"), Some(today));
+    assert!(t.list_titles("Inbox").contains(&"Bravo".to_owned()));
 }
 
 /// Create (`o`), edit the title (`i`), complete (Space), nature (`1`/`2`/
@@ -210,13 +337,14 @@ fn today(t: &Tui) -> String {
 }
 
 /// Moves by keys: reorder (`Ctrl-j`/`Ctrl-k`), schedule today (`t`), pick a
-/// date (`s`: a shortcut, or a typed date), move between days
-/// (`Ctrl-l`/`Ctrl-h`), unschedule (`r`), stash (`S`), move to a project
+/// date (`s`: a shortcut, or a typed date), move between days and weeks
+/// (`Ctrl-j`/`Ctrl-k`, `Ctrl-l`/`Ctrl-h`), unschedule (`r`), stash (`S`), move to a project
 /// (`m`, the picker's filter).
 #[test]
 fn moves_by_keys() {
     let mut t = Tui::open(&["Alpha", "Bravo", "Charlie"], "");
     t.add_project("Errands");
+    t.keys("g 2");
     t.enter_sources();
     t.focus("Alpha");
     t.keys("ctrl-j");
@@ -262,10 +390,17 @@ fn moves_by_keys() {
     let at = t.vm().plan.days.iter().position(|d| d.is_today).unwrap();
     t.keys("esc esc esc j");
     assert_eq!(t.focused().as_deref(), Some("Alpha"), "today's first row");
+    // Right is the same weekday a week later, down past the end the next
+    // day.
     t.keys("ctrl-l");
-    let next = t.vm().plan.days[at + 1].date.clone();
-    assert_eq!(day_of(&t, "Alpha"), Some(next));
+    let next_week = t.vm().plan.days[at + 7].date.clone();
+    assert_eq!(day_of(&t, "Alpha"), Some(next_week));
     t.keys("ctrl-h");
+    assert_eq!(day_of(&t, "Alpha"), Some(today.clone()));
+    t.keys("ctrl-j");
+    let tomorrow = t.vm().plan.days[at + 1].date.clone();
+    assert_eq!(day_of(&t, "Alpha"), Some(tomorrow));
+    t.keys("ctrl-k");
     assert_eq!(day_of(&t, "Alpha"), Some(today));
     // `r` takes it off its day; `S` stashes.
     t.keys("r");
@@ -276,7 +411,8 @@ fn moves_by_keys() {
     t.keys("shift-s");
     assert!(t.row("Alpha").unwrap().stashed || t.vm().toast.is_some());
     t.keys("\\");
-    assert_eq!(t.list_titles("Stash"), ["Alpha"]);
+    let stash = t.vm().sources.stash.as_ref().expect("the stash column");
+    assert_eq!(stash.rows[0].title, "Alpha");
     t.keys("\\");
 
     // `m`: the project picker, filtered by typing.
@@ -357,6 +493,7 @@ fn selection_clipboard_and_undo() {
 #[test]
 fn templates_convert_edit_and_convert_back() {
     let mut t = Tui::open(&["Water plants"], "");
+    t.keys("g 2");
     t.select(Source::Inbox);
     t.enter_sources();
     t.focus_by("j", "Water plants");
@@ -446,8 +583,8 @@ fn projects_and_folders() {
     let mut t = Tui::open(&[], "");
     t.add_project("Home");
     t.add_project("Work");
-    t.enter_sources();
-    t.focus_by("k", "Home");
+    t.enter_tree();
+    t.focus("Home");
     t.keys("o");
     assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::NewProject));
     t.type_text("Garden");
@@ -659,7 +796,7 @@ impl TrashFocus for Tui {
 fn quick_capture_with_its_live_preview() {
     let mut t = Tui::open(&[], "");
     t.add_project("Errands");
-    t.keys("ctrl-a");
+    t.keys("g w ctrl-a");
     assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::Capture));
     t.type_text("Buy milk @tomorrow #err !r");
     let Some(DialogVm::Capture { preview }) = &t.vm().dialog else {
@@ -712,10 +849,11 @@ fn panes_zen_and_help() {
 fn the_config_sets_the_start_layout() {
     let t = Tui::open(
         &["Task @today"],
-        "[layout]\nsources = false\nplan = \"today\"\n",
+        "[layout]\nsources = false\nplan = \"month\"\nsplit = \"stacked\"\n",
     );
     assert!(!t.vm().layout.sources_visible);
-    assert_eq!(t.vm().plan.mode, PlanMode::Today);
+    assert_eq!(t.vm().plan.mode, PlanMode::Month);
+    assert_eq!(t.vm().layout.split, SplitDirection::Stacked);
 }
 
 /// Settings (`g s`), signed out: sign in starts the browser flow; the

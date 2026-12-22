@@ -329,7 +329,7 @@ fn iwilldo_add_reaches_the_real_tui_in_a_pty() {
 
     let mut latencies = Vec::new();
     for run in 0..RUNS {
-        // Scheduled today: the Today source and the plan both show it.
+        // Scheduled today: the plan shows it, whatever source is selected.
         let title = format!("ptyprobe{run:02}");
         let from = pty.len();
         let spawned = Instant::now();

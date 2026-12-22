@@ -330,25 +330,22 @@ fn narrow_terminals_show_one_pane() {
     assert!(screen(&render(&app, 80, 30)).contains(&vm.plan.title));
 }
 
-/// The plan pane's text (inside its border), as the text of each of its
-/// columns (split at the day rules), whitespace collapsed, so a title
-/// wrapped over lines reads as one.
-fn plan_columns(terminal: &Terminal<TestBackend>, plan_title: &str) -> Vec<String> {
+/// The plan pane's text, as the text of each of its columns (split at the
+/// rules between them), whitespace collapsed, so a title wrapped over lines
+/// reads as one.
+fn plan_columns(app: &App, width: u16, height: u16) -> Vec<String> {
+    let terminal = render(app, width, height);
     let buffer = terminal.backend().buffer();
-    let (tx, ty) = *find(terminal, plan_title)
-        .first()
-        .unwrap_or_else(|| panic!("no plan titled {plan_title}"));
-    let left = tx - 2;
-    let right = (tx..buffer.area.width)
-        .find(|&x| buffer[(x, ty)].symbol() == "┐")
-        .expect("the plan's right border");
-    let bottom = (ty + 1..buffer.area.height)
-        .find(|&y| buffer[(left, y)].symbol() == "└")
-        .expect("the plan's bottom border");
+    let [panes_area, ..] = super::screen_areas(buffer.area, 0);
+    let area = super::geometry::panes(app, panes_area)
+        .plan
+        .expect("the plan is on the screen");
     let mut columns: Vec<Vec<String>> = Vec::new();
-    for y in ty + 1..bottom {
-        let row: String = (left + 1..right).map(|x| buffer[(x, y)].symbol()).collect();
-        for (i, part) in row.split(['│', '┼']).enumerate() {
+    for y in area.y..area.bottom() {
+        let row: String = (area.x..area.right())
+            .map(|x| buffer[(x, y)].symbol())
+            .collect();
+        for (i, part) in row.split('│').enumerate() {
             if columns.len() <= i {
                 columns.push(Vec::new());
             }
@@ -390,8 +387,7 @@ fn plan_titles_stay_whole_beside_the_side_panes() {
         let mut vm = base.clone();
         vm.layout.sources_visible = sources;
         vm.layout.detail_visible = detail;
-        let t = render(&app_with(vm.clone()), 160, 45);
-        let columns = plan_columns(&t, &vm.plan.title);
+        let columns = plan_columns(&app_with(vm.clone()), 160, 45);
         let all = columns.join("\n");
         let case = format!("sources {sources}, detail {detail}");
         assert!(!all.contains('…'), "{case}: a cut title\n{all}");
@@ -401,13 +397,12 @@ fn plan_titles_stay_whole_beside_the_side_panes() {
                 "{case}: {title}\n{all}"
             );
         }
-        // Seven columns a row: the grid, not the days list.
-        assert_eq!(columns.len(), 7, "{case}\n{all}");
+        // A column per week.
+        assert_eq!(columns.len(), 2, "{case}\n{all}");
     }
-    // 80 × 30: one pane at a time; the plan lists the days, whole.
-    let vm = fixture("app__loaded");
-    let t = render(&app_with(vm.clone()), 80, 30);
-    let columns = plan_columns(&t, &vm.plan.title);
+    // 80 × 30: one pane at a time; a week is one column of days, whole.
+    let vm = fixture("app__plan_week");
+    let columns = plan_columns(&app_with(vm.clone()), 80, 30);
     assert_eq!(columns.len(), 1, "{columns:?}");
     assert!(!columns[0].contains('…'), "{}", columns[0]);
     let focused = vm
@@ -416,7 +411,7 @@ fn plan_titles_stay_whole_beside_the_side_panes() {
         .iter()
         .flat_map(|d| d.list.rows.iter())
         .find(|r| r.focused)
-        .expect("app__loaded focuses a plan row");
+        .expect("app__plan_week focuses a plan row");
     assert!(columns[0].contains(&focused.title), "{}", columns[0]);
 }
 
@@ -462,12 +457,12 @@ fn line_of(text: &str, needle: &str, x: usize) -> usize {
 /// on a row itself means it is being renamed.
 #[test]
 fn the_editor_shows_where_its_text_goes() {
-    // `o` on "Call the plumber" (focused in the plan, also in Today's
-    // list): the ghost line under the plan's copy only.
+    // `o` on "Call the plumber" (focused in the plan, also in the Inbox):
+    // the ghost line under the plan's copy only.
     let vm = fixture("app__editing_new_task");
     let text = screen(&render(&app_with(vm.clone()), 160, 45));
     assert_eq!(text.matches('✎').count(), 1, "{text}");
-    let plan_x = 40;
+    let plan_x = 110;
     let ghost = line_of(&text, "✎ New task", plan_x);
     assert_eq!(ghost, line_of(&text, "plumber", plan_x) + 1, "{text}");
     assert!(text.lines().nth(ghost).unwrap().contains(" ✎ New task"));
@@ -477,7 +472,7 @@ fn the_editor_shows_where_its_text_goes() {
     let text = screen(&render(&app_with(above), 160, 45));
     assert_eq!(
         line_of(&text, "✎ New task", plan_x) + 1,
-        line_of(&text, "Call the", plan_x),
+        line_of(&text, "Call the plumber", plan_x),
         "{text}"
     );
     // Renaming marks the row itself, once.
@@ -490,7 +485,7 @@ fn the_editor_shows_where_its_text_goes() {
         160,
         45,
     ));
-    let detail_x = 120;
+    let detail_x = 112;
     let ghost = line_of(&text, "✎ Checklist item", detail_x);
     assert_eq!(ghost, line_of(&text, "Living room", detail_x) + 1, "{text}");
     assert_eq!(text.matches('✎').count(), 1, "{text}");
@@ -516,7 +511,7 @@ fn the_editor_shows_where_its_text_goes() {
     // subtree, at its depth.
     let vm = fixture("app__editing_new_project");
     let text = screen(&render(&app_with(vm), 160, 45));
-    let entry = line_of(&text, "Side project", 0);
+    let entry = line_of(&text, "▾ ● Side project", 0);
     let ghost = line_of(&text, "✎ Project name", 0);
     assert_eq!(line_of(&text, "Website", 0), entry + 1, "{text}");
     assert_eq!(ghost, entry + 2, "{text}");
@@ -524,7 +519,7 @@ fn the_editor_shows_where_its_text_goes() {
         text.lines()
             .nth(ghost)
             .unwrap()
-            .starts_with("│  ✎ Project name")
+            .starts_with("  ✎ Project name")
     );
     // Renaming a tree entry marks it.
     let mut vm = fixture("app__editing_new_project");
@@ -578,17 +573,17 @@ fn styles_follow_the_view_model_and_the_theme() {
         .find(|&x| buffer[(x, call.1)].symbol() == "N")
         .expect("Noa's chip on the row");
     assert_eq!(buffer[(chip, call.1)].fg, Color::LightMagenta);
-    // The focused row (Prepare slides) is reversed in the focused pane only
-    // (the plan), not in the Today source's copy.
-    let mut copies = find(&t, "Prepare");
-    copies.sort_by_key(|c| c.0);
-    assert_eq!(copies.len(), 2, "the Today source and the plan show it");
-    let reversed: Vec<bool> = copies
-        .iter()
-        .map(|&c| buffer[c].modifier.contains(Modifier::REVERSED))
-        .collect();
-    assert_eq!(reversed, [false, true], "the plan's copy (to the right)");
-    let plan_copy = copies[1];
+    // The focused row (Prepare slides, in the plan) is reversed, and no
+    // other task: not the plan's "Call the plumber" nor the Inbox's copy.
+    let reversed = |needle: &str| -> Vec<bool> {
+        find(&t, needle)
+            .iter()
+            .map(|&c| buffer[c].modifier.contains(Modifier::REVERSED))
+            .collect()
+    };
+    assert_eq!(reversed("Prepare"), [true]);
+    assert_eq!(reversed("Call the plumber"), [false, false]);
+    let plan_copy = find(&t, "Prepare")[0];
 
     // A theme: focus as a background, must in hex, pink remapped.
     let loaded = iwilldo_config::parse(
@@ -622,9 +617,123 @@ fn styles_follow_the_view_model_and_the_theme() {
         .collect();
     assert!(!selected.is_empty());
     let t = render(&app_with(vm), 160, 45);
-    let (sx, sy) = find(&t, &selected[0])[0];
-    let m = t.backend().buffer()[(sx, sy)].modifier;
-    assert!(m.contains(Modifier::BOLD | Modifier::UNDERLINED), "{m:?}");
+    let marked = find(&t, &selected[0])
+        .iter()
+        .filter(|&&c| {
+            let m = t.backend().buffer()[c].modifier;
+            m.contains(Modifier::BOLD | Modifier::UNDERLINED)
+        })
+        .count();
+    assert_eq!(marked, 1, "the selected row, not the task's other copy");
+}
+
+/// A pane's cut-off rows are counted; the focused row stays in view with a
+/// line of context, moving the pane as little as that takes.
+#[test]
+fn clipping_counts_what_is_cut_and_keeps_the_focus_in_view() {
+    let drawn = |focus: Option<usize>| {
+        let mut d = super::rows::Drawn::new();
+        for i in 0..10 {
+            d.push_lines(vec![Line::from(format!("row {i}"))], focus == Some(i));
+        }
+        d
+    };
+    let mut offset = 0;
+    let mut clip = |focus, height| -> Vec<String> {
+        super::panes::clip(drawn(focus), height, &mut offset, "more", Style::new())
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+    assert_eq!(clip(None, 10).len(), 10, "all fit");
+    assert_eq!(clip(None, 4), ["row 0", "row 1", "row 2", " +7 more"]);
+    // Down: the row after the focused one shows too.
+    assert_eq!(clip(Some(4), 4), ["row 3", "row 4", "row 5", " ↑ 3 ↓ 4"]);
+    // Up within the window: it stays where it is.
+    assert_eq!(clip(Some(3), 4)[0], "row 3");
+    assert_eq!(clip(Some(2), 4)[0], "row 2");
+    assert_eq!(clip(Some(9), 4), ["row 7", "row 8", "row 9", " ↑ 7"]);
+    // Back at the top.
+    assert_eq!(clip(Some(0), 4)[3], " +7 more");
+    // One line has no room to count: the focused row itself.
+    assert_eq!(clip(Some(6), 1), ["row 6"]);
+    assert_eq!(clip(Some(6), 0), [""; 0]);
+}
+
+/// The mouse outside a plain drag: a view that arrives meanwhile leaves the
+/// divider under the pointer, a press without a move stores nothing, the
+/// wheel moves the focus, and a dialog over the panes keeps the divider
+/// where it is.
+#[test]
+fn the_mouse_grabs_only_the_divider() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    use iwilldo_core::{CommandId, Event, event::NavEvent};
+
+    use crate::app::Action;
+    use std::time::Instant;
+    let area = Rect::new(0, 0, 120, 40);
+    let now = Instant::now();
+    let mouse = |app: &mut App, kind, x| -> Vec<Event> {
+        let event = MouseEvent {
+            kind,
+            column: x,
+            row: 10,
+            modifiers: crossterm::event::KeyModifiers::NONE,
+        };
+        app.on_mouse(event, area, now)
+            .into_iter()
+            .map(|action| match action {
+                Action::Send(event) => event,
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    let down = MouseEventKind::Down(MouseButton::Left);
+    let drag = MouseEventKind::Drag(MouseButton::Left);
+    let up = MouseEventKind::Up(MouseButton::Left);
+    let vm = fixture("app__plan_week");
+    let mut app = app_with(vm.clone());
+    let at = |app: &App| super::split(app, area).expect("a divider").divider.x;
+    let start = at(&app);
+
+    // Off the divider: nothing to drag.
+    mouse(&mut app, down, start - 10);
+    mouse(&mut app, drag, start - 20);
+    assert!(mouse(&mut app, up, start - 20).is_empty());
+    assert_eq!(at(&app), start);
+    // Pressed and let go.
+    mouse(&mut app, down, start);
+    assert!(mouse(&mut app, up, start).is_empty());
+
+    let mut app = app_with(vm.clone());
+    mouse(&mut app, down, start);
+    assert!(mouse(&mut app, drag, start - 12).is_empty());
+    app.set_view(vm.clone());
+    assert_eq!(at(&app), start - 12);
+    assert!(matches!(
+        mouse(&mut app, up, start - 12)[..],
+        [Event::Nav(NavEvent::SetPlanShare { .. })]
+    ));
+
+    assert!(matches!(
+        mouse(&mut app, MouseEventKind::ScrollDown, 5)[..],
+        [Event::Command {
+            command: CommandId::FocusDown
+        }]
+    ));
+    assert!(matches!(
+        mouse(&mut app, MouseEventKind::ScrollUp, 5)[..],
+        [Event::Command {
+            command: CommandId::FocusUp
+        }]
+    ));
+
+    let mut over = vm;
+    over.dialog = fixture("dialog__confirm_delete").dialog;
+    let mut app = app_with(over);
+    mouse(&mut app, down, start);
+    mouse(&mut app, drag, start - 12);
+    assert!(mouse(&mut app, up, start - 12).is_empty());
 }
 
 /// Menus, the status line, the toast and the detail's hints show the keys

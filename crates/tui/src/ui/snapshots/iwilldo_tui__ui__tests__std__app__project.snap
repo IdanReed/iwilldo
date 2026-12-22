@@ -3,16 +3,16 @@ source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
 " Personal                               │ 🏠 Home                                                        3 left┃ [Today] Week 2 weeks Month                     " Hidden by multi-width symbols: [(43, " ")]
-"  Inbox                                3│Week ────────────────────────────────────────────────────────── 2 left┃ Today, Wed 16 Dec                              "
-"  Stash                                2│▍○ Fix the sink                                             overdue 2d┃Overdue ───────────────────────────────── 1 task"
+"  Inbox                                3│ Week ───────────────────────────────────────────────────────── 2 left┃ Today, Wed 16 Dec                              "
+"  Stash                                2│▍○ Fix the sink                                             overdue 2d┃ Overdue ──────────────────────────────── 1 task"
 "▾ Areas                             5 !1│ ○ Vacuum                                                 1/3 Tomorrow┃▍○ Fix the sink        overdue 2d 🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
 "    🏠 Home                         3 !1│ ↻ Take out the trash                                                 ┃                                                " Hidden by multi-width symbols: [(5, " ")]
-"    💼 Work                            2│ ✓ Water the plants                                              Today┃Wed 16 • ──────────────────────────────── 2 left" Hidden by multi-width symbols: [(5, " ")]
+"    💼 Work                            2│ ✓ Water the plants                                              Today┃ Wed 16 • ─────────────────────────────── 2 left" Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side project                        │                                                                      ┃ ○ Call the plumber                        Inbox"
-"    🌐 Website                         1│Month ───────────────────────────────────────────────────────── 1 left┃▍○ Prepare slides               💼 Work › Week ≡" Hidden by multi-width symbols: [(5, " "), (145, " ")]
+"    🌐 Website                         1│ Month ──────────────────────────────────────────────────────── 1 left┃▍○ Prepare slides               💼 Work › Week ≡" Hidden by multi-width symbols: [(5, " "), (145, " ")]
 "                                        │ ○ Paint the fence                                                    ┃ ✓ Expense report                 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
 "                                        │                                                                      ┃ ✓ Water the plants               🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-"                                        │Ideas ────────────────────────────────────────────────────────────────┃                                                "
+"                                        │ Ideas ───────────────────────────────────────────────────────────────┃                                                "
 "                                        │ No tasks                                                             ┃                                                "
 "                                        │                                                                      ┃                                                "
 "                                        │                                                                      ┃                                                "

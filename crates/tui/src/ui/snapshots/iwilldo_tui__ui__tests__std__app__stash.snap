@@ -4,10 +4,10 @@ expression: terminal.backend()
 ---
 " Personal                               │ Stash                                                          2 left┃ [Today] Week 2 weeks Month                     "
 "  Inbox                                3│ ○ Read Dune                                                     Inbox┃ Today, Wed 16 Dec                              "
-"  Stash                                2│ ○ Review PR #42                                 Fri 18 💼 Work › Week┃Overdue ───────────────────────────────── 1 task" Hidden by multi-width symbols: [(98, " ")]
+"  Stash                                2│ ○ Review PR #42                                 Fri 18 💼 Work › Week┃ Overdue ──────────────────────────────── 1 task" Hidden by multi-width symbols: [(98, " ")]
 "▾ Areas                             5 !1│                                                                      ┃▍○ Fix the sink        overdue 2d 🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
 "    🏠 Home                         3 !1│                                                                      ┃                                                " Hidden by multi-width symbols: [(5, " ")]
-"    💼 Work                            2│                                                                      ┃Wed 16 • ──────────────────────────────── 2 left" Hidden by multi-width symbols: [(5, " ")]
+"    💼 Work                            2│                                                                      ┃ Wed 16 • ─────────────────────────────── 2 left" Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side project                        │                                                                      ┃ ○ Call the plumber                        Inbox"
 "    🌐 Website                         1│                                                                      ┃▍○ Prepare slides               💼 Work › Week ≡" Hidden by multi-width symbols: [(5, " "), (145, " ")]
 "                                        │                                                                      ┃ ✓ Expense report                 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]

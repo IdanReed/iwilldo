@@ -4,10 +4,10 @@ expression: terminal.backend()
 ---
 " Home                              Yours│ Inbox                                                          2 left┃ [Today] Week 2 weeks Month                     "
 "  Inbox                                2│▍○ Buy milk                                                           ┃ Today, Wed 16 Dec                              "
-"  Stash                                2│ ○ Read Dune                                                     stash┃Overdue ───────────────────────────────── 1 task"
+"  Stash                                2│ ○ Read Dune                                                     stash┃ Overdue ──────────────────────────────── 1 task"
 "▾ Areas                             4 !1│                                                                      ┃▍○ Fix the sink        overdue 2d 🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
 "    🏠 Home                         2 !1│                                                                      ┃                                                " Hidden by multi-width symbols: [(5, " ")]
-"    💼 Work                            2│                                                                      ┃Wed 16 • ──────────────────────────────── 1 left" Hidden by multi-width symbols: [(5, " ")]
+"    💼 Work                            2│                                                                      ┃ Wed 16 • ─────────────────────────────── 1 left" Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side project                        │                                                                      ┃▍○ Prepare slides             I 💼 Work › Week ≡" Hidden by multi-width symbols: [(145, " ")]
 "    🌐 Website                         1│                                                                      ┃ ✓ Expense report                 💼 Work › Week" Hidden by multi-width symbols: [(5, " "), (147, " ")]
 "                                        │                                                                      ┃ ✓ Water the plants               🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
