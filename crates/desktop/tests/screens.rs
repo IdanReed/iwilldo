@@ -473,6 +473,40 @@ fn yours_and_all_and_member_chips_in_a_shared_space(cx: &mut TestAppContext) {
     assert!(!h.vm().space.unwrap().yours_only);
 }
 
+/// The review's D1: plan titles were cut to a few characters (chips on the
+/// same line, a fixed row height). In the two-week grid a title wraps over
+/// its column and the chips go on a line under it; elsewhere a row stays
+/// one line.
+#[gpui::test]
+fn plan_titles_wrap_and_their_chips_go_under_them(cx: &mut TestAppContext) {
+    let mut h = Harness::shared(cx);
+    let one_line = h.row(Pane::Sources, "Call the plumber").1.size.height;
+    assert_eq!(one_line, gpui::px(24.), "a sources row is one line");
+    let (_, plan) = h.row(Pane::Plan, "Call the plumber");
+    let column = h.day_column(0).bounds;
+    // The title over the column's width, the assignee chip under it.
+    assert!(plan.size.height > one_line, "{plan:?}");
+    assert!(
+        plan.size.width > column.size.width - gpui::px(16.),
+        "{plan:?} in {column:?}"
+    );
+    // The detail narrows the columns: the markers and chips then take a
+    // line of their own and the title the whole width under them.
+    h.click_row(Pane::Plan, "Prepare slides");
+    h.keys("v");
+    assert!(h.vm().layout.detail_visible);
+    let column = h.day_column(0).bounds;
+    assert!(column.size.width < gpui::px(130.), "{column:?}");
+    for title in ["Prepare slides", "Call the plumber"] {
+        let (_, row) = h.row(Pane::Plan, title);
+        assert!(row.size.height >= gpui::px(2. * 18.), "{title}: {row:?}");
+        assert!(
+            row.size.width > column.size.width - gpui::px(8.),
+            "{title}: {row:?} in {column:?}"
+        );
+    }
+}
+
 #[gpui::test]
 fn the_system_theme_and_settings_switch_dark_and_light(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);

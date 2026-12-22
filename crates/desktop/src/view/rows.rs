@@ -90,22 +90,40 @@ impl Render for DragPreview {
 /// How rows of a list are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Density {
-    /// A narrow plan day: the title, its checkbox, nature and assignee.
+    /// A narrow plan day (the detail pane is open beside the grid): as
+    /// `Compact`, with the day header's short label.
     Tight,
-    /// A plan day of the two-week grid: chips shrink to their short form.
+    /// A plan day of the two-week grid: the title wraps (up to three
+    /// lines) over the column's whole width, and the chips, in their
+    /// short form, go on a line of their own under it.
     Compact,
+    /// One line: the title, then the chips (the sources' lists, the
+    /// detail's checklist, Today mode).
     Full,
 }
 
 impl Density {
-    /// The density for a column `width` logical pixels wide.
+    /// Rows stack their chips under a wrapping title.
+    pub(crate) fn stacked(self) -> bool {
+        self != Density::Full
+    }
+}
+
+/// The height of a row's first line (its title's line height), which the
+/// checkbox and markers centre on.
+pub const LINE_HEIGHT: Pixels = px(18.);
+/// The most lines a plan title wraps to.
+pub const TITLE_LINES: usize = 3;
+
+impl Density {
+    /// The density of a two-week day column `width` logical pixels wide:
+    /// always stacked (seven columns are never wide enough for a title and
+    /// its chips on one line); narrow ones shorten the day headers.
     pub(crate) fn for_width(width: f32) -> Density {
         if width < 130. {
             Density::Tight
-        } else if width < 190. {
-            Density::Compact
         } else {
-            Density::Full
+            Density::Compact
         }
     }
 }
@@ -448,38 +466,38 @@ impl MainView {
         };
         let is_task = matches!(row.kind, RowKind::Task | RowKind::ChecklistItem);
         let placeholder = row.kind == RowKind::Placeholder;
-        let title = if placeholder && row.title.is_empty() {
+        let title_str = if placeholder && row.title.is_empty() {
             String::new()
         } else {
             row.title.clone()
         };
-        let compact = density != Density::Full;
-        let tight = density == Density::Tight;
+        let stacked = density.stacked();
         let muted = theme.muted_foreground;
         let mut meta: Vec<AnyElement> = Vec::new();
-        // Narrow columns keep the title readable: the details are in the
-        // detail pane.
-        if row.recurring && !tight {
+        // A template's ↻ is its leading marker; other recurring rows (the
+        // instances and upcoming occurrences) carry it with the chips.
+        if row.recurring && row.kind != RowKind::Template {
             meta.push(meta_icon(IconName::RefreshCw, muted));
         }
-        if row.has_description && !compact {
+        if row.has_description {
             meta.push(meta_icon(IconName::FileText, muted));
         }
-        if row.stashed && !compact && !matches!(row.row.list, ListRef::Stash) {
+        if row.stashed && !matches!(row.row.list, ListRef::Stash) {
             meta.push(meta_icon(IconName::GalleryVerticalEnd, muted));
         }
-        if let Some(checklist) = row.checklist.as_ref().filter(|_| !tight) {
+        if let Some(checklist) = &row.checklist {
             meta.push(meta_text(checklist.clone(), muted));
         }
-        if let Some(day) = row.day.as_ref().filter(|_| !compact) {
+        // A plan day doesn't repeat its own date.
+        if let Some(day) = row.day.as_ref().filter(|_| !stacked) {
             let overdue = day.starts_with("overdue");
             meta.push(meta_text(
                 day.clone(),
                 if overdue { self.marks.must } else { muted },
             ));
         }
-        if let Some(home) = row.home.as_ref().filter(|_| !tight) {
-            meta.push(home_chip(home, compact, dark, cx));
+        if let Some(home) = &row.home {
+            meta.push(home_chip(home, stacked, dark, cx));
         }
         if let Some(chip) = &row.assignee {
             meta.push(assignee_chip(chip, dark, cx).into_any_element());
@@ -494,15 +512,173 @@ impl MainView {
         } else {
             theme.foreground
         };
+        // The checkbox and markers sit on the title's first line.
+        let lead = |child: AnyElement| {
+            div()
+                .flex_none()
+                .h(LINE_HEIGHT)
+                .flex()
+                .items_center()
+                .child(child)
+                .into_any_element()
+        };
+        let mut markers: Vec<AnyElement> = Vec::new();
+        if is_task {
+            markers.push(lead(
+                div()
+                    .id(sid(&["toggle", &list.to_string(), &slot.to_string()]))
+                    .relative()
+                    .size(px(14.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(3.))
+                    .border_1()
+                    .border_color(if row.done { theme.primary } else { muted })
+                    .when(row.done, |d| {
+                        d.bg(theme.primary).child(
+                            Icon::new(IconName::Check)
+                                .size(px(10.))
+                                .text_color(theme.primary_foreground),
+                        )
+                    })
+                    .child(
+                        canvas(
+                            move |bounds, _, _| {
+                                if let Some(r) = layout_toggle
+                                    .borrow_mut()
+                                    .lists
+                                    .get_mut(list)
+                                    .and_then(|l| l.rows.get_mut(slot))
+                                {
+                                    r.toggle = Some(bounds);
+                                }
+                            },
+                            |_, (), _, _| {},
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.send(Event::Pointer(PointerEvent::ToggleDone {
+                            row: toggle_row.clone(),
+                        }));
+                    }))
+                    .into_any_element(),
+            ));
+        }
+        if row.kind == RowKind::Template {
+            markers.push(lead(
+                Icon::new(IconName::RefreshCw)
+                    .size(px(12.))
+                    .text_color(muted)
+                    .into_any_element(),
+            ));
+        }
+        if let Some(color) = nature {
+            markers.push(lead(
+                div()
+                    .size(px(7.))
+                    .flex_none()
+                    .rounded_full()
+                    .bg(color)
+                    .into_any_element(),
+            ));
+        }
+        let title = div()
+            .min_w_0()
+            .text_color(title_color)
+            .when(row.done, |d| d.line_through())
+            .when(row.kind == RowKind::Upcoming, |d| d.italic())
+            .child(title_text(&title_str, theme.muted));
+        let chips = |meta: Vec<AnyElement>| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(5.))
+                .min_h(px(16.))
+                .children(meta)
+        };
+        // Full: one line, the chips after the title. Compact: the title
+        // wraps beside the markers, the chips under it. Tight (a column too
+        // narrow for words beside the checkbox): the markers and chips on
+        // a line of their own, the title under them over the whole width.
+        let body: Vec<AnyElement> = match density {
+            Density::Full => {
+                let mut body = markers;
+                body.push(title.flex_1().truncate().into_any_element());
+                body.extend(meta);
+                body
+            }
+            Density::Compact => {
+                let mut body = markers;
+                body.push(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            title
+                                .w_full()
+                                .line_height(LINE_HEIGHT)
+                                .line_clamp(TITLE_LINES)
+                                .text_ellipsis(),
+                        )
+                        .when(!meta.is_empty(), |d| d.child(chips(meta)))
+                        .into_any_element(),
+                );
+                body
+            }
+            Density::Tight => {
+                let head = (!markers.is_empty() || !meta.is_empty()).then(|| {
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(px(4.))
+                        .children(markers)
+                        .child(
+                            chips(meta)
+                                .flex_1()
+                                .min_w_0()
+                                .min_h(LINE_HEIGHT)
+                                .justify_end(),
+                        )
+                });
+                vec![
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .children(head)
+                        .child(
+                            title
+                                .w_full()
+                                .line_height(LINE_HEIGHT)
+                                .line_clamp(TITLE_LINES)
+                                .text_ellipsis(),
+                        )
+                        .into_any_element(),
+                ]
+            }
+        };
         let element = div()
             .id(sid(&["row", &list.to_string(), &slot.to_string()]))
             .relative()
-            .h(ROW_HEIGHT)
             .flex_none()
             .flex()
-            .items_center()
             .gap(px(6.))
-            .px(px(6.))
+            .map(|d| match density {
+                Density::Full => d.px(px(6.)).h(ROW_HEIGHT).items_center(),
+                Density::Compact => d.px(px(6.)).min_h(ROW_HEIGHT).py(px(3.)).items_start(),
+                Density::Tight => d.px(px(4.)).min_h(ROW_HEIGHT).py(px(3.)).items_start(),
+            })
             .rounded(theme.radius)
             .border_l_2()
             .border_color(gpui::transparent_black())
@@ -535,74 +711,7 @@ impl MainView {
                 .left_0()
                 .size_full(),
             )
-            .when(is_task, |d| {
-                d.child(
-                    div()
-                        .id(sid(&["toggle", &list.to_string(), &slot.to_string()]))
-                        .relative()
-                        .size(px(14.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(3.))
-                        .border_1()
-                        .border_color(if row.done { theme.primary } else { muted })
-                        .when(row.done, |d| {
-                            d.bg(theme.primary).child(
-                                Icon::new(IconName::Check)
-                                    .size(px(10.))
-                                    .text_color(theme.primary_foreground),
-                            )
-                        })
-                        .child(
-                            canvas(
-                                move |bounds, _, _| {
-                                    if let Some(r) = layout_toggle
-                                        .borrow_mut()
-                                        .lists
-                                        .get_mut(list)
-                                        .and_then(|l| l.rows.get_mut(slot))
-                                    {
-                                        r.toggle = Some(bounds);
-                                    }
-                                },
-                                |_, (), _, _| {},
-                            )
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .size_full(),
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.send(Event::Pointer(PointerEvent::ToggleDone {
-                                row: toggle_row.clone(),
-                            }));
-                        })),
-                )
-            })
-            .when(row.kind == RowKind::Template, |d| {
-                d.child(
-                    Icon::new(IconName::RefreshCw)
-                        .size(px(12.))
-                        .text_color(muted),
-                )
-            })
-            .when_some(nature, |d, color| {
-                d.child(div().size(px(7.)).flex_none().rounded_full().bg(color))
-            })
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(title_color)
-                    .when(row.done, |d| d.line_through())
-                    .when(row.kind == RowKind::Upcoming, |d| d.italic())
-                    .child(title_text(&title, theme.muted)),
-            )
-            .children(meta)
+            .children(body)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 window.focus(&this.panes_focus, cx);
                 let row = click_row.clone();
@@ -620,7 +729,7 @@ impl MainView {
                 }));
             }));
         let element = if row.draggable {
-            let drag = self.dragged(row, &title);
+            let drag = self.dragged(row, &title_str);
             element
                 .on_drag(drag, |drag, _offset, _window, cx| {
                     cx.new(|_| DragPreview::new(drag.title.clone(), drag.rows.len()))
