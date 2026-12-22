@@ -383,6 +383,15 @@ impl MainView {
             draggable: false,
         };
         let slot = self.push_row(list, &as_row);
+        let mark = self.edit_mark(&entry.row, entry.focused);
+        // A ghost lines its icon up with the entry's.
+        let indent = px(14. * entry.depth as f32 + 14. + 4.);
+        let editing = mark == Some(super::rows::EditMark::Editing);
+        let title = if editing {
+            self.typed(cx)
+        } else {
+            entry.title.clone()
+        };
         let hint = match &self.drag.hint {
             Some(DropAt::Row { row, edge }) if *row == entry.row => Some(*edge),
             _ => None,
@@ -454,6 +463,10 @@ impl MainView {
                     .text_color(theme.sidebar_accent_foreground)
             })
             .when(entry.focused, |d| d.border_color(theme.list_active_border))
+            .when(editing, |d| {
+                d.bg(theme.primary.opacity(0.08))
+                    .border_color(theme.primary)
+            })
             .when(target, |d| {
                 d.bg(theme.drop_target).border_color(theme.drag_border)
             })
@@ -526,13 +539,7 @@ impl MainView {
                 None => div().flex_none().w(px(14.)).into_any_element(),
             })
             .child(icon)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(entry.title.clone()),
-            )
+            .child(div().flex_1().min_w_0().truncate().child(title))
             .when(!entry.overdue.is_empty(), |d| {
                 d.child(
                     div()
@@ -593,7 +600,13 @@ impl MainView {
             .when(line == Some(Edge::Top), |d| {
                 d.child(drop_line(theme.primary))
             })
+            .when(mark == Some(super::rows::EditMark::NewAbove), |d| {
+                d.child(self.ghost_row(indent, cx))
+            })
             .child(element)
+            .when(mark == Some(super::rows::EditMark::NewBelow), |d| {
+                d.child(self.ghost_row(indent, cx))
+            })
             .when(line == Some(Edge::Bottom), |d| {
                 d.child(drop_line(theme.primary))
             })

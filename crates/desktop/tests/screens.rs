@@ -442,6 +442,52 @@ fn the_line_edits_titles_and_creates_tasks(cx: &mut TestAppContext) {
     }))));
 }
 
+/// The review's D4: the editor is the top line, so a new row's place is
+/// marked where it goes: a ghost row right below its anchor (`o`) or above
+/// it (`O`, `EditingVm.above`), once, in the pane the anchor is focused in.
+#[gpui::test]
+fn a_new_row_s_place_is_marked_where_it_goes(cx: &mut TestAppContext) {
+    let mut h = Harness::local(cx);
+    let ghosts = |h: &mut Harness| {
+        h.layout()
+            .buttons
+            .iter()
+            .filter(|b| b.name == "edit:ghost")
+            .map(|b| b.bounds)
+            .collect::<Vec<_>>()
+    };
+    assert!(ghosts(&mut h).is_empty());
+    h.click_row(Pane::Plan, "Call the plumber");
+    h.keys("o");
+    let ghost = ghosts(&mut h);
+    assert_eq!(ghost.len(), 1, "one mark, though the row shows twice");
+    let (_, anchor) = h.row(Pane::Plan, "Call the plumber");
+    let (_, next) = h.row(Pane::Plan, "Prepare slides");
+    assert!(
+        above(anchor, ghost[0]) && above(ghost[0], next),
+        "{ghost:?}"
+    );
+    assert!(ghost[0].top() - anchor.bottom() < gpui::px(4.));
+    h.keys("escape");
+    assert!(ghosts(&mut h).is_empty());
+    // `O`: above its anchor, and the task lands there.
+    h.click_row(Pane::Plan, "Prepare slides");
+    h.keys("O");
+    let ghost = ghosts(&mut h);
+    let (_, anchor) = h.row(Pane::Plan, "Prepare slides");
+    let (_, before) = h.row(Pane::Plan, "Call the plumber");
+    assert!(
+        above(before, ghost[0]) && above(ghost[0], anchor),
+        "{ghost:?}"
+    );
+    h.type_text("Water the ferns");
+    h.keys("enter");
+    assert_eq!(
+        day(&h.vm(), &support::seed::date(0)),
+        ["Call the plumber", "Water the ferns", "Prepare slides"]
+    );
+}
+
 #[gpui::test]
 fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);

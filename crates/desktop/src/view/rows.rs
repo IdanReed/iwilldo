@@ -14,7 +14,7 @@ use gpui_component::{ActiveTheme, Icon, IconName, Sizable};
 use iwilldo_core::{
     Event,
     event::{DropAt, Edge, ItemRef, ListRef, Modifiers, PointerEvent, RowRef},
-    view_model::{ChipVm, ListVm, NatureVm, RowKind, RowVm},
+    view_model::{ChipVm, EditKind, ListVm, NatureVm, RowKind, RowVm},
 };
 
 use super::{DragState, MainView, sid};
@@ -126,6 +126,37 @@ impl Density {
             Density::Compact
         }
     }
+}
+
+/// Where the open one-line editor acts, as a row shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EditMark {
+    /// A new row goes right above this one.
+    NewAbove,
+    /// A new row goes right below this one.
+    NewBelow,
+    /// This row is being renamed.
+    Editing,
+}
+
+/// Whether some painted copy of `row` is the focused one.
+pub(crate) fn focused_anywhere(vm: &iwilldo_core::ViewModel, row: &RowRef) -> bool {
+    let lists = vm
+        .sources
+        .lists
+        .iter()
+        .chain(vm.plan.days.iter().map(|d| &d.list))
+        .chain(vm.detail.iter().map(|d| &d.checklist));
+    let in_lists = lists
+        .flat_map(|l| l.rows.iter().chain(&l.done))
+        .chain(vm.plan.days.iter().flat_map(|d| &d.upcoming))
+        .any(|r| r.row == *row && r.focused);
+    in_lists
+        || vm
+            .sources
+            .entries
+            .iter()
+            .any(|e| e.row == *row && e.focused)
 }
 
 /// A colour preset or `#rrggbb` for the current theme.
@@ -466,7 +497,12 @@ impl MainView {
         };
         let is_task = matches!(row.kind, RowKind::Task | RowKind::ChecklistItem);
         let placeholder = row.kind == RowKind::Placeholder;
-        let title_str = if placeholder && row.title.is_empty() {
+        let mark = self.edit_mark(&row.row, row.focused);
+        let editing = mark == Some(EditMark::Editing);
+        let title_str = if editing {
+            // A rename shows what is typed, in place.
+            self.typed(cx)
+        } else if placeholder && row.title.is_empty() {
             String::new()
         } else {
             row.title.clone()
@@ -690,6 +726,10 @@ impl MainView {
                 d.bg(theme.list_active)
                     .border_color(theme.list_active_border)
             })
+            .when(editing, |d| {
+                d.bg(theme.primary.opacity(0.08))
+                    .border_color(theme.primary)
+            })
             .when(row.cut, |d| d.opacity(0.45))
             .when(!row.focused && !row.selected, |d| {
                 d.hover(|s| s.bg(theme.list_hover))
@@ -754,11 +794,92 @@ impl MainView {
             .when(hint == Some(Edge::Top), |d| {
                 d.child(drop_line(theme.primary))
             })
+            .when(mark == Some(EditMark::NewAbove), |d| {
+                d.child(self.ghost_row(px(0.), cx))
+            })
             .child(element)
+            .when(mark == Some(EditMark::NewBelow), |d| {
+                d.child(self.ghost_row(px(0.), cx))
+            })
             .when(hint == Some(Edge::Bottom), |d| {
                 d.child(drop_line(theme.primary))
             })
             .into_any_element()
+    }
+
+    /// Where the open one-line editor (in the text line) acts, as a mark on
+    /// `row`: a new row's ghost above or below it (`EditingVm.above`), or
+    /// the row itself being edited. One copy of the row carries it: the
+    /// focused one, else the first painted.
+    pub(crate) fn edit_mark(&self, row: &RowRef, focused: bool) -> Option<EditMark> {
+        let editing = self.vm.editing.as_ref()?;
+        if editing.row != *row
+            || !(focused || (!self.edit_anchor_focused && !self.edit_mark_drawn.get()))
+        {
+            return None;
+        }
+        let mark = match editing.kind {
+            EditKind::NewTask
+            | EditKind::NewChecklistItem
+            | EditKind::NewProject
+            | EditKind::NewFolder
+            | EditKind::NewSection => {
+                if editing.above {
+                    EditMark::NewAbove
+                } else {
+                    EditMark::NewBelow
+                }
+            }
+            EditKind::Title | EditKind::ChecklistItem | EditKind::TreeTitle => EditMark::Editing,
+            EditKind::Description | EditKind::Capture => return None,
+        };
+        self.edit_mark_drawn.set(true);
+        Some(mark)
+    }
+
+    /// The text typed in the line (what a mark shows).
+    pub(crate) fn typed(&self, cx: &gpui::App) -> String {
+        self.line.read(cx).value().to_string()
+    }
+
+    /// A new row's ghost where the editor will put it: what is typed, or
+    /// what is being made ("New task").
+    pub(crate) fn ghost_row(&self, indent: Pixels, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let text = self.typed(cx);
+        let label = self
+            .vm
+            .editing
+            .as_ref()
+            .map_or("", |e| super::chrome::editor_label(e.kind));
+        self.tracked(
+            false,
+            "edit:ghost",
+            div()
+                .h(ROW_HEIGHT)
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .pl(px(6.) + indent)
+                .pr(px(6.))
+                .rounded(theme.radius)
+                .border_l_2()
+                .border_color(theme.primary)
+                .bg(theme.primary.opacity(0.08))
+                .child(
+                    Icon::new(IconName::Plus)
+                        .size(px(12.))
+                        .text_color(theme.primary),
+                )
+                .child(div().flex_1().min_w_0().truncate().map(|d| {
+                    if text.is_empty() {
+                        d.italic().text_color(theme.muted_foreground).child(label)
+                    } else {
+                        d.child(text)
+                    }
+                })),
+        )
+        .into_any_element()
     }
 
     /// A right-click on a row: the core's action menu, as a desktop's

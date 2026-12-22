@@ -12,7 +12,7 @@ use gpui_component::{
 };
 use iwilldo_core::{
     CommandId,
-    view_model::{DialogVm, EditKind, OverlayVm, Phase, SyncState},
+    view_model::{DialogVm, EditKind, OverlayVm, Phase, RowKind, SyncState},
 };
 
 use super::{LineMode, MainView};
@@ -31,6 +31,9 @@ impl MainView {
             LineMode::Search => (IconName::Search, None),
             LineMode::Editor(kind, _) => (IconName::Plus, Some(editor_label(*kind))),
         };
+        // Where a new row goes, echoed after the label (its ghost is drawn
+        // there too): "after “Call the plumber”", "in Tue 15".
+        let target = self.edit_target();
         let error = vm.editing.as_ref().and_then(|e| e.error.clone());
         let preview = match &vm.dialog {
             Some(DialogVm::Capture { preview }) => Some(preview.clone()),
@@ -47,13 +50,25 @@ impl MainView {
                 d.child(
                     div()
                         .flex_none()
+                        .flex()
+                        .items_baseline()
+                        .whitespace_nowrap()
                         .px_2()
                         .py(px(2.))
                         .rounded(theme.radius)
                         .bg(theme.secondary)
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(label),
+                        .child(label)
+                        .when_some(target, |d, target| {
+                            d.child(
+                                div()
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(theme.muted_foreground)
+                                    .ml_1()
+                                    .child(format!("· {target}")),
+                            )
+                        }),
                 )
             })
             .child(
@@ -386,7 +401,57 @@ impl MainView {
     }
 }
 
-fn editor_label(kind: EditKind) -> &'static str {
+impl MainView {
+    /// A new row's place in words, from the editor's anchor row: "after
+    /// “Call the plumber”" (or before, `EditingVm.above`), or "in Tue 15"
+    /// for an empty list's slot.
+    fn edit_target(&self) -> Option<String> {
+        let editing = self.vm.editing.as_ref()?;
+        if !matches!(
+            editing.kind,
+            EditKind::NewTask
+                | EditKind::NewChecklistItem
+                | EditKind::NewProject
+                | EditKind::NewFolder
+                | EditKind::NewSection
+        ) {
+            return None;
+        }
+        let vm = &self.vm;
+        let lists = vm
+            .sources
+            .lists
+            .iter()
+            .chain(vm.plan.days.iter().map(|d| &d.list))
+            .chain(vm.detail.iter().map(|d| &d.checklist));
+        for list in lists {
+            if let Some(row) = list
+                .rows
+                .iter()
+                .chain(&list.done)
+                .find(|r| r.row == editing.row)
+            {
+                return Some(if row.kind == RowKind::Placeholder {
+                    format!("in {}", list.title)
+                } else {
+                    side(editing.above, &row.title)
+                });
+            }
+        }
+        vm.sources
+            .entries
+            .iter()
+            .find(|e| e.row == editing.row)
+            .map(|e| side(editing.above, &e.title))
+    }
+}
+
+fn side(above: bool, title: &str) -> String {
+    let (text, _) = crate::markdown::inline(title);
+    format!("{} “{text}”", if above { "before" } else { "after" })
+}
+
+pub(crate) fn editor_label(kind: EditKind) -> &'static str {
     match kind {
         EditKind::Title => "Rename",
         EditKind::Description => "Description",
