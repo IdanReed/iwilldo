@@ -42,6 +42,8 @@ pub struct RowBox {
     pub chevron: Option<Bounds<Pixels>>,
     /// The core focused this copy of the row.
     pub focused: bool,
+    /// Where the task being placed goes (a tree entry).
+    pub target: bool,
 }
 
 /// One painted list (a source list, a plan day, the source entries, the
@@ -65,6 +67,8 @@ pub struct ListBox {
     pub clip: Option<Bounds<Pixels>>,
     /// The rows a month cell has no room for (its "+N more").
     pub hidden: usize,
+    /// The ghost of the task being placed, in the list it goes to.
+    pub ghost: Option<Bounds<Pixels>>,
 }
 
 /// A painted control, by name (`button <name>`, `input <name>`).
@@ -158,6 +162,14 @@ impl Layout {
             }
         }
         out
+    }
+
+    /// Whether `at` is on one of list `index`'s rows that show there.
+    pub fn on_row(&self, index: usize, at: Point<Pixels>) -> bool {
+        self.lists.get(index).is_some_and(|list| {
+            list.clip.is_none_or(|clip| clip.contains(&at))
+                && list.rows.iter().any(|r| r.bounds.contains(&at))
+        })
     }
 
     /// Where a drop at `at` over list `index` lands: on the row under the

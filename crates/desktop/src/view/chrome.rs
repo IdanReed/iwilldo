@@ -5,15 +5,17 @@
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, deferred, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, IconName, Sizable, button::Button, input::Input,
+    ActiveTheme, Disableable, Icon, IconName, Sizable,
+    button::{Button, ButtonVariants},
+    input::Input,
 };
 use iwilldo_core::{
     CommandId,
     event::SplitDirection,
-    view_model::{DialogVm, EditKind, OverlayVm, Phase, RowKind, SyncState},
+    view_model::{EditKind, OverlayVm, Phase, RowKind, SyncState},
 };
 
 use super::{LineMode, MainView};
@@ -27,113 +29,11 @@ impl MainView {
             .space
             .as_ref()
             .map_or_else(|| "IWillDo".to_owned(), |s| s.name.clone());
-        let (prefix, label) = match &self.line_mode {
-            LineMode::Capture => (IconName::Plus, None),
-            LineMode::Search => (IconName::Search, None),
-            LineMode::Editor(kind, _) => (IconName::Plus, Some(editor_label(*kind))),
-        };
-        // Where a new row goes, echoed after the label (its ghost is drawn
-        // there too): "after “Call the plumber”", "in Tue 15".
-        let target = self.edit_target();
-        let error = vm.editing.as_ref().and_then(|e| e.error.clone());
-        let preview = match &vm.dialog {
-            Some(DialogVm::Capture { preview }) => Some(preview.clone()),
-            _ => None,
-        };
-        let line = div()
-            .flex_1()
-            .min_w_0()
-            .relative()
-            .flex()
-            .items_center()
-            .gap_2()
-            .when_some(label, |d, label| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_baseline()
-                        .whitespace_nowrap()
-                        .px_2()
-                        .py(px(2.))
-                        .rounded(theme.radius)
-                        .bg(theme.secondary)
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(label)
-                        .when_some(target, |d, target| {
-                            d.child(
-                                div()
-                                    .font_weight(FontWeight::NORMAL)
-                                    .text_color(theme.muted_foreground)
-                                    .ml_1()
-                                    .child(format!("· {target}")),
-                            )
-                        }),
-                )
-            })
-            .child(
-                self.tracked(
-                    true,
-                    "line",
-                    div().flex_1().child(
-                        Input::new(&self.line)
-                            .small()
-                            .prefix(Icon::new(prefix).small()),
-                    ),
-                )
-                .flex_1()
-                .min_w_0(),
-            )
-            .when_some(error, |d, e| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .text_size(px(12.))
-                        .text_color(theme.danger)
-                        .child(e),
-                )
-            })
-            .when_some(preview, |d, preview| {
-                // Painted after everything else (the panes come later in
-                // the tree and would cover it), on an opaque surface that
-                // takes the pointer.
-                let mut lines = preview.into_iter();
-                let first = lines.next();
-                d.child(
-                    deferred(
-                        self.tracked(
-                            false,
-                            "capture-preview",
-                            div()
-                                .id("capture-preview")
-                                .occlude()
-                                .w(px(460.))
-                                .p_2()
-                                .flex()
-                                .flex_col()
-                                .gap(px(2.))
-                                .bg(theme.popover)
-                                .text_color(theme.popover_foreground)
-                                .border_1()
-                                .border_color(theme.border)
-                                .rounded(theme.radius_lg)
-                                .shadow_md()
-                                .children(
-                                    first.map(|l| div().font_weight(FontWeight::SEMIBOLD).child(l)),
-                                )
-                                .children(
-                                    lines
-                                        .map(|l| div().text_color(theme.muted_foreground).child(l)),
-                                ),
-                        )
-                        .absolute()
-                        .top(px(32.))
-                        .left_0(),
-                    )
-                    .with_priority(1),
-                )
-            });
+        // Quick add's own line is in its popup.
+        let idle = matches!(
+            self.line_mode,
+            LineMode::Idle | LineMode::Editor(EditKind::Capture, _)
+        );
         let shared = vm.space.as_ref().is_some_and(|s| s.shared);
         let yours = vm.space.as_ref().is_some_and(|s| s.yours_only);
         div()
@@ -165,7 +65,13 @@ impl MainView {
                 ))
             })
             .child(div().w(px(8.)))
-            .child(line)
+            .map(|d| {
+                if idle {
+                    d.child(self.add_button(cx)).child(div().flex_1())
+                } else {
+                    d.child(self.render_line(cx))
+                }
+            })
             .child(div().w(px(8.)))
             // The pane toggles are drawn pressed while what they toggle is
             // on (review D15).
@@ -274,9 +180,231 @@ impl MainView {
             .into_any_element()
     }
 
+    /// The text line of the search and of the editors but quick add.
+    fn render_line(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let (prefix, label) = match &self.line_mode {
+            LineMode::Editor(kind, _) => (IconName::Plus, Some(editor_label(*kind))),
+            _ => (IconName::Search, None),
+        };
+        // Where a new row goes, echoed after the label (its ghost is drawn
+        // there too): "after “Call the plumber”", "in Tue 15".
+        let target = self.edit_target();
+        let error = self.vm.editing.as_ref().and_then(|e| e.error.clone());
+        div()
+            .flex_1()
+            .min_w_0()
+            .relative()
+            .flex()
+            .items_center()
+            .gap_2()
+            .when_some(label, |d, label| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_baseline()
+                        .whitespace_nowrap()
+                        .px_2()
+                        .py(px(2.))
+                        .rounded(theme.radius)
+                        .bg(theme.secondary)
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(label)
+                        .when_some(target, |d, target| {
+                            d.child(
+                                div()
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(theme.muted_foreground)
+                                    .ml_1()
+                                    .child(format!("· {target}")),
+                            )
+                        }),
+                )
+            })
+            .child(
+                self.tracked(
+                    true,
+                    "line",
+                    div().flex_1().child(
+                        Input::new(&self.line)
+                            .small()
+                            .prefix(Icon::new(prefix).small()),
+                    ),
+                )
+                .flex_1()
+                .min_w_0(),
+            )
+            .when_some(error, |d, e| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(12.))
+                        .text_color(theme.danger)
+                        .child(e),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// "Add a task" with its key: opens quick add's name.
+    fn add_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        self.tracked(
+            false,
+            "quick-add",
+            div()
+                .id("quick-add")
+                .h(px(28.))
+                .w(px(260.))
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_2()
+                .rounded(theme.radius)
+                .border_1()
+                .border_color(theme.border)
+                .bg(self.shades.card)
+                .cursor_pointer()
+                .hover(|s| s.bg(self.shades.card_hover))
+                .child(
+                    Icon::new(IconName::Plus)
+                        .size(px(14.))
+                        .text_color(theme.primary),
+                )
+                .child(div().flex_1().min_w_0().truncate().child("Add a task"))
+                .child(self.key_cap(CommandId::QuickAdd, cx))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    window.focus(&this.panes_focus, cx);
+                    this.command(CommandId::QuickAdd);
+                })),
+        )
+        .flex_none()
+        .into_any_element()
+    }
+
+    /// The key of `command`, for a hint beside its label.
+    fn key_cap(&self, command: CommandId, cx: &mut Context<Self>) -> gpui::Div {
+        div()
+            .flex_none()
+            .text_size(px(12.))
+            .text_color(cx.theme().muted_foreground)
+            .child(self.config.keymap.hint(command))
+    }
+
+    /// While a task is placed: its name, where it would go, and the keys.
+    fn placing_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let placing = self.vm.placing.as_ref()?;
+        let theme = cx.theme().clone();
+        let arrows = [
+            CommandId::FocusLeft,
+            CommandId::FocusDown,
+            CommandId::FocusUp,
+            CommandId::FocusRight,
+        ]
+        .map(|c| self.arrow(c))
+        .concat();
+        let folder = placing.destination.is_empty();
+        let action = |name: &'static str, label: &'static str, command: CommandId| {
+            let button = Button::new(SharedString::from(format!("placing-{name}")))
+                .small()
+                .label(format!("{label} ({})", self.config.keymap.hint(command)))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    window.focus(&this.panes_focus, cx);
+                    this.command(command);
+                }));
+            self.tracked(
+                false,
+                format!("placing:{name}"),
+                if name == "drop" {
+                    button.primary()
+                } else {
+                    button.outline()
+                },
+            )
+        };
+        Some(
+            self.tracked(
+                false,
+                "placing",
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .py(px(6.))
+                    .border_t_2()
+                    .border_color(theme.primary)
+                    .bg(theme.popover)
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(placing.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(theme.muted_foreground)
+                            .child("→"),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.primary)
+                            .child(if folder {
+                                "a folder: pick a project in it".to_owned()
+                            } else {
+                                placing.destination.clone()
+                            }),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(12.))
+                            .text_color(theme.muted_foreground)
+                            .child(format!("{arrows} move")),
+                    )
+                    .child(action(
+                        "drop",
+                        if folder {
+                            "Open the folder"
+                        } else {
+                            "Add here"
+                        },
+                        CommandId::Open,
+                    ))
+                    .child(action("today", "Add to today", CommandId::ScheduleToday))
+                    .child(action("rename", "Change the name", CommandId::Escape)),
+            )
+            .flex_none()
+            .into_any_element(),
+        )
+    }
+
+    /// The arrow bound to a move, or else its first key.
+    fn arrow(&self, command: CommandId) -> String {
+        const ARROWS: [(&str, &str); 4] =
+            [("Left", "←"), ("Down", "↓"), ("Up", "↑"), ("Right", "→")];
+        let hint = self.config.keymap.hint(command);
+        let bound = ARROWS
+            .iter()
+            .find(|(key, _)| hint.split(" / ").any(|k| k == *key));
+        match bound {
+            Some((_, arrow)) => (*arrow).to_owned(),
+            None => hint.split(" / ").next().unwrap_or_default().to_owned(),
+        }
+    }
+
     pub(crate) fn render_bottom(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let vm = &self.vm;
+        let placing = self.placing_bar(cx);
         let selection = (vm.selection.count > 0 || vm.layout.select_mode).then(|| {
             let actions: Vec<AnyElement> = vm
                 .selection
@@ -421,6 +549,7 @@ impl MainView {
             .flex()
             .flex_col()
             .children(selection)
+            .children(placing)
             .child(status)
             .into_any_element()
     }

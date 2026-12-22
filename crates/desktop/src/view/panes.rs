@@ -525,6 +525,14 @@ impl MainView {
             draggable: false,
         };
         let slot = self.push_row(list, &as_row);
+        // Quick add's cursor is on the entry; the others recede while it is
+        // in a list.
+        let placing = self.vm.placing.is_some();
+        let placed = placing && entry.target;
+        if placed && let Some(l) = self.layout.borrow_mut().lists.get_mut(list) {
+            l.rows[slot].target = true;
+        }
+        let recedes = placing && !self.vm.sources.entries.iter().any(|e| e.target);
         let mark = self.edit_mark(&entry.row, entry.focused);
         // A ghost lines its icon up with the entry's.
         let indent = px(14. * entry.depth as f32 + 14. + 4.);
@@ -610,6 +618,12 @@ impl MainView {
             })
             .when(target, |d| {
                 d.bg(theme.drop_target).border_color(theme.drag_border)
+            })
+            .when(recedes, |d| d.opacity(super::rows::RECEDED))
+            .when(placed, |d| {
+                d.bg(theme.primary.opacity(0.2))
+                    .border_2()
+                    .border_color(theme.primary)
             })
             .when(!entry.selected && !target, |d| {
                 d.hover(|s| s.bg(theme.list_hover))

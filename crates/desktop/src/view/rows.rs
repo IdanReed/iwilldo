@@ -13,7 +13,7 @@ use gpui::{
 use gpui_component::{ActiveTheme, Icon, IconName, Sizable};
 use iwilldo_core::{
     Event,
-    event::{DropAt, Edge, ItemRef, ListRef, Modifiers, PointerEvent, RowRef},
+    event::{DropAt, Edge, ItemRef, ListRef, Modifiers, NavEvent, PointerEvent, RowRef},
     view_model::{ChipVm, EditKind, ListVm, NatureVm, RowKind, RowVm},
 };
 
@@ -30,6 +30,8 @@ pub const ROW_HEIGHT: Pixels = px(24.);
 /// two of them. It belongs to the row, so a pointer between two blocks is
 /// over one of them.
 const BLOCK_GAP: Pixels = px(2.);
+/// How far everything else recedes while quick add places a task.
+pub(crate) const RECEDED: f32 = 0.5;
 
 /// What a drag carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -315,6 +317,7 @@ impl MainView {
             scrolls: Vec::new(),
             clip: None,
             hidden: 0,
+            ghost: None,
         });
         layout.lists.len() - 1
     }
@@ -343,6 +346,13 @@ impl MainView {
             list.done.iter().collect()
         };
         let cell = matches!(density, Density::Cell { .. });
+        // Quick add puts its task here: the task shows at its place, and
+        // every other list recedes.
+        let placing = self.vm.placing.as_ref().filter(|_| pane != Pane::Overlay);
+        let placed = placing.filter(|_| pane == Pane::Sources && list.target);
+        if placed.is_some() {
+            rows.retain(|r| r.kind != RowKind::Placeholder);
+        }
         if cell && rows.len() > 1 {
             // "Nothing planned" over an upcoming occurrence would cost a
             // cell one of its few lines.
@@ -390,6 +400,7 @@ impl MainView {
             .into_iter()
             .chain(children)
             .chain(more)
+            .chain(placed.map(|p| self.placing_ghost(index, &p.title, cx)))
             .chain(hint_end.then(|| drop_line(theme.primary).into_any_element()))
             .chain(fold)
             .chain(done_rows)
@@ -411,6 +422,23 @@ impl MainView {
             .min_h(ROW_HEIGHT)
             .when(!cell, |d| d.pb_1())
             .when(hovered, |d| d.bg(theme.drop_target))
+            .when(placing.is_some() && placed.is_none(), |d| {
+                d.opacity(RECEDED)
+            })
+            .when(placed.is_some(), |d| d.bg(theme.primary.opacity(0.07)))
+            .when(placing.is_some(), |d| {
+                let to = list.list.clone();
+                d.cursor_pointer().on_click(cx.listener(
+                    move |this, event: &ClickEvent, window, cx| {
+                        // A row's click is its own.
+                        if this.layout.borrow().on_row(index, event.position()) {
+                            return;
+                        }
+                        window.focus(&this.panes_focus, cx);
+                        this.send(Event::Nav(NavEvent::PlaceIn { list: to.clone() }));
+                    },
+                ))
+            })
             .child(
                 canvas(
                     move |bounds, _, _| {
@@ -441,6 +469,16 @@ impl MainView {
                                 d.border_dashed().border_color(theme.primary.opacity(0.45))
                             }
                         }),
+                )
+            })
+            .when(placed.is_some(), |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .inset(px(1.))
+                        .rounded(theme.radius)
+                        .border_2()
+                        .border_color(theme.primary),
                 )
             })
             .on_drag_move(
@@ -1114,43 +1152,72 @@ impl MainView {
     /// A new row's ghost where the editor will put it: what is typed, or
     /// what is being made ("New task").
     pub(crate) fn ghost_row(&self, indent: Pixels, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
         let text = self.typed(cx);
         let label = self
             .vm
             .editing
             .as_ref()
             .map_or("", |e| super::chrome::editor_label(e.kind));
+        self.tracked(false, "edit:ghost", self.ghost(&text, label, indent, cx))
+            .into_any_element()
+    }
+
+    /// The task quick add is placing, at the end of the list it would go to.
+    fn placing_ghost(&self, index: usize, title: &str, cx: &mut Context<Self>) -> AnyElement {
+        let layout = Rc::clone(&self.layout);
         self.tracked(
             false,
-            "edit:ghost",
-            div()
-                .h(ROW_HEIGHT + px(4.))
-                .mx(px(4.))
-                .my(BLOCK_GAP)
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .pl(px(8.) + indent)
-                .pr(px(8.))
-                .rounded(theme.radius)
-                .border_1()
-                .border_color(theme.primary)
-                .bg(self.shades.card)
-                .child(
-                    Icon::new(IconName::Plus)
-                        .size(px(12.))
-                        .text_color(theme.primary),
+            "placing:ghost",
+            self.ghost(title, "", px(0.), cx).child(
+                canvas(
+                    move |bounds, _, _| {
+                        if let Some(slot) = layout.borrow_mut().lists.get_mut(index) {
+                            slot.ghost = Some(bounds);
+                        }
+                    },
+                    |_, (), _, _| {},
                 )
-                .child(div().flex_1().min_w_0().truncate().map(|d| {
-                    if text.is_empty() {
-                        d.italic().text_color(theme.muted_foreground).child(label)
-                    } else {
-                        d.child(text)
-                    }
-                })),
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            ),
         )
         .into_any_element()
+    }
+
+    /// A block for a task that isn't there yet: `text`, or `label` where
+    /// nothing is typed.
+    fn ghost(&self, text: &str, label: &str, indent: Pixels, cx: &mut Context<Self>) -> gpui::Div {
+        let theme = cx.theme().clone();
+        div()
+            .relative()
+            .h(ROW_HEIGHT + px(4.))
+            .mx(px(4.))
+            .my(BLOCK_GAP)
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .pl(px(8.) + indent)
+            .pr(px(8.))
+            .rounded(theme.radius)
+            .border_1()
+            .border_color(theme.primary)
+            .bg(self.shades.card)
+            .child(
+                Icon::new(IconName::Plus)
+                    .size(px(12.))
+                    .text_color(theme.primary),
+            )
+            .child(div().flex_1().min_w_0().truncate().map(|d| {
+                if text.is_empty() {
+                    d.italic()
+                        .text_color(theme.muted_foreground)
+                        .child(label.to_owned())
+                } else {
+                    d.child(text.to_owned())
+                }
+            }))
     }
 
     /// A right-click on a row: the core's action menu, as a desktop's
@@ -1183,6 +1250,7 @@ impl MainView {
             toggle: None,
             chevron: None,
             focused: row.focused,
+            target: false,
         });
         rows.len() - 1
     }

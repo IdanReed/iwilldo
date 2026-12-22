@@ -459,7 +459,7 @@ fn the_line_edits_titles_and_creates_tasks(cx: &mut TestAppContext) {
     h.keys("escape");
     assert_eq!(
         h.view.read_with(&h.cx, |v, _| v.line().clone()),
-        LineMode::Capture
+        LineMode::Idle
     );
     // `o` opens a new task next to the focus, in its day.
     h.keys("o");
@@ -532,20 +532,21 @@ fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
     };
     assert!(preview.iter().any(|l| l == "On: Tomorrow"), "{preview:?}");
     // The review's D2: the preview hung under the panes, which covered
-    // it. It is on top: it lies over the sources pane, and a click on it
-    // doesn't reach the source entry under it.
+    // it. The popup it is in lies over every pane: a click on the source
+    // entry under it, or on the preview, doesn't get through.
     let preview = h.button("capture-preview");
     let (_, stash) = h.row(Pane::Sources, "Stash");
-    let over = stash.center();
-    assert!(preview.contains(&over), "{preview:?} covers {stash:?}");
     h.take_events();
-    h.click(over);
-    assert_eq!(
-        h.events(),
-        Vec::<String>::new(),
-        "the click stays on the preview"
-    );
+    for over in [stash.center(), preview.center()] {
+        h.click(over);
+        assert_eq!(
+            h.events(),
+            Vec::<String>::new(),
+            "the click stays on the popup"
+        );
+    }
     assert_ne!(h.vm().sources.selected, Source::Stash);
+    h.keys("enter");
     h.keys("enter");
     assert!(day(&h.vm(), &support::seed::date(1)).contains(&"Call mum".to_owned()));
 }
