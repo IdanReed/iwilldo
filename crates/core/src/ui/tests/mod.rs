@@ -6,6 +6,7 @@ mod commands_test;
 mod dialogs_test;
 mod edit_test;
 mod focus_test;
+mod placing_test;
 mod pointer_test;
 
 use std::collections::BTreeMap;

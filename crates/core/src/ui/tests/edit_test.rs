@@ -252,7 +252,7 @@ fn projects_folders_and_sections_are_created_and_renamed() {
 }
 
 #[test]
-fn quick_capture_previews_and_creates() {
+fn quick_capture_previews_and_goes_on_to_placing() {
     let (w, s) = standard();
     let today = w.today;
     let mut fake = w.host();
@@ -276,6 +276,8 @@ fn quick_capture_previews_and_creates() {
     );
     submit(&mut fake, "Buy paint @tomorrow #home/month !r");
     assert!(fake.ui.editing.is_none() && fake.ui.dialog.is_none());
+    assert_eq!(fake.view().placing.unwrap().destination, "Home › Month");
+    fake.command(Open);
     let task = fake
         .space()
         .tasks
@@ -286,6 +288,16 @@ fn quick_capture_previews_and_creates() {
     assert_eq!(task.day.as_ref().unwrap().date, today.add_days(1));
     assert_eq!(task.nature, Nature::Red);
     assert_eq!(fake.toasts.last().unwrap(), "Added “Buy paint”");
+    // without a section the list is asked for next, so none is previewed
+    fake.command(QuickAdd);
+    fake.send(Event::Dialog(DialogEvent::Filter {
+        text: "Buy paint".to_owned(),
+    }));
+    let Some(DialogVm::Capture { preview }) = fake.view().dialog else {
+        panic!("capture preview");
+    };
+    assert_eq!(preview, ["Task: Buy paint"]);
+    fake.command(Escape);
     // an empty title stays in the editor with the error
     fake.command(QuickAdd);
     submit(&mut fake, "@today");

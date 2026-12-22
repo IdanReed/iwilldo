@@ -440,6 +440,27 @@ fn cases() -> Vec<(String, String)> {
     }));
     c.add("dialog__capture", &shell);
 
+    // ── placing a new task ──
+    let named = |shell: &mut Shell| {
+        shell.command(QuickAdd);
+        shell.send(Event::Edit(EditEvent::Submit {
+            text: "Buy paint".to_owned(),
+        }));
+    };
+    let (mut shell, _) = home_beside(PlanMode::Week);
+    named(&mut shell);
+    shell.command(FocusRight);
+    c.add("app__placing_section", &shell);
+    shell.commands(&[FocusLeft, FocusLeft, FocusDown]);
+    c.add("app__placing_tree", &shell);
+    shell.commands(&[FocusUp, FocusUp]);
+    c.add("app__placing_folder", &shell);
+    let (mut shell, _) = home_beside(PlanMode::Week);
+    shell.command(ToggleStash);
+    named(&mut shell);
+    shell.commands(&[FocusRight, FocusRight, FocusRight]);
+    c.add("app__placing_stash", &shell);
+
     // data's settings confirmation, shown by ui over its own dialogs
     let (mut shell, _) = loaded();
     shell.command(OpenSettings);

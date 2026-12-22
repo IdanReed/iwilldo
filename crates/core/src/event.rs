@@ -594,7 +594,8 @@ pub enum NavEvent {
         permille: Option<u32>,
     },
     /// While a new task is being placed (`ViewModel::placing`): put it in
-    /// `list` (a click on a section, a day or a tree entry's list).
+    /// `list` (a click on a list's header or empty space, or on a day). A
+    /// tree entry or a row is placed by an ordinary `PointerEvent::Click`.
     PlaceIn {
         list: ListRef,
     },
