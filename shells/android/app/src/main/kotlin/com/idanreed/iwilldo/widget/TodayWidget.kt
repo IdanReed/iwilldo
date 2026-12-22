@@ -112,10 +112,29 @@ private object WidgetColors {
     val green = ColorProvider(day = Color(0xFF2E7D32), night = Color(0xFF66BB6A))
 }
 
-private val ROW_HEIGHT = 32.dp
+private val ROW_HEIGHT = 30.dp
 
-/** The title, the overdue line, the spacing and the padding. */
-private val CHROME_HEIGHT = 74.dp
+/**
+ * How many of [rows] task rows a widget [height] dp tall shows, and whether
+ * a "+N more" line follows: the rows that fit under the title (and the
+ * overdue line), one fewer when the rest needs the "more" line. Counted from
+ * the real height, so a 3×2 widget fills its rows (T5 D16). At least one
+ * row shows; a widget too short for a row and the "more" line drops the line.
+ */
+fun widgetRows(height: Float, overdue: Boolean, rows: Int): Pair<Int, Boolean> {
+    // The padding (12 + 12), the title (and overdue) line beside the 32 dp +, the gap.
+    val header = maxOf(32f, TITLE_LINE + if (overdue) OVERDUE_LINE else 0f)
+    val room = height - 24f - header - 6f
+    val row = ROW_HEIGHT.value
+    val fits = (room / row).toInt()
+    if (rows <= fits) return rows to false
+    val withMore = ((room - MORE_LINE) / row).toInt()
+    return if (withMore >= 1) withMore to true else minOf(1, rows) to false
+}
+
+private const val TITLE_LINE = 20f
+private const val OVERDUE_LINE = 17f
+private const val MORE_LINE = 18f
 
 /** The widget's body for [today] (null: the core hasn't sent one yet). */
 @Composable
@@ -152,11 +171,16 @@ fun TodayWidgetContent(today: TodayWidgetVm?) {
             today == null -> Muted("Open IWillDo to load today's tasks")
             today.rows.isEmpty() -> Muted(today.empty)
             else -> {
-                val fits = ((size.height - CHROME_HEIGHT) / ROW_HEIGHT).toInt().coerceAtLeast(1)
-                val shown = if (today.rows.size > fits) fits - 1 else today.rows.size
-                for (row in today.rows.take(shown.coerceAtLeast(1))) WidgetTaskRow(row)
-                val more = today.rows.size - shown.coerceAtLeast(1)
-                if (more > 0) Muted("+$more more")
+                val (shown, more) = widgetRows(size.height.value, today.overdue.isNotEmpty(), today.rows.size)
+                for (row in today.rows.take(shown)) WidgetTaskRow(row)
+                if (more) {
+                    Text(
+                        "+${today.rows.size - shown} more",
+                        style = TextStyle(color = WidgetColors.muted, fontSize = 12.sp),
+                        maxLines = 1,
+                        modifier = GlanceModifier.padding(start = 6.dp, top = 2.dp),
+                    )
+                }
             }
         }
     }

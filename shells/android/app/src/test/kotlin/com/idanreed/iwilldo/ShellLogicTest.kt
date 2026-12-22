@@ -12,6 +12,7 @@ import com.idanreed.iwilldo.ui.inlineMarkdown
 import com.idanreed.iwilldo.ui.markdownBlocks
 import com.idanreed.iwilldo.ui.presetColor
 import com.idanreed.iwilldo.ui.shortDate
+import com.idanreed.iwilldo.widget.widgetRows
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -38,6 +39,20 @@ class FixtureDecodeTest {
 /** The shell's own small pieces: Markdown display, colours, share text. */
 class ShellPiecesTest {
     /** The date sheet's dates read as the core's do elsewhere ("Wed 16 Dec"), not ISO (T5 D12). */
+    /** The Today widget fills its height with rows before "+N more" (T5 D16: a 3×2 widget wasted a row). */
+    @Test
+    fun theWidgetCountsItsRowsFromItsHeight() {
+        // 3×2 (180 dp) with an overdue line: three rows and "+1 more", not two and "+2 more".
+        assertEquals(3 to true, widgetRows(180f, overdue = true, rows = 4))
+        assertEquals(3 to false, widgetRows(180f, overdue = true, rows = 3))
+        assertEquals(3 to true, widgetRows(180f, overdue = false, rows = 10))
+        // 4×3 (280 dp): all four.
+        assertEquals(4 to false, widgetRows(280f, overdue = true, rows = 4))
+        // 2×1 (100 dp): one row; no room for the "more" line as well.
+        assertEquals(1 to false, widgetRows(100f, overdue = true, rows = 4))
+        assertEquals(0 to false, widgetRows(100f, overdue = true, rows = 0))
+    }
+
     @Test
     fun isoDatesReadAsShortDates() {
         assertEquals("Wed 16 Dec", shortDate("2026-12-16"))
