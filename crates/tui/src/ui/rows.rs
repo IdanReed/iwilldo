@@ -12,6 +12,7 @@ use ratatui::{
 };
 
 use super::{
+    placing::{self, Spot, is_ghost},
     text::{self, inline, spans_width},
     theme::Palette,
 };
@@ -51,17 +52,75 @@ impl Fit {
 /// needs the two columns more.
 const MARK_FROM: usize = 12;
 
+/// Whether the theme draws the row as a block of its own (a placeholder or
+/// an occurrence that isn't a task yet is only text).
+fn is_card(p: &Palette, row: &RowVm) -> bool {
+    p.themed_look()
+        && matches!(
+            row.kind,
+            RowKind::Task | RowKind::ChecklistItem | RowKind::Template
+        )
+}
+
+/// Blocks narrower than this have no margin at their right end: the title
+/// needs the column more.
+const MARGIN_FROM: usize = 14;
+
+/// The columns a row keeps free at its right end, for its block.
+fn margin(p: &Palette, width: usize, fit: Fit) -> usize {
+    usize::from(p.themed_look() && fit.all_chips() && width >= MARGIN_FROM)
+}
+
+/// A row's first column: the nature marker, or the edge of its block.
+fn edge(p: &Palette, row: &RowVm) -> Span<'static> {
+    let nature = p
+        .nature(row.nature)
+        .filter(|_| row.kind != RowKind::Placeholder);
+    if p.themed_look() && row.focused {
+        return Span::styled("▌", p.ring(nature));
+    }
+    match nature {
+        Some(c) => Span::styled("▍", Style::new().fg(c)),
+        None if is_card(p, row) => Span::styled("▍", p.rule()),
+        None => Span::raw(" "),
+    }
+}
+
+/// A row's line in the colours of its state, with its block's margin.
+fn finish(p: &Palette, row: &RowVm, mut line: Line<'static>, margin: usize) -> Line<'static> {
+    if margin > 0 {
+        line.spans.push(if row.focused {
+            Span::styled("▐", p.ring(None))
+        } else {
+            Span::raw(" ")
+        });
+    }
+    if p.themed_look() {
+        return match (row.focused, row.selected) {
+            (true, _) => restyle(line, |s| p.focused(s)),
+            (_, true) => restyle(line, |s| p.selected(s)),
+            _ if is_card(p, row) => restyle(line, |s| p.card(s)),
+            _ => line,
+        };
+    }
+    if row.selected {
+        line = restyle(line, |s| p.selected(s));
+    }
+    if row.focused {
+        line = restyle(line, |s| p.focused(s));
+    }
+    line
+}
+
 /// The marker and done mark before a row's title (three columns; one for
 /// a placeholder, which has neither).
 fn prefix(p: &Palette, row: &RowVm, width: usize, fit: Fit) -> Vec<Span<'static>> {
+    let marker = edge(p, row);
     if row.kind == RowKind::Placeholder {
-        return vec![Span::raw(" ")];
+        return vec![marker];
     }
-    let marker = match p.nature(row.nature) {
-        Some(c) if row.kind != RowKind::Placeholder => Span::styled("▍", Style::new().fg(c)),
-        _ => Span::raw(" "),
-    };
     let mark = match row.kind {
+        _ if is_ghost(row) => Span::styled("+ ", p.accent()),
         RowKind::Placeholder => Span::raw("  "),
         RowKind::Upcoming | RowKind::Template => Span::styled("↻ ", p.muted()),
         RowKind::Task | RowKind::ChecklistItem if row.done => Span::styled("✓ ", p.muted()),
@@ -94,13 +153,22 @@ fn title_style(p: &Palette, row: &RowVm) -> Style {
         RowKind::Placeholder | RowKind::Upcoming => {
             style = p.muted().add_modifier(Modifier::ITALIC);
         }
+        _ if is_ghost(row) => {
+            style = p.bold().add_modifier(Modifier::ITALIC);
+        }
         _ if row.done => {
             style = p.muted().add_modifier(Modifier::CROSSED_OUT);
         }
         _ => {}
     }
     if row.cut {
-        style = style.add_modifier(Modifier::DIM | Modifier::ITALIC);
+        style = style
+            .patch(if p.themed_look() {
+                p.muted()
+            } else {
+                Style::new().add_modifier(Modifier::DIM)
+            })
+            .add_modifier(Modifier::ITALIC);
     }
     style
 }
@@ -195,6 +263,9 @@ pub fn row_lines(
     if !fit.wraps() || row.kind == RowKind::Placeholder {
         return vec![row_line(p, row, width, fit, editing)];
     }
+    let whole = width;
+    let margin = margin(p, width, fit);
+    let width = width - margin;
     let mut left = prefix(p, row, width, fit);
     if editing {
         left.push(Span::styled("✎ ", p.accent()));
@@ -202,7 +273,7 @@ pub fn row_lines(
     let indent = spans_width(&left);
     let room = width.saturating_sub(indent);
     if room < 3 {
-        return vec![row_line(p, row, width, fit, editing)];
+        return vec![row_line(p, row, whole, fit, editing)];
     }
     let mut lines: Vec<Vec<Span<'static>>> =
         text::wrap(inline(&row.title, title_style(p, row)), room, "")
@@ -240,24 +311,20 @@ pub fn row_lines(
         .map(|(i, title)| {
             let mut spans = if i == 0 {
                 left.clone()
+            } else if p.themed_look() {
+                vec![edge(p, row), Span::raw(" ".repeat(indent - 1))]
             } else {
                 vec![Span::raw(" ".repeat(indent))]
             };
             spans.extend(title);
-            let mut line = if i + 1 == count && !right.is_empty() {
+            let line = if i + 1 == count && !right.is_empty() {
                 text::left_right(spans, std::mem::take(&mut right), width, Style::new())
             } else {
                 let mut spans = text::fit(spans, width);
                 text::pad(&mut spans, width, Style::new());
                 Line::from(spans)
             };
-            if row.selected {
-                line = restyle(line, |s| p.selected(s));
-            }
-            if row.focused {
-                line = restyle(line, |s| p.focused(s));
-            }
-            line
+            finish(p, row, line, margin)
         })
         .collect()
 }
@@ -265,6 +332,8 @@ pub fn row_lines(
 /// One row on one line, `width` columns wide. `editing` marks the row the
 /// open editor renames.
 pub fn row_line(p: &Palette, row: &RowVm, width: usize, fit: Fit, editing: bool) -> Line<'static> {
+    let margin = margin(p, width, fit);
+    let width = width - margin;
     let mut left = prefix(p, row, width, fit);
     if editing {
         left.push(Span::styled("✎ ", p.accent()));
@@ -290,20 +359,14 @@ pub fn row_line(p: &Palette, row: &RowVm, width: usize, fit: Fit, editing: bool)
         right.extend(chip);
     }
     left.extend(title);
-    let mut line = if right.is_empty() {
+    let line = if right.is_empty() {
         let mut spans = text::fit(left, width);
         text::pad(&mut spans, width, Style::new());
         Line::from(spans)
     } else {
         text::left_right(left, right, width, Style::new())
     };
-    if row.selected {
-        line = restyle(line, |s| p.selected(s));
-    }
-    if row.focused {
-        line = restyle(line, |s| p.focused(s));
-    }
-    line
+    finish(p, row, line, margin)
 }
 
 /// Every span of `line` through `f`.
@@ -316,6 +379,51 @@ pub fn restyle(line: Line<'static>, f: impl Fn(Style) -> Style) -> Line<'static>
     )
 }
 
+/// How a line one can go to is marked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Marked {
+    pub focused: bool,
+    pub selected: bool,
+}
+
+/// A line one can go to that isn't a task: a source, a choice, a setting.
+/// The theme leaves a column at either end, for the focused line's edges.
+pub fn menu_line(
+    p: &Palette,
+    left: Vec<Span<'static>>,
+    right: Vec<Span<'static>>,
+    width: usize,
+    marked: Marked,
+) -> Line<'static> {
+    if !p.themed_look() || width < 4 {
+        let mut line = text::left_right(left, right, width, Style::new());
+        if marked.selected {
+            line = restyle(line, |s| p.selected(s));
+        }
+        if marked.focused {
+            line = restyle(line, |s| p.focused(s));
+        }
+        return line;
+    }
+    let (first, last) = if marked.focused {
+        (
+            Span::styled("▌", p.ring(None)),
+            Span::styled("▐", p.ring(None)),
+        )
+    } else {
+        (Span::raw(" "), Span::raw(" "))
+    };
+    let mut line = text::left_right(left, right, width - 2, Style::new());
+    text::pad(&mut line.spans, width - 2, Style::new());
+    line.spans.insert(0, first);
+    line.spans.push(last);
+    match marked {
+        Marked { focused: true, .. } => restyle(line, |s| p.focused(s)),
+        Marked { selected: true, .. } => restyle(line, |s| p.selected(s)),
+        _ => line,
+    }
+}
+
 /// What a list draws: its lines, and which one is focused (for scrolling).
 #[derive(Default)]
 pub struct Drawn {
@@ -323,6 +431,14 @@ pub struct Drawn {
     pub focus: Option<usize>,
     /// The first line of each row (headers and gaps are not rows).
     pub rows: Vec<usize>,
+    /// The first lines of blocks right under another one.
+    joints: Vec<usize>,
+    /// The line after the last block.
+    block_end: Option<usize>,
+    /// The lines between the top and the bottom of the target's outline.
+    pub outline: Option<(usize, usize)>,
+    /// Where the lists or tree entries start, for the mouse.
+    pub spots: Vec<(usize, Spot)>,
 }
 
 impl Drawn {
@@ -346,12 +462,89 @@ impl Drawn {
         }
     }
 
+    /// A row's lines.
+    pub fn push_row(&mut self, p: &Palette, row: &RowVm, lines: Vec<Line<'static>>) {
+        if is_card(p, row) {
+            self.meet_block();
+            self.push_lines(lines, row.focused);
+            self.block_end = Some(self.lines.len());
+        } else {
+            self.push_lines(lines, row.focused);
+        }
+    }
+
+    /// The line a new row will take (a block, not a row yet).
+    fn push_ghost(&mut self, p: &Palette, line: Line<'static>) {
+        if p.themed_look() {
+            self.meet_block();
+        }
+        self.push(line, false);
+        self.block_end = Some(self.lines.len());
+    }
+
+    /// A block starts here.
+    fn meet_block(&mut self) {
+        if self.block_end == Some(self.lines.len()) {
+            self.joints.push(self.lines.len());
+        }
+    }
+
+    /// Its height with a blank line between the blocks.
+    pub fn airy_height(&self) -> usize {
+        self.lines.len() + self.joints.len()
+    }
+
+    /// With a blank line between the blocks, when they all fit in `height`
+    /// that way.
+    pub fn airy(mut self, height: usize) -> Drawn {
+        if self.joints.is_empty() || self.airy_height() > height {
+            return self;
+        }
+        let joints = std::mem::take(&mut self.joints);
+        let moved = |line: usize| line + joints.partition_point(|j| *j <= line);
+        let mut lines = Vec::with_capacity(self.lines.len() + joints.len());
+        for (i, line) in self.lines.into_iter().enumerate() {
+            if joints.binary_search(&i).is_ok() {
+                lines.push(Line::from(""));
+            }
+            lines.push(line);
+        }
+        Drawn {
+            lines,
+            focus: self.focus.map(moved),
+            rows: self.rows.into_iter().map(moved).collect(),
+            outline: self.outline.map(|(a, b)| (moved(a), moved(b))),
+            spots: self
+                .spots
+                .into_iter()
+                .map(|(line, spot)| (moved(line), spot))
+                .collect(),
+            ..Drawn::default()
+        }
+    }
+
+    /// The sides of the target's outline, once no line will move any more.
+    pub fn sides(mut self, p: &Palette, width: usize) -> Drawn {
+        if let Some((start, end)) = self.outline.take() {
+            for line in &mut self.lines[start..end] {
+                *line = placing::outline_sides(p, std::mem::take(line), width);
+            }
+        }
+        self
+    }
+
     pub fn extend(&mut self, other: Drawn) {
         if let Some(f) = other.focus {
             self.focus = Some(self.lines.len() + f);
         }
         let base = self.lines.len();
         self.rows.extend(other.rows.iter().map(|r| base + r));
+        self.joints.extend(other.joints.iter().map(|j| base + j));
+        self.outline = self
+            .outline
+            .or(other.outline.map(|(a, b)| (base + a, base + b)));
+        let spots = other.spots.into_iter();
+        self.spots.extend(spots.map(|(line, s)| (base + line, s)));
         self.lines.extend(other.lines);
     }
 }
@@ -449,8 +642,13 @@ impl EditSpot {
 
     /// The ghost line: `indent`, then ✎ and the placeholder.
     pub fn ghost(&self, p: &Palette, indent: &str, width: usize) -> Line<'static> {
+        let indent = if p.themed_look() {
+            format!("{indent} ")
+        } else {
+            indent.to_owned()
+        };
         let spans = vec![
-            Span::raw(indent.to_owned()),
+            Span::raw(indent),
             Span::styled("✎ ", p.accent()),
             Span::styled(self.label.clone(), p.muted().add_modifier(Modifier::ITALIC)),
         ];
@@ -479,10 +677,8 @@ pub fn rule_line(
     };
     let rule = width.saturating_sub(used + 1 + text::width(&right));
     if rule > 0 {
-        spans.push(Span::styled(
-            format!(" {}{right}", "─".repeat(rule)),
-            p.muted(),
-        ));
+        spans.push(Span::styled(format!(" {}", "─".repeat(rule)), p.rule()));
+        spans.push(Span::styled(right, p.muted()));
     }
     Line::from(spans)
 }
@@ -509,24 +705,36 @@ pub fn list_lines(
         out.push(rule_line(p, title, &list.subtitle, width), false);
     }
     let renames = |r: &RowVm| edit.is_some_and(|e| e.renames(r));
-    let ghost = |e: &EditSpot| e.ghost(p, " ", width);
+    // The line of the new row: a block, with the accent for its edge.
+    let ghost = |e: &EditSpot| {
+        if !p.themed_look() {
+            return e.ghost(p, " ", width);
+        }
+        let mut line = e.ghost(p, "", width);
+        line.spans[0] = Span::styled("▌", p.ring(None));
+        text::pad(&mut line.spans, width, Style::new());
+        restyle(line, |s| p.card(s))
+    };
+    let put = |out: &mut Drawn, row: &RowVm, renamed: bool| {
+        out.push_row(p, row, row_lines(p, row, width, fit, renamed));
+    };
     for row in &list.rows {
         let beside = edit.filter(|e| e.new_beside(row));
         // A new row in an empty list takes its placeholder's place.
         if let Some(e) = beside.filter(|_| row.kind == RowKind::Placeholder) {
-            out.push(ghost(e), false);
+            out.push_ghost(p, ghost(e));
             continue;
         }
         if let Some(e) = beside.filter(|e| e.above) {
-            out.push(ghost(e), false);
+            out.push_ghost(p, ghost(e));
         }
-        out.push_lines(row_lines(p, row, width, fit, renames(row)), row.focused);
+        put(&mut out, row, renames(row));
         if let Some(e) = beside.filter(|e| !e.above) {
-            out.push(ghost(e), false);
+            out.push_ghost(p, ghost(e));
         }
     }
     for row in upcoming {
-        out.push_lines(row_lines(p, row, width, fit, false), row.focused);
+        put(&mut out, row, false);
     }
     if list.done_folded {
         if !list.done.is_empty() {
@@ -537,7 +745,7 @@ pub fn list_lines(
         }
     } else {
         for row in &list.done {
-            out.push_lines(row_lines(p, row, width, fit, renames(row)), row.focused);
+            put(&mut out, row, renames(row));
         }
     }
     if let Some(e) = edit.filter(|e| e.new_after_list(list)) {
@@ -581,9 +789,17 @@ pub fn entry_line(p: &Palette, e: &SourceEntryVm, width: usize, editing: bool) -
         }
         right.push(Span::styled(format!("!{}", e.overdue), p.danger()));
     }
-    let mut line = text::left_right(left, right, width, Style::new());
-    if e.focused {
-        line = restyle(line, |s| p.focused(s));
+    let marked = Marked {
+        focused: e.focused,
+        selected: false,
+    };
+    let line = menu_line(p, left, right, width, marked);
+    if e.target {
+        return restyle(line, |s| placing::spare(p.target(s)));
+    }
+    if e.selected {
+        // The open source stands out as a block; the focus is stronger.
+        return restyle(line, |s| p.card(s));
     }
     line
 }

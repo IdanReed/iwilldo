@@ -208,7 +208,11 @@ mod tests {
                 need("lists and plan", &p.lists, &p.plan, 1.07);
                 // Cards lie as heavy blocks on a dark pane; on a light
                 // one the border helps them.
-                let (lists, plan) = if is_dark(name) { (1.25, 1.5) } else { (1.07, 1.15) };
+                let (lists, plan) = if is_dark(name) {
+                    (1.25, 1.5)
+                } else {
+                    (1.07, 1.15)
+                };
                 need("card on lists", &p.card, &p.lists, lists);
                 need("card on plan", &p.card, &p.plan, plan);
                 need("selected and card", &p.card_selected, &p.card, 1.07);

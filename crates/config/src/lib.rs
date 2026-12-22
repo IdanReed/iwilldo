@@ -24,6 +24,8 @@
 //! font = "Cascadia Mono" # the GUI's font (unset: Consolas, else the bundled
 //!                        # Inconsolata) and its base size in pixels
 //! font_size = 15
+//! terminal_colors = true # the TUI: the terminal's own 16 colours, not the
+//!                        # theme's palette
 //!
 //! [theme.colors]         # the app's colour presets (projects, members)
 //! orange = "#e08030"
@@ -249,6 +251,9 @@ pub struct Theme {
     pub font: Option<String>,
     /// The GUI's base text size in pixels, 8 to 32 (unset: 14).
     pub font_size: Option<u16>,
+    /// The TUI keeps the terminal's own 16 colours, on a terminal that could
+    /// show the theme's palette too.
+    pub terminal_colors: bool,
     /// `[theme.colors]`: what the app's colour presets (project and member
     /// colours) look like.
     pub colors: Presets,
@@ -627,6 +632,17 @@ fn apply_theme(theme: &mut Theme, table: toml::Table, issues: &mut Vec<Issue>) {
                     "theme.font_size".into(),
                     &value,
                     "a size in pixels, 8 to 32".into(),
+                )),
+            }
+            continue;
+        }
+        if name == "terminal_colors" {
+            match value.as_bool() {
+                Some(on) => theme.terminal_colors = on,
+                None => issues.push(bad_value(
+                    "theme.terminal_colors".into(),
+                    &value,
+                    "true or false".into(),
                 )),
             }
             continue;

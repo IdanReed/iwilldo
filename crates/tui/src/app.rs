@@ -9,7 +9,7 @@
 //! What the shell keeps for itself is what a GUI widget would: the cursor in
 //! a text field, the focused field of a form, the highlighted line of the
 //! settings screen and the date picker's shortcuts, the panes' scroll, and
-//! the divider while it is dragged.
+//! a divider while it is dragged.
 
 use std::{
     cell::RefCell,
@@ -23,7 +23,10 @@ use crossterm::event::{
 use iwilldo_config::{Config, Resolved, Sequencer};
 use iwilldo_core::{
     CommandId, Event,
-    event::{DialogEvent, EditEvent, ListRef, NavEvent, PlanMode, RowRef, Source},
+    event::{
+        DialogEvent, EditEvent, ListRef, Modifiers, NavEvent, PaneId, PlanMode, PointerEvent,
+        RowRef, Source,
+    },
     view_model::{DialogVm, EditKind, OverlayVm, Phase, ViewModel},
 };
 use ratatui::layout::{Position, Rect};
@@ -33,6 +36,7 @@ use crate::{
     forms::{FormKey, ProjectFormState, RuleForm},
     keys::key_string,
     settings::{self, Act, Answer, Item, Prompt},
+    ui::placing::{self, Spot},
 };
 
 /// Quit when the keymap doesn't bind them.
@@ -93,6 +97,9 @@ pub struct App {
     pub notices: Vec<String>,
     /// A debug build (the server override is offered).
     pub debug: bool,
+    /// The terminal shows any colour: draw the core's theme (unless
+    /// `[theme] terminal_colors`).
+    pub truecolor: bool,
     /// Descriptions open in an external editor (else the input line takes
     /// them, Alt-Enter for new lines).
     pub external_editor: bool,
@@ -111,14 +118,16 @@ pub struct App {
     seen_settings: bool,
     /// The config's start layout was applied.
     started: bool,
-    /// The divider while it is dragged, and until the core answers.
+    /// The divider being dragged, until the core answers.
     drag: Option<Drag>,
-    /// The last press on the divider that didn't move it (for the double
+    /// The last press on a divider that didn't move it (for the double
     /// click).
-    pressed: Option<Instant>,
+    pressed: Option<(Divider, Instant)>,
     /// Where each pane is scrolled to. Drawing moves it when the focus
     /// leaves the view, and leaves it alone otherwise.
     pub scroll: RefCell<HashMap<Slot, usize>>,
+    /// Where a click places the task being added, as last drawn.
+    pub hits: RefCell<Vec<(Rect, Spot)>>,
 }
 
 /// Something that scrolls on its own.
@@ -127,8 +136,10 @@ pub enum Slot {
     Tree,
     /// The selected source's lists, one under the other.
     Lists(Source),
-    /// The stacked split's row of section columns (in columns).
+    /// The row of section columns (in columns).
     Sections(Source),
+    /// A row of day columns (in columns).
+    Days(PlanMode),
     /// One list in a column or cell of its own.
     List(ListRef),
     /// The whole plan: today's lists, or the weeks when the days are at
@@ -137,13 +148,22 @@ pub enum Slot {
     Detail(RowRef),
 }
 
+/// A divider the mouse can take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Divider {
+    /// Between the left side and the plan: the plan's share.
+    Plan,
+    /// At a pane's edge: its size. Of the section columns, the nth.
+    Pane(PaneId, u16),
+}
+
 /// The divider being dragged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Drag {
-    /// The plan's share, in percent, under the pointer.
-    share: u32,
-    /// It left the place it was pressed at.
-    moved: bool,
+    divider: Divider,
+    /// The size under the pointer: the plan's share in percent, or a pane's
+    /// in thousandths of the window. `None`: not moved yet.
+    size: Option<u32>,
     /// The button is up; the core has the new share.
     released: bool,
 }
@@ -161,6 +181,7 @@ impl App {
             search_left: false,
             notices,
             debug: false,
+            truecolor: false,
             external_editor: true,
             date_highlight: 0,
             rule: None,
@@ -174,6 +195,7 @@ impl App {
             drag: None,
             pressed: None,
             scroll: RefCell::default(),
+            hits: RefCell::default(),
         }
     }
 
@@ -183,6 +205,7 @@ impl App {
     /// and a description to edit externally.
     pub fn set_view(&mut self, vm: ViewModel) -> Vec<Action> {
         self.vm = vm;
+        placing::show_target(&mut self.vm);
         self.drag = self.drag.filter(|d| !d.released);
         let mut out = Vec::new();
         if !self.started && self.vm.phase == Phase::Ready && self.vm.space.is_some() {
@@ -359,74 +382,125 @@ impl App {
             .push(format!("{why}; editing here instead (Alt-Enter: new line)"));
     }
 
+    /// The size a drag gives `pane` (`None`: the plan).
+    fn dragged(&self, pane: Option<PaneId>) -> Option<u32> {
+        let drag = self.drag?;
+        let dragged = match drag.divider {
+            Divider::Plan => None,
+            Divider::Pane(pane, _) => Some(pane),
+        };
+        drag.size.filter(|_| dragged == pane)
+    }
+
     /// The plan's share of the split, in percent: the divider's place under
     /// a drag, else the core's.
     pub fn plan_share(&self) -> u32 {
-        self.drag.map_or(self.vm.layout.plan_share, |d| d.share)
+        self.dragged(None).unwrap_or(self.vm.layout.plan_share)
     }
 
-    /// Whether the divider is being dragged.
-    pub fn dragging(&self) -> bool {
-        self.drag.is_some_and(|d| !d.released)
+    /// A pane's size in thousandths of the window's width: its divider's
+    /// place under a drag, else the core's (`None`: never dragged).
+    pub fn pane_size(&self, pane: PaneId) -> Option<u32> {
+        let sizes = &self.vm.layout.sizes;
+        self.dragged(Some(pane)).or(match pane {
+            PaneId::Tree => sizes.tree,
+            PaneId::Section => sizes.section,
+            PaneId::Stash => sizes.stash,
+            PaneId::Detail => sizes.detail,
+        })
     }
 
-    /// The mouse, on a terminal of this `area`. Dragging the divider resizes
-    /// the plan (the core hears of it on release), double-clicking it resets
-    /// the split. The wheel is the arrow keys, as terminals make it for
+    /// The divider being dragged.
+    pub fn dragging(&self) -> Option<Divider> {
+        self.drag.filter(|d| !d.released).map(|d| d.divider)
+    }
+
+    /// The mouse, on a terminal of this `area`. Dragging a divider resizes
+    /// its pane (the core hears of it on release), double-clicking one puts
+    /// it back. The wheel is the arrow keys, as terminals make it for
     /// programs that don't take the mouse.
     pub fn on_mouse(&mut self, event: MouseEvent, area: Rect, now: Instant) -> Vec<Action> {
         let at = Position::new(event.column, event.row);
         match event.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                let grabbed = crate::ui::split(self, area).filter(|s| s.grabs(at));
-                if grabbed.is_none() {
+                let grabbed = crate::ui::live_panes(self, area).and_then(|p| p.divider(at));
+                let Some(divider) = grabbed else {
                     self.pressed = None;
-                    return Vec::new();
-                }
-                let double = self
-                    .pressed
-                    .take()
-                    .is_some_and(|t| now.duration_since(t) <= DOUBLE_CLICK);
+                    return self.place_at(at);
+                };
+                let double = self.pressed.take().is_some_and(|(before, t)| {
+                    before == divider && now.duration_since(t) <= DOUBLE_CLICK
+                });
                 if double {
                     self.drag = None;
-                    return vec![command(CommandId::ResetSplit)];
+                    return vec![match divider {
+                        Divider::Plan => command(CommandId::ResetSplit),
+                        Divider::Pane(pane, _) => set_pane_size(pane, None),
+                    }];
                 }
-                self.pressed = Some(now);
+                self.pressed = Some((divider, now));
                 self.drag = Some(Drag {
-                    share: self.vm.layout.plan_share,
-                    moved: false,
+                    divider,
+                    size: None,
                     released: false,
                 });
                 Vec::new()
             }
-            MouseEventKind::Drag(MouseButton::Left) if self.dragging() => {
-                if let (Some(split), Some(drag)) = (crate::ui::split(self, area), &mut self.drag) {
-                    drag.share = split.share_at(at);
-                    drag.moved = true;
-                    self.pressed = None;
+            MouseEventKind::Drag(MouseButton::Left) => {
+                if let Some(divider) = self.dragging() {
+                    let size = crate::ui::live_panes(self, area)
+                        .and_then(|p| p.size_at(divider, Some(at)));
+                    if let (Some(size), Some(drag)) = (size, &mut self.drag) {
+                        drag.size = Some(size);
+                        self.pressed = None;
+                    }
                 }
                 Vec::new()
             }
-            MouseEventKind::Up(MouseButton::Left) if self.dragging() => {
-                // The share of the divider as drawn: past a pane's minimum
-                // the pointer goes on, the divider doesn't.
-                let share = crate::ui::split(self, area)
-                    .map(|s| s.share_at(s.divider.as_position()))
-                    .filter(|_| self.drag.is_some_and(|d| d.moved));
-                self.drag = share.map(|share| Drag {
-                    share,
-                    moved: true,
+            MouseEventKind::Up(MouseButton::Left) => {
+                let Some(divider) = self.dragging() else {
+                    return Vec::new();
+                };
+                // The size of the pane as drawn: past its minimum the
+                // pointer goes on, the divider doesn't.
+                let size = crate::ui::live_panes(self, area)
+                    .and_then(|p| p.size_at(divider, None))
+                    .filter(|_| self.drag.is_some_and(|d| d.size.is_some()));
+                self.drag = size.map(|size| Drag {
+                    divider,
+                    size: Some(size),
                     released: true,
                 });
-                share
-                    .map(|percent| Action::Send(Event::Nav(NavEvent::SetPlanShare { percent })))
-                    .into_iter()
-                    .collect()
+                size.map(|size| match divider {
+                    Divider::Plan => {
+                        Action::Send(Event::Nav(NavEvent::SetPlanShare { percent: size }))
+                    }
+                    Divider::Pane(pane, _) => set_pane_size(pane, Some(size)),
+                })
+                .into_iter()
+                .collect()
             }
             MouseEventKind::ScrollDown => self.on_key(KeyCode::Down.into()),
             MouseEventKind::ScrollUp => self.on_key(KeyCode::Up.into()),
             _ => Vec::new(),
         }
+    }
+
+    /// A click while a task is being placed: on a list, a day or a tree
+    /// entry, that is where it goes.
+    fn place_at(&self, at: Position) -> Vec<Action> {
+        if self.vm.placing.is_none() {
+            return Vec::new();
+        }
+        let event = match placing::spot_at(self, at) {
+            Some(Spot::List(list)) => Event::Nav(NavEvent::PlaceIn { list }),
+            Some(Spot::Entry(row)) => Event::Pointer(PointerEvent::Click {
+                row,
+                modifiers: Modifiers::default(),
+            }),
+            None => return Vec::new(),
+        };
+        vec![Action::Send(event)]
     }
 
     /// Text pasted into the terminal (bracketed paste).
@@ -759,6 +833,10 @@ fn first_field(form: &RuleForm) -> crate::forms::RuleField {
 
 fn command(command: CommandId) -> Action {
     Action::Send(Event::Command { command })
+}
+
+fn set_pane_size(pane: PaneId, permille: Option<u32>) -> Action {
+    Action::Send(Event::Nav(NavEvent::SetPaneSize { pane, permille }))
 }
 
 /// The view before the core's first render.

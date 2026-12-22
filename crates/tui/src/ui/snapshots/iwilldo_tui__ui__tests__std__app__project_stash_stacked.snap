@@ -2,48 +2,48 @@
 source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
-" Personal                               │ Week                       2 left│ Month                  1 left 1›│ Stash                                      2 left"
-"  Inbox                                3│▍○ Fix the sink         overdue 2d│ ○ Paint the fence               │ ○ Read Dune                                 Inbox"
-"  Stash                                2│ ○ Vacuum             1/3 Tomorrow│                                 │ ○ Review PR #42             Fri 18 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
-"▾ Areas                             5 !1│ ↻ Take out the trash             │                                 │                                                  "
-"    🏠 Home                         3 !1│ ✓ Water the plants          Today│                                 │                                                  " Hidden by multi-width symbols: [(5, " ")]
-"    💼 Work                            2│                                  │                                 │                                                  " Hidden by multi-width symbols: [(5, " ")]
-"▾ ● Side project                        │                                  │                                 │                                                  "
-"    🌐 Website                         1│                                  │                                 │                                                  " Hidden by multi-width symbols: [(5, " ")]
-"                                        │                                  │                                 │                                                  "
-"                                        │                                  │                                 │                                                  "
-"                                        │                                  │                                 │                                                  "
-"                                        │                                  │                                 │                                                  "
-"                                        │                                  │                                 │                                                  "
-"                                        │                                  │                                 │                                                  "
-"                                        │                                  │                                 │                                                  "
-"                                        │                                  │                                 │                                                  "
-"                                        │                                  │                                 │                                                  "
-"                                        │                                  │                                 │                                                  "
-"                                        │                                  │                                 │                                                  "
+" Personal                               │ Week           2 left│ Month          1 left│ Ideas                │ Stash                                      2 left"
+"  Inbox                                3│▍○ Fix the sink       │ ○ Paint the fence    │ No tasks             │ ○ Read Dune                                 Inbox"
+"  Stash                                2│ ○ Vacuum 1/3 Tomorrow│                      │                      │ ○ Review PR #42             Fri 18 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
+"▾ Areas                             5 !1│ ↻ Take out the trash │                      │                      │                                                  "
+"    🏠 Home                         3 !1│ ✓ Water the plants   │                      │                      │                                                  " Hidden by multi-width symbols: [(5, " ")]
+"    💼 Work                            2│                      │                      │                      │                                                  " Hidden by multi-width symbols: [(5, " ")]
+"▾ ● Side project                        │                      │                      │                      │                                                  "
+"    🌐 Website                         1│                      │                      │                      │                                                  " Hidden by multi-width symbols: [(5, " ")]
+"                                        │                      │                      │                      │                                                  "
+"                                        │                      │                      │                      │                                                  "
+"                                        │                      │                      │                      │                                                  "
+"                                        │                      │                      │                      │                                                  "
+"                                        │                      │                      │                      │                                                  "
+"                                        │                      │                      │                      │                                                  "
+"                                        │                      │                      │                      │                                                  "
+"                                        │                      │                      │                      │                                                  "
+"                                        │                      │                      │                      │                                                  "
+"                                        │                      │                      │                      │                                                  "
+"                                        │                      │                      │                      │                                                  "
 "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 " Today [Week] 2 weeks Month   14 – 20 Dec 2026                                                                                1 overdue R: to today  ‹ [  .  ] ›"
-" Mon 14 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 1 left"
-"▍○ Fix the sink                                                                                                                                   🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-"                                                                                                                                                                "
-" Tue 15 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────"
-" Nothing planned                                                                                                                                                "
-"                                                                                                                                                                "
-" Wed 16 • ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 2 left"
-" ○ Call the plumber                                                                                                                                        Inbox"
-"▍○ Prepare slides                                                                                                                               💼 Work › Week ≡" Hidden by multi-width symbols: [(145, " ")]
-" ✓ Expense report                                                                                                                                 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
-" ✓ Water the plants                                                                                                                               🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-" Thu 17 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 1 left"
-" ○ Vacuum                                                                                                                                     1/3 🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-" ↻ Take out the trash                                                                                                                             🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-" Fri 18 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 1 left"
-" ○ Review PR #42                                                                                                                            stash 💼 Work › Week" Hidden by multi-width symbols: [(147, " ")]
-"                                                                                                                                                                "
-" Sat 19 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────"
-" Nothing planned                                                                                                                                                "
-"                                                                                                                                                                "
-" Sun 20 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────"
-" Nothing planned                                                                                                                                                "
-"                                                                                                                                                                "
+" Mon 14 ─────── 1 left│ Tue 15 ──────────────│ Wed 16 • ───── 2 left│ Thu 17 ─────── 1 left│ Fri 18 ─────── 1 left│ Sat 19 ──────────────│ Sun 20 ──────────────"
+"▍○ Fix the sink     🏠│ Nothing planned      │ ○ Call the plumber   │ ○ Vacuum       1/3 🏠│ ○ Review PR #42 stash│ Nothing planned      │ Nothing planned      " Hidden by multi-width symbols: [(21, " "), (90, " ")]
+"                      │                      │▍○ Prepare slides 💼 ≡│ ↻ Take out the trash │                      │                      │                      " Hidden by multi-width symbols: [(65, " ")]
+"                      │                      │ ✓ Expense report   💼│                      │                      │                      │                      " Hidden by multi-width symbols: [(67, " ")]
+"                      │                      │ ✓ Water the plants 🏠│                      │                      │                      │                      " Hidden by multi-width symbols: [(67, " ")]
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
+"                      │                      │                      │                      │                      │                      │                      "
 "                                                                                                                               Synced just now · ? help · q quit"

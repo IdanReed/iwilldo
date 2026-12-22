@@ -18,6 +18,7 @@ pub mod render;
 mod sample;
 pub mod settings;
 mod term;
+mod terminal_colors;
 pub mod ui;
 
 pub use app::{Action, App};

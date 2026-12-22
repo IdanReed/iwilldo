@@ -1,14 +1,18 @@
 //! Where the panes go: the tree, the selected source's lists, the stash
-//! column, the divider, the plan and the detail pane, as rectangles
+//! column, the dividers, the plan and the detail pane, as rectangles
 //! (`docs/layout.md`). Drawing and the mouse both ask here, so a drag lands
 //! where the divider is drawn. The core decides the split's direction and
-//! share; the minimum sizes on top of them are this shell's.
+//! share, the flows and the sizes the user dragged; the minimum sizes on top
+//! of them are this shell's.
 
-use iwilldo_core::event::{PlanMode, SplitDirection};
+use iwilldo_core::{
+    ViewModel,
+    event::{Flow, PaneId, PlanMode, Source, SplitDirection},
+};
 use ratatui::layout::{Position, Rect};
 
 use super::{LeftColumn, Pane, focused_left, focused_pane};
-use crate::app::App;
+use crate::app::{App, Divider, Slot};
 
 /// The left columns' smallest widths; one that doesn't get it is left out.
 const TREE_MIN: u16 = 16;
@@ -23,14 +27,26 @@ const DETAIL_MIN: u16 = 32;
 /// The smallest halves of a stacked split.
 const LEFT_MIN_HEIGHT: u16 = 6;
 const PLAN_MIN_HEIGHT: u16 = 8;
-/// A section's column in the stacked split.
-const COLUMN_MIN: u16 = 28;
+/// A section's column.
+const COLUMN_MIN: u16 = 20;
+/// The next section's column shows its first cells from this much room on.
+const PEEK_MIN: u16 = 6;
+/// A day's column in a row of days.
+pub const DAY_ACROSS_MIN: u16 = 14;
+/// Unless a little narrower shows the whole week.
+pub const DAY_ACROSS_FIT: u16 = 10;
+/// The narrowest a column of days (or the overdue group's) gets before the
+/// plan shows fewer of them (the ones around the focus).
+pub const DAY_COLUMN_MIN: u16 = 18;
 /// A narrow terminal shows the detail under the focused pane from this
 /// height.
 const DETAIL_BELOW: u16 = 24;
 
 /// The shares the core accepts (`docs/layout.md`, "The split").
 pub const SHARES: std::ops::RangeInclusive<u32> = 15..=85;
+/// The pane sizes it accepts, in thousandths of the window's width
+/// (`docs/layout.md`, "Pane sizes").
+pub const SIZES: std::ops::RangeInclusive<u32> = 50..=600;
 
 /// The panes of one frame; `None`: not shown.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -41,8 +57,105 @@ pub struct Panes {
     pub plan: Option<Rect>,
     pub detail: Option<Rect>,
     pub split: Option<Split>,
-    /// The one-cell lines between the other panes.
+    /// The section columns in `lists`, when the lists run across.
+    pub sections: Vec<SectionColumn>,
+    /// The other dividers that drag.
+    pub edges: Vec<Edge>,
+    /// The one-cell lines that don't.
     pub rules: Vec<Rect>,
+}
+
+impl Panes {
+    /// The divider a press at `at` grabs.
+    pub fn divider(&self, at: Position) -> Option<Divider> {
+        if self.split.is_some_and(|s| s.grabs(at)) {
+            return Some(Divider::Plan);
+        }
+        let edge = self.edges.iter().find(|e| e.grabs(at))?;
+        Some(Divider::Pane(edge.pane, edge.nth))
+    }
+
+    /// What `divider` sizes, with the divider at `at` (`None`: where it is
+    /// drawn).
+    pub fn size_at(&self, divider: Divider, at: Option<Position>) -> Option<u32> {
+        match divider {
+            Divider::Plan => {
+                let split = self.split?;
+                Some(split.share_at(at.unwrap_or(split.divider.as_position())))
+            }
+            Divider::Pane(pane, nth) => {
+                let edge = self.edges.iter().find(|e| e.pane == pane && e.nth == nth)?;
+                Some(at.map_or_else(|| edge.size(), |at| edge.size_at(at)))
+            }
+        }
+    }
+}
+
+/// One section's column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SectionColumn {
+    /// Its list's place among the source's.
+    pub index: usize,
+    /// What shows of it.
+    pub area: Rect,
+    /// Its whole width: the last one can be cut off at the pane's edge.
+    pub width: u16,
+}
+
+impl SectionColumn {
+    pub fn whole(&self) -> bool {
+        self.area.width == self.width
+    }
+}
+
+/// A divider that sizes a pane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Edge {
+    pub pane: PaneId,
+    /// For the section columns, how many stand between it and the pane's
+    /// left side (they share one width); 1 for the others.
+    pub nth: u16,
+    pub line: Rect,
+    /// The pane's (or a column's) width as drawn.
+    width: u16,
+    /// The window's.
+    window: u16,
+}
+
+impl Edge {
+    /// Whether a press here grabs it: on it, or one cell beside it.
+    pub fn grabs(&self, at: Position) -> bool {
+        (self.line.top()..self.line.bottom()).contains(&at.y) && at.x.abs_diff(self.line.x) <= 1
+    }
+
+    /// The pane's size, in thousandths of the window, as drawn.
+    pub fn size(&self) -> u32 {
+        permille(self.width, self.window)
+    }
+
+    /// The pane's size with the divider at `at`.
+    pub fn size_at(&self, at: Position) -> u32 {
+        let (x, now) = (i32::from(at.x), i32::from(self.line.x));
+        let width = i32::from(self.width);
+        let nth = i32::from(self.nth.max(1));
+        let width = match self.pane {
+            // The columns grow together: each takes its part of the way.
+            PaneId::Tree | PaneId::Section => width + (x - now).div_euclid(nth),
+            PaneId::Stash | PaneId::Detail => width - (x - now),
+        };
+        permille(u16::try_from(width).unwrap_or(0), self.window)
+    }
+}
+
+/// `cells` in thousandths of the `window`'s width, within [`SIZES`].
+fn permille(cells: u16, window: u16) -> u32 {
+    let window = u32::from(window.max(1));
+    ((u32::from(cells) * 1000 + window / 2) / window).clamp(*SIZES.start(), *SIZES.end())
+}
+
+/// A size in thousandths as cells of a `window` this wide.
+fn cells(window: u16, permille: u32) -> u16 {
+    ((u32::from(window) * permille + 500) / 1000) as u16
 }
 
 /// The divider between the left side and the plan.
@@ -87,13 +200,24 @@ impl Split {
     }
 }
 
-/// The narrowest a plan reads at: one column of days, two, or seven.
-fn plan_min_width(mode: PlanMode) -> u16 {
-    match mode {
-        PlanMode::Today | PlanMode::Week => 26,
-        PlanMode::TwoWeeks => 2 * 20 + 1,
-        PlanMode::Month => 7 * 8 + 6,
+/// The narrowest a plan reads at: one column of days, two, or seven; three
+/// of a row of days, which scrolls.
+fn plan_min_width(mode: PlanMode, flow: Flow) -> u16 {
+    match (mode, flow) {
+        (PlanMode::Month, _) => 7 * 8 + 6,
+        (PlanMode::Today | PlanMode::Week, Flow::Down) => 26,
+        (PlanMode::TwoWeeks, Flow::Down) => 2 * 20 + 1,
+        (PlanMode::Today, Flow::Across) => 2 * DAY_COLUMN_MIN + 1,
+        (PlanMode::Week | PlanMode::TwoWeeks, Flow::Across) => 3 * DAY_ACROSS_MIN + 2,
     }
+}
+
+/// Whether the selected source's lists have a column each: a project's
+/// sections, when the lists run across.
+pub fn in_columns(vm: &ViewModel) -> bool {
+    vm.layout.sources_flow == Flow::Across
+        && !vm.sources.lists.is_empty()
+        && matches!(vm.sources.selected, Source::Project { .. })
 }
 
 /// `share` percent of `total`, rounded.
@@ -123,21 +247,31 @@ pub fn panes(app: &App, area: Rect) -> Panes {
     }
     let window = area.width;
     let mut area = area;
+    let plan_min = plan_min_width(vm.plan.mode, vm.layout.plan_flow);
     if detail {
-        let plan = plan_min_width(vm.plan.mode);
+        let plan = plan_min;
         let wants = if vm.layout.sources_visible {
             let stash = vm.sources.stash.as_ref().map_or(0, |_| STASH_MIN + 1);
             plan + 1 + TREE_MIN + 1 + LIST_MIN + stash
         } else {
             plan
         };
-        let configured = percent(area.width, app.config.layout.detail_width.into());
+        let configured = match app.pane_size(PaneId::Detail) {
+            Some(size) => cells(window, size).max(DETAIL_MIN),
+            None => percent(area.width, app.config.layout.detail_width.into()),
+        };
         let width = configured
             .min(area.width.saturating_sub(wants + 1))
             .max(DETAIL_MIN.min(configured));
         let (rest, rule, pane) = split_right(area, width);
         out.detail = Some(pane);
-        out.rules.push(rule);
+        out.edges.push(Edge {
+            pane: PaneId::Detail,
+            nth: 1,
+            line: rule,
+            width: pane.width,
+            window,
+        });
         area = rest;
     }
     if !vm.layout.sources_visible {
@@ -150,7 +284,7 @@ pub fn panes(app: &App, area: Rect) -> Panes {
         SplitDirection::SideBySide => {
             let stash = vm.sources.stash.as_ref().map_or(0, |_| STASH_MIN + 1);
             let left_min = TREE_MIN + 1 + LIST_MIN + stash;
-            let width = plan_length(area.width, share, left_min, plan_min_width(vm.plan.mode));
+            let width = plan_length(area.width, share, left_min, plan_min);
             split_right(area, width)
         }
         SplitDirection::Stacked => {
@@ -215,19 +349,32 @@ fn split_right(area: Rect, width: u16) -> (Rect, Rect, Rect) {
 }
 
 /// The left side's columns: the tree (a share of the `window`'s width), the
-/// lists, the stash.
+/// lists, the stash; and the section columns in the lists'.
 fn left_panes(app: &App, window: u16, area: Rect, out: &mut Panes) {
     let vm = &app.vm;
-    let widths = left_widths(
+    let mut widths = left_widths(
         area.width,
         percent(window, app.config.layout.sources_width.into()),
         vm.sources.stash.is_some(),
         focused_left(vm),
     );
+    let stored = |pane| app.pane_size(pane).map(|size| cells(window, size));
+    resize(&mut widths, stored(PaneId::Tree), stored(PaneId::Stash));
+    let edge = |pane, x, width| Edge {
+        pane,
+        nth: 1,
+        line: Rect::new(x, area.y, 1, area.height),
+        width,
+        window,
+    };
     let mut x = area.x;
+    let mut before = None;
     for (column, width) in widths {
-        if x > area.x {
-            out.rules.push(Rect::new(x, area.y, 1, area.height));
+        if let Some((before, before_width)) = before {
+            out.edges.push(match before {
+                LeftColumn::Tree => edge(PaneId::Tree, x, before_width),
+                _ => edge(PaneId::Stash, x, width),
+            });
             x += 1;
         }
         let rect = Some(Rect::new(x, area.y, width, area.height));
@@ -237,6 +384,70 @@ fn left_panes(app: &App, window: u16, area: Rect, out: &mut Panes) {
             LeftColumn::Stash => out.stash = rect,
         }
         x += width;
+        before = Some((column, width));
+    }
+    if let Some(mut lists) = out.lists.filter(|_| in_columns(vm)) {
+        if out.tree.is_none() {
+            // The project's name, which the tree shows otherwise.
+            lists.y += 1;
+            lists.height = lists.height.saturating_sub(1);
+        }
+        let focused = vm.sources.lists.iter().position(super::list_focused);
+        let mut scroll = app.scroll.borrow_mut();
+        let offset = scroll
+            .entry(Slot::Sections(vm.sources.selected.clone()))
+            .or_default();
+        out.sections = section_columns(
+            lists,
+            vm.sources.lists.len(),
+            stored(PaneId::Section),
+            focused,
+            offset,
+        );
+        let whole = out.sections.iter().filter(|c| c.whole());
+        for (i, column) in whole.enumerate() {
+            if column.area.right() < lists.right() {
+                out.edges.push(Edge {
+                    pane: PaneId::Section,
+                    nth: i as u16 + 1,
+                    line: Rect::new(column.area.right(), lists.y, 1, lists.height),
+                    width: column.width,
+                    window,
+                });
+            }
+        }
+    }
+}
+
+/// Gives the tree and the stash the widths the user dragged them to, as far
+/// as every column keeps its minimum; the lists take the rest.
+fn resize(widths: &mut [(LeftColumn, u16)], tree: Option<u16>, stash: Option<u16>) {
+    for (column, wanted) in [(LeftColumn::Tree, tree), (LeftColumn::Stash, stash)] {
+        let Some(wanted) = wanted else { continue };
+        let Some(at) = widths.iter().position(|(c, _)| *c == column) else {
+            continue;
+        };
+        // The room comes from the lists, else from the only other column.
+        let Some(other) = widths
+            .iter()
+            .position(|(c, _)| *c == LeftColumn::Lists)
+            .or_else(|| (0..widths.len()).find(|i| *i != at))
+        else {
+            continue;
+        };
+        let both = widths[at].1 + widths[other].1;
+        let most = both.saturating_sub(left_min(widths[other].0));
+        let width = wanted.min(most).max(left_min(column)).min(both);
+        widths[at].1 = width;
+        widths[other].1 = both - width;
+    }
+}
+
+fn left_min(column: LeftColumn) -> u16 {
+    match column {
+        LeftColumn::Tree => TREE_MIN,
+        LeftColumn::Lists => LIST_MIN,
+        LeftColumn::Stash => STASH_MIN,
     }
 }
 
@@ -250,17 +461,12 @@ fn left_widths(
     stash: bool,
     focused: Option<LeftColumn>,
 ) -> Vec<(LeftColumn, u16)> {
-    let min = |c: LeftColumn| match c {
-        LeftColumn::Tree => TREE_MIN,
-        LeftColumn::Lists => LIST_MIN,
-        LeftColumn::Stash => STASH_MIN,
-    };
     let mut columns = vec![LeftColumn::Tree, LeftColumn::Lists];
     if stash {
         columns.push(LeftColumn::Stash);
     }
     for drop in [LeftColumn::Tree, LeftColumn::Stash, LeftColumn::Lists] {
-        let needs = columns.iter().map(|c| min(*c) + 1).sum::<u16>() - 1;
+        let needs = columns.iter().map(|c| left_min(*c) + 1).sum::<u16>() - 1;
         if needs <= total || columns.len() == 1 {
             break;
         }
@@ -331,14 +537,54 @@ pub fn columns(
         .collect()
 }
 
-/// The stacked split's section columns.
-pub fn section_columns(
+/// The section columns, scrolled so `focused` is whole. Without a stored
+/// `width` they share the room, as many as fit at [`COLUMN_MIN`]. With one,
+/// all have it, and the next one shows as much as the room leaves; there is
+/// always a divider to take hold of.
+fn section_columns(
     area: Rect,
     count: usize,
+    width: Option<u16>,
     focused: Option<usize>,
     offset: &mut usize,
-) -> Vec<(usize, Rect)> {
-    columns(area, count, COLUMN_MIN, focused, offset)
+) -> Vec<SectionColumn> {
+    let whole = |(index, area): (usize, Rect)| SectionColumn {
+        index,
+        area,
+        width: area.width,
+    };
+    let Some(width) = width else {
+        return columns(area, count, COLUMN_MIN, focused, offset)
+            .into_iter()
+            .map(whole)
+            .collect();
+    };
+    let width = width.max(COLUMN_MIN).min(area.width.saturating_sub(1));
+    if width == 0 {
+        return Vec::new();
+    }
+    // Each stands before a divider, the last one too.
+    let step = width + 1;
+    let fit = usize::from(area.width / step).min(count);
+    let room = Rect {
+        width: (fit as u16 * step).saturating_sub(1),
+        ..area
+    };
+    let mut out: Vec<SectionColumn> = columns(room, count, width, focused, offset)
+        .into_iter()
+        .map(whole)
+        .collect();
+    let next = out.last().map_or(count, |c| c.index + 1);
+    let x = room.right() + 1;
+    let left = area.right().saturating_sub(x);
+    if next < count && left >= PEEK_MIN {
+        out.push(SectionColumn {
+            index: next,
+            area: Rect::new(x, area.y, left.min(width), area.height),
+            width,
+        });
+    }
+    out
 }
 
 /// Lines a day keeps when the week is out of room: its header and a row.
@@ -461,6 +707,81 @@ mod tests {
         offset = 4;
         assert_eq!(shown(&mut offset, 2, None), [(0, 0, 43), (1, 44, 43)]);
         assert!(shown(&mut offset, 0, None).is_empty());
+    }
+
+    #[test]
+    fn dragged_columns_keep_their_minimums() {
+        use LeftColumn::*;
+        let sized = |tree, stash| {
+            let mut widths = left_widths(100, 30, true, None);
+            resize(&mut widths, tree, stash);
+            assert_eq!(widths.iter().map(|w| w.1).sum::<u16>(), 98);
+            widths
+        };
+        assert_eq!(
+            sized(Some(20), Some(25)),
+            [(Tree, 20), (Lists, 53), (Stash, 25)]
+        );
+        assert_eq!(sized(Some(2), None)[0], (Tree, 16));
+        assert_eq!(sized(Some(90), Some(90))[1], (Lists, 22));
+        // Alone, a column has everything.
+        let mut one = vec![(Lists, 40)];
+        resize(&mut one, Some(20), Some(20));
+        assert_eq!(one, [(Lists, 40)]);
+    }
+
+    #[test]
+    fn section_columns_share_one_width() {
+        let area = Rect::new(10, 0, 100, 10);
+        let shown = |width, count, focused| -> Vec<(usize, u16, u16, u16)> {
+            section_columns(area, count, width, focused, &mut 0)
+                .into_iter()
+                .map(|c| (c.index, c.area.x, c.area.width, c.width))
+                .collect()
+        };
+        // Sharing the room.
+        assert_eq!(shown(None, 2, None), [(0, 10, 50, 50), (1, 61, 49, 49)]);
+        // Dragged: the third is cut off at the edge.
+        assert_eq!(
+            shown(Some(40), 3, None),
+            [(0, 10, 40, 40), (1, 51, 40, 40), (2, 92, 18, 40)]
+        );
+        // The focused one is whole.
+        assert_eq!(shown(Some(40), 3, Some(2))[1], (2, 51, 40, 40));
+        // Room to spare stays empty.
+        assert_eq!(shown(Some(30), 2, None).len(), 2);
+        // Never the whole pane: its divider stays in reach.
+        assert_eq!(shown(Some(300), 3, None), [(0, 10, 99, 99)]);
+        assert_eq!(shown(Some(3), 1, None), [(0, 10, 20, 20)]);
+    }
+
+    #[test]
+    fn a_pane_size_maps_to_its_divider_and_back() {
+        for window in [80_u16, 120, 160, 333] {
+            for width in (window / 16)..(window / 2) {
+                assert_eq!(cells(window, permille(width, window)), width);
+            }
+        }
+        let edge = |pane, nth, width| Edge {
+            pane,
+            nth,
+            line: Rect::new(100, 0, 1, 20),
+            width,
+            window: 200,
+        };
+        let at = |x| Position::new(x, 3);
+        // To the right: the tree grows, the stash and the detail shrink.
+        assert_eq!(edge(PaneId::Tree, 1, 40).size_at(at(110)), 250);
+        assert_eq!(edge(PaneId::Stash, 1, 40).size_at(at(110)), 150);
+        assert_eq!(edge(PaneId::Detail, 1, 40).size_at(at(90)), 250);
+        // Two columns share the way.
+        assert_eq!(edge(PaneId::Section, 2, 40).size_at(at(110)), 225);
+        assert_eq!(edge(PaneId::Section, 2, 40).size_at(at(100)), 200);
+        // The core's limits.
+        assert_eq!(edge(PaneId::Tree, 1, 40).size_at(at(0)), 50);
+        assert_eq!(edge(PaneId::Detail, 1, 120).size_at(at(0)), 600);
+        assert!(edge(PaneId::Tree, 1, 40).grabs(at(101)));
+        assert!(!edge(PaneId::Tree, 1, 40).grabs(at(102)));
     }
 
     #[test]

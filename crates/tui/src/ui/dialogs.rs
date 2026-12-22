@@ -17,9 +17,9 @@ use ratatui::{
 
 use super::{
     panes::scrolled,
-    rows::{Drawn, restyle},
-    text::{self, left_right},
-    theme::Palette,
+    rows::{Drawn, Marked, menu_line},
+    text,
+    theme::{Palette, Surface},
 };
 use crate::{
     app::{App, Target},
@@ -71,6 +71,10 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
     let max_w = wanted.min(area.width);
     let inner_w = max_w.saturating_sub(2) as usize;
     let mut cursor: Option<(u16, u16)> = None;
+    let at = |focused: bool| Marked {
+        focused,
+        selected: false,
+    };
     let (title, drawn, footer): (String, Drawn, Line<'static>) = match dialog {
         DialogVm::Choose {
             title,
@@ -116,10 +120,7 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
                 } else {
                     vec![Span::styled(detail, p.muted())]
                 };
-                let mut line = left_right(left, right, inner_w, Style::new());
-                if here {
-                    line = restyle(line, |s| p.focused(s));
-                }
+                let line = menu_line(p, left, right, inner_w, at(here));
                 drawn.push(line, here);
             }
             if choices.is_empty() {
@@ -169,18 +170,16 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
             for (i, q) in quick.iter().enumerate() {
                 let here = i == app.date_highlight
                     && !app.input.as_ref().is_some_and(|i| i.target == Target::Date);
-                let mut line = left_right(
+                let line = menu_line(
+                    p,
                     vec![
                         Span::styled(format!(" {} ", i + 1), p.bold()),
                         Span::raw(q.label.clone()),
                     ],
                     vec![Span::styled(q.date.clone(), p.muted())],
                     inner_w,
-                    Style::new(),
+                    at(here),
                 );
-                if here {
-                    line = restyle(line, |s| p.focused(s));
-                }
                 drawn.push(line, here);
             }
             let typing = app.input.as_ref().filter(|i| i.target == Target::Date);
@@ -312,7 +311,13 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
                     drawn.push(l, false);
                 }
             }
-            let footer = Line::styled("Enter add · Esc cancel", p.muted());
+            // The panes behind the popup are where the task goes next.
+            let next = if app.vm.plan.days.is_empty() {
+                "Enter add"
+            } else {
+                "Enter pick its list"
+            };
+            let footer = Line::styled(format!("{next} · Esc cancel"), p.muted());
             ("Quick add".to_owned(), drawn, footer)
         }
     };
@@ -320,7 +325,10 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
     let height = (content_h + 4).min(area.height);
     let rect = popup(area, max_w, height);
     frame.render_widget(Clear, rect);
-    let block = Block::bordered().title(Line::styled(format!(" {title} "), p.accent()));
+    p.fill(frame.buffer_mut(), rect, Surface::Popup);
+    let block = Block::bordered()
+        .border_style(p.border())
+        .title(Line::styled(format!(" {title} "), p.accent()));
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
     let body_h = inner.height.saturating_sub(2);

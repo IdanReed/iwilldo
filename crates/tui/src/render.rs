@@ -1,19 +1,21 @@
 //! Rendering a view model off-screen (`iwilldo dev render`): the same
 //! [`ui::draw`] the TUI runs, into a `TestBackend`, written out as plain
 //! text, ANSI-coloured text, or an SVG of the terminal under a light or
-//! dark palette. The T5 screenshot step (`nix/tui.nix`) turns the SVGs into
+//! dark palette, with the core's theme unless `[theme] terminal_colors` is
+//! set. The T5 screenshot step (`nix/tui.nix`) turns the SVGs into
 //! PNGs for every fixture in `fixtures/viewmodels/`.
 
 use std::fmt::Write as _;
 
 use iwilldo_config::Config;
-use iwilldo_core::ViewModel;
+use iwilldo_core::{ViewModel, event::ThemeChoice, palette};
 use ratatui::{
     Terminal,
     backend::TestBackend,
     buffer::Buffer,
     style::{Color, Modifier},
 };
+use unicode_width::UnicodeWidthStr;
 
 use crate::{app::App, ui};
 
@@ -37,13 +39,50 @@ pub enum Scheme {
 /// # Panics
 /// Never: the test backend can't fail.
 pub fn buffer(vm: ViewModel, config: Config, width: u16, height: u16) -> Buffer {
+    drawn(App::new(config, Vec::new()), vm, width, height)
+}
+
+/// [`buffer`] on a truecolor terminal: with the view model's theme, or for
+/// a view model that follows the system, `scheme`'s.
+pub fn themed_buffer(
+    mut vm: ViewModel,
+    config: Config,
+    scheme: Scheme,
+    width: u16,
+    height: u16,
+) -> Buffer {
+    if vm.theme.choice == ThemeChoice::System {
+        let dark = scheme == Scheme::Dark;
+        let name = palette::default_name(dark);
+        vm.theme.dark = dark;
+        vm.theme.name = name;
+        vm.theme.palette = palette::palette(name);
+    }
     let mut app = App::new(config, Vec::new());
+    app.truecolor = true;
+    drawn(app, vm, width, height)
+}
+
+fn drawn(mut app: App, vm: ViewModel, width: u16, height: u16) -> Buffer {
     let _ = app.set_view(vm);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test backend");
     terminal
         .draw(|f| ui::draw(f, &app))
         .expect("drawing to memory");
-    terminal.backend().buffer().clone()
+    let mut buffer = terminal.backend().buffer().clone();
+    // A wide glyph covers the cell after it, which ratatui leaves unstyled
+    // (a terminal never sees that cell).
+    let columns = usize::from(width.max(1));
+    for row in buffer.content.chunks_mut(columns) {
+        for x in 1..row.len() {
+            if UnicodeWidthStr::width(row[x - 1].symbol()) > 1 {
+                row[x].fg = row[x - 1].fg;
+                row[x].bg = row[x - 1].bg;
+                row[x].modifier = row[x - 1].modifier & Modifier::REVERSED;
+            }
+        }
+    }
+    buffer
 }
 
 /// The buffer as text in `format`.
@@ -192,10 +231,10 @@ fn box_arms(symbol: &str) -> Option<[bool; 4]> {
     Some(match symbol {
         "│" | "┃" => [true, true, false, false],
         "─" | "━" => [false, false, true, true],
-        "┌" => [false, true, false, true],
-        "┐" => [false, true, true, false],
-        "└" => [true, false, false, true],
-        "┘" => [true, false, true, false],
+        "┌" | "┏" => [false, true, false, true],
+        "┐" | "┓" => [false, true, true, false],
+        "└" | "┗" => [true, false, false, true],
+        "┘" | "┛" => [true, false, true, false],
         "├" => [true, true, false, true],
         "┤" => [true, true, true, false],
         "┬" => [false, true, true, true],
@@ -239,11 +278,16 @@ pub fn svg(buffer: &Buffer, scheme: Scheme) -> String {
         f32::from(area.width) * CELL_W + 16.0,
         f32::from(area.height) * CELL_H + 16.0,
     );
+    // The margin takes the theme's background.
+    let margin = match buffer.cell((0, 0)).map(|c| c.bg) {
+        Some(c @ Color::Rgb(..)) => hex(p, c, p.bg),
+        _ => p.bg.to_owned(),
+    };
     let mut out = String::new();
     let _ = write!(
         out,
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0}" height="{h:.0}" viewBox="0 0 {w:.1} {h:.1}"><rect width="100%" height="100%" fill="{}"/><g transform="translate(8 8)" font-family="{FONT}" font-size="14px">"#,
-        p.bg
+        margin
     );
     for y in 0..area.height {
         // A run: cells with the same style, drawn as one text element.
@@ -266,7 +310,7 @@ pub fn svg(buffer: &Buffer, scheme: Scheme) -> String {
             }
             let (x0, y0) = (f32::from(x) * CELL_W, f32::from(y) * CELL_H);
             let width = f32::from(end - x) * CELL_W;
-            if bg != p.bg {
+            if bg != margin {
                 let _ = write!(
                     out,
                     r#"<rect x="{x0:.2}" y="{y0:.2}" width="{width:.2}" height="{CELL_H}" fill="{bg}"/>"#
@@ -284,7 +328,8 @@ pub fn svg(buffer: &Buffer, scheme: Scheme) -> String {
                         } else {
                             ""
                         };
-                        let heavy = if matches!(symbol, "┃" | "━") {
+                        let heavy = if matches!(symbol, "┃" | "━" | "┏" | "┓" | "┗" | "┛")
+                        {
                             3
                         } else {
                             1

@@ -812,8 +812,19 @@ fn quick_capture_with_its_live_preview() {
         screen.contains("Quick add") && screen.contains("Buy milk @tomorrow"),
         "{screen}"
     );
+    // Named; then its place: the section typed is the target.
     t.keys("enter");
-    assert!(t.vm().editing.is_none());
+    assert!(t.vm().editing.is_none() && t.vm().dialog.is_none());
+    let placing = t.vm().placing.clone().expect("placing");
+    assert_eq!(placing.title, "Buy milk");
+    assert!(placing.destination.contains("Errands"), "{placing:?}");
+    let screen = t.screen(120, 30);
+    assert!(
+        screen.contains("+ Buy milk") && screen.contains(&placing.destination),
+        "{screen}"
+    );
+    t.keys("enter");
+    assert!(t.vm().placing.is_none());
     let row = t.row("Buy milk");
     assert!(row.is_some_and(|r| r.nature == NatureVm::Red));
 }

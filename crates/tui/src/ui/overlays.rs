@@ -15,9 +15,9 @@ use ratatui::{
 
 use super::{
     panes::{result_lines, scrolled},
-    rows::{Drawn, restyle},
-    text::{self, left_right},
-    theme::Palette,
+    rows::{Drawn, Marked, menu_line},
+    text,
+    theme::{Palette, Surface},
 };
 use crate::{
     app::{App, Target},
@@ -26,6 +26,7 @@ use crate::{
 
 pub fn draw(frame: &mut Frame, app: &App, p: &Palette, overlay: &OverlayVm, area: Rect) {
     frame.render_widget(Clear, area);
+    p.fill(frame.buffer_mut(), area, Surface::Lists);
     match overlay {
         OverlayVm::Search {
             query,
@@ -72,7 +73,9 @@ fn search(
     note: &str,
     area: Rect,
 ) {
-    let block = Block::bordered().title(Line::styled(" Search ", p.accent()));
+    let block = Block::bordered()
+        .border_style(p.border())
+        .title(Line::styled(" Search ", p.accent()));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let (body, footer) = with_footer(inner);
@@ -92,6 +95,7 @@ fn search(
     if !note.is_empty() {
         drawn.push(Line::styled(note.to_owned(), p.muted()), false);
     }
+    let drawn = drawn.airy(body.height.into());
     frame.render_widget(
         Paragraph::new(scrolled(drawn, body.height as usize, p.muted())),
         body,
@@ -125,26 +129,26 @@ fn trash_line(p: &Palette, row: &TrashRowVm, width: usize) -> Line<'static> {
     if row.done {
         title_style = p.muted();
     }
-    let mut line = left_right(
+    let marked = Marked {
+        focused: row.focused,
+        selected: row.selected,
+    };
+    menu_line(
+        p,
         vec![
             Span::styled(format!(" {mark}"), p.muted()),
             Span::styled(row.title.clone(), title_style),
         ],
         vec![Span::styled(row.subtitle.clone(), p.muted())],
         width,
-        Style::new(),
-    );
-    if row.selected {
-        line = restyle(line, |s| p.selected(s));
-    }
-    if row.focused {
-        line = restyle(line, |s| p.focused(s));
-    }
-    line
+        marked,
+    )
 }
 
 fn trash(frame: &mut Frame, app: &App, p: &Palette, rows: &[TrashRowVm], note: &str, area: Rect) {
-    let block = Block::bordered().title(Line::styled(" Trash ", p.accent()));
+    let block = Block::bordered()
+        .border_style(p.border())
+        .title(Line::styled(" Trash ", p.accent()));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let (body, footer) = with_footer(inner);
@@ -187,7 +191,9 @@ fn help(
     groups: &[iwilldo_core::view_model::HelpGroupVm],
     area: Rect,
 ) {
-    let block = Block::bordered().title(Line::styled(" Keys ", p.accent()));
+    let block = Block::bordered()
+        .border_style(p.border())
+        .title(Line::styled(" Keys ", p.accent()));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let (body, footer) = with_footer(inner);
@@ -293,7 +299,9 @@ fn items_screen(
     area: Rect,
     centered: bool,
 ) {
-    let block = Block::bordered().title(Line::styled(title.to_owned(), p.accent()));
+    let block = Block::bordered()
+        .border_style(p.border())
+        .title(Line::styled(title.to_owned(), p.accent()));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let width = inner.width as usize;
@@ -318,12 +326,11 @@ fn items_screen(
                 tone(p, seg.tone, seg.color.as_deref()),
             ));
         }
-        let mut line = Line::from(text::fit(spans, width));
-        if here && prompt.is_none() {
-            let mut spans = line.spans;
-            text::pad(&mut spans, width, Style::new());
-            line = restyle(Line::from(spans), |s| p.focused(s));
-        }
+        let marked = Marked {
+            focused: here && prompt.is_none(),
+            selected: false,
+        };
+        let line = menu_line(p, spans, Vec::new(), width, marked);
         drawn.push(line, here);
     }
     let lines = scrolled(drawn, inner.height as usize, p.muted());
