@@ -90,54 +90,112 @@ let
     '';
   };
 
-  # hm-module.nix under a minimal stand-in for home-manager's options.
-  hm = lib.evalModules {
-    modules = [
-      (root + "/hm-module.nix")
-      (
+  # hm-module.nix under a minimal stand-in for home-manager (home.packages,
+  # xdg.configFile) plus, as `wm` says, sway's or niri-flake's options.
+  hmEval =
+    wm: extra:
+    let
+      str = lib.mkOption {
+        type = lib.types.str;
+        default = "Mod4";
+      };
+      anything = lib.mkOption {
+        type = lib.types.anything;
+        default = null;
+      };
+      stub =
         { lib, ... }:
         {
-          options.home.packages = lib.mkOption {
-            type = lib.types.listOf lib.types.package;
-            default = [ ];
-          };
-          options.xdg.configFile = lib.mkOption {
-            type = lib.types.attrsOf (
-              lib.types.submodule {
-                options.source = lib.mkOption { type = lib.types.path; };
-              }
-            );
-            default = { };
-          };
-          config = {
-            _module.args.pkgs = pkgs;
-            programs.iwilldo = {
-              enable = true;
-              package = tui;
-              settings = {
-                keymap = {
-                  q = "toggle_done";
-                  "g i" = "open_trash";
-                };
-                layout = {
-                  sources_width = 28;
-                  plan = "today";
-                };
-                theme = {
-                  must = "#d14d41";
-                  colors.orange = "#e08030";
-                };
-                defaults.editor = "nvim";
+          options = {
+            home.packages = lib.mkOption {
+              type = lib.types.listOf lib.types.package;
+              default = [ ];
+            };
+            xdg.configFile = lib.mkOption {
+              type = lib.types.attrsOf (
+                lib.types.submodule { options.source = lib.mkOption { type = lib.types.path; }; }
+              );
+              default = { };
+            };
+          }
+          // lib.optionalAttrs (wm == "sway") {
+            wayland.windowManager.sway.config = {
+              modifier = str;
+              keybindings = lib.mkOption {
+                type = lib.types.attrsOf lib.types.str;
+                default = { };
               };
-              quickAdd.enable = true;
+              window.commands = lib.mkOption {
+                type = lib.types.listOf lib.types.anything;
+                default = [ ];
+              };
+            };
+          }
+          // lib.optionalAttrs (wm == "niri") {
+            programs.niri.settings = {
+              binds = lib.mkOption {
+                type = lib.types.attrsOf lib.types.anything;
+                default = { };
+              };
+              window-rules = lib.mkOption {
+                type = lib.types.listOf lib.types.anything;
+                default = [ ];
+              };
+              other = anything;
             };
           };
+          config._module.args.pkgs = pkgs;
+        };
+    in
+    (lib.evalModules {
+      modules = [
+        (root + "/hm-module.nix")
+        stub
+        {
+          programs.iwilldo = {
+            enable = true;
+            package = tui;
+            settings = {
+              keymap = {
+                q = "toggle_done";
+                "g i" = "open_trash";
+              };
+              layout = {
+                sources_width = 28;
+                plan = "today";
+              };
+              theme = {
+                must = "#d14d41";
+                colors.orange = "#e08030";
+              };
+              defaults.editor = "nvim";
+            };
+            quickAdd.enable = true;
+          }
+          // extra;
         }
-      )
-    ];
+      ];
+    }).config;
+
+  # A stand-in GUI package (the check needs only its path).
+  fakeDesktop = pkgs.writeShellScriptBin "iwilldo-desktop" "exit 0";
+
+  sway = hmEval "sway" { };
+  niri = hmEval "niri" {
+    desktopPackage = fakeDesktop;
+    profile = "work";
   };
-  hmConfig = hm.config.xdg.configFile."iwilldo/config.toml".source;
-  hmNames = map (p: p.name or "") hm.config.home.packages;
+  helperOf = c: lib.findFirst (p: (p.name or "") == "iwilldo-quick-add") null c.home.packages;
+  swayHelper = helperOf sway;
+  niriHelper = helperOf niri;
+  swayBind = sway.wayland.windowManager.sway.config.keybindings."Mod4+Shift+a" or "";
+  niriBind = niri.programs.niri.settings.binds."Mod+Shift+A".action.spawn or [ ];
+  expect =
+    what: ok:
+    lib.optionalString (!ok) ''
+      echo "hm-module: ${what}" >&2
+      exit 1
+    '';
 
   hmCheck =
     pkgs.runCommand "tui-hm-module"
@@ -146,18 +204,34 @@ let
       }
       ''
         export HOME=$TMPDIR
-        iwilldo keys --config ${hmConfig} > keys.txt 2> issues.txt
+        config=${sway.xdg.configFile."iwilldo/config.toml".source}
+        iwilldo keys --config "$config" > keys.txt 2> issues.txt
         if [ -s issues.txt ]; then
-          cat ${hmConfig} issues.txt >&2
+          cat "$config" issues.txt >&2
           echo "hm-module: the generated config.toml has issues" >&2
           exit 1
         fi
         grep -q '^toggle_done .*q' keys.txt
         grep -q '^open_trash .*g i' keys.txt
-        ${lib.optionalString (!(builtins.elem "iwilldo-quick-add" hmNames)) ''
-          echo "hm-module: no iwilldo-quick-add in home.packages" >&2
-          exit 1
-        ''}
+        ${expect "no iwilldo-quick-add in home.packages" (swayHelper != null && niriHelper != null)}
+        ${expect "the GUI isn't installed" (builtins.elem fakeDesktop niri.home.packages)}
+        # Without the GUI: a terminal running `iwilldo add`, floated.
+        grep -q 'foot --app-id=iwilldo-quick-add .*/bin/iwilldo add' ${swayHelper}/bin/iwilldo-quick-add
+        ${expect "sway: no Mod4+Shift+a binding" (swayBind == "exec ${lib.getExe swayHelper}")}
+        ${expect "sway: the window isn't floated" (
+          sway.wayland.windowManager.sway.config.window.commands == [
+            {
+              criteria.app_id = "iwilldo-quick-add";
+              command = "floating enable";
+            }
+          ]
+        )}
+        grep -q 'bindsym $mod+Shift+a exec ' ${sway.xdg.configFile."iwilldo/quick-add/sway.conf".source}
+        # With the GUI: its popup, in the chosen profile.
+        grep -q 'iwilldo-desktop --quick-add --profile work' ${niriHelper}/bin/iwilldo-quick-add
+        ${expect "niri: no Mod+Shift+A binding" (niriBind == [ (lib.getExe niriHelper) ])}
+        grep -q 'Mod+Shift+A { spawn ' ${niri.xdg.configFile."iwilldo/quick-add/niri.kdl".source}
+        grep -q 'com.idanreed.iwilldo.quickadd' ${niri.xdg.configFile."iwilldo/quick-add/niri.kdl".source}
         touch $out
       '';
 
