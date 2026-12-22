@@ -137,18 +137,6 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
-      # nix/android.nix must provide `android-release` (Idid's: release
-      # .so's, signed assembleRelease, the signer checked against the pinned
-      # certificate, a non-debuggable APK, out/iwilldo-<version>.apk and its
-      # .sha256), and app/build.gradle.kts must read the signing properties
-      # from IWILLDO_RELEASE_PROPERTIES. Neither exists yet (docs/deploy.md
-      # "Known gaps"): fail clearly instead of half-way through Gradle.
-      - name: Release build is available
-        run: |
-          if ! nix eval --raw .#apps.x86_64-linux.android-release.program >/dev/null 2>&1; then
-            echo "::error::nix/android.nix has no android-release app yet (docs/deploy.md, Known gaps)"
-            exit 1
-          fi
       # The keystore and its passwords, from the environment's secrets, into
       # a 0600 properties file in the runner's temp dir (Idid's format:
       # storeFile relative to the file, storePassword, keyAlias, keyPassword).
@@ -181,7 +169,16 @@ jobs:
             prop keyPassword "$KEY_PASSWORD"
           } >"$dir/release.properties"
           echo "IWILLDO_RELEASE_PROPERTIES=$dir/release.properties" >>"$GITHUB_ENV"
+      # nix/android.nix's android-release (docs/android.md "Releases"): the
+      # key checked before the build, release .so's, assembleRelease signed
+      # from IWILLDO_RELEASE_PROPERTIES, the APK checked (not debuggable,
+      # arm64-v8a + x86_64, signed by that key alone), then
+      # out/iwilldo-<versionName>.apk and its .sha256. The pin is required
+      # here: until releaseCertSha256 is committed, nothing is built, so the
+      # secrets can't publish an APK signed by a key nobody pinned.
       - name: Build and sign
+        env:
+          IWILLDO_RELEASE_REQUIRE_PIN: "1"
         run: nix run .#android-release
       - name: Publish
         env:
