@@ -3,9 +3,11 @@ package com.idanreed.iwilldo.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,11 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,15 +39,13 @@ import com.idanreed.iwilldo.plan.LocalPaneDrag
 import com.idanreed.iwilldo.plan.rememberBounds
 import com.idanreed.iwilldo.plan.HeaderInfo
 import com.idanreed.iwilldo.plan.listKey
-import com.idanreed.iwilldo.plan.planLists
 import com.idanreed.iwilldo.plan.sourceLists
 import com.idanreed.iwilldo.shared.CommandId
 import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.ItemRef
 import com.idanreed.iwilldo.shared.ListRef
+import com.idanreed.iwilldo.shared.ListVm
 import com.idanreed.iwilldo.shared.Modifiers
-import com.idanreed.iwilldo.shared.NavEvent
-import com.idanreed.iwilldo.shared.PlanMode
 import com.idanreed.iwilldo.shared.PointerEvent
 import com.idanreed.iwilldo.shared.RowKind
 import com.idanreed.iwilldo.shared.Source
@@ -57,94 +53,9 @@ import com.idanreed.iwilldo.shared.SourceEntryVm
 import com.idanreed.iwilldo.shared.ViewModel
 
 /**
- * The Plan destination (PLAN §5 Mobile): the two weeks as one continuous
- * list with sticky day headers, or Today alone; the previous and next week.
- * Dragging a task past a header moves it to that day.
- */
-@Composable
-fun PlanPane(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
-    val plan = vm.plan
-    Column(modifier) {
-        PaneHeader {
-            val weeks = plan.mode == PlanMode.TWOWEEKS
-            if (weeks) {
-                IconButton(onClick = { send(Event.Command(CommandId.PREVWEEK)) }, modifier = Modifier.testTag("prev-week")) {
-                    Icon(Icons.ChevronLeft, contentDescription = "Previous week")
-                }
-            }
-            Text(
-                plan.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = if (weeks) 0.dp else 12.dp).testTag("plan-title"),
-            )
-            // Today alone: its day's count here, instead of a header repeating the title (T5 D13).
-            val single = plan.days.singleOrNull()
-            if (single != null && single.list.subtitle.isNotEmpty()) {
-                Text(
-                    single.list.subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 8.dp).testTag("plan-subtitle"),
-                )
-            }
-            if (weeks) {
-                IconButton(onClick = { send(Event.Command(CommandId.NEXTWEEK)) }, modifier = Modifier.testTag("next-week")) {
-                    Icon(Icons.ChevronRight, contentDescription = "Next week")
-                }
-                IconButton(onClick = { send(Event.Command(CommandId.THISWEEK)) }, modifier = Modifier.testTag("this-week")) {
-                    Icon(Icons.Today, contentDescription = "This week", tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-            PlanModeToggle(plan.mode, send)
-        }
-        // The core's wording for an empty day, for days the drag preview empties.
-        val empty = plan.days.flatMap { it.list.rows }.firstOrNull { it.kind == RowKind.PLACEHOLDER }?.title
-        val headers =
-            plan.days.associate { day ->
-                day.date to
-                    HeaderInfo(
-                        subtitle = day.list.subtitle,
-                        dim = day.isPast,
-                        placeholder = day.list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER },
-                        emptyText = empty,
-                        hidden = plan.days.size == 1,
-                    )
-            }
-        DragList(
-            planLists(plan.days, withExtras = true),
-            send,
-            tag = "plan-list",
-            headers = headers,
-            selectMode = vm.layout.selectMode,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun PlanModeToggle(mode: PlanMode, send: (Event) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.padding(end = 8.dp).height(32.dp)) {
-        listOf(PlanMode.TWOWEEKS to "2w", PlanMode.TODAY to "1d").forEachIndexed { i, (m, label) ->
-            SegmentedButton(
-                selected = mode == m,
-                onClick = { send(Event.Nav(NavEvent.SetPlanMode(m))) },
-                shape = SegmentedButtonDefaults.itemShape(i, 2),
-                icon = {},
-                modifier = Modifier.width(48.dp).testTag("plan-mode:${if (m == PlanMode.TODAY) "today" else "two_weeks"}"),
-            ) {
-                Text(label, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
-
-/**
- * The Sources destination's content: the selected source's lists (Today:
- * the overdue group and today's list; Inbox, Stash: one list; a project:
- * its sections), with section headers. Long-press drag reorders and moves
- * between them.
+ * The Sources destination's content: the selected source's lists
+ * (Inbox, Stash: one list; a project: its sections), with section headers.
+ * Long-press drag reorders and moves between them.
  */
 @Composable
 fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier, navigation: (@Composable () -> Unit)? = null) {
@@ -170,7 +81,7 @@ fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modif
                     modifier = Modifier.padding(horizontal = 8.dp).testTag("source-subtitle"),
                 )
             }
-            if (selected != null && selected.source !is Source.Today && selected.source !is Source.Stash) {
+            if (selected != null && selected.source !is Source.Stash) {
                 IconButton(
                     onClick = {
                         send(Event.Pointer(PointerEvent.Click(selected.row, Modifiers(range = false, toggle = false))))
@@ -189,7 +100,6 @@ fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modif
                         subtitle = list.subtitle,
                         placeholder = list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER },
                         foldId = (list.list as? ListRef.Section)?.id,
-                        action = if (list.list is ListRef.Overdue) "Roll to today" to Event.Command(CommandId.ROLLOVERDUE) else null,
                         hidden = list === only,
                     )
             }
@@ -205,7 +115,7 @@ fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modif
 }
 
 /**
- * The sources (PLAN §5): Today, Inbox, Stash, then the project tree
+ * The sources (PLAN §5): Inbox, Stash, then the project tree
  * (folders → projects), with counts. A tap selects a source (`Click` on its
  * row; a folder toggles), the chevron folds a node, the menu button opens
  * the core's action menu for the node (rename, edit, new project, folder or
@@ -272,7 +182,7 @@ fun SourceEntries(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, mo
                     Text(entry.overdue, style = ChipText, color = LocalExtraColors.current.overdue, modifier = Modifier.padding(horizontal = 4.dp))
                 }
                 Text(entry.count, style = ChipText, color = LocalExtraColors.current.muted, modifier = Modifier.padding(horizontal = 4.dp))
-                if (entry.source !is Source.Today && entry.source !is Source.Stash) {
+                if (entry.source !is Source.Stash) {
                     IconButton(
                         onClick = {
                             send(Event.Pointer(PointerEvent.Click(entry.row, Modifiers(range = false, toggle = false))))
@@ -320,7 +230,6 @@ fun EntryIcon(entry: SourceEntryVm) {
     Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
         when {
             entry.icon.isNotEmpty() -> Text(entry.icon, style = MaterialTheme.typography.bodyMedium)
-            entry.source is Source.Today -> Icon(Icons.Today, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             entry.source is Source.Inbox -> Icon(Icons.Inbox, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             entry.source is Source.Stash -> Icon(Icons.Stash, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             entry.isFolder -> Icon(Icons.Folder, null, tint = color ?: MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -329,12 +238,62 @@ fun EntryIcon(entry: SourceEntryVm) {
     }
 }
 
-/** The sources pane of the wide layout: the entries above the selected source's lists. */
+/** Narrower than this, the stash goes under the selected source's lists instead of beside them. */
+private val StashBeside = 460.dp
+
+/**
+ * The left side's lists on a wide layout: the selected source's, and beside
+ * them the stash while the core has it open (`ToggleStash`).
+ */
 @Composable
-fun SourcesColumn(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
+fun SourcesAndStash(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier, navigation: (@Composable () -> Unit)? = null) {
+    val stash = vm.sources.stash
+    if (stash == null) {
+        SourceLists(vm, send, modifier, navigation)
+        return
+    }
+    BoxWithConstraints(modifier) {
+        if (maxWidth >= StashBeside) {
+            Row(Modifier.fillMaxSize()) {
+                SourceLists(vm, send, Modifier.weight(1f).fillMaxHeight(), navigation)
+                PaneDivider()
+                StashColumn(stash, vm, send, Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                SourceLists(vm, send, Modifier.fillMaxWidth().weight(0.6f), navigation)
+                Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                StashColumn(stash, vm, send, Modifier.fillMaxWidth().weight(0.4f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StashColumn(stash: ListVm, vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier) {
-        SourceEntries(vm, send, onPicked = {}, modifier = Modifier.fillMaxWidth().weight(0.4f))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-        SourceLists(vm, send, Modifier.fillMaxSize().weight(0.6f))
+        PaneHeader {
+            Icon(Icons.Stash, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp).size(18.dp))
+            Text(
+                stash.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            Text(stash.subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton(onClick = { send(Event.Command(CommandId.TOGGLESTASH)) }, modifier = Modifier.testTag("stash-close")) {
+                Icon(Icons.Close, contentDescription = "Close the stash")
+            }
+        }
+        val key = listKey(stash.list)
+        DragList(
+            sourceLists(listOf(stash)),
+            send,
+            tag = "stash-list",
+            headers = mapOf(key to HeaderInfo(placeholder = stash.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER }, hidden = true)),
+            selectMode = vm.layout.selectMode,
+            modifier = Modifier.weight(1f),
+        )
     }
 }

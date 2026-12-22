@@ -2,19 +2,32 @@ package com.idanreed.iwilldo
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.idanreed.iwilldo.screenshots.TestApp
 import com.idanreed.iwilldo.shared.CommandId
+import com.idanreed.iwilldo.shared.DropAt
+import com.idanreed.iwilldo.shared.Edge
 import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.NavEvent
+import com.idanreed.iwilldo.shared.PlanMode
+import com.idanreed.iwilldo.shared.PointerEvent
+import com.idanreed.iwilldo.shared.RowKind
 import com.idanreed.iwilldo.shared.ViewModel
 import com.idanreed.iwilldo.ui.AppContent
 import com.idanreed.iwilldo.ui.LocalInlineDialogs
 import com.idanreed.iwilldo.ui.entriesColumn
+import com.idanreed.iwilldo.ui.planWidth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,9 +49,20 @@ class WideLayoutTest {
 
     private val sent = mutableListOf<Event>()
 
+    private val shown = mutableStateOf<Pair<String, ViewModel>?>(null)
+
     private fun show(name: String, edit: (ViewModel) -> ViewModel = { it }): ViewModel {
         val vm = edit(FixtureJson.load<ViewModel>(name))
-        compose.setContent { CompositionLocalProvider(LocalInlineDialogs provides true) { AppContent(vm, { sent += it }) } }
+        // The activity takes its content once; another fixture replaces the shown one.
+        val first = shown.value == null
+        shown.value = name to vm
+        if (first) {
+            compose.setContent {
+                CompositionLocalProvider(LocalInlineDialogs provides true) {
+                    shown.value?.let { (name, vm) -> key(name) { AppContent(vm, { sent += it }) } }
+                }
+            }
+        }
         compose.waitForIdle()
         return vm
     }
@@ -111,5 +135,145 @@ class WideLayoutTest {
         compose.onNodeWithTag("menu:sources").assertTextEquals("Hide the sources").performClick()
         compose.waitForIdle()
         assertEquals(listOf(Event.Command(CommandId.TOGGLESOURCES)), sent)
+    }
+
+    // ── The split (docs/layout.md "The split") ──
+
+    /** The plan has the core's share of the width, on the right of the sources. */
+    @Test
+    fun thePlanHasTheCoresShareOnTheRight() {
+        for (name in listOf("app__plan_today", "app__plan_week")) {
+            val vm = show(name)
+            assertEquals(name, 1024f * vm.layout.planShare.toInt() / 100, bounds("plan-list").width, 6f)
+            assertTrue(bounds("sources-list").right < bounds("plan-list").left)
+        }
+    }
+
+    @Test
+    fun aWideShareLeavesTheListsTheirLeastWidth() {
+        assertEquals(400.dp, planWidth(1000.dp, 400.dp, left = 460.dp))
+        assertEquals(300.dp, planWidth(1000.dp, 150.dp, left = 460.dp))
+        assertEquals(524.dp, planWidth(1000.dp, 850.dp, left = 460.dp))
+    }
+
+    @Test
+    fun theDividerSetsTheShareAndADoubleTapResetsIt() {
+        val vm = show("app__plan_week")
+        val before = bounds("plan-list").width
+        compose.onNodeWithTag("split-divider").performTouchInput {
+            down(center)
+            repeat(4) { moveBy(Offset(-26f, 0f)) }
+        }
+        compose.waitForIdle()
+        assertTrue("wider while it is dragged", bounds("plan-list").width > before + 50f)
+        assertEquals(emptyList<Event>(), sent)
+        compose.onNodeWithTag("split-divider").performTouchInput { up() }
+        compose.waitForIdle()
+        val share = ((sent.single() as Event.Nav).value as NavEvent.SetPlanShare).percent.toInt()
+        assertTrue("$share", share in vm.layout.planShare.toInt() + 5..vm.layout.planShare.toInt() + 11)
+        sent.clear()
+        compose.onNodeWithTag("split-divider").performTouchInput { doubleClick() }
+        compose.waitForIdle()
+        assertEquals(listOf(Event.Command(CommandId.RESETSPLIT)), sent)
+    }
+
+    // ── The stash beside the selected source ──
+
+    @Test
+    fun theStashOpensInTheLeftSide() {
+        val vm = show("app__stash_column")
+        val row = vm.sources.stash!!.rows.last { it.kind == RowKind.TASK }
+        assertTrue(bounds("stash-list").right <= bounds("plan-list").left)
+        assertTrue(bounds("task:${row.title}").left >= bounds("stash-list").left - 1f)
+        compose.onNodeWithTag("stash-close", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("menu").performClick()
+        compose.onNodeWithTag("menu:stash").assertTextEquals("Close the stash").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Event.Command(CommandId.TOGGLESTASH), Event.Command(CommandId.TOGGLESTASH)), sent)
+    }
+
+    @Test
+    fun theMenuOpensTheStash() {
+        show("app__plan_week")
+        assertFalse(exists("stash-list"))
+        compose.onNodeWithTag("menu").performClick()
+        compose.onNodeWithTag("menu:stash").assertTextEquals("Open the stash").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Event.Command(CommandId.TOGGLESTASH)), sent)
+    }
+
+    /** Planning a stashed task: dropped on a day of the plan. */
+    @Test
+    fun aStashedTaskIsDroppedOnADay() {
+        val vm = show("app__project_stash")
+        val row = vm.sources.stash!!.rows.first { it.kind == RowKind.TASK }
+        val day = vm.plan.days.first { it.list.acceptsDrops }
+        drag("task:${row.title}", bounds("header:${day.date}").center)
+        val drop = (sent.single() as Event.Pointer).value as PointerEvent.Drop
+        assertEquals(listOf(row.row), drop.rows)
+        assertEquals(day.list.list, (drop.at as DropAt.List).list)
+    }
+
+    // ── 2 weeks: a column per week ──
+
+    @Test
+    fun twoWeeksAreTwoColumns() {
+        val vm = show("app__plan_two_weeks")
+        val (first, second) = vm.plan.days.chunked(7).map { it.first() }
+        assertEquals(bounds("header:${first.date}").top, bounds("header:${second.date}").top, 1f)
+        assertTrue(bounds("plan-list").right <= bounds("plan-list-2").left)
+        val row = vm.plan.days.first { it.isToday }.list.rows.first { it.kind == RowKind.TASK }
+        drag("task:${row.title}", bounds("header:${second.date}").center)
+        val drop = (sent.single() as Event.Pointer).value as PointerEvent.Drop
+        assertEquals(listOf(row.row), drop.rows)
+        assertEquals(second.list.list, (drop.at as DropAt.List).list)
+    }
+
+    // ── Month: a calendar with titles ──
+
+    @Test
+    fun theCalendarOpensTasksAndWeeks() {
+        val vm = show("app__plan_month")
+        assertFalse(exists("plan-list"))
+        for (day in vm.plan.days) assertTrue(day.date, exists("month-day:${day.date}"))
+        val day = vm.plan.days.first { d -> d.list.rows.any { it.kind == RowKind.TASK } }
+        val row = day.list.rows.first { it.kind == RowKind.TASK }
+        compose.onNodeWithTag("month-task:${row.title}", useUnmergedTree = true).performClick()
+        assertEquals(listOf(Event.Pointer(PointerEvent.Activate(row.row))), sent)
+        sent.clear()
+        compose.onNodeWithTag("month-day:${day.date}", useUnmergedTree = true).performTouchInput { click(Offset(8f, 8f)) }
+        assertEquals(listOf(Event.Nav(NavEvent.SetPlanMode(PlanMode.WEEK)), Event.Nav(NavEvent.ShowWeek(day.date))), sent)
+    }
+
+    @Test
+    fun aTitleIsDraggedToAnotherDay() {
+        val vm = show("app__plan_month")
+        val row = vm.plan.days.first { it.isToday }.list.rows.first { it.kind == RowKind.TASK }
+        val to = vm.plan.days.last()
+        drag("month-task:${row.title}", bounds("month-day:${to.date}").center)
+        assertEquals(listOf(Event.Pointer(PointerEvent.Drop(listOf(row.row), DropAt.List(to.list.list, Edge.BOTTOM)))), sent)
+    }
+
+    /** Planning from the left: a source's task dropped on a day of the month. */
+    @Test
+    fun aSourcesTaskIsDroppedOnADayOfTheMonth() {
+        val vm = show("app__plan_month")
+        val row = vm.sources.lists.first().rows.first { it.kind == RowKind.TASK && it.draggable }
+        val to = vm.plan.days.first { it.isToday }
+        drag("task:${row.title}", bounds("month-day:${to.date}").center)
+        assertEquals(listOf(Event.Pointer(PointerEvent.Drop(listOf(row.row), DropAt.List(to.list.list, Edge.BOTTOM)))), sent)
+    }
+
+    /** A long press on the node tagged [tag], moved to [to] (in the root) and let go. */
+    private fun drag(tag: String, to: Offset) {
+        val from = bounds(tag)
+        compose.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput {
+            down(center)
+            advanceEventTime(1000)
+            moveTo((to - from.topLeft + center) / 2f)
+            moveTo(to - from.topLeft)
+            up()
+        }
+        compose.waitForIdle()
     }
 }
