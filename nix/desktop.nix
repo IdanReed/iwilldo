@@ -435,7 +435,8 @@ let
           limit=$(( w * h / 1000 ))
           diff=$(magick compare -metric AE -fuzz "$fuzz" "$golden" "$shot" "$shots/diff.png" 2>&1 >/dev/null || true)
           diff=''${diff%% *}
-          if [[ "$diff" =~ ^[0-9]+$ ]] && [ "$diff" -le "$limit" ]; then
+          # The count can be fractional: with a fuzz, near misses count in part.
+          if [[ "$diff" =~ ^[0-9]+(\.[0-9]+)?$ ]] && awk "BEGIN { exit !($diff <= $limit) }"; then
             matched=$((matched + 1))
           elif [ "''${UPDATE_GOLDENS:-}" = 1 ]; then
             cp "$shot" "$golden"
