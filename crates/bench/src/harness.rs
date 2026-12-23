@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 /// Milliseconds of CPU this process has used, where the platform says
 /// (`--no-cpu`: never; valgrind can't run rustix's clock).
-fn cpu_ms() -> Option<f64> {
+pub fn cpu_ms() -> Option<f64> {
     static OFF: LazyLock<bool> = LazyLock::new(|| std::env::args().any(|a| a == "--no-cpu"));
     if *OFF {
         return None;
