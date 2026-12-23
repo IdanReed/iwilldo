@@ -108,6 +108,9 @@ pub enum Dev {
         format: RenderFormat,
         #[arg(long, value_enum, default_value_t = RenderScheme::Dark)]
         scheme: RenderScheme,
+        /// Text typed into the open field (a view model doesn't have it).
+        #[arg(long, value_name = "TEXT")]
+        typed: Option<String>,
     },
 }
 
@@ -208,7 +211,11 @@ pub fn main() -> ExitCode {
             height,
             format,
             scheme,
-        })) => render_file(&file, config, width, height, format, scheme),
+            typed,
+        })) => {
+            let size = (width, height);
+            render_file(&file, config, size, format, scheme, typed.as_deref())
+        }
         None => term::run(&profile, config, notices, Mode::Full).map(|_| ()),
     };
     match result {
@@ -223,10 +230,10 @@ pub fn main() -> ExitCode {
 fn render_file(
     file: &Path,
     config: Config,
-    width: u16,
-    height: u16,
+    (width, height): (u16, u16),
     format: RenderFormat,
     scheme: RenderScheme,
+    typed: Option<&str>,
 ) -> Result<(), String> {
     let json = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let vm: ViewModel =
@@ -240,7 +247,7 @@ fn render_file(
         RenderScheme::Dark => Scheme::Dark,
         RenderScheme::Light => Scheme::Light,
     };
-    let buffer = render::themed_buffer(vm, config, scheme, width, height);
+    let buffer = render::typed_buffer(vm, typed, config, scheme, width, height);
     print!("{}", render::write(&buffer, format, scheme));
     Ok(())
 }

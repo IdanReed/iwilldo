@@ -39,13 +39,26 @@ pub enum Scheme {
 /// # Panics
 /// Never: the test backend can't fail.
 pub fn buffer(vm: ViewModel, config: Config, width: u16, height: u16) -> Buffer {
-    drawn(App::new(config, Vec::new()), vm, width, height)
+    drawn(App::new(config, Vec::new()), vm, None, width, height)
 }
 
 /// [`buffer`] on a truecolor terminal: with the view model's theme, or for
 /// a view model that follows the system, `scheme`'s.
 pub fn themed_buffer(
+    vm: ViewModel,
+    config: Config,
+    scheme: Scheme,
+    width: u16,
+    height: u16,
+) -> Buffer {
+    typed_buffer(vm, None, config, scheme, width, height)
+}
+
+/// [`themed_buffer`] with `typed` in the open text field: what is being
+/// typed is the shell's, so a view model doesn't have it.
+pub fn typed_buffer(
     mut vm: ViewModel,
+    typed: Option<&str>,
     config: Config,
     scheme: Scheme,
     width: u16,
@@ -60,11 +73,14 @@ pub fn themed_buffer(
     }
     let mut app = App::new(config, Vec::new());
     app.truecolor = true;
-    drawn(app, vm, width, height)
+    drawn(app, vm, typed, width, height)
 }
 
-fn drawn(mut app: App, vm: ViewModel, width: u16, height: u16) -> Buffer {
+fn drawn(mut app: App, vm: ViewModel, typed: Option<&str>, width: u16, height: u16) -> Buffer {
     let _ = app.set_view(vm);
+    if let (Some(input), Some(typed)) = (&mut app.input, typed) {
+        input.editor.set(typed);
+    }
     let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test backend");
     terminal
         .draw(|f| ui::draw(f, &app))
@@ -406,6 +422,20 @@ mod tests {
         }
         assert_ne!(svg(&buffer, Scheme::Dark), svg(&buffer, Scheme::Light));
         assert_eq!(escape("<a & \"b\">"), "&lt;a &amp; &quot;b&quot;&gt;");
+    }
+
+    /// What a fixture's user typed shows in the open field.
+    #[test]
+    fn typed_text_shows_in_the_open_field() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/viewmodels/dialog__capture.json"
+        );
+        let json = std::fs::read_to_string(path).unwrap();
+        let vm: ViewModel = serde_json::from_str(&json).unwrap();
+        let config = Config::default();
+        let shown = typed_buffer(vm, Some("Buy paint @fri"), config, Scheme::Dark, 120, 40);
+        assert!(text(&shown).contains("› Buy paint @fri"));
     }
 
     /// The title after an emoji starts where the terminal draws it, whether
