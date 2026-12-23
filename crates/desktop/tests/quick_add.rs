@@ -616,3 +616,59 @@ fn an_emptied_date_field_is_no_error(cx: &mut TestAppContext) {
     assert_eq!(p.windows(), 0);
     assert_eq!(p.task("Call mum").day, "");
 }
+
+/// A core that only listens: the test sends its views.
+#[derive(Default)]
+struct Listener(RefCell<Vec<Event>>);
+
+impl CoreLink for Listener {
+    fn send(&self, event: Event) {
+        self.0.borrow_mut().push(event);
+    }
+}
+
+/// Escape and the window's own close button after Enter: the core decides,
+/// since the task may still be on its way to the disk. Before Enter they
+/// close at once.
+#[gpui::test]
+fn closing_after_enter_waits_for_the_core(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_component::init(cx);
+        keymap::bind(&Config::default().keymap, cx);
+    });
+    for (submits, by_button) in [(true, false), (true, true), (false, false), (false, true)] {
+        let core = Rc::new(Listener::default());
+        let link: Rc<dyn CoreLink> = Rc::clone(&core) as Rc<dyn CoreLink>;
+        let (tx, rx) = mpsc::unbounded();
+        let window = cx.add_window(move |window, cx| {
+            QuickAddView::new(link, rx, Config::default(), window, cx)
+        });
+        let mut wcx = VisualTestContext::from_window(window.into(), cx);
+        let vm = Box::new(fixture::load("capture__preview"));
+        tx.unbounded_send(ShellMsg::View(vm)).unwrap();
+        wcx.run_until_parked();
+        if submits {
+            wcx.simulate_keystrokes("enter");
+        }
+        core.0.borrow_mut().clear();
+        if by_button {
+            assert_eq!(wcx.simulate_close(), !submits);
+        } else {
+            wcx.simulate_keystrokes("escape");
+            wcx.run_until_parked();
+            assert_eq!(cx.windows().len(), usize::from(submits));
+        }
+        let events = format!("{:?}", core.0.take());
+        if submits {
+            assert_eq!(events, "[Edit(Cancel)]");
+            tx.unbounded_send(ShellMsg::CloseWindow).unwrap();
+            wcx.run_until_parked();
+            assert_eq!(cx.windows().len(), 0);
+        } else {
+            assert_eq!(events, "[]");
+            if by_button {
+                wcx.update(|window, _| window.remove_window());
+            }
+        }
+    }
+}

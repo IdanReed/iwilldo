@@ -78,6 +78,9 @@ pub struct QuickAddView {
     /// The calendar and the places, scrolled together when even two places
     /// don't fit under the calendar.
     middle: ScrollHandle,
+    /// Something was submitted: closing is the core's to decide, as the task
+    /// may still be on its way to the disk.
+    submitted: bool,
     /// The size last asked for, where the window follows its screen.
     asked: Option<Size<Pixels>>,
     /// The keyboard while the window shows a [`notice`].
@@ -183,6 +186,10 @@ impl QuickAddView {
                 }
             }
         });
+        let view = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            view.update(cx, |this, _| this.may_close()).unwrap_or(true)
+        });
         input.update(cx, |input, cx| input.focus(window, cx));
         link.send(Event::App(AppEvent::SystemTheme {
             dark: is_dark(window),
@@ -205,6 +212,7 @@ impl QuickAddView {
             to_calendar: false,
             after_picker: None,
             middle: ScrollHandle::new(),
+            submitted: false,
             asked: None,
             notice_focus: cx.focus_handle(),
             open_main: None,
@@ -420,7 +428,8 @@ impl QuickAddView {
     }
 
     /// Enter and Add. The core adds nothing while it can't read the date.
-    fn submit(&self, cx: &gpui::App) {
+    fn submit(&mut self, cx: &gpui::App) {
+        self.submitted = true;
         self.take_date(cx);
         let text = self.input.read(cx).value().to_string();
         self.link.send(Event::Edit(EditEvent::Submit { text }));
@@ -545,9 +554,19 @@ impl QuickAddView {
     fn escape(&self, window: &mut Window) {
         if self.picker().is_some() {
             self.dialog(DialogEvent::Cancel);
-        } else {
+        } else if self.may_close() {
             window.remove_window();
         }
+    }
+
+    /// Whether the window can go at once. Else the core answers
+    /// `Platform::CloseWindow`, now or once it has saved the task.
+    fn may_close(&self) -> bool {
+        if !self.submitted || notice(&self.vm).is_some() {
+            return true;
+        }
+        self.link.send(Event::Edit(EditEvent::Cancel));
+        false
     }
 
     fn label(&self, text: &str, cx: &gpui::App) -> gpui::Div {
