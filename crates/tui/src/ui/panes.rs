@@ -713,10 +713,16 @@ fn draw_days(
     let Grid { columns, kind } = grid;
     let (min, fit) = match kind {
         GridKind::Down => (DAY_COLUMN_MIN, Fit::Column),
-        GridKind::Across if area.width + 1 >= 7 * (DAY_ACROSS_FIT + 1) => {
-            (DAY_ACROSS_FIT, Fit::Column)
+        GridKind::Across => {
+            let narrow = super::narrow(app, frame.area().width);
+            let squeeze = !narrow && area.width + 1 >= 7 * (DAY_ACROSS_FIT + 1);
+            let min = if squeeze {
+                DAY_ACROSS_FIT
+            } else {
+                DAY_ACROSS_MIN
+            };
+            (min, Fit::Tall)
         }
-        GridKind::Across => (DAY_ACROSS_MIN, Fit::Column),
         GridKind::Calendar => (CELL_MIN, Fit::Compact),
     };
     let find = |f: fn(&DayVm) -> bool| columns.iter().position(|c| c.iter().any(|d| f(d)));
@@ -1013,6 +1019,16 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     if editing_description {
         let hint = Line::from(Span::styled("Editing the description…", p.muted()));
         drawn.push(inset(hint), false);
+    } else if d.kind == RowKind::Upcoming {
+        // Nothing here can be edited: the template is what makes it.
+        let hint = if d.home.is_empty() {
+            "Edit its template".to_owned()
+        } else {
+            format!("Edit its template in {}", d.home)
+        };
+        for line in text::wrap(vec![Span::styled(hint, p.muted())], text_w, "") {
+            drawn.push(inset(line), false);
+        }
     } else if d.description.trim().is_empty() {
         let keys = app
             .config

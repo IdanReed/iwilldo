@@ -63,6 +63,22 @@ pub fn fit(spans: Vec<Span<'static>>, max: usize) -> Vec<Span<'static>> {
     out
 }
 
+/// Removes trailing spaces from the end of `spans` (a wrapped line keeps
+/// the space after its last word).
+pub fn trim_end(spans: &mut Vec<Span<'static>>) {
+    while let Some(last) = spans.last_mut() {
+        let trimmed = last.content.trim_end();
+        if trimmed.is_empty() {
+            spans.pop();
+            continue;
+        }
+        if trimmed.len() != last.content.len() {
+            last.content = trimmed.to_owned().into();
+        }
+        break;
+    }
+}
+
 /// Spaces to pad `spans` out to `width` columns.
 pub fn pad(spans: &mut Vec<Span<'static>>, width: usize, style: Style) {
     let used = spans_width(spans);

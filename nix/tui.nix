@@ -68,9 +68,19 @@ let
       tmp=$(mktemp -d -t iwilldo-tui-shots.XXXXXX)
       trap 'rm -rf "$tmp"' EXIT
       count=0
+      # The text the fixture's user typed (crates/core/tests/ui_fixtures.rs):
+      # it is the shell's, so the view model doesn't have it.
+      typed() {
+        case "$(basename "$1" .json)" in
+          app__editing_error) echo " " ;;
+          capture__preview) echo "Call mum @tomorrow" ;;
+          dialog__capture) echo "Buy paint @fri #home/month !r +stash #nowhere" ;;
+        esac
+      }
       # shot <name> <fixture> <width> <height> <dark|light>
       shot() {
-        iwilldo dev render "$2" --width "$3" --height "$4" --format svg --scheme "$5" > "$tmp/shot.svg"
+        text=$(typed "$2")
+        iwilldo dev render "$2" ''${text:+--typed "$text"} --width "$3" --height "$4" --format svg --scheme "$5" > "$tmp/shot.svg"
         if ! resvg --skip-system-fonts ${resvgFonts} "$tmp/shot.svg" "$out/$1-$5.png" 2> "$tmp/resvg.log"; then
           cat "$tmp/resvg.log" >&2
           echo "tui-shots: $1 ($5) failed" >&2
