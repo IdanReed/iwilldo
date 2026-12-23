@@ -383,14 +383,15 @@ pub(crate) fn sync(model: &Model) -> SyncVm {
             format!("Server refused the session · retrying{waiting}"),
         ),
         None => {
-            let mut label = match sync::last_synced(model) {
-                Some(at) => format!(
-                    "Synced {}",
-                    format::ago(data.clock.now_ms(), at, data.clock.offset_ms())
-                ),
-                None => "Not synced yet".to_owned(),
+            let synced = sync::last_synced(model)
+                .map(|at| format::ago(data.clock.now_ms(), at, data.clock.offset_ms()));
+            // With changes waiting, "Synced just now" would deny them.
+            let mut label = match (synced, pending) {
+                (Some(ago), 0) => format!("Synced {ago}"),
+                (None, 0) => "Not synced yet".to_owned(),
+                (Some(ago), n) => format!("{} waiting · last synced {ago}", format::changes(n)),
+                (None, n) => format!("{} waiting · not synced yet", format::changes(n)),
             };
-            label.push_str(&waiting);
             if let Some((path, n)) = &data.sync.exported {
                 label.push_str(&format!(
                     " · {} from before the server's reset saved to {path}",

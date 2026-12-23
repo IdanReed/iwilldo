@@ -27,6 +27,17 @@ source: crates/core/tests/ui_fixtures.rs
       "nice": "#2f6f2d"
     }
   },
+  "account": {
+    "account": {
+      "signed_in": {
+        "name": "Idan",
+        "email": "idan@example.com",
+        "color": "blue"
+      }
+    },
+    "server_url": "https://iwilldo.svc.idanreed.com"
+  },
+  "welcome": null,
   "space": {
     "id": "01900000-0000-7000-8000-000000050001",
     "name": "Personal",
@@ -541,7 +552,7 @@ source: crates/core/tests/ui_fixtures.rs
       "choices": [
         {
           "label": "Toggle done",
-          "detail": "Space",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -552,7 +563,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Move to project",
-          "detail": "m",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -563,7 +574,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Assign to…",
-          "detail": "@",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": false,
@@ -574,7 +585,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Stash tasks",
-          "detail": "S",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -585,7 +596,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Schedule date",
-          "detail": "s",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -596,7 +607,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Schedule today",
-          "detail": "t",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -607,7 +618,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Reset schedule",
-          "detail": "r",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -618,7 +629,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Move up",
-          "detail": "Ctrl-k",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -629,7 +640,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Move down",
-          "detail": "Ctrl-j",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -640,7 +651,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Move left",
-          "detail": "Ctrl-h",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -651,7 +662,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Move right",
-          "detail": "Ctrl-l",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -661,8 +672,8 @@ source: crates/core/tests/ui_fixtures.rs
           "hint": "Ctrl-l"
         },
         {
-          "label": "Delete 2 items",
-          "detail": "d",
+          "label": "Remove 2 items from the day",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -673,7 +684,7 @@ source: crates/core/tests/ui_fixtures.rs
         },
         {
           "label": "Move to trash",
-          "detail": "Ctrl-Backspace",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -789,7 +800,7 @@ source: crates/core/tests/ui_fixtures.rs
       },
       {
         "command": "remove_from_list",
-        "label": "Delete",
+        "label": "Remove from the day",
         "hint": "d",
         "enabled": true
       },

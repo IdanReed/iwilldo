@@ -309,16 +309,19 @@ fn dialogs_answer_with_their_own_events() {
     vm.dialog = Some(DialogVm::Date {
         title: "Schedule".into(),
         selected: None,
+        selected_label: String::new(),
         today: "2026-12-16".into(),
         error: None,
         quick: vec![
             DateChoiceVm {
                 label: "Today".into(),
                 date: "2026-12-16".into(),
+                detail: "Wed 16 Dec".into(),
             },
             DateChoiceVm {
                 label: "Tomorrow".into(),
                 date: "2026-12-17".into(),
+                detail: "Thu 17 Dec".into(),
             },
         ],
     });

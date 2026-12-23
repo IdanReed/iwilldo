@@ -163,10 +163,13 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
         ActionMenu => {
             let rows = targets(h, &screen);
             if !rows.is_empty() {
-                h.ui_mut().dialog = Some(Dialog::Actions {
-                    rows,
-                    highlighted: 0,
-                });
+                dialogs::open(
+                    h,
+                    Dialog::Actions {
+                        rows,
+                        highlighted: 0,
+                    },
+                );
             }
         }
         ToggleStash => toggle_stash(h),
@@ -988,11 +991,14 @@ fn move_to_project(h: &mut dyn Host, screen: &Screen) {
         && let Some(Row::Project(id) | Row::Folder(id)) = rows::parse(row)
     {
         if h.space().is_some_and(|s| id != rows::inbox(s)) {
-            h.ui_mut().dialog = Some(Dialog::TreeParent {
-                node: id,
-                filter: String::new(),
-                highlighted: 0,
-            });
+            dialogs::open(
+                h,
+                Dialog::TreeParent {
+                    node: id,
+                    filter: String::new(),
+                    highlighted: 0,
+                },
+            );
         }
         return;
     }
@@ -1010,11 +1016,14 @@ fn move_to_project(h: &mut dyn Host, screen: &Screen) {
         })
         .collect();
     if !items.is_empty() {
-        h.ui_mut().dialog = Some(Dialog::Projects {
-            rows: items,
-            filter: String::new(),
-            highlighted: 0,
-        });
+        dialogs::open(
+            h,
+            Dialog::Projects {
+                rows: items,
+                filter: String::new(),
+                highlighted: 0,
+            },
+        );
     }
 }
 
@@ -1098,10 +1107,13 @@ fn assign(h: &mut dyn Host, screen: &Screen) {
     if !shared || rows.is_empty() {
         return;
     }
-    h.ui_mut().dialog = Some(Dialog::Assignee {
-        rows,
-        highlighted: 0,
-    });
+    dialogs::open(
+        h,
+        Dialog::Assignee {
+            rows,
+            highlighted: 0,
+        },
+    );
 }
 
 fn roll_overdue(h: &mut dyn Host) -> Cmd {

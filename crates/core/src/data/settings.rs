@@ -438,9 +438,10 @@ pub(crate) fn answer_confirm(model: &mut Model, confirmed: bool) -> Cmd {
     }
 }
 
-pub(crate) fn view(model: &Model) -> SettingsVm {
+/// Who is signed in.
+pub(crate) fn account(model: &Model) -> AccountVm {
     let data = &model.data;
-    let account = if data.account.signing_in {
+    if data.account.signing_in {
         AccountVm::SigningIn
     } else if let Some(session) = &data.account.session {
         let me = super::me(model);
@@ -462,7 +463,11 @@ pub(crate) fn view(model: &Model) -> SettingsVm {
         }
     } else {
         AccountVm::SignedOut
-    };
+    }
+}
+
+pub(crate) fn view(model: &Model) -> SettingsVm {
+    let data = &model.data;
     let me = super::me(model);
     let space = super::space_id(model).map(|id| {
         let info = data.replica.memberships.iter().find(|m| m.id == id);
@@ -514,7 +519,7 @@ pub(crate) fn view(model: &Model) -> SettingsVm {
         .map(|p| p.app_version.clone())
         .unwrap_or_default();
     SettingsVm {
-        account,
+        account: account(model),
         server_url: data.prefs.server_url(),
         issuer: data.life.debug().then(|| data.prefs.issuer()),
         space,
