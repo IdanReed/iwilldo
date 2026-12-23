@@ -4203,7 +4203,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "iwilldo-config"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "iwilldo-core",
  "serde",
@@ -4214,7 +4214,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "crux_core",
  "crux_http",
@@ -4230,7 +4230,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-desktop"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "futures",
@@ -4251,7 +4251,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-dev-oidc"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -4270,7 +4270,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-domain"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "markdown",
@@ -4285,7 +4285,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-ffi"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "boltffi",
  "crux_core",
@@ -4304,7 +4304,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-migrate"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -4319,7 +4319,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-runtime"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -4342,7 +4342,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -4374,7 +4374,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-store"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "getrandom 0.4.4",
  "iwilldo-domain",
@@ -4388,7 +4388,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-sync"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "iwilldo-domain",
  "proptest",
@@ -4398,7 +4398,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-testkit"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -4417,7 +4417,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-tui"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "crossterm",
@@ -4439,7 +4439,7 @@ dependencies = [
 
 [[package]]
 name = "iwilldo-wbd-diff"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "iwilldo-domain",
