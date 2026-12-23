@@ -2,13 +2,16 @@ package com.idanreed.iwilldo.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -42,6 +45,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import com.idanreed.iwilldo.IWillDoApp
 import com.idanreed.iwilldo.MainActivity
 import com.idanreed.iwilldo.capture.CaptureActivity
@@ -51,6 +55,8 @@ import com.idanreed.iwilldo.shared.TodayWidgetVm
 import com.idanreed.iwilldo.shared.WidgetEvent
 import com.idanreed.iwilldo.shared.WidgetRowVm
 import com.idanreed.iwilldo.sync.SyncWorker
+import com.idanreed.iwilldo.ui.Shades
+import com.idanreed.iwilldo.ui.shadesOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -68,9 +74,11 @@ class TodayWidget : GlanceAppWidget() {
         // core re-sends the widget, which also rolls the title over midnight.
         (context.applicationContext as? IWillDoApp)?.core?.update(Event.Widget(WidgetEvent.Refresh))
         val flow = WidgetStore.flow(context)
+        val themes = WidgetStore.theme(context)
         provideContent {
             val today by flow.collectAsState()
-            TodayWidgetContent(today)
+            val theme by themes.collectAsState()
+            TodayWidgetContent(today, theme)
         }
     }
 }
@@ -101,17 +109,45 @@ class ToggleDoneAction : ActionCallback {
     }
 }
 
-private object WidgetColors {
-    val background = ColorProvider(day = Color(0xFFF8F8FA), night = Color(0xFF1D1D21))
-    val text = ColorProvider(day = Color(0xFF1B1B1F), night = Color(0xFFE4E2E6))
-    val muted = ColorProvider(day = Color(0xFF6B6B73), night = Color(0xFF9E9DA6))
-    val overdue = ColorProvider(day = Color(0xFFC62828), night = Color(0xFFEF9A9A))
-    val accent = ColorProvider(day = Color(0xFF3F51B5), night = Color(0xFF9FA8DA))
-    val onAccent = ColorProvider(day = Color.White, night = Color(0xFF101030))
-    val red = ColorProvider(day = Color(0xFFD32F2F), night = Color(0xFFEF5350))
-    val green = ColorProvider(day = Color(0xFF2E7D32), night = Color(0xFF66BB6A))
+/** The widget's colours by day and by night (docs/layout.md §Themes: the core's palette). */
+private class WidgetColors(
+    val background: ColorProvider,
+    val card: ColorProvider,
+    val text: ColorProvider,
+    val muted: ColorProvider,
+    val danger: ColorProvider,
+    val accent: ColorProvider,
+    val onAccent: ColorProvider,
+    val must: ColorProvider,
+    val nice: ColorProvider,
+)
+
+/** The app's theme, or the device's own colours before the app has loaded once. */
+@Composable
+private fun widgetColors(theme: WidgetTheme?): WidgetColors {
+    if (theme == null) {
+        val c = GlanceTheme.colors
+        return WidgetColors(c.widgetBackground, c.surface, c.onSurface, c.onSurfaceVariant, c.error, c.primary, c.onPrimary, c.error, c.primary)
+    }
+    val day = shadesOf(theme.day.palette, theme.day.dark)
+    val night = shadesOf(theme.night.palette, theme.night.dark)
+    fun of(role: (Shades) -> Color) = ColorProvider(day = role(day), night = role(night))
+    return WidgetColors(
+        background = of { it.plan },
+        card = of { it.card },
+        text = of { it.text },
+        muted = of { it.muted },
+        danger = of { it.danger },
+        accent = of { it.accent },
+        onAccent = of { it.onAccent },
+        must = of { it.must },
+        nice = of { it.nice },
+    )
 }
 
+private val LocalWidgetColors = staticCompositionLocalOf<WidgetColors> { error("no TodayWidgetContent") }
+
+/** A row with its gap: the block is 2 dp less. */
 private val ROW_HEIGHT = 30.dp
 
 /**
@@ -136,22 +172,30 @@ private const val TITLE_LINE = 20f
 private const val OVERDUE_LINE = 17f
 private const val MORE_LINE = 18f
 
-/** The widget's body for [today] (null: the core hasn't sent one yet). */
+/** The widget's body for [today] (null: the core hasn't sent one yet) in the app's [theme]. */
 @Composable
-fun TodayWidgetContent(today: TodayWidgetVm?) {
+fun TodayWidgetContent(today: TodayWidgetVm?, theme: WidgetTheme?) {
+    GlanceTheme {
+        CompositionLocalProvider(LocalWidgetColors provides widgetColors(theme)) { Body(today) }
+    }
+}
+
+@Composable
+private fun Body(today: TodayWidgetVm?) {
+    val colors = LocalWidgetColors.current
     val size = LocalSize.current
     Column(
-        modifier = GlanceModifier.fillMaxSize().background(WidgetColors.background).cornerRadius(16.dp).padding(12.dp)
+        modifier = GlanceModifier.fillMaxSize().background(colors.background).cornerRadius(16.dp).padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxWidth()) {
             Column(GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())) {
                 Text(
                     today?.title?.takeIf { it.isNotEmpty() } ?: "Today",
-                    style = TextStyle(color = WidgetColors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1,
                 )
                 if (!today?.overdue.isNullOrEmpty()) {
-                    Text(today!!.overdue, style = TextStyle(color = WidgetColors.overdue, fontSize = 12.sp), maxLines = 1)
+                    Text(today!!.overdue, style = TextStyle(color = colors.danger, fontSize = 12.sp), maxLines = 1)
                 }
             }
             Box(
@@ -159,11 +203,11 @@ fun TodayWidgetContent(today: TodayWidgetVm?) {
                 modifier =
                     GlanceModifier.size(32.dp)
                         .cornerRadius(16.dp)
-                        .background(WidgetColors.accent)
+                        .background(colors.accent)
                         .clickable(actionStartActivity<CaptureActivity>())
                         .semantics { contentDescription = "Add a task" },
             ) {
-                Text("+", style = TextStyle(color = WidgetColors.onAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold))
+                Text("+", style = TextStyle(color = colors.onAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold))
             }
         }
         Spacer(GlanceModifier.height(6.dp))
@@ -176,7 +220,7 @@ fun TodayWidgetContent(today: TodayWidgetVm?) {
                 if (more) {
                     Text(
                         "+${today.rows.size - shown} more",
-                        style = TextStyle(color = WidgetColors.muted, fontSize = 12.sp),
+                        style = TextStyle(color = colors.muted, fontSize = 12.sp),
                         maxLines = 1,
                         modifier = GlanceModifier.padding(start = 6.dp, top = 2.dp),
                     )
@@ -188,16 +232,29 @@ fun TodayWidgetContent(today: TodayWidgetVm?) {
 
 @Composable
 private fun Muted(text: String) {
-    Text(text, style = TextStyle(color = WidgetColors.muted, fontSize = 13.sp), modifier = GlanceModifier.padding(vertical = 6.dp))
+    val colors = LocalWidgetColors.current
+    Text(text, style = TextStyle(color = colors.muted, fontSize = 13.sp), modifier = GlanceModifier.padding(vertical = 6.dp))
 }
 
 @Composable
 private fun WidgetTaskRow(row: WidgetRowVm) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxWidth().height(ROW_HEIGHT)) {
+    val colors = LocalWidgetColors.current
+    Box(GlanceModifier.fillMaxWidth().height(ROW_HEIGHT).padding(vertical = 1.dp)) {
+        TaskBlock(row, colors)
+    }
+}
+
+/** A task's block, as in the app. */
+@Composable
+private fun TaskBlock(row: WidgetRowVm, colors: WidgetColors) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = GlanceModifier.fillMaxSize().background(colors.card).cornerRadius(6.dp).padding(horizontal = 4.dp),
+    ) {
         val marker =
             when (row.nature) {
-                NatureVm.RED -> WidgetColors.red
-                NatureVm.GREEN -> WidgetColors.green
+                NatureVm.RED -> colors.must
+                NatureVm.GREEN -> colors.nice
                 NatureVm.UNKNOWN -> null
             }
         Box(GlanceModifier.width(3.dp).height(18.dp).let { if (marker != null) it.background(marker) else it }) {}
@@ -207,11 +264,11 @@ private fun WidgetTaskRow(row: WidgetRowVm) {
             text = row.title,
             style =
                 TextStyle(
-                    color = if (row.done) WidgetColors.muted else WidgetColors.text,
+                    color = if (row.done) colors.muted else colors.text,
                     fontSize = 14.sp,
                     textDecoration = if (row.done) TextDecoration.LineThrough else TextDecoration.None,
                 ),
-            colors = CheckboxDefaults.colors(checkedColor = WidgetColors.accent, uncheckedColor = WidgetColors.muted),
+            colors = CheckboxDefaults.colors(checkedColor = colors.accent, uncheckedColor = colors.muted),
             maxLines = 1,
             modifier = GlanceModifier.defaultWeight().semantics { contentDescription = "task:${row.title}" },
         )

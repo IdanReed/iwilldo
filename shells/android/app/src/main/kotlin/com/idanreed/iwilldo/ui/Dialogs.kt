@@ -188,7 +188,7 @@ private fun ChooseSheet(dialog: DialogVm.Choose, send: (Event) -> Unit, cancel: 
             )
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            val dark = MaterialTheme.colorScheme.surface.run { red + green + blue } < 1.5f
+            val dark = LocalShades.current.dark
             // A leading column only when some entry has an icon or a colour (projects, members).
             val lead = dialog.choices.any { it.icon.isNotEmpty() || it.color != null }
             dialog.choices.forEachIndexed { index, choice -> ChoiceRow(choice, dark, lead) { send(Event.Dialog(DialogEvent.Choose(index.toUInt()))) } }
@@ -236,7 +236,7 @@ private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, lead: Boolean, onPick: ()
             Text(
                 detail,
                 style = MaterialTheme.typography.labelMedium,
-                color = LocalExtraColors.current.muted,
+                color = LocalShades.current.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 12.dp).widthIn(max = 180.dp).testTag("choice-detail:${choice.label}"),
@@ -272,7 +272,7 @@ private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -
                         .testTag("date:${quick.label}"),
             ) {
                 Text(quick.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Text(shortDate(quick.date), style = MaterialTheme.typography.labelMedium, color = LocalExtraColors.current.muted)
+                Text(shortDate(quick.date), style = MaterialTheme.typography.labelMedium, color = LocalShades.current.muted)
                 if (quick.date == dialog.selected) Icon(Icons.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
             }
         }
@@ -373,7 +373,7 @@ private fun RuleDialog(dialog: DialogVm.Rule, send: (Event) -> Unit, cancel: () 
             Text(
                 dialog.text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (dialog.error != null) MaterialTheme.colorScheme.error else LocalExtraColors.current.muted,
+                color = if (dialog.error != null) MaterialTheme.colorScheme.error else LocalShades.current.muted,
                 modifier = Modifier.testTag("rule-text"),
             )
         }
@@ -489,7 +489,7 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
 @Composable
 private fun ProjectDialog(dialog: DialogVm.Project, send: (Event) -> Unit, cancel: () -> Unit) {
     var form by remember(dialog.form) { mutableStateOf(dialog.form) }
-    val dark = MaterialTheme.colorScheme.surface.run { red + green + blue } < 1.5f
+    val dark = LocalShades.current.dark
     DialogFrame("dialog:project", cancel) {
         Text("Project", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
@@ -557,7 +557,7 @@ fun ColorSwatch(name: String?, selected: Boolean, dark: Boolean, tag: String, on
                 .clickable(onClick = onPick)
                 .testTag(tag),
     ) {
-        if (selected) Icon(Icons.Check, contentDescription = "Selected", tint = if (color == null) MaterialTheme.colorScheme.onSurface else Color.White, modifier = Modifier.size(18.dp))
+        if (selected) Icon(Icons.Check, contentDescription = "Selected", tint = if (color == null) MaterialTheme.colorScheme.onSurface else readableOn(color), modifier = Modifier.size(18.dp))
         else if (color == null) Text("–", style = MaterialTheme.typography.labelMedium)
     }
 }

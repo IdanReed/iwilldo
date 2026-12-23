@@ -68,7 +68,7 @@ fun EditorHost(editing: EditingVm, dialog: DialogVm?, send: (Event) -> Unit, mod
             if (dialog is DialogVm.Capture && dialog.preview.isNotEmpty()) {
                 Column(Modifier.testTag("capture-preview")) {
                     for (line in dialog.preview) {
-                        Text(line, style = MaterialTheme.typography.bodySmall, color = LocalExtraColors.current.muted)
+                        Text(line, style = MaterialTheme.typography.bodySmall, color = LocalShades.current.muted)
                     }
                 }
             }

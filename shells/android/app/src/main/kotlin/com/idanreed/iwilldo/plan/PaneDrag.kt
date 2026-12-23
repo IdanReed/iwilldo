@@ -35,6 +35,7 @@ import com.idanreed.iwilldo.shared.DropAt
 import com.idanreed.iwilldo.shared.Edge
 import com.idanreed.iwilldo.shared.RowRef
 import com.idanreed.iwilldo.shared.RowVm
+import com.idanreed.iwilldo.ui.CardShape
 import com.idanreed.iwilldo.ui.RowActions
 import com.idanreed.iwilldo.ui.TaskRow
 import kotlin.math.roundToInt
@@ -199,8 +200,7 @@ fun PaneDragOverlay(drag: PaneDrag, modifier: Modifier = Modifier) {
                 IntOffset(left.roundToInt(), top.roundToInt())
             }
                 .width(width)
-                .shadow(8.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .then(if (label != null) Modifier.shadow(8.dp, CardShape).background(MaterialTheme.colorScheme.surfaceContainerHighest, CardShape) else Modifier)
                 .testTag("drag-overlay")
         ) {
             if (label != null) {
@@ -211,7 +211,7 @@ fun PaneDragOverlay(drag: PaneDrag, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(start = 16.dp, top = 6.dp).testTag("drop-label"),
                 )
             }
-            TaskRow(foreign.row, RowActions(), tag = null)
+            TaskRow(foreign.row, RowActions(), tag = null, lifted = 8.dp)
         }
     }
 }

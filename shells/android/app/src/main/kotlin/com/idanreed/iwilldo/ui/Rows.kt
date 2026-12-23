@@ -3,6 +3,7 @@ package com.idanreed.iwilldo.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -31,10 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -61,11 +62,13 @@ class RowActions(
 )
 
 /**
- * One task, template, occurrence or checklist row: the nature marker, the
+ * One task's block (docs/layout.md §Themes): rounded, on its pane with a gap
+ * to the next one. A task, template, occurrence or checklist row: the nature marker, the
  * done checkbox, the title (light Markdown) and a meta line of chips (home,
  * day, assignee, checklist count, recurring, description, stashed). Rows the
  * core lets the user drag show a grip; a long press anywhere drags (the
- * list's own gesture). [slot] draws the empty place of a row being dragged.
+ * list's own gesture). [slot] draws the empty place of a row being dragged,
+ * [lifted] the row over it, under the finger.
  */
 @Composable
 fun TaskRow(
@@ -73,20 +76,24 @@ fun TaskRow(
     actions: RowActions,
     modifier: Modifier = Modifier,
     slot: Boolean = false,
-    dark: Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
+    lifted: Dp = 0.dp,
     tag: String? = rowTag(task),
     /** Shows the grip; the list decides (done rows and checklists don't drag here). */
     draggable: Boolean = task.draggable,
     /** Select mode: the leading box shows whether the row is selected, and a tap on it toggles that. */
     selectMode: Boolean = false,
+    /** The space beside the block (none inside a page that has its own margins). */
+    margin: Dp = CardMargin,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val shades = LocalShades.current
     val background =
         when {
-            slot -> colors.surfaceVariant
-            task.selected -> selectedTint()
-            else -> colors.surface
+            slot -> shades.window
+            task.selected -> shades.cardSelected
+            lifted > 0.dp -> shades.cardHover
+            else -> shades.card
         }
+    val ring = !slot && (lifted > 0.dp || (task.focused && LocalFocusShown.current))
     val swipe = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val threshold = with(LocalDensity.current) { SwipeThreshold.toPx() }
@@ -94,14 +101,39 @@ fun TaskRow(
     Box(
         modifier
             .fillMaxWidth()
-            .background(if (swipe.value != 0f) colors.primaryContainer else background)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            // The whole width swipes, the margins too: a swipe often starts at the edge.
+            .then(
+                if (swipeable) {
+                    Modifier.pointerInput(task.row) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                val fire = abs(swipe.value) >= threshold
+                                scope.launch {
+                                    if (fire) actions.schedule?.invoke()
+                                    swipe.animateTo(0f)
+                                }
+                            },
+                            onDragCancel = { scope.launch { swipe.animateTo(0f) } },
+                        ) { change, dx ->
+                            change.consume()
+                            scope.launch { swipe.snapTo((swipe.value + dx).coerceIn(-threshold * 1.5f, threshold * 1.5f)) }
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = margin, vertical = CardGap / 2)
+            .then(if (lifted > 0.dp) Modifier.shadow(lifted, CardShape) else Modifier)
+            .clip(CardShape)
+            .background(if (swipe.value != 0f) shades.accent else background)
     ) {
         if (swipe.value != 0f) {
             Icon(
                 Icons.Event,
                 contentDescription = null,
-                tint = colors.onPrimaryContainer,
+                tint = shades.onAccent,
                 modifier =
                     Modifier.align(if (swipe.value > 0) Alignment.CenterStart else Alignment.CenterEnd)
                         .padding(horizontal = 20.dp)
@@ -113,29 +145,9 @@ fun TaskRow(
             modifier =
                 Modifier.fillMaxWidth()
                     .graphicsLayer { translationX = swipe.value }
-                    .background(background)
+                    .background(background, CardShape)
+                    .then(if (ring) Modifier.border(1.5.dp, shades.accent, CardShape) else Modifier)
                     .then(if (actions.tap != null) Modifier.clickable(onClick = actions.tap) else Modifier)
-                    .then(
-                        if (swipeable) {
-                            Modifier.pointerInput(task.row) {
-                                detectHorizontalDragGestures(
-                                    onDragEnd = {
-                                        val fire = abs(swipe.value) >= threshold
-                                        scope.launch {
-                                            if (fire) actions.schedule?.invoke()
-                                            swipe.animateTo(0f)
-                                        }
-                                    },
-                                    onDragCancel = { scope.launch { swipe.animateTo(0f) } },
-                                ) { change, dx ->
-                                    change.consume()
-                                    scope.launch { swipe.snapTo((swipe.value + dx).coerceIn(-threshold * 1.5f, threshold * 1.5f)) }
-                                }
-                            }
-                        } else {
-                            Modifier
-                        }
-                    )
                     .heightIn(min = RowHeight)
                     .alpha(if (slot) 0f else if (task.cut) 0.5f else 1f)
                     .padding(end = 4.dp),
@@ -144,14 +156,14 @@ fun TaskRow(
             if (selectMode && (task.kind == RowKind.TASK || task.kind == RowKind.TEMPLATE)) SelectBox(task, actions) else Leading(task, actions)
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 TitleText(task)
-                MetaLine(task, dark)
+                MetaLine(task)
             }
             if (actions.schedule != null && task.kind == RowKind.TASK) {
                 IconButton(
                     onClick = actions.schedule,
                     modifier = Modifier.size(36.dp).testTag("schedule:${task.title}"),
                 ) {
-                    Icon(Icons.Event, contentDescription = "Schedule", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Event, contentDescription = "Schedule", tint = shades.muted, modifier = Modifier.size(18.dp))
                 }
             }
             if (draggable) Grip() else Spacer(Modifier.width(12.dp))
@@ -170,13 +182,18 @@ fun rowTag(row: RowVm): String =
 /** A swipe this far opens the schedule sheet. */
 private val SwipeThreshold = 72.dp
 
-/** The dense row height (PLAN §5 Look). */
+/** A block's least height (PLAN §5 Look: dense, and tall enough for a finger). */
 val RowHeight: Dp = 48.dp
+
+/** A task's block: its corners, its margin to the pane's edges and the gap to the next one. */
+val CardShape = RoundedCornerShape(8.dp)
+val CardMargin: Dp = 8.dp
+val CardGap: Dp = 4.dp
 
 @Composable
 private fun NatureMarker(task: RowVm) {
     val color = natureColor(task.nature)
-    Box(Modifier.width(3.dp).height(22.dp).background(color ?: Color.Transparent, RoundedCornerShape(2.dp)))
+    Box(Modifier.padding(start = 4.dp).width(3.dp).height(22.dp).background(color ?: Color.Transparent, RoundedCornerShape(2.dp)))
 }
 
 /** Select mode's leading box: a ticked circle on a selected row, an empty one otherwise; a tap toggles (the row's tap). */
@@ -232,18 +249,18 @@ private fun TitleText(task: RowVm) {
 
 /** The chips under the title; nothing when the row has none. */
 @Composable
-private fun MetaLine(task: RowVm, dark: Boolean) {
+private fun MetaLine(task: RowVm) {
     val parts = task.home != null || task.day != null || task.assignee != null || task.checklist != null ||
         task.recurring || task.hasDescription || task.stashed
     if (!parts) return
-    val muted = LocalExtraColors.current.muted
+    val muted = LocalShades.current.muted
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        task.home?.let { HomeChip(it, dark) }
+        task.home?.let { HomeChip(it) }
         task.day?.let {
             Text(
                 it,
                 style = ChipText,
-                color = if (it.startsWith("overdue")) LocalExtraColors.current.overdue else muted,
+                color = if (it.startsWith("overdue")) LocalShades.current.danger else muted,
                 maxLines = 1,
             )
         }
@@ -251,14 +268,14 @@ private fun MetaLine(task: RowVm, dark: Boolean) {
         task.checklist?.let { Text("☑ $it", style = ChipText, color = muted) }
         if (task.recurring && task.kind == RowKind.TASK) Icon(Icons.Repeat, null, tint = muted, modifier = Modifier.size(12.dp))
         if (task.hasDescription) Icon(Icons.Notes, null, tint = muted, modifier = Modifier.size(12.dp))
-        task.assignee?.let { AssigneeChip(it, dark) }
+        task.assignee?.let { AssigneeChip(it) }
     }
 }
 
-/** "Home › Week" with the project's colour and icon. */
+/** "Home › Week" with the project's icon, or a dot in its colour. */
 @Composable
-fun HomeChip(chip: ChipVm, dark: Boolean) {
-    val color = presetColor(chip.color, dark)
+fun HomeChip(chip: ChipVm) {
+    val color = presetColor(chip.color, LocalShades.current.dark)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         // An icon (emoji) shows; a project without one has its colour dot.
         if (chip.short.isNotEmpty() && !chip.short.first().isLetterOrDigit()) {
@@ -266,27 +283,28 @@ fun HomeChip(chip: ChipVm, dark: Boolean) {
         } else if (color != null) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(color))
         }
-        Text(chip.label, style = ChipText, color = color ?: LocalExtraColors.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(chip.label, style = ChipText, color = LocalShades.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** A member's initials on their colour. */
 @Composable
-fun AssigneeChip(chip: ChipVm, dark: Boolean, modifier: Modifier = Modifier) {
-    val color = presetColor(chip.color, dark) ?: MaterialTheme.colorScheme.outline
+fun AssigneeChip(chip: ChipVm, modifier: Modifier = Modifier) {
+    val shades = LocalShades.current
+    val color = presetColor(chip.color, shades.dark) ?: shades.muted
     Box(
         contentAlignment = Alignment.Center,
         modifier =
             modifier.size(18.dp).clip(CircleShape).background(color).semantics { contentDescription = chip.label }.testTag("assignee"),
     ) {
-        Text(chip.short, style = ChipText, color = if (color.luminance() > 0.55f) Color.Black else Color.White, maxLines = 1)
+        Text(chip.short, style = ChipText, color = readableOn(color), maxLines = 1)
     }
 }
 
 /** Two columns of three dots: the row can be dragged (long press anywhere on it). */
 @Composable
 fun Grip() {
-    val color = MaterialTheme.colorScheme.outlineVariant
+    val color = LocalShades.current.muted
     Canvas(Modifier.padding(start = 2.dp, end = 6.dp).size(width = 8.dp, height = 16.dp).semantics { contentDescription = "Drag handle" }) {
         val r = 1.3.dp.toPx()
         for (col in 0..1) {
@@ -306,7 +324,7 @@ fun EmptyRow(key: String, onTap: (() -> Unit)?, modifier: Modifier = Modifier, t
             modifier.fillMaxWidth()
                 .height(height)
                 .then(if (onTap != null) Modifier.clickable(onClick = onTap) else Modifier)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = CardMargin + 8.dp)
                 .testTag("empty:$key"),
     ) {
         Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

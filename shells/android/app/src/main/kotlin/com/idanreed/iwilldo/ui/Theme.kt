@@ -3,60 +3,139 @@ package com.idanreed.iwilldo.ui
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import com.idanreed.iwilldo.shared.NatureVm
+import com.idanreed.iwilldo.shared.PaletteVm
 import com.idanreed.iwilldo.shared.ThemeVm
 
 /*
- * The look (PLAN §5): dense and calm, no backgrounds or decorative
- * animation, dark and light, nature as a small coloured marker, member and
- * project colours on chips. The core picks the effective theme
- * ([ThemeVm.dark]: the user's choice, `System` resolved with what the shell
- * reported); the shell only maps it to Material 3.
+ * The look (docs/layout.md §Themes): the core's theme. Its palette
+ * ([ThemeVm.palette]) colours the panes, the tasks' blocks and all text;
+ * the shell mixes no text colour of its own, so the core's contrast tests
+ * hold here. Material 3's roles are mapped to the palette once
+ * ([colorScheme]), for its controls.
  */
 
-private val Light: ColorScheme =
-    lightColorScheme(
-        primary = Color(0xFF3F51B5),
-        onPrimary = Color.White,
-        primaryContainer = Color(0xFFDDE1FF),
-        onPrimaryContainer = Color(0xFF00105C),
-        secondaryContainer = Color(0xFFE2E1EC),
-        surface = Color(0xFFFCFCFF),
-        surfaceContainerLow = Color(0xFFF5F5FA),
-        surfaceContainer = Color(0xFFEFEFF4),
-        surfaceContainerHigh = Color(0xFFE9E9EF),
-        surfaceContainerHighest = Color(0xFFE3E3E9),
-        background = Color(0xFFFCFCFF),
-    )
+/** The active theme's colours, parsed ([PaletteVm]'s roles). */
+@Immutable
+data class Shades(
+    val dark: Boolean,
+    /** The bars around the panes. */
+    val window: Color,
+    val tree: Color,
+    val lists: Color,
+    val plan: Color,
+    val detail: Color,
+    /** Dialogs, sheets, menus and the toast. */
+    val popup: Color,
+    /** A task's block. */
+    val card: Color,
+    val cardHover: Color,
+    val cardSelected: Color,
+    val border: Color,
+    val text: Color,
+    val muted: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val danger: Color,
+    val must: Color,
+    val nice: Color,
+)
 
-private val Dark: ColorScheme =
-    darkColorScheme(
-        primary = Color(0xFFB9C3FF),
-        onPrimary = Color(0xFF08218A),
-        primaryContainer = Color(0xFF2A3A9A),
-        onPrimaryContainer = Color(0xFFDDE1FF),
-        secondaryContainer = Color(0xFF3A3B47),
-        surface = Color(0xFF131316),
-        surfaceContainerLow = Color(0xFF1A1A1F),
-        surfaceContainer = Color(0xFF1F1F24),
-        surfaceContainerHigh = Color(0xFF29292E),
-        surfaceContainerHighest = Color(0xFF343439),
-        background = Color(0xFF131316),
+/** `#rrggbb` as an opaque colour, or null. */
+fun hexColor(hex: String): Color? =
+    if (hex.length == 7 && hex.startsWith("#")) hex.substring(1).toLongOrNull(16)?.let { Color(0xFF000000 or it) } else null
+
+fun shadesOf(palette: PaletteVm, dark: Boolean): Shades {
+    fun c(hex: String) = checkNotNull(hexColor(hex)) { "not a #rrggbb colour: $hex" }
+    return Shades(
+        dark = dark,
+        window = c(palette.window),
+        tree = c(palette.tree),
+        lists = c(palette.lists),
+        plan = c(palette.plan),
+        detail = c(palette.detail),
+        popup = c(palette.popup),
+        card = c(palette.card),
+        cardHover = c(palette.cardHover),
+        cardSelected = c(palette.cardSelected),
+        border = c(palette.border),
+        text = c(palette.text),
+        muted = c(palette.muted),
+        accent = c(palette.accent),
+        onAccent = c(palette.onAccent),
+        danger = c(palette.danger),
+        must = c(palette.must),
+        nice = c(palette.nice),
+    )
+}
+
+/**
+ * Material's roles in the theme's colours. Every text role is a palette
+ * text colour on a surface the core checked it against; the containers are
+ * the popup's shade, since Material's own menus, sheets and pickers use them.
+ */
+fun colorScheme(s: Shades): ColorScheme =
+    (if (s.dark) darkColorScheme() else lightColorScheme()).copy(
+        primary = s.accent,
+        onPrimary = s.onAccent,
+        primaryContainer = s.cardSelected,
+        onPrimaryContainer = s.text,
+        inversePrimary = s.accent,
+        secondary = s.accent,
+        onSecondary = s.onAccent,
+        secondaryContainer = s.cardSelected,
+        onSecondaryContainer = s.text,
+        tertiary = s.accent,
+        onTertiary = s.onAccent,
+        tertiaryContainer = s.cardSelected,
+        onTertiaryContainer = s.text,
+        background = s.window,
+        onBackground = s.text,
+        surface = s.window,
+        onSurface = s.text,
+        surfaceVariant = s.cardHover,
+        onSurfaceVariant = s.muted,
+        surfaceTint = s.window,
+        inverseSurface = s.popup,
+        inverseOnSurface = s.text,
+        error = s.danger,
+        onError = s.window,
+        errorContainer = s.card,
+        // Not the danger colour: Material finds a surface's text colour by
+        // comparing its shade with these roles, and a card can equal a popup.
+        onErrorContainer = s.text,
+        outline = s.muted,
+        outlineVariant = s.border,
+        scrim = Color.Black,
+        surfaceBright = s.popup,
+        surfaceDim = s.window,
+        surfaceContainer = s.popup,
+        surfaceContainerHigh = s.popup,
+        surfaceContainerHighest = s.popup,
+        surfaceContainerLow = s.popup,
+        surfaceContainerLowest = s.popup,
     )
 
 /** Slightly smaller than Material's defaults: dense lists (PLAN §5 Look). */
@@ -71,57 +150,63 @@ private val DenseTypography: Typography =
         )
     }
 
-/** Colours the scheme doesn't have: nature markers and the overdue accent. */
-@Immutable
-data class ExtraColors(val red: Color, val green: Color, val overdue: Color, val muted: Color)
+val LocalShades = staticCompositionLocalOf<Shades> { error("no IWillDoTheme") }
 
-private val LightExtra = ExtraColors(red = Color(0xFFD32F2F), green = Color(0xFF2E7D32), overdue = Color(0xFFC62828), muted = Color(0xFF75757E))
-private val DarkExtra = ExtraColors(red = Color(0xFFEF5350), green = Color(0xFF66BB6A), overdue = Color(0xFFEF9A9A), muted = Color(0xFF9696A0))
+/** The shade of the pane around, for what must cover the rows under it (sticky headers). */
+val LocalPane = compositionLocalOf { Color.Unspecified }
 
-val LocalExtraColors = staticCompositionLocalOf { LightExtra }
+/** Whether the core's focused row has its ring: where the focus means something to a finger (see [focusShown]). */
+val LocalFocusShown = compositionLocalOf { false }
 
 @Composable
 fun IWillDoTheme(theme: ThemeVm, surface: Boolean = true, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (theme.dark) Dark else Light, typography = DenseTypography) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalExtraColors provides if (theme.dark) DarkExtra else LightExtra) {
-            if (surface) Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface, content = content) else content()
+    val shades = remember(theme.palette, theme.dark) { shadesOf(theme.palette, theme.dark) }
+    MaterialTheme(colorScheme = remember(shades) { colorScheme(shades) }, typography = DenseTypography) {
+        CompositionLocalProvider(LocalShades provides shades, LocalPane provides shades.window, LocalContentColor provides shades.text) {
+            if (surface) Surface(modifier = Modifier.fillMaxSize(), color = shades.window, content = content) else content()
         }
     }
+}
+
+/** A pane in its shade ([Shades.tree], `lists`, `plan`, `detail`). */
+@Composable
+fun Pane(color: Color, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    CompositionLocalProvider(LocalPane provides color) { Box(modifier.background(color), content = content) }
 }
 
 /** The nature marker's colour, or null for "unknown" (no marker). */
 @Composable
 fun natureColor(nature: NatureVm): Color? =
     when (nature) {
-        NatureVm.RED -> LocalExtraColors.current.red
-        NatureVm.GREEN -> LocalExtraColors.current.green
+        NatureVm.RED -> LocalShades.current.must
+        NatureVm.GREEN -> LocalShades.current.nice
         NatureVm.UNKNOWN -> null
     }
 
 /**
  * A colour the core names: one of the presets (`red orange yellow green
- * teal blue purple pink`, the fork's palette) or `#rrggbb`. Null for none
- * or anything else.
+ * teal blue purple pink`, in the desktop's values) or `#rrggbb`. Null for
+ * none or anything else. For markers and fills, never for text.
  */
 fun presetColor(name: String?, dark: Boolean): Color? {
     if (name.isNullOrEmpty()) return null
-    if (name.startsWith("#") && name.length == 7) {
-        return name.substring(1).toLongOrNull(16)?.let { Color(0xFF000000 or it) }
-    }
     val (light, night) =
         when (name) {
-            "red" -> 0xFFE53935 to 0xFFEF7A78
-            "orange" -> 0xFFF57C00 to 0xFFFFB061
-            "yellow" -> 0xFFF9A825 to 0xFFFFD95A
-            "green" -> 0xFF43A047 to 0xFF7BCB7F
-            "teal" -> 0xFF00897B to 0xFF4DC2B3
-            "blue" -> 0xFF1E88E5 to 0xFF72B6F2
-            "purple" -> 0xFF8E24AA to 0xFFC27AD6
-            "pink" -> 0xFFD81B60 to 0xFFF27AA3
-            else -> return null
+            "red" -> 0xFFDC2626 to 0xFFF87171
+            "orange" -> 0xFFEA580C to 0xFFFB923C
+            "yellow" -> 0xFFCA8A04 to 0xFFFACC15
+            "green" -> 0xFF16A34A to 0xFF4ADE80
+            "teal" -> 0xFF0D9488 to 0xFF2DD4BF
+            "blue" -> 0xFF2563EB to 0xFF60A5FA
+            "purple" -> 0xFF9333EA to 0xFFC084FC
+            "pink" -> 0xFFDB2777 to 0xFFF472B6
+            else -> return hexColor(name)
         }
     return Color(if (dark) night else light)
 }
+
+/** Near-black or white, whichever reads better on [fill] (a member's or a project's colour; the desktop's rule). */
+fun readableOn(fill: Color): Color = if (fill.luminance() > 0.179f) Color(0xFF141414) else Color.White
 
 /**
  * Edge to edge with the system bars' icons for the app's theme ([ThemeVm.dark],
@@ -138,10 +223,6 @@ fun ComponentActivity.applySystemBars(dark: Boolean) {
         navigationBarStyle = if (dark) SystemBarStyle.dark(darkScrim) else SystemBarStyle.light(lightScrim, darkScrim),
     )
 }
-
-/** A selected row's background: the accent, lightly over the surface (clear in both themes, calm). */
-@Composable
-fun selectedTint(): Color = MaterialTheme.colorScheme.run { primary.copy(alpha = 0.16f).compositeOver(surface) }
 
 /** Small label text for chips and meta lines. */
 val ChipText: TextStyle

@@ -2,7 +2,10 @@ package com.idanreed.iwilldo.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -12,11 +15,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,12 +43,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.idanreed.iwilldo.shared.AccountVm
 import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.PaletteChoiceVm
+import com.idanreed.iwilldo.shared.PaletteName
 import com.idanreed.iwilldo.shared.SettingsEvent
 import com.idanreed.iwilldo.shared.SettingsVm
 import com.idanreed.iwilldo.shared.ThemeChoice
@@ -60,7 +74,7 @@ fun SettingsScreen(settings: SettingsVm, vm: ViewModel, send: (Event) -> Unit, m
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             settings.error?.let {
                 Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Text(it, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp).testTag("settings-error"))
+                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp).testTag("settings-error"))
                 }
             }
 
@@ -73,10 +87,10 @@ fun SettingsScreen(settings: SettingsVm, vm: ViewModel, send: (Event) -> Unit, m
                     AccountVm.SigningIn -> Text("Signing in…", modifier = Modifier.testTag("signing-in"))
                     is AccountVm.SignedIn -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AssigneeChip(com.idanreed.iwilldo.shared.ChipVm(account.name, account.name.take(1).uppercase(), account.color), dark)
+                            AssigneeChip(com.idanreed.iwilldo.shared.ChipVm(account.name, account.name.take(1).uppercase(), account.color))
                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                 Text(account.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("account-name"))
-                                Text(account.email, style = ChipText, color = LocalExtraColors.current.muted)
+                                Text(account.email, style = ChipText, color = LocalShades.current.muted)
                             }
                             OutlinedButton(onClick = { settings(SettingsEvent.SignOut) }, modifier = Modifier.testTag("sign-out")) { Text("Sign out") }
                         }
@@ -100,7 +114,7 @@ fun SettingsScreen(settings: SettingsVm, vm: ViewModel, send: (Event) -> Unit, m
                         Text("Use this server")
                     }
                 } else {
-                    Text(settings.serverUrl, style = ChipText, color = LocalExtraColors.current.muted, modifier = Modifier.testTag("server-url-label"))
+                    Text(settings.serverUrl, style = ChipText, color = LocalShades.current.muted, modifier = Modifier.testTag("server-url-label"))
                 }
             }
 
@@ -118,6 +132,7 @@ fun SettingsScreen(settings: SettingsVm, vm: ViewModel, send: (Event) -> Unit, m
                         }
                     }
                 }
+                Palettes(settings.palettes) { settings(SettingsEvent.SetPalette(it)) }
             }
 
             settings.space?.let { space ->
@@ -139,19 +154,19 @@ fun SettingsScreen(settings: SettingsVm, vm: ViewModel, send: (Event) -> Unit, m
                         Text(
                             "Sign in to share this space with others.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = LocalExtraColors.current.muted,
+                            color = LocalShades.current.muted,
                             modifier = Modifier.testTag("members-signed-out"),
                         )
                     }
                     for (member in space.members.takeUnless { signedOut }.orEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag("member:${member.chip.label}")) {
-                            AssigneeChip(member.chip, dark)
+                            AssigneeChip(member.chip)
                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                 Text(
                                     member.chip.label + (if (member.isYou) " (you)" else "") + (if (member.isOwner) " · owner" else ""),
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
-                                Text(member.email, style = ChipText, color = LocalExtraColors.current.muted)
+                                Text(member.email, style = ChipText, color = LocalShades.current.muted)
                             }
                             if (space.isOwner && !member.isOwner) {
                                 TextButton(onClick = { settings(SettingsEvent.RemoveMember(member.user)) }) {
@@ -216,7 +231,7 @@ fun SettingsScreen(settings: SettingsVm, vm: ViewModel, send: (Event) -> Unit, m
             }
 
             Section("Agent tokens") {
-                Text("For Claude Code's MCP and the REST helper.", style = ChipText, color = LocalExtraColors.current.muted)
+                Text("For Claude Code's MCP and the REST helper.", style = ChipText, color = LocalShades.current.muted)
                 settings.newToken?.let { token ->
                     val context = LocalContext.current
                     Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
@@ -236,7 +251,7 @@ fun SettingsScreen(settings: SettingsVm, vm: ViewModel, send: (Event) -> Unit, m
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("token:${token.name}")) {
                         Column(Modifier.weight(1f)) {
                             Text(token.name, style = MaterialTheme.typography.bodyMedium)
-                            Text(token.created, style = ChipText, color = LocalExtraColors.current.muted)
+                            Text(token.created, style = ChipText, color = LocalShades.current.muted)
                         }
                         TextButton(onClick = { settings(SettingsEvent.RevokeToken(token.agent)) }) { Text("Revoke", color = MaterialTheme.colorScheme.error) }
                     }
@@ -270,6 +285,51 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
         content()
     }
     HorizontalDivider()
+}
+
+/**
+ * The colour themes (docs/layout.md §Themes), the dark ones first, each a
+ * tile in its own colours: its name on a task's block on the plan's shade.
+ * Picking one is `SetPalette`; the core makes it its side's theme.
+ */
+@Composable
+private fun Palettes(palettes: List<PaletteChoiceVm>, pick: (PaletteName) -> Unit) {
+    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((dark, side) in palettes.groupBy { it.dark }) {
+            Text(if (dark) "Dark themes" else "Light themes", style = MaterialTheme.typography.labelLarge)
+            for (pair in side.chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (choice in pair) PaletteTile(choice, Modifier.weight(1f)) { pick(choice.name) }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaletteTile(choice: PaletteChoiceVm, modifier: Modifier, onPick: () -> Unit) {
+    val own = remember(choice.palette) { shadesOf(choice.palette, choice.dark) }
+    val shades = LocalShades.current
+    Box(
+        modifier
+            .clip(CardShape)
+            .background(own.plan)
+            .border(if (choice.selected) 2.dp else 1.dp, if (choice.selected) shades.accent else shades.border, CardShape)
+            .selectable(selected = choice.selected, role = Role.RadioButton, onClick = onPick)
+            .padding(8.dp)
+            .testTag("palette:${choice.name.name.lowercase()}")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp).background(own.card, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Box(Modifier.size(10.dp).background(own.accent, CircleShape))
+            Text(choice.label, style = MaterialTheme.typography.bodySmall, color = own.text, modifier = Modifier.weight(1f))
+            if (choice.selected) Icon(Icons.Check, contentDescription = null, tint = own.accent, modifier = Modifier.size(18.dp))
+        }
+    }
 }
 
 /** The member profile: the name others see and a colour (a preset, or none). */

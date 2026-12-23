@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,7 +33,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,7 +55,8 @@ import com.idanreed.iwilldo.shared.RowVm
 import com.idanreed.iwilldo.ui.EmptyRow
 import com.idanreed.iwilldo.ui.EmptyRowHeight
 import com.idanreed.iwilldo.ui.Icons
-import com.idanreed.iwilldo.ui.LocalExtraColors
+import com.idanreed.iwilldo.ui.LocalPane
+import com.idanreed.iwilldo.ui.LocalShades
 import com.idanreed.iwilldo.ui.RowActions
 import com.idanreed.iwilldo.ui.TaskRow
 import kotlin.math.roundToInt
@@ -267,7 +267,7 @@ private fun ListHeader(row: PlanRow.Header, info: HeaderInfo?, send: (Event) -> 
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(colors.surfaceContainer)
+                .background(LocalPane.current)
                 .padding(start = 16.dp, end = 8.dp)
                 .height(36.dp)
                 .testTag("header:${row.day}"),
@@ -306,7 +306,7 @@ private fun ListHeader(row: PlanRow.Header, info: HeaderInfo?, send: (Event) -> 
  */
 @Composable
 private fun FoldRow(list: String, extra: com.idanreed.iwilldo.plan.PlanExtra, foldId: String?, send: (Event) -> Unit, modifier: Modifier = Modifier) {
-    val muted = LocalExtraColors.current.muted
+    val muted = LocalShades.current.muted
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
@@ -349,11 +349,9 @@ private fun DragOverlay(task: RowVm, top: () -> Float) {
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(8.dp * lift.value)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .testTag("drag-overlay")
     ) {
-        TaskRow(task, RowActions(), tag = null)
+        TaskRow(task, RowActions(), tag = null, lifted = 1.dp + 7.dp * lift.value)
     }
 }
 
