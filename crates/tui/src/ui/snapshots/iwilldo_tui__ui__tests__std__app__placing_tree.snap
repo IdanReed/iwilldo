@@ -6,8 +6,8 @@ expression: terminal.backend()
 "  Inbox                  3│┃▍○ Prepare slides   ┃│ No tasks             │ No tasks             ┃ 14 – 20 Dec 2026                          1 overdue R: to today"
 "  Stash                  2│┃ ○ Review PR #42    ┃│                      │                      ┃ Mon 14 ───────────────────────────────────────────────── 1 left"
 "▾ Areas               5 !1│┃ + Buy paint        ┃│                      │                      ┃▍○ Fix the sink                                   🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
-"    🏠 Home           3 !1│┃ ✓ Expense report   ┃│                      │                      ┃                                                                " Hidden by multi-width symbols: [(5, " ")]
-"    💼 Work              2│┃                    ┃│                      │                      ┃                                                                " Hidden by multi-width symbols: [(5, " ")]
+"    🏠 Home           3 !1│┃  ▾ 1 done          ┃│                      │                      ┃                                                                " Hidden by multi-width symbols: [(5, " ")]
+"    💼 Work              2│┃ ✓ Expense report   ┃│                      │                      ┃                                                                " Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side project          │┃                    ┃│                      │                      ┃                                                                "
 "    🌐 Website           1│┃                    ┃│                      │                      ┃                                                                " Hidden by multi-width symbols: [(5, " ")]
 "                          │┃                    ┃│                      │                      ┃ Tue 15 ────────────────────────────────────────────────────────"

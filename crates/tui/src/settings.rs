@@ -169,6 +169,8 @@ pub struct Cell {
     pub segs: std::ops::Range<usize>,
     pub act: Act,
     pub hint: String,
+    /// What a click on each of its `segs` does.
+    pub clicks: Vec<Act>,
     /// What `-` and `+` do here.
     pub steps: Option<(SettingsEvent, SettingsEvent)>,
 }
@@ -208,6 +210,18 @@ impl Item {
     fn with_hint(mut self, hint: &str) -> Item {
         self.hint = hint.to_owned();
         self
+    }
+
+    /// What a click on the line does, outside a table's cells: a theme is
+    /// picked at once. Any other line only gets the highlight, so that a
+    /// stray click revokes no token and resets nothing.
+    pub fn click(&self) -> Option<&Act> {
+        self.act.as_ref().filter(|act| {
+            matches!(
+                act,
+                Act::Send(SettingsEvent::SetPalette { .. } | SettingsEvent::SetTheme { .. })
+            )
+        })
     }
 
     fn blank() -> Item {
@@ -333,6 +347,7 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
             }
             let mut item = Item::text(segs);
             if space.is_owner && !member.is_owner && !member.is_you {
+                item.segs.push(seg("  remove…", Tone::Bold));
                 item.act = Some(Act::Send(S::RemoveMember {
                     user: member.user.clone(),
                 }));
@@ -346,6 +361,7 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
                 seg(invite.clone(), Tone::Plain),
             ]);
             if space.is_owner {
+                item.segs.push(seg("  cancel", Tone::Bold));
                 item.act = Some(Act::Send(S::CancelInvite {
                     username: invite.clone(),
                 }));
@@ -410,6 +426,7 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
                     ..Item::text(vec![
                         seg(token.name.clone(), Tone::Plain),
                         seg(format!("  {}", token.created), Tone::Muted),
+                        seg("  revoke", Tone::Bold),
                     ])
                 }
                 .with_hint(&format!("Enter: revoke {}", token.name)),
@@ -495,34 +512,48 @@ fn arrangement(a: &ArrangementVm) -> Item {
         seg(format!("{:name$}", a.label), Tone::Plain),
     ];
     let mut cells = Vec::new();
-    let mut switch = |segs: &mut Vec<Seg>, what: &str, now: Flow, event: SettingsEvent| {
-        let start = segs.len();
-        let side = |text: &str, on: bool| {
-            if on {
-                seg(format!("[{text}]"), Tone::Chosen)
-            } else {
-                seg(format!(" {text} "), Tone::Muted)
-            }
+    let mut switch =
+        |segs: &mut Vec<Seg>, what: &str, now: Flow, run: &dyn Fn(Flow) -> SettingsEvent| {
+            let start = segs.len();
+            let side = |text: &str, on: bool| {
+                if on {
+                    seg(format!("[{text}]"), Tone::Chosen)
+                } else {
+                    seg(format!(" {text} "), Tone::Muted)
+                }
+            };
+            segs.push(side("Across", now == Flow::Across));
+            segs.push(side("Down", now == Flow::Down));
+            cells.push(Cell {
+                segs: start..segs.len(),
+                act: Act::Send(run(turn(now))),
+                hint: format!("Enter: run the {what} {}", flow_name(turn(now))),
+                // Each word is its own switch.
+                clicks: [Flow::Across, Flow::Down]
+                    .map(|flow| Act::Send(run(flow)))
+                    .into(),
+                steps: None,
+            });
+            segs.push(seg("  ", Tone::Plain));
         };
-        segs.push(side("Across", now == Flow::Across));
-        segs.push(side("Down", now == Flow::Down));
-        cells.push(Cell {
-            segs: start..segs.len(),
-            act: Act::Send(event),
-            hint: format!("Enter: run the {what} {}", flow_name(turn(now))),
-            steps: None,
-        });
-        segs.push(seg("  ", Tone::Plain));
-    };
-    let turned = set(Some(turn(a.sources)), None, None);
-    switch(&mut segs, "lists", a.sources, turned);
+    switch(&mut segs, "lists", a.sources, &|flow| {
+        set(Some(flow), None, None)
+    });
     match a.plan {
         Some(plan) => {
-            let turned = set(None, Some(turn(plan)), None);
-            switch(&mut segs, "days", plan, turned);
+            switch(&mut segs, "days", plan, &|flow| set(None, Some(flow), None));
         }
         None => segs.push(seg(format!("{:SWITCH$}", " a calendar"), Tone::Muted)),
     }
+    let less = set(None, None, Some(a.plan_share.saturating_sub(5)));
+    let more = set(None, None, Some(a.plan_share + 5));
+    let ask = Act::Prompt(
+        Prompt::PlanShare {
+            split: a.split,
+            mode: a.mode,
+        },
+        a.plan_share.to_string(),
+    );
     let start = segs.len();
     segs.extend([
         seg("− ", Tone::Muted),
@@ -531,18 +562,14 @@ fn arrangement(a: &ArrangementVm) -> Item {
     ]);
     cells.push(Cell {
         segs: start..segs.len(),
-        act: Act::Prompt(
-            Prompt::PlanShare {
-                split: a.split,
-                mode: a.mode,
-            },
-            a.plan_share.to_string(),
-        ),
+        clicks: vec![
+            Act::Send(less.clone()),
+            ask.clone(),
+            Act::Send(more.clone()),
+        ],
+        act: ask,
         hint: "- and +: the plan's share · Enter: type it".to_owned(),
-        steps: Some((
-            set(None, None, Some(a.plan_share.saturating_sub(5))),
-            set(None, None, Some(a.plan_share + 5)),
-        )),
+        steps: Some((less, more)),
     });
     Item {
         act: cells.first().map(|c| c.act.clone()),

@@ -35,9 +35,11 @@ const PLAN_MIN_HEIGHT: u16 = 8;
 const COLUMN_MIN: u16 = 20;
 /// The next section's column shows its first cells from this much room on.
 const PEEK_MIN: u16 = 6;
-/// A day's column in a row of days.
+/// A day's column in a row of days: room for a word or two beside the
+/// marks. A row with less for each shows fewer days and scrolls sideways.
 pub const DAY_ACROSS_MIN: u16 = 14;
-/// Unless a little narrower shows the whole week.
+/// Beside the left side, unless a little narrower shows the whole week: the
+/// divider gives the plan more. A narrow terminal has no more to give.
 pub const DAY_ACROSS_FIT: u16 = 10;
 /// The narrowest a column of days (or the overdue group's) gets before the
 /// plan shows fewer of them (the ones around the focus).

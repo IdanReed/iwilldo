@@ -14,13 +14,13 @@ use ratatui::{
 };
 
 use super::{
-    panes::{result_lines, scrolled},
+    panes::{clip, result_lines, scrolled},
     rows::{Drawn, Marked, menu_line},
     text,
     theme::{self, Palette, Surface},
 };
 use crate::{
-    app::{App, Target},
+    app::{App, Pressed, Slot, Target},
     settings::{self, Item, Tone},
 };
 
@@ -64,6 +64,9 @@ fn with_footer(area: Rect) -> (Rect, Rect) {
     (body, footer)
 }
 
+/// The search box's widest.
+const SEARCH_WIDTH: u16 = 104;
+
 fn search(
     frame: &mut Frame,
     app: &App,
@@ -73,6 +76,13 @@ fn search(
     note: &str,
     area: Rect,
 ) {
+    // No wider than keeps a result's chips in sight of its title.
+    let width = area.width.min(SEARCH_WIDTH);
+    let area = Rect {
+        x: area.x + (area.width - width) / 2,
+        width,
+        ..area
+    };
     let block = Block::bordered()
         .border_style(p.border())
         .title(Line::styled(" Search ", p.accent()));
@@ -133,12 +143,11 @@ fn trash_line(p: &Palette, row: &TrashRowVm, width: usize) -> Line<'static> {
         focused: row.focused,
         selected: row.selected,
     };
+    let mut left = vec![Span::styled(format!(" {mark}"), p.muted())];
+    left.extend(text::inline(&row.title, title_style));
     menu_line(
         p,
-        vec![
-            Span::styled(format!(" {mark}"), p.muted()),
-            Span::styled(row.title.clone(), title_style),
-        ],
+        left,
         vec![Span::styled(row.subtitle.clone(), p.muted())],
         width,
         marked,
@@ -197,6 +206,9 @@ fn help(
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let (body, footer) = with_footer(inner);
+    // As many columns as are at least 60 wide.
+    let columns = ((body.width / 60).max(1) as usize).min(3);
+    let width = usize::from(body.width) / columns - 1;
     let mut lines: Vec<Vec<Line<'static>>> = Vec::new();
     let key_w = groups
         .iter()
@@ -206,7 +218,7 @@ fn help(
         .unwrap_or(0)
         .min(20);
     for group in groups {
-        let mut block = vec![Line::styled(group.title.clone(), p.accent())];
+        let mut block = vec![Line::from(Span::styled(group.title.clone(), p.accent()))];
         for action in &group.commands {
             let keys = app.config.keymap.hint(action.command);
             let keys = if keys.is_empty() {
@@ -215,20 +227,31 @@ fn help(
                 keys
             };
             let pad = key_w.saturating_sub(text::width(&keys));
-            block.push(Line::from(vec![
-                Span::styled(format!("  {keys}{} ", " ".repeat(pad)), p.bold()),
+            let keys = Span::styled(format!("  {keys}{} ", " ".repeat(pad)), p.bold());
+            // What it does runs on under itself, whole.
+            let what = vec![
                 Span::raw(action.label.clone()),
-                Span::styled(
-                    format!("  {}", iwilldo_config::doc(action.command)),
-                    p.muted(),
-                ),
-            ]));
+                Span::raw("  "),
+                Span::styled(iwilldo_config::doc(action.command), p.muted()),
+            ];
+            let hang = text::width(&keys.content);
+            let what = text::wrap(what, width.saturating_sub(hang).max(20), "");
+            for (i, mut line) in what.into_iter().enumerate() {
+                text::trim_end(&mut line.spans);
+                line.spans.insert(
+                    0,
+                    if i == 0 {
+                        keys.clone()
+                    } else {
+                        Span::raw(" ".repeat(hang))
+                    },
+                );
+                block.push(line);
+            }
         }
         block.push(Line::from(""));
         lines.push(block);
     }
-    // As many columns as are at least 60 wide.
-    let columns = ((body.width / 60).max(1) as usize).min(3);
     let total: usize = lines.iter().map(Vec::len).sum();
     let per_column = total.div_ceil(columns);
     let mut cols: Vec<Vec<Line<'static>>> = vec![Vec::new()];
@@ -247,9 +270,10 @@ fn help(
     let areas =
         Layout::horizontal(vec![Constraint::Ratio(1, cols.len() as u32); cols.len()]).split(body);
     let longest = cols.iter().map(Vec::len).max().unwrap_or(0);
-    let scroll = app
-        .help_scroll
-        .min(longest.saturating_sub(body.height as usize));
+    // `help_scroll` stops at the end too, or the way back would lag.
+    let most = longest.saturating_sub(body.height as usize);
+    app.help_scroll.set(app.help_scroll.get().min(most));
+    let scroll = app.help_scroll.get();
     for (col, area) in cols.into_iter().zip(areas.iter()) {
         let width = area.width.saturating_sub(1) as usize;
         let shown: Vec<Line> = col
@@ -266,7 +290,7 @@ fn help(
     };
     frame.render_widget(
         Paragraph::new(Line::styled(
-            format!("{more}keys from your config.toml (iwilldo keys lists them) · Esc: close"),
+            format!("{more}Esc: close · keys from your config.toml (iwilldo keys lists them)"),
             p.muted(),
         )),
         footer,
@@ -288,8 +312,8 @@ fn tone(p: &Palette, tone: Tone, color: Option<&str>) -> Style {
     }
 }
 
-/// Settings or welcome lines, with the highlighted one marked; scrolled to
-/// it.
+/// Settings or welcome lines, with the highlighted one marked and in view;
+/// remembers where they are for the mouse.
 fn items_screen(
     frame: &mut Frame,
     app: &App,
@@ -314,8 +338,16 @@ fn items_screen(
         _ => None,
     });
     let mut drawn = Drawn::new();
+    // What the mouse can press: the line, its columns, and what is there.
+    let mut parts: Vec<(usize, std::ops::Range<usize>, Pressed)> = Vec::new();
+    // The theme leaves a column for the highlight's edge.
+    let edge = usize::from(p.themed_look() && width >= 4);
     for (i, item) in items.iter().enumerate() {
         let here = Some(i) == current;
+        let nth = acts.binary_search(&i).ok();
+        if let Some(line) = nth {
+            parts.push((i, 0..width, Pressed { line, cell: None }));
+        }
         let mut spans = vec![Span::raw(if item.indent { "  " } else { "" })];
         if item.act.is_some() {
             spans.push(Span::styled(if here { "› " } else { "  " }, p.accent()));
@@ -331,6 +363,13 @@ fn items_screen(
             }
             if cell.is_some_and(|c| c.segs.contains(&n)) {
                 style = p.target(style);
+            }
+            let own = item.cells.iter().position(|c| c.segs.contains(&n));
+            if let (Some(line), Some(at)) = (nth, own) {
+                let x = edge + text::spans_width(&spans);
+                let part = n - item.cells[at].segs.start;
+                let cell = Some((at, part));
+                parts.push((i, x..x + text::width(&seg.text), Pressed { line, cell }));
             }
             spans.push(Span::styled(seg.text.clone(), style));
         }
@@ -353,11 +392,13 @@ fn items_screen(
         } else {
             line
         };
-        drawn.push(line, here);
+        if nth.is_some() {
+            drawn.push_lines(vec![line], here);
+        } else {
+            drawn.push(line, false);
+        }
     }
-    let lines = scrolled(drawn, inner.height as usize, p.muted());
-    let paragraph = Paragraph::new(lines);
-    if centered {
+    let area = if centered {
         let height = (items.len() as u16).min(inner.height);
         let [_, middle, _] = Layout::vertical([
             Constraint::Fill(1),
@@ -365,10 +406,36 @@ fn items_screen(
             Constraint::Fill(2),
         ])
         .areas(inner);
-        frame.render_widget(paragraph, middle);
+        middle
     } else {
-        frame.render_widget(paragraph, inner);
-    }
+        inner
+    };
+    // The screen stays where it is under the mouse: it scrolls only as far
+    // as shows the highlight.
+    let height = usize::from(area.height);
+    let cut = drawn.lines.len() > height;
+    let (lines, offset) = {
+        let mut scroll = app.scroll.borrow_mut();
+        let offset = scroll.entry(Slot::Items).or_default();
+        let lines = clip(drawn, height, offset, "more", p.muted());
+        (lines, *offset)
+    };
+    frame.render_widget(Paragraph::new(lines), area);
+    // The last line counts the rest where some is cut.
+    let shown = offset..offset + height.saturating_sub(usize::from(cut));
+    let parts = parts.into_iter().filter(|(line, ..)| shown.contains(line));
+    app.lines
+        .borrow_mut()
+        .extend(parts.map(|(line, columns, pressed)| {
+            let start = columns.start.min(width);
+            let part = Rect {
+                x: area.x + start as u16,
+                y: area.y + (line - offset) as u16,
+                width: (columns.end.min(width) - start) as u16,
+                height: 1,
+            };
+            (part, pressed)
+        }));
 }
 
 pub fn welcome(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {

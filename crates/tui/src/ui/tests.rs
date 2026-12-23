@@ -443,6 +443,35 @@ fn plan_titles_stay_whole_beside_the_side_panes() {
     assert!(columns[0].contains(&focused.title), "{}", columns[0]);
 }
 
+/// A week across on an 80-column terminal: as many days as read, whole
+/// titles, and the rest a sideways scroll away.
+#[test]
+fn a_week_across_in_80_columns_scrolls_sideways() {
+    use iwilldo_core::event::SplitDirection;
+    let mut vm = sample::ready();
+    sample::set_mode(&mut vm, PlanMode::Week);
+    sample::set_split(&mut vm, SplitDirection::Stacked);
+    let mut app = app_with(vm.clone());
+    let first = screen(&render(&app, 80, 24));
+    assert!(!first.contains('…'), "a cut title\n{first}");
+    assert!(first.contains("Mon 21") && first.contains(" 2›"), "{first}");
+    assert!(!first.contains("Sun 27"), "{first}");
+    // The focus on Sunday brings it in, and Monday goes.
+    for day in &mut vm.plan.days {
+        for row in &mut day.list.rows {
+            row.focused = day.label.starts_with("Sun");
+        }
+    }
+    assert!(vm.plan.days[6].list.rows[0].focused);
+    app.set_view(vm);
+    let last = screen(&render(&app, 80, 24));
+    assert!(
+        last.contains("‹2 Wed 23") && last.contains("Sun 27"),
+        "{last}"
+    );
+    assert!(!last.contains("Mon 21"), "{last}");
+}
+
 /// A title wraps in a day column under its first letter, up to three lines
 /// (the last one cut), with the chips that fit after it.
 #[test]
@@ -1082,6 +1111,143 @@ fn placing_names_the_keymaps_keys() {
     assert!(
         remapped.contains("x add") && remapped.contains("y today"),
         "{remapped}"
+    );
+}
+
+/// T5 review D3, D5, D9: an upcoming occurrence points to its template and
+/// offers no edit of its own, dialog titles render their Markdown, and being
+/// signed out isn't drawn as a failure.
+#[test]
+fn hints_titles_and_the_signed_out_label_read_right() {
+    let text = screen(&render(&app_with(fixture("app__detail_upcoming")), 160, 45));
+    assert!(text.contains("Edit its template in Home › Week"), "{text}");
+    assert!(!text.contains("No description"), "{text}");
+
+    let t = render(&app_with(fixture("mobile__schedule_sheet")), 160, 45);
+    let (x, y) = find(&t, "┌ Read Dune ─")[0];
+    let title = &t.backend().buffer()[(x + 7, y)];
+    assert!(title.modifier.contains(Modifier::ITALIC), "{title:?}");
+
+    let t = render(&app_with(fixture("app__welcome")), 160, 45);
+    let at = find(&t, "Sign in to sync ·")[0];
+    let label = &t.backend().buffer()[at];
+    assert!(label.modifier.contains(Modifier::DIM), "{label:?}");
+    assert_eq!(label.fg, Color::Reset);
+}
+
+/// T5 review D4: the status line says what to do with a selection, in the
+/// tree and in a space without a project, with this keymap's keys.
+#[test]
+fn the_status_line_says_what_comes_next() {
+    let last = |config: &str, vm: ViewModel, width: u16| {
+        let mut app = App::new(iwilldo_config::parse(config).config, Vec::new());
+        app.set_view(vm);
+        let text = screen(&render(&app, width, 30));
+        text.lines().last().unwrap().trim_end().to_owned()
+    };
+    let selection = fixture("app__selection");
+    let line = last("", selection.clone(), 160);
+    let start = "2 selected · a actions · Escape clear  ";
+    assert!(line.starts_with(start), "{line}");
+    assert!(line.ends_with("? help · q quit"), "{line}");
+    // On a narrow line the hints win over the quit key.
+    let line = last("", selection.clone(), 80);
+    let start = "2 selected · Plan pane · a actions · Escape clear";
+    assert!(
+        line.starts_with(start) && line.ends_with("? help"),
+        "{line}"
+    );
+    let line = last(
+        "[keymap]\na = \"none\"\nF2 = \"action_menu\"\n",
+        selection,
+        160,
+    );
+    assert!(line.starts_with("2 selected · F2 actions"), "{line}");
+    let line = last("", fixture("app__clipboard_cut"), 160);
+    assert!(
+        line.contains("2 cut · a actions · Ctrl-v / p paste"),
+        "{line}"
+    );
+
+    let empty = fixture("app__empty_space");
+    let line = last("", empty.clone(), 160);
+    let start = "Ctrl-a new task · o in the tree: new project";
+    assert!(line.starts_with(start), "{line}");
+    let in_tree = |mut vm: ViewModel, entry: usize| {
+        vm.sources.entries[entry].focused = true;
+        vm
+    };
+    let line = last("", in_tree(empty.clone(), 0), 160);
+    assert!(line.starts_with("o new project · a actions"), "{line}");
+    let line = last("", in_tree(empty, 1), 160);
+    assert!(line.starts_with("o new task  "), "{line}");
+    // A task has the focus: the line is quiet.
+    let line = last("", fixture("app__loaded"), 160);
+    assert!(line.starts_with("    "), "{line}");
+}
+
+/// T5 review D7: help says every command whole, on as many lines as it
+/// takes, and scrolling stops at its end.
+#[test]
+fn help_shows_every_description_whole() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let vm = fixture("overlay__help");
+    let Some(OverlayVm::Help { groups }) = &vm.overlay else {
+        panic!("help");
+    };
+    let mut app = app_with(vm.clone());
+    // One column: a description's lines follow each other.
+    let text = screen(&render(&app, 100, 200));
+    assert!(!text.contains('…'), "{text}");
+    let words = |s: &str| -> String {
+        let s = s.replace('│', " ");
+        s.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let all = words(&text);
+    for action in groups.iter().flat_map(|g| &g.commands) {
+        let doc = words(iwilldo_config::doc(action.command));
+        assert!(all.contains(&doc), "{doc}\n{text}");
+    }
+    let press = |app: &mut App, code| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
+        screen(&render(app, 100, 30))
+    };
+    let mut before = String::new();
+    let mut end = press(&mut app, KeyCode::PageDown);
+    while before != end {
+        before = std::mem::replace(&mut end, press(&mut app, KeyCode::PageDown));
+    }
+    assert_ne!(press(&mut app, KeyCode::Up), end, "one step back shows");
+}
+
+/// T5 review D8: the query shows once, in the box, whose results keep their
+/// chips near their titles.
+#[test]
+fn search_has_one_input() {
+    let mut app = app_with(fixture("overlay__search"));
+    app.input.as_mut().unwrap().editor.set("pai");
+    let t = render(&app, 160, 45);
+    let text = screen(&t);
+    assert_eq!(text.matches("/ pai").count(), 1, "{text}");
+    assert!(!text.lines().last().unwrap().contains("pai"), "{text}");
+    let row = text.lines().find(|l| l.contains("Launch page")).unwrap();
+    assert!(row.trim().chars().count() <= 104, "{row}");
+}
+
+/// T5 review D11: a section's done rows have a line that says they fold, a
+/// day's (which never fold) don't.
+#[test]
+fn a_section_marks_its_done_rows() {
+    let mut vm = fixture("app__project");
+    let text = screen(&render(&app_with(vm.clone()), 160, 45));
+    assert_eq!(text.matches("▾ 1 done").count(), 1, "{text}");
+    let list = &mut vm.sources.lists[0];
+    assert!(!list.done.is_empty());
+    list.done_folded = true;
+    let text = screen(&render(&app_with(vm), 160, 45));
+    assert!(
+        text.contains("▸ 1 done") && !text.contains("▾ 1 done"),
+        "{text}"
     );
 }
 

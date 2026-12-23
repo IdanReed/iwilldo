@@ -13,7 +13,7 @@ use ratatui::{
 
 use super::{
     placing::{self, Spot, is_ghost},
-    text::{self, inline, spans_width},
+    text::{self, inline, spans_width, trim_end},
     theme::Palette,
 };
 
@@ -24,6 +24,9 @@ pub enum Fit {
     Wide,
     /// Every chip that fits, the title wrapped (the panes' columns).
     Column,
+    /// The same with more lines for the title: a narrow column that
+    /// scrolls (a day in a row of days).
+    Tall,
     /// Only the short chips, the title wrapped (calendar cells).
     Compact,
     /// Only the short chips, the title cut to one line.
@@ -34,17 +37,22 @@ impl Fit {
     /// The same chips on one line per row, for a list out of height.
     pub fn one_line(self) -> Fit {
         match self {
-            Fit::Wide | Fit::Column => Fit::Wide,
+            Fit::Wide | Fit::Column | Fit::Tall => Fit::Wide,
             Fit::Compact | Fit::Dense => Fit::Dense,
         }
     }
 
     fn wraps(self) -> bool {
-        matches!(self, Fit::Column | Fit::Compact)
+        matches!(self, Fit::Column | Fit::Tall | Fit::Compact)
+    }
+
+    /// The most lines a title wraps to; the last one is cut.
+    fn title_lines(self) -> usize {
+        if self == Fit::Tall { 6 } else { 3 }
     }
 
     fn all_chips(self) -> bool {
-        matches!(self, Fit::Wide | Fit::Column)
+        matches!(self, Fit::Wide | Fit::Column | Fit::Tall)
     }
 }
 
@@ -230,28 +238,9 @@ fn extras(p: &Palette, row: &RowVm, fit: Fit, short: bool) -> Vec<Chip> {
     out
 }
 
-/// The most lines a title wraps to; the last one is cut.
-pub const WRAP_LINES: usize = 3;
-
-/// Removes trailing spaces from the end of `spans` (a wrapped line keeps
-/// the space after its last word).
-fn trim_end(spans: &mut Vec<Span<'static>>) {
-    while let Some(last) = spans.last_mut() {
-        let trimmed = last.content.trim_end();
-        if trimmed.is_empty() {
-            spans.pop();
-            continue;
-        }
-        if trimmed.len() != last.content.len() {
-            last.content = trimmed.to_owned().into();
-        }
-        break;
-    }
-}
-
 /// One row as lines, `width` columns wide. Where `fit` wraps, a title takes
-/// up to [`WRAP_LINES`] lines under its first column, so a narrow column
-/// still shows whole titles, with the chips that fit after its last line.
+/// a few lines under its first column, so a narrow column still shows whole
+/// titles, with the chips that fit after its last line.
 /// `editing` marks the row the open editor renames.
 pub fn row_lines(
     p: &Palette,
@@ -280,12 +269,10 @@ pub fn row_lines(
             .into_iter()
             .map(|l| l.spans)
             .collect();
-    if lines.len() > WRAP_LINES {
-        let mut rest: Vec<Span<'static>> = lines
-            .split_off(WRAP_LINES - 1)
-            .into_iter()
-            .flatten()
-            .collect();
+    let most = fit.title_lines();
+    if lines.len() > most {
+        let mut rest: Vec<Span<'static>> =
+            lines.split_off(most - 1).into_iter().flatten().collect();
         trim_end(&mut rest);
         lines.push(text::fit(rest, room));
     }
@@ -744,6 +731,13 @@ pub fn list_lines(
             );
         }
     } else {
+        // Only a section folds; a day's done rows are always there.
+        if !list.done.is_empty() && matches!(list.list, ListRef::Section { .. }) {
+            out.push(
+                Line::styled(format!("  ▾ {} done", list.done.len()), p.muted()),
+                false,
+            );
+        }
         for row in &list.done {
             put(&mut out, row, renames(row));
         }

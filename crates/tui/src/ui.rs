@@ -18,6 +18,7 @@ pub mod theme;
 
 use iwilldo_core::{
     CommandId, ViewModel,
+    event::Source,
     view_model::{DialogVm, EditKind, ListVm, Phase},
 };
 use ratatui::{
@@ -117,6 +118,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     let p = Palette::new(app);
     let area = frame.area();
     app.hits.borrow_mut().clear();
+    app.lines.borrow_mut().clear();
     p.fill(frame.buffer_mut(), area, Surface::Window);
     let mut notices: Vec<Line> = app
         .notices
@@ -165,7 +167,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
 /// The input line's prompt for what is being typed.
 fn prompt(app: &App, target: &Target) -> String {
     match target {
-        Target::Search => "/ ".to_owned(),
+        Target::Search => String::new(),
         Target::Date => "Date (YYYY-MM-DD): ".to_owned(),
         Target::Prompt(p) => format!("{}: ", p.label()),
         Target::Filter => "› ".to_owned(),
@@ -181,16 +183,61 @@ fn prompt(app: &App, target: &Target) -> String {
     }
 }
 
-/// Whether the input is drawn inside a dialog rather than on the bottom
+/// Whether the input is drawn inside a dialog or an overlay rather than on the bottom
 /// line.
 fn input_in_dialog(target: &Target, app: &App) -> bool {
     match target {
-        Target::Filter | Target::Date => true,
+        Target::Filter | Target::Date | Target::Search => true,
         Target::Editor(EditKind::Capture, _) => {
             matches!(app.vm.dialog, Some(DialogVm::Capture { .. }))
         }
         _ => false,
     }
+}
+
+/// What to press next where nothing else on the screen says it: with a
+/// selection or a full clipboard, in the tree, and in a space without a
+/// project.
+fn hints(app: &App, p: &Palette) -> Vec<Span<'static>> {
+    let vm = &app.vm;
+    if !shows_panes(app) || vm.placing.is_some() {
+        return Vec::new();
+    }
+    let in_tree = vm.sources.entries.iter().find(|e| e.focused);
+    let mut keys = Vec::new();
+    if !vm.selection.label.is_empty() || vm.selection.clipboard.is_some() {
+        if !vm.selection.label.is_empty() {
+            keys.push((CommandId::ActionMenu, "actions"));
+        }
+        if vm.selection.clipboard.is_some() {
+            keys.push((CommandId::Paste, "paste"));
+        }
+        keys.push((CommandId::Escape, "clear"));
+    } else if let Some(entry) = in_tree {
+        if entry.source == Some(Source::Stash) {
+            keys.push((CommandId::NewBelow, "new task"));
+        } else {
+            keys.push((CommandId::NewBelow, "new project"));
+            keys.push((CommandId::ActionMenu, "actions"));
+        }
+    } else if vm.sources.entries.iter().all(|e| !e.draggable) {
+        // Only the Inbox and the Stash.
+        keys.push((CommandId::QuickAdd, "new task"));
+        keys.push((CommandId::NewBelow, "in the tree: new project"));
+    }
+    let mut out = Vec::new();
+    for (command, label) in keys {
+        let key = app.config.keymap.hint(command);
+        if key.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(Span::styled(" · ", p.muted()));
+        }
+        out.push(Span::styled(key, p.bold()));
+        out.push(Span::styled(format!(" {label}"), p.muted()));
+    }
+    out
 }
 
 fn draw_bottom(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
@@ -252,6 +299,7 @@ fn draw_bottom(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
     if let Some(clipboard) = &app.vm.selection.clipboard {
         push(&mut left, Span::raw(clipboard.clone()));
     }
+    let keys = hints(app, p);
     if narrow(app, area.width) && app.vm.overlay.is_none() && app.vm.phase == Phase::Ready {
         let pane = match focused_pane(app) {
             Pane::Sources => "Sources",
@@ -280,6 +328,18 @@ fn draw_bottom(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
         .find(|k| app.config.keymap.command_for(k).is_none())
     {
         push(&mut right, Span::styled(format!("{quit} quit"), p.muted()));
+    }
+    // The hints show where there is room, before the quit key.
+    let room = width.saturating_sub(text::spans_width(&left) + text::spans_width(&keys) + 4);
+    let quit = right.len().saturating_sub(2);
+    if !keys.is_empty() && text::spans_width(&right[..quit]) <= room {
+        if text::spans_width(&right) > room {
+            right.truncate(quit);
+        }
+        if !left.is_empty() {
+            left.push(Span::styled(" · ", p.muted()));
+        }
+        left.extend(keys);
     }
     // The right side gives way first on a narrow line.
     while text::spans_width(&right) + text::spans_width(&left) + 1 > width && right.len() > 1 {

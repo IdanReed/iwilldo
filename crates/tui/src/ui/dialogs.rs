@@ -18,7 +18,7 @@ use ratatui::{
 use super::{
     panes::scrolled,
     rows::{Drawn, Marked, menu_line},
-    text,
+    text::{self, inline},
     theme::{Palette, Surface},
 };
 use crate::{
@@ -140,7 +140,7 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
             destructive,
         } => {
             let mut drawn = Drawn::new();
-            for line in text::wrap(vec![Span::raw(message.clone())], inner_w, "") {
+            for line in text::wrap(inline(message, Style::new()), inner_w, "") {
                 drawn.push(line, false);
             }
             let style = if *destructive { p.danger() } else { p.bold() };
@@ -326,9 +326,13 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
     let rect = popup(area, max_w, height);
     frame.render_widget(Clear, rect);
     p.fill(frame.buffer_mut(), rect, Surface::Popup);
+    // A task's title in it is Markdown, as in its row.
+    let mut heading = vec![Span::raw(" ")];
+    heading.extend(inline(&title, p.accent()));
+    heading.push(Span::raw(" "));
     let block = Block::bordered()
         .border_style(p.border())
-        .title(Line::styled(format!(" {title} "), p.accent()));
+        .title(Line::from(heading));
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
     let body_h = inner.height.saturating_sub(2);
