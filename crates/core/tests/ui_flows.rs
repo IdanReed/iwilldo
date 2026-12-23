@@ -10,8 +10,8 @@ mod ui_support;
 use iwilldo_core::data::{self, keys};
 use iwilldo_core::effects::{PlatformOperation, StoreOperation};
 use iwilldo_core::event::{
-    CommandId::*, DialogEvent, DropAt, Edge, EditEvent, Event, ItemRef, ListRef, NavEvent,
-    PlanMode, PointerEvent, RowRef, SettingsEvent, Source,
+    CapturePart, CommandId::*, DialogEvent, DropAt, Edge, EditEvent, Event, ItemRef, ListRef,
+    NavEvent, PlanMode, PointerEvent, RowRef, SettingsEvent, Source,
 };
 use iwilldo_core::testing::*;
 use iwilldo_core::view_model::{DialogVm, OverlayVm};
@@ -220,6 +220,53 @@ fn the_quick_add_popup_captures_and_closes() {
         shell.platform_log.last(),
         Some(&PlatformOperation::CloseWindow)
     );
+}
+
+/// What is typed before the replica is loaded is kept; a place used in one
+/// process is a recent one in the next.
+#[test]
+fn the_capture_sheet_waits_for_the_load_and_remembers_the_place() {
+    let sheet = |shell: &Shell| match shell.view().dialog {
+        Some(DialogVm::Capture { sheet, .. }) => sheet,
+        other => panic!("quick add, not {other:?}"),
+    };
+    let (seed, w) = week(local_space(), false);
+    let mut shell = Shell::new()
+        .with_local_space("Personal")
+        .with_changes(local_space(), &stamp(seed.writes, noon(today()) - DAY_MS));
+    shell.now_ms = noon(today());
+    shell.platform.capture_only = true;
+    shell.park_store = true;
+    let mut shell = shell.start();
+    shell.send(Event::Dialog(DialogEvent::Filter {
+        text: "Call mum".to_owned(),
+    }));
+    assert_eq!(sheet(&shell), None);
+    // nothing to choose from yet
+    shell.send(Event::Dialog(DialogEvent::CaptureStep {
+        part: CapturePart::When,
+        forward: true,
+    }));
+    shell.resolve_store();
+    let shown = sheet(&shell).expect("loaded");
+    assert!(shown.can_add && shown.when[0].checked);
+    shell.send(Event::Dialog(DialogEvent::CaptureWhere {
+        section: w.home_month.to_string(),
+    }));
+    shell.send(Event::Edit(EditEvent::Submit {
+        text: "Call mum".to_owned(),
+    }));
+    let mum = shell.space().tasks.values().find(|t| t.title == "Call mum");
+    assert_eq!(mum.expect("added").home.section, w.home_month);
+
+    let mut next = Shell::new();
+    next.store = shell.store;
+    next.now_ms = shell.now_ms;
+    next.platform.capture_only = true;
+    let next = next.start();
+    let places = sheet(&next).expect("loaded").places;
+    assert_eq!(places[1].label, "Home › Month");
+    assert_eq!(places[1].heading, "Recent");
 }
 
 #[test]

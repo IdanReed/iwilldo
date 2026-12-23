@@ -341,6 +341,8 @@ pub enum EditKind {
 
 // ───────────────────────────── dialogs and overlays ─────────────────────────────
 
+// Unboxed for the same reason as `OverlayVm`.
+#[allow(clippy::large_enum_variant)]
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 #[repr(C)]
