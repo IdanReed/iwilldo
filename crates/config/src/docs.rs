@@ -23,8 +23,12 @@ pub fn doc(command: CommandId) -> &'static str {
         MoveUp => "Move the task up, or into the previous list.",
         MoveLeft => "Move the task to an earlier day; off the plan's left edge, unschedule it.",
         MoveRight => "Schedule the task from the left side; in the plan, move it to a later day.",
-        NewBelow => "Add a task after the focused one, in the same list.",
-        NewAbove => "Add a task before the focused one, in the same list.",
+        NewBelow => {
+            "Add a task after the focused one, in the same list; in the tree, a project after the focused one (from the Inbox, at the top)."
+        }
+        NewAbove => {
+            "Add a task before the focused one, in the same list; in the tree, a project before the focused one (from the Inbox, at the top)."
+        }
         EditTitle => "Edit the focused task's title.",
         EditDescription => "Edit the focused task's description (Markdown).",
         AddChecklistItem => "Add a checklist item to the focused task.",
