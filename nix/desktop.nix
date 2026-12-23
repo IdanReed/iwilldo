@@ -321,6 +321,8 @@ let
           case "$1" in
             app__editing_error) echo " text" ;;
             capture__preview) echo " text Call mum @tomorrow" ;;
+            capture__another_day) echo " text Call mum #nowhere" ;;
+            capture__where) echo " text Fix the shelf" ;;
             dialog__capture) echo " text Buy paint @fri #home/month !r +stash #nowhere" ;;
             *) echo "" ;;
           esac
@@ -581,8 +583,16 @@ let
       echo "PASS click + space toggles the focused task"
       passed=$((passed + 1))
 
+      # A project for the popup to add to: "New project" under the tree.
+      read -r px py < <(center "button tree:new-project")
+      vnc move "$px" "$py" pause 0.1 click 1 pause 0.3
+      await_layout "input line"
+      vnc pause 0.5 type "Garden" pause 0.3 key enter
+      await_layout "row sources Garden"
+
       # 5. The quick-add popup (a layer-shell overlay that takes the
-      #    keyboard): type a capture, Enter; it captures and closes itself.
+      #    keyboard): a name; Tab and an arrow: today; Tab and a filter: the
+      #    project; Enter adds from there and the popup closes itself.
       #    Type only once the popup reports its field on screen (keys sent
       #    before the surface has the keyboard are lost).
       "$desktop_bin" --quick-add --replica "$replica" \
@@ -600,7 +610,9 @@ let
       # Each vncdo run is a new VNC connection, and wayvnc gives the
       # headless seat its virtual keyboard per connection: pause inside the
       # connection so the popup binds the new keyboard before the first key.
-      vnc pause 0.5 type "Popup milk @today" pause 0.3 key enter
+      vnc pause 0.5 type "Popup milk" pause 0.3 key tab pause 0.2 \
+        key right pause 0.2 key tab pause 0.2 \
+        type "garden" pause 0.3 key down pause 0.2 key up pause 0.3 key enter
       for _ in $(seq 50); do
         if ! kill -0 "$quick_pid" 2>/dev/null; then break; fi
         sleep 0.1
@@ -618,8 +630,12 @@ let
       fi
       # The open window sees the other process's write.
       await_layout "row plan Popup milk"
+      # In the project, not the Inbox.
+      read -r px py < <(center "row sources Garden")
+      vnc move "$px" "$py" pause 0.1 click 1 pause 0.3
+      await_layout "row sources Popup milk"
       alive
-      echo "PASS the quick-add popup captures, closes, and the window shows it"
+      echo "PASS the quick-add popup: a day and a place by keyboard, and the window shows the task there"
       passed=$((passed + 1))
 
       # 6. A right-click (button 3) on a row opens the core's action menu

@@ -23,11 +23,10 @@ use iwilldo_core::{
 
 use super::{Form, FormKind, MainView, rows::chip_color, sid};
 use crate::{
+    calendar::{self, Pick, WEEKDAYS},
     dates::{self, Ymd},
     theme,
 };
-
-const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 impl MainView {
     /// The modal layer, when a dialog (or the description editor) is open.
@@ -399,84 +398,31 @@ impl MainView {
                     .into_any_element()
             })
             .collect();
-        let today = Ymd::parse(&today);
-        let selected = selected.as_deref().and_then(Ymd::parse);
-        let weeks: Vec<AnyElement> = dates::month_grid(month.0, month.1)
-            .into_iter()
-            .map(|week| {
-                div()
-                    .flex()
-                    .gap_1()
-                    .children(week.into_iter().map(|day| {
-                        let in_month = day.month == month.1;
-                        let is_today = Some(day) == today;
-                        let is_selected = Some(day) == selected;
-                        let text = day.format();
-                        self.tracked(
-                            false,
-                            format!("day:{text}"),
-                            div()
-                                .id(SharedString::from(format!("cal-{text}")))
-                                .size(self.em(30.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded(theme.radius)
-                                .cursor_pointer()
-                                .text_size(self.em(12.))
-                                .when(!in_month, |d| d.text_color(theme.muted_foreground))
-                                .when(is_today, |d| {
-                                    d.border_1()
-                                        .border_color(theme.primary)
-                                        .font_weight(FontWeight::BOLD)
-                                })
-                                .when(is_selected, |d| {
-                                    d.bg(theme.primary).text_color(theme.primary_foreground)
-                                })
-                                .hover(|s| s.bg(theme.list_hover))
-                                .child(day.day.to_string())
-                                .on_click(cx.listener(move |this, _, _, _| {
-                                    this.send(Event::Dialog(DialogEvent::Date {
-                                        date: Some(text.clone()),
-                                    }));
-                                })),
-                        )
-                    }))
-                    .into_any_element()
-            })
-            .collect();
-        let calendar = div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(self.month_button("date:prev-month", IconName::ChevronLeft, -1, cx))
-                    .child(
-                        div()
-                            .w(self.em(150.))
-                            .text_center()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!(
-                                "{} {}",
-                                dates::MONTHS[(month.1 as usize).saturating_sub(1) % 12],
-                                month.0
-                            )),
-                    )
-                    .child(self.month_button("date:next-month", IconName::ChevronRight, 1, cx)),
-            )
-            .child(div().flex().gap_1().children(WEEKDAYS.iter().map(|w| {
-                div()
-                    .w(self.em(30.))
-                    .text_center()
-                    .text_size(self.em(12.))
-                    .text_color(theme.muted_foreground)
-                    .child(*w)
-            })))
-            .children(weeks);
+        let calendar = calendar::month(
+            calendar::Month {
+                on_show: month,
+                today: Ymd::parse(&today),
+                selected: selected.as_deref().and_then(Ymd::parse),
+                cell: 30.,
+            },
+            &self.layout,
+            cx,
+            cx.listener(|this, pick, _, cx| match pick {
+                Pick::Day(date) => this.send(Event::Dialog(DialogEvent::Date {
+                    date: Some(date.clone()),
+                })),
+                Pick::Turn(by) => {
+                    if let Some(Form {
+                        kind: FormKind::Date { month, .. },
+                        ..
+                    }) = &mut this.form
+                    {
+                        *month = dates::shift_month(month.0, month.1, *by);
+                        cx.notify();
+                    }
+                }
+            }),
+        );
         let body = div()
             .flex()
             .flex_col()
@@ -536,34 +482,6 @@ impl MainView {
             )
             .into_any_element();
         (title, body, Some(footer), 300.)
-    }
-
-    fn month_button(
-        &self,
-        name: &str,
-        icon: IconName,
-        step: i32,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        self.tracked(
-            false,
-            name.to_owned(),
-            Button::new(SharedString::from(name.to_owned()))
-                .ghost()
-                .xsmall()
-                .icon(icon)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(Form {
-                        kind: FormKind::Date { month, .. },
-                        ..
-                    }) = &mut this.form
-                    {
-                        *month = dates::shift_month(month.0, month.1, step);
-                        cx.notify();
-                    }
-                })),
-        )
-        .into_any_element()
     }
 
     /// Edits the rule editor's fields.

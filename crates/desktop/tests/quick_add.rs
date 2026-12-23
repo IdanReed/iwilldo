@@ -1,8 +1,8 @@
-//! The quick-add popup (`--quick-add`) in front of a capture-only core on a
-//! real replica: typing previews (`DialogEvent::Filter`), Enter captures
-//! (`EditEvent::Submit`) and the core's `Platform::CloseWindow` closes the
-//! window; Escape closes it without a capture. The `capture__` fixtures
-//! render in it.
+//! The quick-add window (`--quick-add`) in front of a capture-only core on a
+//! real replica: the capture sheet by keyboard and by mouse. Every keystroke
+//! of the name is `DialogEvent::Filter`, Enter is `EditEvent::Submit` and the
+//! core's `Platform::CloseWindow` closes the window; Escape closes the date
+//! picker, then the window. The `capture__` fixtures render in it.
 
 mod support;
 
@@ -13,8 +13,8 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use iwilldo_config::Config;
 use iwilldo_core::{
     Event,
-    event::{DialogEvent, EditEvent},
-    view_model::DialogVm,
+    event::{CaptureWhen, DialogEvent, EditEvent},
+    view_model::{CaptureSheetVm, DialogVm},
 };
 use iwilldo_desktop::{CoreLink, GuiShell, QuickAddView, ShellMsg, keymap};
 use iwilldo_runtime::InlineRuntime;
@@ -185,4 +185,242 @@ fn the_capture_fixtures_render_in_the_popup(cx: &mut TestAppContext) {
         assert_eq!(shown, vm, "{name}");
         assert!(layout.input("line").is_some(), "{name}");
     }
+}
+
+impl Popup {
+    fn keys(&mut self, keys: &str) {
+        for key in keys.split(' ') {
+            self.cx.simulate_keystrokes(key);
+            self.settle();
+        }
+    }
+
+    fn type_text(&mut self, text: &str) {
+        self.cx.simulate_input(text);
+        self.settle();
+    }
+
+    fn sheet(&self) -> CaptureSheetVm {
+        match self
+            .view
+            .read_with(&self.cx, |v, _| v.view_model().dialog.clone())
+        {
+            Some(DialogVm::Capture {
+                sheet: Some(sheet), ..
+            }) => sheet,
+            other => panic!("no sheet: {other:?}"),
+        }
+    }
+
+    /// The checked "when".
+    fn when(&self) -> String {
+        let checked: Vec<String> = self
+            .sheet()
+            .when
+            .into_iter()
+            .filter(|w| w.checked)
+            .map(|w| w.label)
+            .collect();
+        assert_eq!(checked.len(), 1, "{checked:?}");
+        checked.into_iter().next().unwrap()
+    }
+
+    fn click(&mut self, button: &str) {
+        self.cx.update(|window, _| window.refresh());
+        self.settle();
+        let layout = self.view.read_with(&self.cx, |v, _| v.layout());
+        let at = layout
+            .button(button)
+            .unwrap_or_else(|| panic!("no {button}"))
+            .center();
+        self.cx.simulate_click(at, gpui::Modifiers::default());
+        self.settle();
+    }
+
+    /// The section the task `title` is in.
+    fn section(&self, title: &str) -> String {
+        let store = iwilldo_store::DeviceStore::open(&self.replica).unwrap();
+        let snapshot = store.load().unwrap();
+        snapshot
+            .spaces
+            .values()
+            .flat_map(|space| space.replica.materialize().tasks.into_values())
+            .find(|t| t.title == title)
+            .map(|t| t.home.section.to_string())
+            .unwrap_or_else(|| panic!("{title:?} was not added"))
+    }
+
+    fn task(&self, title: &str) -> iwilldo_runtime::dev::TaskLine {
+        iwilldo_runtime::dev::tasks(&self.replica)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.title == title)
+            .unwrap_or_else(|| panic!("{title:?} was not added"))
+    }
+}
+
+#[gpui::test]
+fn a_name_and_enter_is_enough(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    p.type_text("Call mum");
+    assert_eq!(
+        (p.when().as_str(), p.sheet().place.as_str()),
+        ("No day", "Inbox")
+    );
+    p.keys("enter");
+    assert_eq!(p.windows(), 0);
+    assert_eq!(p.task("Call mum").day, "");
+}
+
+#[gpui::test]
+fn the_arrows_choose_when(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    p.type_text("Call mum");
+    p.keys("tab right right");
+    assert_eq!(p.when(), "Tomorrow");
+    p.keys("left");
+    assert_eq!(p.when(), "Today");
+    p.keys("enter");
+    assert_eq!(p.windows(), 0);
+    assert_eq!(p.task("Call mum").day, seed::date(0));
+}
+
+#[gpui::test]
+fn the_calendar_is_reached_and_used_by_keyboard(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    p.type_text("Call mum");
+    // Onto "Another day…": two days from now, and the picker opens.
+    p.keys("tab right right right");
+    assert!(p.sheet().picker.is_some());
+    // Into its calendar: a week on, a day back.
+    p.keys("tab down left");
+    assert!(p.sheet().picker.is_some(), "an arrow only marks the day");
+    p.events();
+    p.keys("enter");
+    assert_eq!(
+        p.events(),
+        [
+            format!(
+                "{:?}",
+                Event::Dialog(DialogEvent::CaptureWhen {
+                    when: CaptureWhen::Day {
+                        date: seed::date(8)
+                    }
+                })
+            ),
+            format!(
+                "{:?}",
+                Event::Edit(EditEvent::Submit {
+                    text: "Call mum".into()
+                })
+            ),
+        ]
+    );
+    assert_eq!(p.windows(), 0);
+    assert_eq!(p.task("Call mum").day, seed::date(8));
+}
+
+#[gpui::test]
+fn a_typed_date_is_taken_or_refused(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    p.type_text("Call mum");
+    p.click("when:3");
+    assert!(p.sheet().picker.is_some());
+    // The click put the keyboard in the calendar; its date field is next.
+    p.keys("tab");
+    p.type_text("soon");
+    p.keys("enter");
+    assert_eq!(p.windows(), 1, "nothing is added on another day");
+    let error = p.sheet().picker.unwrap().error;
+    assert!(error.unwrap().contains("soon"));
+    // Leaving with it is refused as well: the keyboard stays in the field.
+    p.keys("tab ctrl-a");
+    p.type_text(&seed::date(20));
+    p.keys("tab");
+    assert!(p.sheet().picker.is_none(), "leaving takes the date");
+    // The keyboard went on to "where".
+    p.type_text("home ideas");
+    assert_eq!(p.sheet().filter, "home ideas");
+    p.keys("enter");
+    assert_eq!(p.windows(), 0);
+    assert_eq!(p.task("Call mum").day, seed::date(20));
+}
+
+#[gpui::test]
+fn typing_in_where_filters_and_the_arrows_choose(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    p.type_text("Paint the fence again");
+    p.keys("tab tab");
+    p.type_text("home");
+    let places: Vec<String> = p.sheet().places.into_iter().map(|x| x.label).collect();
+    assert!(places.len() > 1 && places.iter().all(|l| l.starts_with("Home")));
+    assert_eq!(p.sheet().place, places[0]);
+    p.keys("down");
+    assert_eq!(p.sheet().place, places[1]);
+    p.keys("up down enter");
+    assert_eq!(p.windows(), 0);
+    assert_eq!(places[1], "Home › Month");
+    assert_eq!(
+        p.section("Paint the fence again"),
+        p.section("Paint the fence")
+    );
+    assert_ne!(p.section("Paint the fence again"), p.section("Vacuum"));
+}
+
+#[gpui::test]
+fn shift_tab_goes_back(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    p.keys("shift-tab");
+    p.type_text("work");
+    assert_eq!(p.sheet().filter, "work");
+    p.keys("shift-tab right");
+    assert_eq!(p.when(), "Today");
+    p.keys("shift-tab");
+    p.type_text("Call mum");
+    assert!(p.sheet().can_add);
+}
+
+#[gpui::test]
+fn clicks_choose_and_add(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    p.type_text("Call mum");
+    p.click("when:4");
+    assert_eq!(p.when(), "Stash");
+    p.click("when:3");
+    p.click(&format!("day:{}", p.sheet().picker.unwrap().today));
+    assert_eq!(p.when(), "Today");
+    p.click("place:Home › Week");
+    assert_eq!(p.sheet().place, "Home › Week");
+    p.click("add");
+    assert_eq!(p.windows(), 0);
+    assert_eq!(p.task("Call mum").day, seed::date(0));
+}
+
+#[gpui::test]
+fn escape_closes_the_picker_first(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    p.keys("tab right right right tab escape");
+    assert_eq!(p.windows(), 1);
+    assert!(p.sheet().picker.is_none());
+    // The keyboard is back in "when".
+    p.keys("right");
+    assert_eq!(p.when(), "Stash");
+    p.keys("escape");
+    assert_eq!(p.windows(), 0);
+}
+
+#[gpui::test]
+fn adding_without_a_name_says_so_until_one_is_typed(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    let error = |p: &Popup| {
+        p.view
+            .read_with(&p.cx, |v, _| v.view_model().editing.clone())
+            .and_then(|e| e.error)
+    };
+    p.keys("tab enter");
+    assert_eq!(p.windows(), 1);
+    assert!(error(&p).is_some());
+    p.keys("shift-tab");
+    p.type_text("C");
+    assert_eq!(error(&p), None);
 }

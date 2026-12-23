@@ -24,9 +24,9 @@ struct Cli {
         arg(help = "Config file (default: %APPDATA%\\iwilldo\\config.toml)")
     )]
     config: Option<PathBuf>,
-    /// The quick-add popup: type a task (title @today #project !r +stash),
-    /// Enter adds it and closes, Esc closes. Bind it to a key in your
-    /// compositor (docs/desktop.md).
+    /// The quick-add window: a task's name, when and where. Enter adds it
+    /// and closes, Esc closes. Bind it to a key in your compositor
+    /// (docs/desktop.md).
     #[arg(long)]
     quick_add: bool,
     /// Render a fixed view model (a `fixtures/viewmodels` file) without a

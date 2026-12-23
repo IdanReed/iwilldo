@@ -4,9 +4,9 @@
 //! it, and the tests and the headless tools (`--ready-file`) find what to
 //! click in it.
 
-use std::fmt::Write as _;
+use std::{cell::RefCell, fmt::Write as _, rc::Rc};
 
-use gpui::{Bounds, Pixels, Point};
+use gpui::{Bounds, IntoElement, ParentElement, Pixels, Point, Styled, canvas, div};
 use iwilldo_core::event::{DropAt, Edge, ItemRef, ListRef, RowRef};
 
 /// Which pane a list is painted in: the left side (the tree, the selected
@@ -83,6 +83,50 @@ pub struct Layout {
     pub lists: Vec<ListBox>,
     pub buttons: Vec<Control>,
     pub inputs: Vec<Control>,
+}
+
+/// The layout a window's elements fill in as they are painted.
+pub type Painted = Rc<RefCell<Layout>>;
+
+/// `child`, with its painted bounds recorded under `name` (for the tests
+/// and the headless tools).
+pub fn tracked(
+    painted: &Painted,
+    input: bool,
+    name: impl Into<String>,
+    child: impl IntoElement,
+) -> gpui::Div {
+    fn controls(layout: &mut Layout, input: bool) -> &mut Vec<Control> {
+        if input {
+            &mut layout.inputs
+        } else {
+            &mut layout.buttons
+        }
+    }
+    let slot = {
+        let mut layout = painted.borrow_mut();
+        let list = controls(&mut layout, input);
+        list.push(Control {
+            name: name.into(),
+            bounds: Bounds::default(),
+        });
+        list.len() - 1
+    };
+    let painted = Rc::clone(painted);
+    div().relative().child(child).child(
+        canvas(
+            move |bounds, _, _| {
+                if let Some(c) = controls(&mut painted.borrow_mut(), input).get_mut(slot) {
+                    c.bounds = bounds;
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full(),
+    )
 }
 
 pub fn list_key(list: &ListRef) -> String {

@@ -7,6 +7,7 @@
 //! effects. `--fixture` renders fixed view models without a core, for the
 //! screenshot goldens. The guide is `docs/desktop.md`.
 
+pub mod calendar;
 pub mod dates;
 pub mod geometry;
 pub mod icons;
@@ -46,7 +47,7 @@ pub const QUICK_ADD_APP_ID: &str = "com.idanreed.iwilldo.quickadd";
 
 /// The main window's size, and the quick-add popup's.
 pub const MAIN_SIZE: (f32, f32) = (1200., 760.);
-pub const QUICK_ADD_SIZE: (f32, f32) = (560., 230.);
+pub const QUICK_ADD_SIZE: (f32, f32) = (560., 580.);
 
 /// What the system draws around a window's content (its title bar and
 /// borders): 16 x 39 on Windows, rounded up. gpui sizes the content and adds
@@ -461,7 +462,9 @@ fn open_quick_add(
     config: iwilldo_config::Config,
     cx: &mut App,
 ) -> Task<Opened<QuickAddView>> {
-    let size = size(px(QUICK_ADD_SIZE.0), px(QUICK_ADD_SIZE.1));
+    // As much larger as the text is.
+    let scale = f32::from(theme::font_size(&config.theme)) / f32::from(theme::FONT_SIZE);
+    let size = size(px(QUICK_ADD_SIZE.0 * scale), px(QUICK_ADD_SIZE.1 * scale));
     let bounds = Bounds::centered(None, size, cx);
     let parts = Rc::new(RefCell::new(Some((link, rx, config))));
     let view: Rc<RefCell<Option<Entity<QuickAddView>>>> = Rc::default();
@@ -528,7 +531,7 @@ fn layer_shell_kind() -> Option<WindowKind> {
                 anchor: Anchor::TOP,
                 exclusive_zone: None,
                 exclusive_edge: None,
-                margin: Some((px(160.), px(0.), px(0.), px(0.))),
+                margin: Some((px(100.), px(0.), px(0.), px(0.))),
                 keyboard_interactivity: KeyboardInteractivity::Exclusive,
             }));
         }
@@ -564,6 +567,7 @@ impl ShowsFixtures for MainView {
 
 impl ShowsFixtures for QuickAddView {
     fn show(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
+        self.start_over(&vm, window, cx);
         self.set_view(vm, window, cx);
     }
 

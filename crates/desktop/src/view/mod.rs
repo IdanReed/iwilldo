@@ -43,7 +43,7 @@ use futures::{StreamExt, channel::mpsc::UnboundedReceiver};
 use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, ScrollHandle, SharedString, Styled, Subscription, Task,
-    Window, WindowAppearance, canvas, div, point, prelude::FluentBuilder,
+    Window, WindowAppearance, div, point, prelude::FluentBuilder,
 };
 use gpui_component::{
     ActiveTheme,
@@ -61,7 +61,7 @@ use crate::{
         CancelForm, CancelInput, FORM_CONTEXT, LINE_CONTEXT, MODAL_KEYS_CONTEXT, PANES_CONTEXT,
         RunCommand, SubmitForm,
     },
-    layout::{Control, Layout},
+    layout::Layout,
     theme::{self, Shades},
 };
 
@@ -1069,40 +1069,7 @@ impl MainView {
         name: impl Into<String>,
         child: impl IntoElement,
     ) -> gpui::Div {
-        let slot = {
-            let mut layout = self.layout.borrow_mut();
-            let list = if input {
-                &mut layout.inputs
-            } else {
-                &mut layout.buttons
-            };
-            list.push(Control {
-                name: name.into(),
-                bounds: gpui::Bounds::default(),
-            });
-            list.len() - 1
-        };
-        let layout = Rc::clone(&self.layout);
-        div().relative().child(child).child(
-            canvas(
-                move |bounds, _, _| {
-                    let mut layout = layout.borrow_mut();
-                    let list = if input {
-                        &mut layout.inputs
-                    } else {
-                        &mut layout.buttons
-                    };
-                    if let Some(c) = list.get_mut(slot) {
-                        c.bounds = bounds;
-                    }
-                },
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
-        )
+        crate::layout::tracked(&self.layout, input, name, child)
     }
 
     /// The scroll handle of the container `name` (made on first use).
