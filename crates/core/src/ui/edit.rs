@@ -7,13 +7,18 @@ use iwilldo_domain::capture::{Capture, parse_capture};
 use iwilldo_domain::ops::{
     self, Ctx, NewProject, NewTask, Position, ProjectPatch, TaskPatch, TemplatePatch, TreePlacement,
 };
-use iwilldo_domain::{ChecklistParent, Creator, DomainResult, Id, IdSource, SpaceData, Write};
+use iwilldo_domain::{
+    ChecklistParent, Creator, DomainResult, Field, Id, IdSource, Nature, SpaceData, TaskField,
+    Write,
+};
 
-use crate::Cmd;
-use crate::effects::PlatformOperation;
+use crate::data::DataInternal;
+use crate::effects::{PlatformOperation, StoreResult};
 use crate::event::{EditEvent, ItemRef, ListRef, RowRef, Source};
 use crate::view_model::EditKind;
+use crate::{Cmd, Event, Internal};
 
+use super::UiInternal;
 use super::capture::{self as sheet, Picks};
 use super::commands::{self, set_focus};
 use super::host::{Host, commit_with};
@@ -30,13 +35,28 @@ pub(crate) fn handle(h: &mut dyn Host, event: EditEvent) -> Cmd {
     }
 }
 
+/// In a `capture_only` process this closes the window, but not over a task
+/// that is still to be saved.
 pub(crate) fn cancel(h: &mut dyn Host) -> Cmd {
+    if h.capture_only() {
+        if !h.is_ready() {
+            // After what else waits for the replica: it may be a `Submit`.
+            h.defer(Event::Edit(EditEvent::Cancel));
+            return Cmd::done();
+        }
+        if sheet::saving(h) {
+            return Cmd::done();
+        }
+    }
     let ui = h.ui_mut();
     if let Some(editing) = ui.editing.take()
         && editing.target == EditTarget::Capture
         && matches!(ui.dialog, Some(Dialog::Capture { .. }))
     {
         ui.dialog = None;
+    }
+    if h.capture_only() {
+        return close_window();
     }
     Cmd::done()
 }
@@ -530,7 +550,7 @@ pub(crate) fn fail(h: &mut dyn Host, message: String) -> Cmd {
     Cmd::done()
 }
 
-fn set_error(h: &mut dyn Host, message: String) {
+pub(crate) fn set_error(h: &mut dyn Host, message: String) {
     if let Some(editing) = h.ui_mut().editing.as_mut() {
         editing.error = Some(message);
     }
@@ -843,7 +863,7 @@ fn focus_new(h: &mut dyn Host, row: RowRef) {
 /// open.
 pub(crate) fn capture(h: &mut dyn Host, text: &str) -> Cmd {
     match parse_new(h, text) {
-        Ok(Some(parsed)) => add_captured(h, parsed.into_new_task()).1,
+        Ok(Some(parsed)) => add_captured(h, parsed.into_new_task(), None).1,
         Ok(None) => Cmd::done(),
         Err(message) => {
             h.toast(message);
@@ -879,18 +899,79 @@ fn parse_new(h: &dyn Host, text: &str) -> Result<Option<Capture>, String> {
     Ok(Some(parsed))
 }
 
-/// Creates a captured task and says so; a `capture_only` process is then
-/// done. Whether it was added.
-pub(crate) fn add_captured(h: &mut dyn Host, new: NewTask) -> (bool, Cmd) {
+/// Creates a captured task and says so; its id, if it was added. In a
+/// `capture_only` process the store's answer comes to [`capture_saved`].
+/// `again` is the task of a save the store refused.
+pub(crate) fn add_captured(h: &mut dyn Host, new: NewTask, again: Option<Id>) -> (Option<Id>, Cmd) {
     let label = format!("Added “{}”", new.title);
-    let (created, cmd) = commit_with(h, Some(label), move |s, c| {
-        let created = ops::create_task(s, c, new)?;
-        Ok((created.id, created.writes))
+    let (added, cmd) = commit_with(h, Some(label), move |s, c| match again {
+        Some(id) => Ok((id, create_again(s, c, id, new)?)),
+        None => ops::create_task(s, c, new).map(|created| (created.id, created.writes)),
     });
-    let added = created.is_some();
-    if added && h.capture_only() {
-        let close = Command::notify_shell(PlatformOperation::CloseWindow).into();
-        return (true, cmd.and(close));
+    if !h.capture_only() {
+        return (added, cmd);
     }
+    let cmd = cmd.map_event(|event| match event {
+        Event::Internal(internal) => Event::internal(match *internal {
+            Internal::Data(DataInternal::Saved(result)) => {
+                Internal::Ui(UiInternal::CaptureSaved(result))
+            }
+            other => other,
+        }),
+        other => other,
+    });
     (added, cmd)
+}
+
+/// The writes of `new` as the task `id`, whose first save failed, or landed
+/// though it was reported as failed: every register that one may have
+/// written is written again.
+fn create_again(
+    space: &SpaceData,
+    ctx: &mut Ctx<'_>,
+    id: Id,
+    new: NewTask,
+) -> DomainResult<Vec<Write>> {
+    struct Again(Id);
+    impl IdSource for Again {
+        fn next_id(&mut self) -> Id {
+            self.0
+        }
+    }
+    let mut space = space.clone();
+    space.tasks.remove(&id);
+    let mut ctx = Ctx {
+        now_ms: ctx.now_ms,
+        today: ctx.today,
+        actor: ctx.actor,
+        ids: &mut Again(id),
+    };
+    let cleared = [
+        TaskField::Nature(Nature::default()),
+        TaskField::Day(None),
+        TaskField::Stash(None),
+    ];
+    let cleared = cleared.map(|field| Write {
+        id,
+        field: Field::Task(field),
+    });
+    // A batch keeps the last write of each register.
+    let created = ops::create_task(&space, &mut ctx, new)?;
+    Ok(cleared.into_iter().chain(created.writes).collect())
+}
+
+/// The store's answer to a `capture_only` process's save: it is done, or
+/// keeps its sheet for another try. `data` handles it as any save.
+pub(crate) fn capture_saved(h: &mut dyn Host, result: StoreResult) -> Cmd {
+    let failed = matches!(result, StoreResult::Error(_));
+    let cmd = h.forward(Event::internal(Internal::Data(DataInternal::Saved(result))));
+    if failed {
+        sheet::save_failed(h);
+        return cmd;
+    }
+    cmd.and(close_window())
+}
+
+fn close_window() -> Cmd {
+    Command::notify_shell(PlatformOperation::CloseWindow).into()
 }

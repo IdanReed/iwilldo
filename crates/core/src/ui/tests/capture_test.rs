@@ -378,3 +378,65 @@ fn the_desktop_has_no_sheet() {
     };
     assert_eq!(sheet, None);
 }
+
+#[test]
+fn a_date_that_does_not_read_adds_nothing() {
+    for (mut fake, _) in [window(), phone()] {
+        when(&mut fake, CaptureWhen::PickDay);
+        for date in ["2206-12-24", "20226-12-24", "0-1-1", "soon"] {
+            day(&mut fake, date);
+            assert_eq!(add(&mut fake, "Buy paint"), []);
+            let picker = sheet(&fake).picker.expect("still open");
+            assert_eq!(picker.error, Some(format!("Not a date: {date}")));
+        }
+        assert!(!fake.space().tasks.values().any(|t| t.title == "Buy paint"));
+        // a date that does lets it through
+        day(&mut fake, "2026-12-24");
+        add(&mut fake, "Buy paint");
+        assert!(task(&fake, "Buy paint").day.is_some());
+    }
+}
+
+/// The open editor's error.
+fn error(fake: &Fake) -> Option<String> {
+    fake.view().editing.expect("open").error
+}
+
+#[test]
+fn a_filter_without_a_match_adds_nothing() {
+    for (mut fake, s) in [window(), phone()] {
+        typed(&mut fake, "Buy paint");
+        place(&mut fake, s.work_week);
+        filter(&mut fake, " xylophone ");
+        assert_eq!(add(&mut fake, "Buy paint"), []);
+        assert_eq!(error(&fake).unwrap(), "Nothing matches “xylophone”");
+        assert_eq!(sheet(&fake).filter, " xylophone ");
+        assert!(!fake.space().tasks.values().any(|t| t.title == "Buy paint"));
+        // clearing the filter goes back to the choice, and Enter works
+        filter(&mut fake, "");
+        assert_eq!(error(&fake), None);
+        assert_eq!(chosen(&fake).1, "Work › Week");
+        add(&mut fake, "Buy paint");
+        assert_eq!(task(&fake, "Buy paint").home.section, s.work_week);
+    }
+}
+
+/// A section whose project is gone (deleted elsewhere meanwhile) is an
+/// orphan: no place, chosen or recent.
+#[test]
+fn a_place_whose_project_is_gone_is_gone() {
+    let (mut fake, s) = phone();
+    place(&mut fake, s.home_month);
+    add(&mut fake, "Buy paint");
+    fake.command(QuickAdd);
+    assert_eq!(sheet(&fake).places[1].heading, "Recent");
+    place(&mut fake, s.home_month);
+    fake.space.as_mut().unwrap().projects.remove(&s.home);
+    assert!(fake.space().sections.contains_key(&s.home_month));
+    assert_eq!(chosen(&fake).1, "Inbox");
+    assert!(sheet(&fake).places.iter().all(|p| p.heading != "Recent"));
+    // choosing it again does nothing
+    place(&mut fake, s.home_month);
+    add(&mut fake, "Buy glue");
+    assert_eq!(task(&fake, "Buy glue").home.section, fake_inbox(&fake));
+}

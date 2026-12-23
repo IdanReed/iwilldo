@@ -18,14 +18,16 @@ use iwilldo_domain::{
     MemberProfile, Nature, Role, SpaceData, UserId, Write,
 };
 
-use crate::Cmd;
-use crate::effects::{Effect, PlatformOperation};
+use crate::data::DataInternal;
+use crate::effects::{Effect, PlatformOperation, StoreResult};
 use crate::event::ThemeChoice as ThemeChoiceAlias;
 use crate::event::{CommandId, Event, ItemRef, ListRef, RowRef};
 use crate::view_model::{
     AccountSummaryVm, AccountVm, Phase, SettingsVm, SpaceVm, SyncState, SyncVm, ThemeVm, ToastVm,
     TodayWidgetVm, ViewModel,
 };
+
+use crate::{Cmd, Internal};
 
 use super::Ui;
 use super::host::{Host, Op};
@@ -478,7 +480,9 @@ impl Host for Fake {
                 }
                 self.labels.push(label);
                 self.now += 1000;
-                (true, Cmd::done())
+                // The store's answer, at once.
+                let saved = DataInternal::Saved(StoreResult::Applied(0));
+                (true, Cmd::event(Event::internal(Internal::Data(saved))))
             }
             Err(e) => {
                 self.toasts.push(e.message);
@@ -633,12 +637,20 @@ impl Fake {
     /// Handles an event; returns the platform operations it requested.
     pub fn send(&mut self, event: Event) -> Vec<PlatformOperation> {
         let mut cmd = super::handle(self, event);
-        cmd.effects()
+        let mut ops: Vec<PlatformOperation> = cmd
+            .effects()
             .filter_map(|effect| match effect {
                 Effect::Platform(request) => Some(request.operation),
                 _ => None,
             })
-            .collect()
+            .collect();
+        for event in cmd.events().collect::<Vec<_>>() {
+            // `data`'s own events have nobody here.
+            if matches!(&event, Event::Internal(i) if matches!(**i, Internal::Ui(_))) {
+                ops.extend(self.send(event));
+            }
+        }
+        ops
     }
 
     pub fn command(&mut self, command: CommandId) -> Vec<PlatformOperation> {

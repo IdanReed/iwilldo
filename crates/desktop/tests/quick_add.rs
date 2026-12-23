@@ -580,3 +580,113 @@ fn with_data_it_adds_signed_out_and_offline(cx: &mut TestAppContext) {
         assert_eq!(p.task("Call mum").title, "Call mum");
     }
 }
+
+/// The core judges the date: one it can't keep adds nothing, whether Enter
+/// or Tab leaves the field.
+#[gpui::test]
+fn a_date_out_of_range_adds_nothing(cx: &mut TestAppContext) {
+    for date in ["2206-12-24", "20226-12-24", "0-1-1"] {
+        let mut p = open(cx);
+        p.type_text("Call mum");
+        p.click("when:3");
+        p.keys("tab");
+        p.type_text(date);
+        p.keys("enter");
+        assert_eq!(p.windows(), 1, "{date}");
+        let error = p.sheet().picker.expect("still open").error;
+        assert!(error.is_some_and(|e| e.starts_with("Not a date")), "{date}");
+        p.keys("tab enter");
+        assert_eq!(p.windows(), 1, "{date}");
+        let tasks = iwilldo_runtime::dev::tasks(&p.replica).unwrap();
+        assert!(!tasks.iter().any(|t| t.title == "Call mum"));
+        p.keys("escape escape");
+        assert_eq!(p.windows(), 0);
+    }
+}
+
+/// Emptying the field takes its error back.
+#[gpui::test]
+fn an_emptied_date_field_is_no_error(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    p.type_text("Call mum");
+    p.click("when:3");
+    p.keys("tab");
+    p.type_text("soon");
+    p.keys("enter ctrl-a backspace enter");
+    assert_eq!(p.windows(), 0);
+    assert_eq!(p.task("Call mum").day, "");
+}
+
+/// A core that only listens: the test sends its views.
+#[derive(Default)]
+struct Listener(RefCell<Vec<Event>>);
+
+impl CoreLink for Listener {
+    fn send(&self, event: Event) {
+        self.0.borrow_mut().push(event);
+    }
+}
+
+/// Escape and the window's own close button after Enter: the core decides,
+/// since the task may still be on its way to the disk. Before Enter they
+/// close at once.
+#[gpui::test]
+fn closing_after_enter_waits_for_the_core(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_component::init(cx);
+        keymap::bind(&Config::default().keymap, cx);
+    });
+    for (submits, by_button) in [(true, false), (true, true), (false, false), (false, true)] {
+        let core = Rc::new(Listener::default());
+        let link: Rc<dyn CoreLink> = Rc::clone(&core) as Rc<dyn CoreLink>;
+        let (tx, rx) = mpsc::unbounded();
+        let window = cx.add_window(move |window, cx| {
+            QuickAddView::new(link, rx, Config::default(), window, cx)
+        });
+        let mut wcx = VisualTestContext::from_window(window.into(), cx);
+        let vm = Box::new(fixture::load("capture__preview"));
+        tx.unbounded_send(ShellMsg::View(vm)).unwrap();
+        wcx.run_until_parked();
+        if submits {
+            wcx.simulate_keystrokes("enter");
+        }
+        core.0.borrow_mut().clear();
+        if by_button {
+            assert_eq!(wcx.simulate_close(), !submits);
+        } else {
+            wcx.simulate_keystrokes("escape");
+            wcx.run_until_parked();
+            assert_eq!(cx.windows().len(), usize::from(submits));
+        }
+        let events = format!("{:?}", core.0.take());
+        if submits {
+            assert_eq!(events, "[Edit(Cancel)]");
+            tx.unbounded_send(ShellMsg::CloseWindow).unwrap();
+            wcx.run_until_parked();
+            assert_eq!(cx.windows().len(), 0);
+        } else {
+            assert_eq!(events, "[]");
+            if by_button {
+                wcx.update(|window, _| window.remove_window());
+            }
+        }
+    }
+}
+
+/// Every "when" is in the window, whatever the text size.
+#[gpui::test]
+fn every_when_fits_at_a_large_text_size(cx: &mut TestAppContext) {
+    let config = iwilldo_config::parse("[theme]\nfont_size = 32\n").config;
+    let mut p = open_with(cx, config);
+    p.cx.simulate_resize(gpui::size(gpui::px(668.), gpui::px(520.)));
+    p.cx.update(|window, _| window.refresh());
+    p.settle();
+    let layout = p.view.read_with(&p.cx, |v, _| v.layout());
+    let add = layout.button("add").unwrap();
+    for i in 0..5 {
+        let when = layout.button(&format!("when:{i}")).unwrap();
+        assert!(when.right() < gpui::px(668.), "when:{i} at {when:?}");
+        assert!(when.bottom() < add.top());
+    }
+    assert!(add.bottom() < gpui::px(520.));
+}

@@ -290,7 +290,7 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 
 - An error goes to `EditingVm.error` when the editor is open, and to a toast otherwise.
 - The preview lists the title, where the task goes (left out when placing decides it: no `#section` is typed), its day, its nature, whether it is stashed, and the parser's warnings.
-- In a `capture_only` process the view model holds only the capture editor and its sheet (no sources or plan), always open, and a successful capture also sends `Platform::CloseWindow`.
+- In a `capture_only` process the view model holds only the capture editor and its sheet (no sources or plan), always open, and `Platform::CloseWindow` follows a capture once the store has saved it. Its sheet adds one task: until the store answers, `add` reads "Saving…", `can_add` is false, and neither `Submit` nor any way of closing does anything. When the save fails the sheet stays as it was, with the reason in `EditingVm.error`; the next `Submit` saves the name and the choices as they are then, as the same task. `EditEvent::Cancel` answers with `CloseWindow` too, unless a task is being saved: a shell whose user has submitted closes that way.
 
 **The capture sheet** (`ui/capture.rs`, `docs/layout.md` §Quick add) is `DialogVm::Capture.sheet`, beside `EditingVm` for the name. It is `None` until the replica is loaded.
 
@@ -298,7 +298,7 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 - `places` holds the default, the Inbox, up to five recent places, then every project's sections, each place once. Send `CaptureWhere` for one, and `CaptureFilter` for every keystroke of the field: every word must be in the folders', the project's or the section's name, and the first match becomes the choice. Clearing the field goes back to the choice before it, unless one was made in the filtered list.
 - `CaptureStep` is an arrow key. On "Another day…" it chooses the day picked last, else the day after tomorrow, and opens the picker.
 - What the typed name says shows as the choices (a typed `@today +stash` checks two). A choice by hand wins over it, whatever is typed later, until the sheet closes.
-- `EditEvent::Submit { text }` with the name adds the task from any field. For Enter in the picker, send the day first.
+- `EditEvent::Submit { text }` with the name adds the task from any field. For Enter in the picker, send the day first: while `picker.error` is set, `Submit` adds nothing. A filter that matches nothing leaves the choice as it was, but `Submit` then adds nothing either and says so in `EditingVm.error`, until the filter changes.
 - `EditEvent::Cancel` closes the sheet. `Escape`, `NavEvent::Back` and `DialogEvent::Cancel` close an open picker first.
 - On a phone with the Sources tab on, the default is the selected source's first list; for the Stash it is the Inbox, stashed. Recent places are what the sheet and placing used last.
 

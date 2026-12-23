@@ -42,9 +42,12 @@ use crate::{Cmd, Event, Model};
 
 pub use state::Ui;
 
-/// B1b's internal events (none: every ui flow is synchronous).
+/// B1b's internal events.
 #[derive(Clone, Debug, PartialEq)]
-pub enum UiInternal {}
+pub enum UiInternal {
+    /// The store answered the save of a `capture_only` process's task.
+    CaptureSaved(crate::effects::StoreResult),
+}
 
 /// `Command`, `Pointer`, `Edit`, `Nav`, `Dialog` and `Capture` events.
 pub fn update(event: Event, model: &mut Model) -> Cmd {
@@ -79,7 +82,11 @@ pub(crate) fn handle(h: &mut dyn host::Host, event: Event) -> Cmd {
         Event::Nav(event) => nav::handle(h, event),
         Event::Dialog(event) => dialogs::handle(h, event),
         Event::Capture { text } => edit::capture(h, &text),
+        Event::Internal(internal) => match *internal {
+            crate::Internal::Ui(UiInternal::CaptureSaved(result)) => edit::capture_saved(h, result),
+            crate::Internal::Data(_) => Cmd::done(),
+        },
         // Routed to `data` by `lib.rs`; nothing to do here.
-        Event::App(_) | Event::Settings(_) | Event::Widget(_) | Event::Internal(_) => Cmd::done(),
+        Event::App(_) | Event::Settings(_) | Event::Widget(_) => Cmd::done(),
     }
 }
