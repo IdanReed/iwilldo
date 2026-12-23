@@ -88,7 +88,7 @@ fn resolve(h: &dyn Host, space: &SpaceData, typed: Option<&Capture>, picks: &Pic
             .flatten()
     };
     let section = first_match()
-        .or(picks.section.filter(|s| space.sections.contains_key(s)))
+        .or(picks.section.filter(|s| space.section_is_live(*s)))
         .or(typed_section)
         .unwrap_or_else(|| default_section(space, shown.as_ref()));
     Resolved {
@@ -176,7 +176,7 @@ fn recent(h: &dyn Host, space: &SpaceData) -> Vec<Id> {
     let inbox = inbox_section_id(space.id);
     used(h)
         .into_iter()
-        .filter(|s| *s != inbox && space.sections.contains_key(s))
+        .filter(|s| *s != inbox && space.section_is_live(*s))
         .take(RECENT)
         .collect()
 }
@@ -384,7 +384,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) {
             }
         },
         DialogEvent::CaptureWhere { section } => match section.parse() {
-            Ok(id) if space.sections.contains_key(&id) => choose_place(&mut picks, id),
+            Ok(id) if space.section_is_live(id) => choose_place(&mut picks, id),
             _ => return,
         },
         DialogEvent::CaptureFilter { text } => {

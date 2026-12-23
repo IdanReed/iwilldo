@@ -420,3 +420,23 @@ fn a_filter_without_a_match_adds_nothing() {
         assert_eq!(task(&fake, "Buy paint").home.section, s.work_week);
     }
 }
+
+/// A section whose project is gone (deleted elsewhere meanwhile) is an
+/// orphan: no place, chosen or recent.
+#[test]
+fn a_place_whose_project_is_gone_is_gone() {
+    let (mut fake, s) = phone();
+    place(&mut fake, s.home_month);
+    add(&mut fake, "Buy paint");
+    fake.command(QuickAdd);
+    assert_eq!(sheet(&fake).places[1].heading, "Recent");
+    place(&mut fake, s.home_month);
+    fake.space.as_mut().unwrap().projects.remove(&s.home);
+    assert!(fake.space().sections.contains_key(&s.home_month));
+    assert_eq!(chosen(&fake).1, "Inbox");
+    assert!(sheet(&fake).places.iter().all(|p| p.heading != "Recent"));
+    // choosing it again does nothing
+    place(&mut fake, s.home_month);
+    add(&mut fake, "Buy glue");
+    assert_eq!(task(&fake, "Buy glue").home.section, fake_inbox(&fake));
+}
