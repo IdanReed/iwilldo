@@ -353,6 +353,52 @@ fn the_detail_sets_the_nature(cx: &mut TestAppContext) {
     assert_eq!(focused(&h.vm()).as_deref(), Some("Vacuum"));
 }
 
+/// The core's actions carry the nature commands for the shells without
+/// dots of their own; here they would show it a second time.
+#[gpui::test]
+fn the_detail_shows_the_nature_once(cx: &mut TestAppContext) {
+    let mut h = Harness::plan(cx, PlanMode::Week);
+    h.click_row(Pane::Plan, "Vacuum");
+    h.keys("v");
+    let mut vm = h.vm();
+    let detail = vm.detail.as_mut().expect("the detail is open");
+    for command in [
+        CommandId::NatureRed,
+        CommandId::NatureGreen,
+        CommandId::NatureUnknown,
+    ] {
+        if detail.actions.iter().all(|a| a.command != command) {
+            let mut action = detail.actions[0].clone();
+            action.command = command;
+            detail.actions.push(action);
+        }
+    }
+    let others = detail.actions.len() - 3;
+    assert!(others > 0);
+    h.view.update_in(&mut h.cx, |view, window, cx| {
+        view.set_view(vm, window, cx);
+        cx.notify();
+    });
+    h.settle();
+    let layout = h.layout();
+    let (nature, actions): (Vec<&str>, Vec<&str>) = layout
+        .buttons
+        .iter()
+        .map(|b| b.name.as_str())
+        .filter(|n| n.starts_with("detail:"))
+        .partition(|n| n.contains("nature"));
+    assert_eq!(
+        nature,
+        [
+            "detail:nature:red",
+            "detail:nature:green",
+            "detail:nature:none"
+        ]
+    );
+    // The rest are all there.
+    assert!(actions.len() >= others, "{actions:?}");
+}
+
 /// The review's D6: "roll overdue to today" is one click, on the Overdue
 /// group's header.
 #[gpui::test]

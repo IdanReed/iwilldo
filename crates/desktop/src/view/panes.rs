@@ -870,6 +870,13 @@ impl MainView {
         let actions: Vec<AnyElement> = detail
             .actions
             .iter()
+            // The nature has its dots beside the title.
+            .filter(|a| {
+                !matches!(
+                    a.command,
+                    CommandId::NatureRed | CommandId::NatureGreen | CommandId::NatureUnknown
+                )
+            })
             .map(|a| {
                 let command = a.command;
                 let action_row = row.clone();
