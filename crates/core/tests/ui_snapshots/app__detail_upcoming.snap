@@ -1298,7 +1298,14 @@ source: crates/core/tests/ui_fixtures.rs
       "target": false
     },
     "created": "Created by Idan · 15 Dec",
-    "actions": []
+    "actions": [
+      {
+        "command": "open",
+        "label": "Go to template",
+        "hint": "Enter",
+        "enabled": true
+      }
+    ]
   },
   "editing": null,
   "dialog": null,

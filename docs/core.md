@@ -75,11 +75,11 @@ Every `SettingsEvent` is handled by the core; results and errors show in `Settin
 - Layout, handled by `ui`: `SetArrangement`, `ResetArrangements` (see Layout and preferences).
 - Spaces: `SwitchSpace`, `CreateSpace` (switches to it once synced), `RenameSpace`, `DeleteSpace` (owner; confirmation), `Invite` / `CancelInvite` (owner; by Authentik username), `RemoveMember` (owner; confirmation; never the owner).
 - `SetProfile { name, color }` (a colour preset — `red orange yellow green teal blue purple pink` — or `#rrggbb`; empty for none).
-- Agent tokens: `CreateToken { name }` shows the token once in `SettingsVm.new_token` until `DismissToken`; `CopyToken` puts it on the clipboard (`Platform::CopyText`); `RevokeToken { agent }`. The token list and the space's invites load when `ui` calls `data::refresh_settings` (when Settings opens).
+- Agent tokens: `CreateToken { name }` shows the token once in `SettingsVm.new_token` until `DismissToken`; `CopyToken` puts it on the clipboard (`Platform::CopyText`); `RevokeToken { agent }` (confirmation). The token list and the space's invites load when `ui` calls `data::refresh_settings` (when Settings opens).
 
 Each management action is one `Http` call to the API in `crates/sync/src/api.rs` with the user's bearer. Errors land in `SettingsVm.error`: the server's `{"code","message"}` message, "You're offline", or a local validation message ("The name can't be empty", "Only the space's owner can do that").
 
-Confirmations (sign-out, deleting a space, removing a member) appear as `DialogVm::Confirm` in `ViewModel.dialog`; answer with `DialogEvent::Confirm` or `Cancel`. Sign-out's message counts unsynced changes that would be lost.
+Confirmations (sign-out, deleting a space, removing a member, revoking a token) appear as `DialogVm::Confirm` in `ViewModel.dialog`; answer with `DialogEvent::Confirm` or `Cancel`. Sign-out's message counts unsynced changes that would be lost.
 
 ## Widgets
 
@@ -136,7 +136,7 @@ A command acts on the selection if there is one, else on the focused row. With a
 | `Stash` (`S`) | stash at the top, keep the day | stash at the top, **unschedule** | — | — | done tasks: nothing |
 | `PickDate` / `ScheduleToday` / `Unschedule` | yes | yes | yes, keeps the stash | — | |
 | `NewBelow` / `NewAbove` (`o`/`O`) | a task in the section next to it | a task next to it in the original's section, scheduled next to it | the same, stashed next to it | a task next to it | placeholder: a task in that list (a day: inbox + scheduled; the stash: inbox + stashed); tree: a project beside it; the Stash entry: a task there; checklist item: an item next to it; never on done rows |
-| `Open` (Enter) | edit the title | edit the title | edit the title | edit the title | tree project / Inbox / Stash: select the source; folder: collapse or expand; search hit: go to it; upcoming: the detail |
+| `Open` (Enter) | edit the title | edit the title | edit the title | edit the title | tree project / Inbox / Stash: select the source; folder: collapse or expand; search hit: go to it; upcoming: the detail, and from there its template |
 | `ConvertToTemplate` (`T`) | the repeat-rule editor (not on recurring instances) | same | same | edit its rule | |
 | `MoveToProject` (`m`) | the project picker | same | same | same | tree node: "Move to…" (the top level, folders, projects) |
 

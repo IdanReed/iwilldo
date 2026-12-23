@@ -660,7 +660,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                     ..empty_checklist(template)
                 },
                 created: created(c, t.created_at, t.created_by),
-                actions: Vec::new(),
+                actions: vec![action(Open, "Go to template", true)],
                 row,
             }
         }

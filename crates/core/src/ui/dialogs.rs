@@ -80,6 +80,7 @@ impl Choice {
 pub(crate) enum Action {
     Command(CommandId),
     Details(RowRef),
+    GoToTemplate(Id),
     MoveTo(Id),
     TreeParent(Option<Id>),
     Assign(Assignee),
@@ -370,8 +371,11 @@ fn menu(space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
         }) => {
             return trash_menu();
         }
-        Some(Row::Upcoming { .. }) => {
-            return vec![Choice::new("Details", Action::Details(rows[0].clone()))];
+        Some(Row::Upcoming { template, .. }) => {
+            return vec![
+                Choice::new("Details", Action::Details(rows[0].clone())),
+                Choice::new("Go to template", Action::GoToTemplate(template)),
+            ];
         }
         Some(Row::Placeholder(list)) => {
             let mut out = vec![Choice::new("Add task", Action::Command(NewBelow)).hint(NewBelow)];
@@ -828,6 +832,10 @@ fn act(h: &mut dyn Host, dialog: &Dialog, action: Action) -> Cmd {
         Action::Command(command) => commands::run(h, command),
         Action::Details(row) => {
             edit::show_detail(h, row);
+            Cmd::done()
+        }
+        Action::GoToTemplate(id) => {
+            commands::go_to_template(h, id);
             Cmd::done()
         }
         Action::MoveTo(project) => commands::move_rows_to_project(h, &rows, project),
