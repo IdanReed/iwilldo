@@ -57,6 +57,7 @@ pub(crate) enum Confirm {
     SignOut,
     DeleteSpace(SpaceId),
     RemoveMember(SpaceId, UserId),
+    RevokeToken(AgentId),
 }
 
 fn color_valid(color: &str) -> bool {
@@ -215,7 +216,10 @@ pub(crate) fn update(event: SettingsEvent, model: &mut Model) -> Cmd {
             Err(e) => fail(model, e),
         },
         SettingsEvent::RevokeToken { agent } => match agent.parse::<AgentId>() {
-            Ok(agent) => api::call(model, ApiCall::RevokeAgent { agent }),
+            Ok(agent) => {
+                model.data.settings.confirm = Some(Confirm::RevokeToken(agent));
+                Command::done()
+            }
             Err(_) => fail(model, "Unknown token"),
         },
         SettingsEvent::DismissToken => {
@@ -350,6 +354,19 @@ pub(crate) fn confirm_dialog(model: &Model) -> Option<DialogVm> {
             confirm: "Remove".to_owned(),
             destructive: true,
         },
+        Confirm::RevokeToken(agent) => {
+            let agents = &model.data.settings.agents;
+            let name = agents.iter().find(|a| a.id == *agent).map(|a| &a.name);
+            DialogVm::Confirm {
+                title: match name {
+                    Some(name) => format!("Revoke “{name}”?"),
+                    None => "Revoke this token?".to_owned(),
+                },
+                message: "Whatever uses it loses access at once.".to_owned(),
+                confirm: "Revoke".to_owned(),
+                destructive: true,
+            }
+        }
     })
 }
 
@@ -417,12 +434,14 @@ pub(crate) fn answer_confirm(model: &mut Model, confirmed: bool) -> Cmd {
         Confirm::RemoveMember(space, user) => {
             api::call(model, ApiCall::RemoveMember { space, user })
         }
+        Confirm::RevokeToken(agent) => api::call(model, ApiCall::RevokeAgent { agent }),
     }
 }
 
-pub(crate) fn view(model: &Model) -> SettingsVm {
+/// Who is signed in.
+pub(crate) fn account(model: &Model) -> AccountVm {
     let data = &model.data;
-    let account = if data.account.signing_in {
+    if data.account.signing_in {
         AccountVm::SigningIn
     } else if let Some(session) = &data.account.session {
         let me = super::me(model);
@@ -444,7 +463,11 @@ pub(crate) fn view(model: &Model) -> SettingsVm {
         }
     } else {
         AccountVm::SignedOut
-    };
+    }
+}
+
+pub(crate) fn view(model: &Model) -> SettingsVm {
+    let data = &model.data;
     let me = super::me(model);
     let space = super::space_id(model).map(|id| {
         let info = data.replica.memberships.iter().find(|m| m.id == id);
@@ -496,7 +519,7 @@ pub(crate) fn view(model: &Model) -> SettingsVm {
         .map(|p| p.app_version.clone())
         .unwrap_or_default();
     SettingsVm {
-        account,
+        account: account(model),
         server_url: data.prefs.server_url(),
         issuer: data.life.debug().then(|| data.prefs.issuer()),
         space,

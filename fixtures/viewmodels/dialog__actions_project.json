@@ -24,6 +24,17 @@
       "nice": "#2f6f2d"
     }
   },
+  "account": {
+    "account": {
+      "signed_in": {
+        "name": "Idan",
+        "email": "idan@example.com",
+        "color": "blue"
+      }
+    },
+    "server_url": "https://iwilldo.svc.idanreed.com"
+  },
+  "welcome": null,
   "space": {
     "id": "01900000-0000-7000-8000-000000050001",
     "name": "Personal",
@@ -656,7 +667,7 @@
       "choices": [
         {
           "label": "Open",
-          "detail": "Enter",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -678,7 +689,7 @@
         },
         {
           "label": "Rename",
-          "detail": "i",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -689,7 +700,7 @@
         },
         {
           "label": "New project below",
-          "detail": "o",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -733,7 +744,7 @@
         },
         {
           "label": "Move to…",
-          "detail": "m",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -744,7 +755,7 @@
         },
         {
           "label": "Move up",
-          "detail": "Ctrl-k",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -755,7 +766,7 @@
         },
         {
           "label": "Move down",
-          "detail": "Ctrl-j",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,
@@ -766,7 +777,7 @@
         },
         {
           "label": "Delete project",
-          "detail": "d",
+          "detail": "",
           "icon": "",
           "color": null,
           "enabled": true,

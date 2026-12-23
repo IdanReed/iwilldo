@@ -24,6 +24,11 @@
       "nice": "#2f6f2d"
     }
   },
+  "account": {
+    "account": "signed_out",
+    "server_url": "https://iwilldo.svc.idanreed.com"
+  },
+  "welcome": null,
   "space": null,
   "sources": {
     "entries": [],

@@ -251,6 +251,7 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
             form,
             colors,
             members,
+            ..
         } => {
             let fallback;
             let state = match &app.project {

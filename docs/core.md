@@ -60,6 +60,8 @@ A round: a fresh `Time::Now` → a valid token → `Store::SyncRequest { limit: 
 | new dataset id (`import-wbd`, `reset-dataset`) | the store exported the unsynced outbox to a file and replaced the replica; the core reloads it, toasts the file's path and keeps it in the status label | `Idle`, "… saved to /path" |
 | a space marked `forbidden` | dropped from the store and memory, with a toast | — |
 
+The label says what waits first: "1 change waiting · last synced 2 min ago"; with nothing waiting, "Synced 2 min ago".
+
 `SyncVm.pending` counts the items waiting (entities with changes in the outbox, so one capture is one), as the store counts them: every `Store::Loaded` snapshot (`outbox_items`) and every local feed (`Feed`'s fourth value) carries the count, and the core reads the feed after each of its saves and acks, so processes sharing a replica agree. After the first successful round, a user with no spaces gets one named "Personal" (`POST /api/v1/spaces`).
 
 **Desktop shared replica.** Every process of a profile opens the same `DeviceStore`. When another process writes it, send `AppEvent::ReplicaChanged`: the core asks `Store::ChangesSince { local_seq }` and merges the feed, or reloads when the feed says `reload` (a reset, a new dataset, dropped spaces, new server-owned data) or names a space the process doesn't hold. The core advances its `local_seq` only from feeds, so a write by another process can't be skipped; re-reading its own writes is harmless.
@@ -75,11 +77,11 @@ Every `SettingsEvent` is handled by the core; results and errors show in `Settin
 - Layout, handled by `ui`: `SetArrangement`, `ResetArrangements` (see Layout and preferences).
 - Spaces: `SwitchSpace`, `CreateSpace` (switches to it once synced), `RenameSpace`, `DeleteSpace` (owner; confirmation), `Invite` / `CancelInvite` (owner; by Authentik username), `RemoveMember` (owner; confirmation; never the owner).
 - `SetProfile { name, color }` (a colour preset — `red orange yellow green teal blue purple pink` — or `#rrggbb`; empty for none).
-- Agent tokens: `CreateToken { name }` shows the token once in `SettingsVm.new_token` until `DismissToken`; `CopyToken` puts it on the clipboard (`Platform::CopyText`); `RevokeToken { agent }`. The token list and the space's invites load when `ui` calls `data::refresh_settings` (when Settings opens).
+- Agent tokens: `CreateToken { name }` shows the token once in `SettingsVm.new_token` until `DismissToken`; `CopyToken` puts it on the clipboard (`Platform::CopyText`); `RevokeToken { agent }` (confirmation). The token list and the space's invites load when `ui` calls `data::refresh_settings` (when Settings opens).
 
 Each management action is one `Http` call to the API in `crates/sync/src/api.rs` with the user's bearer. Errors land in `SettingsVm.error`: the server's `{"code","message"}` message, "You're offline", or a local validation message ("The name can't be empty", "Only the space's owner can do that").
 
-Confirmations (sign-out, deleting a space, removing a member) appear as `DialogVm::Confirm` in `ViewModel.dialog`; answer with `DialogEvent::Confirm` or `Cancel`. Sign-out's message counts unsynced changes that would be lost.
+Confirmations (sign-out, deleting a space, removing a member, revoking a token) appear as `DialogVm::Confirm` in `ViewModel.dialog`; answer with `DialogEvent::Confirm` or `Cancel`. Sign-out's message counts unsynced changes that would be lost.
 
 ## Widgets
 
@@ -136,7 +138,7 @@ A command acts on the selection if there is one, else on the focused row. With a
 | `Stash` (`S`) | stash at the top, keep the day | stash at the top, **unschedule** | — | — | done tasks: nothing |
 | `PickDate` / `ScheduleToday` / `Unschedule` | yes | yes | yes, keeps the stash | — | |
 | `NewBelow` / `NewAbove` (`o`/`O`) | a task in the section next to it | a task next to it in the original's section, scheduled next to it | the same, stashed next to it | a task next to it | placeholder: a task in that list (a day: inbox + scheduled; the stash: inbox + stashed); tree: a project beside it; the Stash entry: a task there; checklist item: an item next to it; never on done rows |
-| `Open` (Enter) | edit the title | edit the title | edit the title | edit the title | tree project / Inbox / Stash: select the source; folder: collapse or expand; search hit: go to it; upcoming: the detail |
+| `Open` (Enter) | edit the title | edit the title | edit the title | edit the title | tree project / Inbox / Stash: select the source; folder: collapse or expand; search hit: go to it; upcoming: the detail, and from there its template |
 | `ConvertToTemplate` (`T`) | the repeat-rule editor (not on recurring instances) | same | same | edit its rule | |
 | `MoveToProject` (`m`) | the project picker | same | same | same | tree node: "Move to…" (the top level, folders, projects) |
 
@@ -245,7 +247,7 @@ With nothing focused, the first move lands where entering the plan from the left
 | `ChecklistItem` / `NewChecklistItem` | `i` on an item / `c`, `o` on an item | an existing item submitted empty is deleted; `SubmitAndNext` adds the next item after it |
 | `TreeTitle` | `i` on a project or folder, the menu's "Rename section" | empty → error |
 | `NewProject` / `NewFolder` / `NewSection` | `o` on a tree row, the action menus | empty → closes; a new project is selected |
-| `Capture` | `QuickAdd` (`Ctrl-a`) | goes on to placing; empty → stays; see Quick capture |
+| `Capture` | `QuickAdd` (`Ctrl-a`) | goes on to placing, or adds the task from the capture sheet; empty → stays; see Quick capture |
 
 While an editor is open, commands are ignored except `Escape`, which cancels it.
 
@@ -253,24 +255,24 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 
 `ViewModel.dialog`:
 
-- `Date`, from `s`. Answer with `DialogEvent::Date`; `None` clears the date. `quick` holds Today, Tomorrow, the rest of this week by name, and Next Monday. A typed date that doesn't read (`YYYY-MM-DD`) keeps the picker open with `error` ("Not a date: …").
-- `Choose` is every list dialog. Answer with `Choose { index }` (disabled entries are ignored); `Filter { text }` is sent on every keystroke where `filter` is `Some`.
+- `Date`, from `s`. Answer with `DialogEvent::Date`; `None` clears the date. `quick` holds Today, Tomorrow, the rest of this week by name, and Next Monday, each with its short date in `detail` ("Wed 16 Dec"); `selected_label` is the chosen day's. A typed date that doesn't read (`YYYY-MM-DD`) keeps the picker open with `error` ("Not a date: …").
+- `Choose` is every list dialog. Answer with `Choose { index }` (disabled entries are ignored; `highlighted` starts on the first enabled one); `Filter { text }` is sent on every keystroke where `filter` is `Some`.
   - The project picker: the inbox, then the tree's projects depth-first, minus the project every row already lives in. It filters case-insensitively on "path / title". `ChoiceVm.detail` holds the path.
-  - "Move to…" for tree nodes: the top level, then every folder and project except the node and its descendants.
-  - The action menu: the fork's list, with enabled flags and key hints in `detail`, plus per-kind extras. Templates get Edit repeat… and Convert to task. Sections in a project get New section below, Rename, Move up/down and Delete. Tree rows get Edit project…, New project / sub-project / folder and Move to…. The trash gets Restore and Delete forever.
+  - "Move to…" for tree nodes: the top level, then every folder (icon 📁) and project except the node and its descendants.
+  - The action menu: the fork's list, with enabled flags and key hints in `hint`, plus per-kind extras. The entry for `RemoveFromList` says what it does in that list: "Remove from the day", "Unstash", "Delete", "Delete forever"; so does the selection's toolbar. Templates get Edit repeat… and Convert to task. Sections in a project get New section below, Rename, Move up/down and Delete. Tree rows get Edit project…, New project / sub-project / folder and Move to…. The trash gets Restore and Delete forever.
   - Assignees: Anyone, then the members. The rows' common assignee is `checked`, and unset shows as Anyone. A member's entry carries their user id in `ChoiceVm.id` (so do the project form's `members`).
-  - `ChoiceVm.command` names the command an action-menu entry runs, and `ChoiceVm.hint` its default key, so a shell with its own keymap shows its own hints and a phone can leave them out. For one round the hint is still in `detail` too, so no shell's rendering changes; once the shells read `hint`, `detail` stops carrying it.
+  - `ChoiceVm.command` names the command an action-menu entry runs, and `ChoiceVm.hint` its default key, so a shell with its own keymap shows its own hints and a phone can leave them out. `detail` never holds a hint.
   - The schedule sheet.
 - While a list dialog is open, `FocusDown`/`FocusUp` move `highlighted` (clamped), `Open` picks and `Escape` closes. In the action menu, any other command closes the menu and runs on its rows (the fork forwards keys).
 - `Rule`: the repeat-rule editor. Answer with `DialogEvent::Rule { rule }`. The core builds the RRULE, checks it (the editor's own checks, then `recurrence::validate_rule`) and either keeps the dialog open with `error` (also shown in `text`), or converts the task or updates the template. `text` shows the rule in words.
-- `Project`: the project form. Answer with `DialogEvent::Project { form }`. It has no error field, so a refusal (such as an invalid colour) keeps the form open and shows a toast.
-- `Confirm`: answer with `Confirm` or `Cancel`. `ui` uses it to purge from the trash and to delete projects, folders and sections. `data`'s settings confirmations (sign out, delete the space, remove a member, `data::confirm_dialog`) take the same field, over any dialog of `ui`'s, and get the answer first; Esc and Back cancel them.
-- `Capture`: quick add's first step, the name with its preview, updated from `DialogEvent::Filter { text }` on every keystroke.
+- `Project`: the project form, with its `title` and the name of no default assignee (`unassigned`). Answer with `DialogEvent::Project { form }`. It has no error field, so a refusal (such as an invalid colour) keeps the form open and shows a toast.
+- `Confirm`: answer with `Confirm` or `Cancel`. `ui` uses it to purge from the trash and to delete projects, folders and sections. `data`'s settings confirmations (sign out, delete the space, remove a member, revoke a token, `data::confirm_dialog`) take the same field, over any dialog of `ui`'s, and get the answer first; Esc and Back cancel them.
+- `Capture`: quick add, updated from `DialogEvent::Filter { text }` on every keystroke of the name. With a `sheet`, draw that; without, the `preview`. See Quick capture.
 
 ### Overlays
 
 - **Search** (`/`): send `NavEvent::SearchQuery` on every keystroke. Results are ranked by the domain (the fork's ranking: todo before done) and capped at 100. When there are more, `note` says "There may be more matches…"; when there are none, "No matches.". The first hit is focused. Commands act on hits as on section rows, and `Open` (Enter) goes to the task in its project.
-- **Trash** (`g t`): trashed tasks, newest first, with "Deleted 3 days ago · 27 days left". The commands are `RestoreFromTrash` (`U`), `RemoveFromList` (purge, after a confirmation), focus and selection.
+- **Trash** (`g t`): trashed tasks, newest first, with "Deleted 3 days ago · 27 days left" and the place they came from (`home`). The commands are `RestoreFromTrash` (`U`), `RemoveFromList` (purge, after a confirmation), focus and selection.
 - **Help** (`?`): `CommandId::ALL` in eight groups, with labels and the default keys. Shells replace the hints with their own keymap.
 - **Settings** (`g s`): `data`'s `SettingsVm`. Opening it loads the agent tokens and the space's invites (`data::refresh_settings`). `SettingsVm.arrangements` and the layout events are `ui`'s.
 
@@ -279,16 +281,26 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 - Two destinations, `LayoutVm.mobile_tab`, set with `NavEvent::SetMobileTab`.
 - Mobile shells ignore focus geometry: they send `Click`, `Activate`, `ToggleDone`, `Drop`, `Swipe` and `NavEvent::OpenDetail`.
 - **Select mode** is `NavEvent::SelectMode { on }`. In it a tap toggles a row, and `SelectionVm.actions` lists the bulk commands for a toolbar.
-- `NavEvent::Back` unwinds in this order: a task being placed (back to its name), the editor, the dialog, select mode, an overlay, the detail.
+- `NavEvent::Back` unwinds in this order: a task being placed (back to its name), the capture sheet's date picker, the editor, the dialog, select mode, an overlay, the detail.
 - The plan is `PlanVm.days`, drawn as one list with sticky headers (`DayVm.long_label`). A drag past a header is `DropAt::List { Day }` or `DropAt::Row` in that day.
 
 ### Quick capture
 
-`Event::Capture { text }` (`iwilldo add`, share targets) and the capture editor both parse PLAN §5's syntax with `capture::parse_capture`. The event creates the task at once, and one that arrives before the replica is loaded waits for it (`data::defer`). The editor goes on to placing on a desktop, and creates the task at once in a `capture_only` process and on a phone. The toast reads "Added “title”".
+`Event::Capture { text }` (`iwilldo add`, share targets) and the capture editor both parse PLAN §5's syntax with `capture::parse_capture`. The event creates the task at once, and one that arrives before the replica is loaded waits for it (`data::defer`). It doesn't touch an open editor. The editor goes on to placing on a desktop, and is the capture sheet in a `capture_only` process and on a phone. The toast reads "Added “title”".
 
 - An error goes to `EditingVm.error` when the editor is open, and to a toast otherwise.
 - The preview lists the title, where the task goes (left out when placing decides it: no `#section` is typed), its day, its nature, whether it is stashed, and the parser's warnings.
-- In a `capture_only` process the view model holds only the capture editor and its preview (no sources or plan), `Submit` captures even without an open editor, and a successful capture also sends `Platform::CloseWindow`.
+- In a `capture_only` process the view model holds only the capture editor and its sheet (no sources or plan), always open, and a successful capture also sends `Platform::CloseWindow`.
+
+**The capture sheet** (`ui/capture.rs`, `docs/layout.md` §Quick add) is `DialogVm::Capture.sheet`, beside `EditingVm` for the name. It is `None` until the replica is loaded.
+
+- `when` holds No day, Today, Tomorrow, Another day… and Stash; send an entry's `when` back as `DialogEvent::CaptureWhen`. `PickDay` opens or closes `picker`; answer that with `CaptureWhen::Day`, which closes it, or keeps it open with `error` when the date doesn't read.
+- `places` holds the default, the Inbox, up to five recent places, then every project's sections, each place once. Send `CaptureWhere` for one, and `CaptureFilter` for every keystroke of the field: every word must be in the folders', the project's or the section's name, and the first match becomes the choice. Clearing the field goes back to the choice before it, unless one was made in the filtered list.
+- `CaptureStep` is an arrow key. On "Another day…" it chooses the day picked last, else the day after tomorrow, and opens the picker.
+- What the typed name says shows as the choices (a typed `@today +stash` checks two). A choice by hand wins over it, whatever is typed later, until the sheet closes.
+- `EditEvent::Submit { text }` with the name adds the task from any field. For Enter in the picker, send the day first.
+- `EditEvent::Cancel` closes the sheet. `Escape`, `NavEvent::Back` and `DialogEvent::Cancel` close an open picker first.
+- On a phone with the Sources tab on, the default is the selected source's first list; for the Stash it is the Inbox, stashed. Recent places are what the sheet and placing used last.
 
 **Placing** (`ui/placing.rs`, `docs/layout.md` §Quick add) is quick add's second step: `ViewModel.placing` is set, the editor and the dialog are gone, and the target is marked on `ListVm.target` or `SourceEntryVm.target`.
 
@@ -328,11 +340,14 @@ The `ui` half persists its preferences with `data::set_pref` under a `ui.` prefi
 | `ui.collapsed` | collapsed tree nodes (new ones start expanded) |
 | `ui.folded` | sections with folded done tasks |
 | `ui.mobile_tab` | `plan` or `sources` |
+| `ui.capture_places` | the sections quick add used last, the latest first |
 
 The plan's period isn't persisted: it always starts on the one holding today.
 
 ### View models
 
+- `ViewModel.account` is who is signed in and to which server, without opening Settings (`sync` has the state). `ViewModel.welcome` is the first screen's text, in `Phase::Welcome` only.
+- A day's placeholder says "Nothing planned" only when the day shows nothing; with done tasks or upcoming occurrences its title is empty, and it stays a focus and drop target.
 - Everything is pre-formatted:
   - row days: "Today", "Tomorrow", "Mon 21", "overdue 3d";
   - homes: "Home › Week" chips with the project's colour and icon;
@@ -341,7 +356,7 @@ The plan's period isn't persisted: it always starts on the one holding today.
   - plan titles: "14 – 27 Dec 2026", "December 2026", "Today, Wed 16 Dec".
 - A **day column** renders `list.rows` (the todo rows, or the placeholder), then `upcoming`, then `list.done`. That is the order focus moves in.
 - The **left side** renders `sources.entries`, `sources.lists`, then `sources.stash`.
-- The **detail** shows the last focused task, template or occurrence while the detail pane is visible.
+- The **detail** shows the last focused task, template or occurrence while the detail pane is visible. Its `actions` include Must do, Nice to do and Clear nature (the current one disabled), and an occurrence's include "Go to template" (`Open`).
 - Every screen is snapshot-tested through the real core and B1a's fake shell (`crates/core/tests/ui_fixtures.rs`, snapshots in `crates/core/tests/ui_snapshots/`) and exported to `fixtures/viewmodels/` as a whole `ViewModel`. The prefix names what the file shows:
   - `app__`: the desktop panes;
   - `dialog__`: a dialog;

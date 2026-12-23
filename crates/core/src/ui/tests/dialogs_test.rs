@@ -103,7 +103,8 @@ fn the_action_menu_lists_the_forks_commands_with_enabled_flags() {
     let menu = choices(&fake);
     let find = |label: &str| menu.iter().find(|c| c.label == label).unwrap().clone();
     assert!(find("Mark as todo").enabled);
-    assert_eq!(find("Mark as todo").detail, "Space");
+    assert_eq!(find("Mark as todo").hint, "Space");
+    assert_eq!(find("Mark as todo").detail, "");
     assert!(!find("Stash task").enabled);
     assert!(!find("Assign to…").enabled);
     assert!(find("Reset schedule").enabled);
@@ -124,7 +125,7 @@ fn the_action_menu_lists_the_forks_commands_with_enabled_flags() {
     fake.command(ActionMenu);
     let labels: Vec<String> = choices(&fake).into_iter().map(|c| c.label).collect();
     assert!(labels.contains(&"Toggle done".to_owned()));
-    assert!(labels.contains(&"Delete 2 items".to_owned()));
+    assert!(labels.contains(&"Remove 2 items from the day".to_owned()));
     assert!(!labels.contains(&"Add checklist item".to_owned()));
     choose(&mut fake, "Schedule today");
     assert!(fake.ui.dialog.is_none());
@@ -300,6 +301,7 @@ fn the_project_form_edits_icon_colour_and_default_assignee() {
         form,
         colors,
         members,
+        ..
     }) = fake.view().dialog
     else {
         panic!("project form");

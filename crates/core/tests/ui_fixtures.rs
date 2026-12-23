@@ -600,7 +600,7 @@ fn cases() -> Vec<(String, String)> {
             text: "areas".to_owned(),
         },
         DialogEvent::CaptureStep {
-            part: CapturePart::Where,
+            part: CapturePart::Place,
             forward: true,
         },
     ] {

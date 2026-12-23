@@ -27,6 +27,17 @@ source: crates/core/tests/ui_fixtures.rs
       "nice": "#b8bb26"
     }
   },
+  "account": {
+    "account": {
+      "signed_in": {
+        "name": "Idan",
+        "email": "idan@example.com",
+        "color": "blue"
+      }
+    },
+    "server_url": "https://iwilldo.svc.idanreed.com"
+  },
+  "welcome": null,
   "space": {
     "id": "01900000-0000-7000-8000-000000050001",
     "name": "Personal",

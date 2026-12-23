@@ -24,6 +24,17 @@
       "nice": "#2f6f2d"
     }
   },
+  "account": {
+    "account": {
+      "signed_in": {
+        "name": "Idan",
+        "email": "idan@example.com",
+        "color": "blue"
+      }
+    },
+    "server_url": "https://iwilldo.svc.idanreed.com"
+  },
+  "welcome": null,
   "space": {
     "id": "01900000-0000-7000-8000-000000050001",
     "name": "Personal",
@@ -866,7 +877,7 @@
                 },
                 "item": "placeholder"
               },
-              "title": "Nothing planned",
+              "title": "",
               "kind": "placeholder",
               "done": false,
               "nature": "unknown",
@@ -1048,7 +1059,7 @@
                 },
                 "item": "placeholder"
               },
-              "title": "Nothing planned",
+              "title": "",
               "kind": "placeholder",
               "done": false,
               "nature": "unknown",
@@ -1388,6 +1399,24 @@
         "label": "Mark as done",
         "hint": "Space",
         "enabled": true
+      },
+      {
+        "command": "nature_red",
+        "label": "Must do",
+        "hint": "1",
+        "enabled": true
+      },
+      {
+        "command": "nature_green",
+        "label": "Nice to do",
+        "hint": "2",
+        "enabled": true
+      },
+      {
+        "command": "nature_unknown",
+        "label": "Clear nature",
+        "hint": "3",
+        "enabled": false
       },
       {
         "command": "pick_date",
