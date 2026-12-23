@@ -119,6 +119,16 @@ iwilldo [--profile NAME | --replica PATH] [--config PATH] [COMMAND]
 
 All of them run the same core on the profile's shared replica and session (`docs/runtime.md`): the profile is `--profile`, else `$IWILLDO_PROFILE`, else `[defaults] profile`, else `default`. Config problems print on stderr. Hidden, for scripts and tests: `dev seed-space`, `dev tasks`, `dev render FILE --width --height --format text|ansi|svg --scheme dark|light --typed TEXT` (a view model drawn by the TUI, with text in its open field), `login --headless USER` (debug builds: dev-oidc without a browser).
 
+`add`, with or without a text, needs a space to add to. On a profile without an account or data it stops before anything is drawn, with `sync`'s "not signed in (iwilldo login)" on stderr and exit 1. Offline, or signed out with the data still there, it adds as usual.
+
+**Running a development build by hand:** give it an empty environment and scratch directories, or it uses your own data and looks for your session in the desktop keyring (reached over the session bus, `docs/runtime.md`):
+
+```sh
+d=$(mktemp -d)
+env -i HOME=$d XDG_CONFIG_HOME=$d/config XDG_DATA_HOME=$d/data XDG_STATE_HOME=$d/state \
+  XDG_CACHE_HOME=$d/cache XDG_RUNTIME_DIR=$d TERM=$TERM target/debug/iwilldo status
+```
+
 ## config.toml
 
 `~/.config/iwilldo/config.toml` (`$XDG_CONFIG_HOME`, or `--config`), read by the TUI and the GUI. Anything wrong is reported at start (TUI: the notice lines; CLI: stderr) and the rest applies.
@@ -226,7 +236,7 @@ Every row of the TUI column, and the tests that prove it (`crates/tui/tests/*.rs
 - [x] **Trash: list, restore, purge** — `flows::trash_list_restore_and_purge`; `std__overlay__trash*`.
 - [x] **Settings: account, server URL, members and invites, agent tokens, spaces** — `live` (sign-in from the welcome screen with the debug server, profile, a token shown once, copied and revoked, invites, rename, the partner joining and being removed, a second space, switching, sign-out), `flows::settings_signed_out_offers_sign_in`, `flows::{settings_arrange_every_layout,settings_pick_a_theme,settings_work_with_the_mouse}` and `ui::tests::settings_mark_the_cell_and_keep_the_swatches` (Layout and Appearance), `cli` (`login`, `logout`); `std__overlay__{settings,settings_layout}`, `std__dialog__confirm_sign_out`, `std__app__welcome`.
 - [x] **Sync status, offline queue, live updates** — `cli::login_add_status_sync_and_logout_against_the_server` (status and the count waiting, offline then synced), `live` (the partner's capture arrives over the event stream with no key pressed); the status line in every `std__` snapshot.
-- [x] **Quick capture: `iwilldo add`, and quick add by name and place** — `shared_replica` (`iwilldo add` reaches a running TUI in a pty within a second, concurrent writers lose nothing), `cli` (`add` offline), `flows::quick_capture_with_its_live_preview` (`Ctrl-a`), `flows::the_quick_add_popup_is_one_line` (`iwilldo add` without a text), `flows::{a_named_task_is_placed_with_the_arrows,a_task_is_placed_on_today,a_task_is_placed_with_the_mouse}`, `ui::tests::{the_place_of_a_new_task_stands_out,placing_names_the_keymaps_keys}`; `std__app__placing_*`, `std__dialog__capture`, `std__capture__{empty,preview,another_day,where}`.
+- [x] **Quick capture: `iwilldo add`, and quick add by name and place** — `shared_replica` (`iwilldo add` reaches a running TUI in a pty within a second, concurrent writers lose nothing), `cli` (`add` offline), `flows::quick_capture_with_its_live_preview` (`Ctrl-a`), `flows::the_quick_add_popup_is_one_line` and `shared_replica::the_quick_add_line_needs_a_space` (`iwilldo add` without a text), `flows::{a_named_task_is_placed_with_the_arrows,a_task_is_placed_on_today,a_task_is_placed_with_the_mouse}`, `ui::tests::{the_place_of_a_new_task_stands_out,placing_names_the_keymaps_keys}`; `std__app__placing_*`, `std__dialog__capture`, `std__capture__{empty,preview,another_day,where}`.
 - [x] **Today widget** — not in the TUI column (—).
 - [x] **Configurable keymap, layout and theme (TOML)** — `app::tests::every_default_binding_dispatches_its_command`, `app::tests::remaps_and_sequences_from_the_config`, `keys::tests`, `iwilldo-config`'s tests, `flows::the_config_sets_the_start_layout`, `ui::tests::{key_hints_follow_a_remapped_keymap,styles_follow_the_view_model_and_the_theme,the_help_overlay_shows_this_keymaps_keys}`, `ui::tests::{a_truecolor_terminal_shows_each_theme,the_terminals_colours_stay_when_asked_or_without_truecolor,the_configs_roles_win_over_the_theme,preset_colours_read_on_every_theme}`, `checks.tui-hm-module`.
 
@@ -237,7 +247,7 @@ The split: `flows::the_split_turns_and_resizes_by_keys`, `flows::{the_divider,ev
 - **T0**: `cargo nextest run -p iwilldo-tui -p iwilldo-config` (unit, snapshot, `flows`, `live`, `cli`, `shared_replica`); clippy and fmt on the workspace.
 - **Snapshots**: `ui::tests::every_fixture_at_the_standard_size` draws every `fixtures/viewmodels/*.json` at 160×45 (`std__*`), and `narrow_terminals_show_one_pane` ten of them at 80×30 plus one at 60×30 (`narrow*__*`), and `the_layout_at_three_sizes` a hand-made project in every plan mode and split direction at 80×24, 120×40 and 200×50 (`layout__*`), into `crates/tui/src/ui/snapshots/`. A new or changed fixture fails T1 until its snapshot is reviewed: `INSTA_UPDATE=always cargo nextest run -p iwilldo-tui --lib`, view the diff, commit. Snapshots hold characters, not styles: a palette change leaves them alone. Colours and attributes are asserted by the theme tests in `ui::tests` and shown by T5.
 - **T1** (`nix flake check`): all of the above (the CLI tests set `IWILLDO_DEBUG=1`, as T1 builds release), plus `checks.tui-hm-module`: `hm-module.nix` evaluated under a stub home-manager twice (TUI-only under sway's options, with the GUI and a profile under niri-flake's), checking the generated `config.toml` loads with no issues (`iwilldo keys`), the helper's command, the bindings and window rules, and the snippets.
-- **T5** (`nix run .#ux-shots`, or `nix run .#tui-shots` alone): every fixture drawn by the real `ui::draw` (`iwilldo dev render --format svg`) on a dark and a light terminal at 160×45, with the fixture's theme (Claude's when it follows the system), plus five at 80×30, rasterised by resvg with pinned fonts (DejaVu Sans Mono, Noto Color Emoji; box lines as strokes) into `$UX_SHOTS_DIR/tui` (default `target/ux-shots/tui`): 157 PNGs.
+- **T5** (`nix run .#ux-shots`, or `nix run .#tui-shots` alone): every fixture drawn by the real `ui::draw` (`iwilldo dev render --format svg`) on a dark and a light terminal at 160×45, with the fixture's theme (Claude's when it follows the system), plus five at 80×30, rasterised by resvg with pinned fonts (DejaVu Sans Mono, Noto Color Emoji; box lines as strokes) into `$UX_SHOTS_DIR/tui` (default `target/ux-shots/tui`): 163 PNGs.
 
 ## Gaps and gotchas
 

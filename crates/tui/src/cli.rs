@@ -127,6 +127,9 @@ pub enum RenderScheme {
     Light,
 }
 
+/// Why a command that needs an account stops.
+pub const NOT_SIGNED_IN: &str = "not signed in (iwilldo login)";
+
 /// How long `iwilldo add` waits for the core's verdict.
 pub const ADD_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -255,6 +258,8 @@ fn render_file(
 enum AddMsg {
     /// The core has loaded the replica.
     Ready,
+    /// It has, and there is no account and no space to add to.
+    SignedOut,
     Saved,
     Idle,
 }
@@ -270,7 +275,11 @@ impl Shell for AddShell {
     fn render(&mut self, vm: ViewModel) {
         if !self.ready && vm.phase != Phase::Loading {
             self.ready = true;
-            let _ = self.tx.send(AddMsg::Ready);
+            let _ = self.tx.send(if vm.phase == Phase::Welcome {
+                AddMsg::SignedOut
+            } else {
+                AddMsg::Ready
+            });
         }
     }
 
@@ -315,6 +324,7 @@ fn add(profile: &Profile, text: String) -> Result<(), String> {
                     });
                 }
             }
+            Ok(AddMsg::SignedOut) => return Err(NOT_SIGNED_IN.to_owned()),
             Ok(AddMsg::Saved) => break true,
             Ok(AddMsg::Idle) | Err(_) => break false,
         }
@@ -391,7 +401,7 @@ fn signed_in(runtime: &Runtime) -> Option<AccountVm> {
 fn sync(profile: &Profile, config: &Config) -> Result<(), String> {
     let runtime = headless(profile, config, None)?;
     if signed_in(&runtime).is_none() {
-        return Err("not signed in (iwilldo login)".to_owned());
+        return Err(NOT_SIGNED_IN.to_owned());
     }
     runtime.send(Event::Settings(SettingsEvent::SyncNow));
     runtime.flush();
