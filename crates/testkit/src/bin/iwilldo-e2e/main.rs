@@ -555,7 +555,7 @@ fn choreography(
     bob.sync();
     if let Some(tui) = tui.as_deref_mut() {
         for t in plan::tasks_of(TUI) {
-            tui.capture(&format!("{t} @{today}"));
+            tui.capture(&format!("{t} @{today}"))?;
         }
     }
     if let Some(gui) = gui.as_deref_mut() {

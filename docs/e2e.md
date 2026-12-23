@@ -40,8 +40,8 @@ M4's hardening (PLAN §6 T3, §9 M4; brief `docs/briefs/m4-h1-hardening.md`). Wh
 |---|---|---|
 | `laptop` (alice) | testkit device | the core's events |
 | `bob` | testkit device, invited into alice's space | the core's events |
-| `tui` (alice) | the real `iwilldo` in a pseudo-terminal | keys: `Ctrl-a` capture, `/` search, `space`, `d`, `s` `2` (Tomorrow), `Esc`; its screen is followed by a small terminal emulator |
-| `gui` (alice) | the real `iwilldo-desktop` under a private headless sway | real Wayland input through wayvnc: typing into the text line, clicking checkboxes, dragging rows onto a plan day |
+| `tui` (alice) | the real `iwilldo` in a pseudo-terminal | keys: `Ctrl-a`, the name and Enter for its place, `/` search, `space`, `d`, `s` `2` (Tomorrow), `Esc`; its screen is followed by a small terminal emulator |
+| `gui` (alice) | the real `iwilldo-desktop` under a private headless sway | real Wayland input through wayvnc: the Add button, its popup and Enter for the place, clicking checkboxes, dragging rows onto a plan day |
 | `android` (alice) | the app on the emulator running `MultiDeviceE2eTest` | the core's events, as its screens send them; signs in through the test APK's stand-in browser |
 
 The plan (`crates/testkit/src/bin/iwilldo-e2e/plan.rs`; the Kotlin test carries its part and the final state):

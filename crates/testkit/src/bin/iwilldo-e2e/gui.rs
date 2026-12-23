@@ -1,7 +1,7 @@
 //! The real GUI (`iwilldo-desktop`) under the headless compositor the e2e
 //! script started (its `WAYLAND_DISPLAY`, `SWAYSOCK`), driven with real
-//! Wayland input through wayvnc (`vncdo`): it types captures into its text
-//! line, clicks checkboxes and drags rows onto plan days. Where things are
+//! Wayland input through wayvnc (`vncdo`): it adds tasks with its button and
+//! popup, clicks checkboxes, drags rows onto plan days. Where things are
 //! comes from its `--ready-file` (the painted layout, rewritten on change).
 //! The other devices' edits move rows at any moment, so a press looks again
 //! at what is under the pointer first, as a person does.
@@ -83,7 +83,7 @@ impl Gui {
             vnc_port,
             log,
         };
-        gui.await_line("input line", Duration::from_secs(60))?;
+        gui.await_line("button quick-add", Duration::from_secs(60))?;
         // The plan opens on Today; the edits need the days after it too.
         gui.click("button plan-mode:two-weeks")?;
         Ok(gui)
@@ -170,28 +170,41 @@ impl Gui {
         assert!(status.success(), "vncdo {args:?}: {status}");
     }
 
-    /// Types a capture into the text line and presses Enter.
+    /// Waits until the layout has no line starting with `prefix `.
+    fn await_gone(&mut self, prefix: &str, limit: Duration) -> Result<(), String> {
+        let deadline = Instant::now() + limit;
+        while find(&self.layout(), prefix).is_some() {
+            self.alive()?;
+            if Instant::now() > deadline {
+                return Err(format!(
+                    "the GUI still paints {prefix:?}:\n{}",
+                    self.layout()
+                ));
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        Ok(())
+    }
+
+    /// Quick add: the button, the line in the popup, Enter, then Enter again
+    /// to drop the task in the list it highlights.
     pub fn capture(&mut self, line: &str) -> Result<(), String> {
-        let input = self.await_line("input line", Duration::from_secs(10))?;
-        let (x, y) = Gui::point(&input, 0.5, 0.5);
+        let limit = Duration::from_secs(10);
+        self.click("button quick-add")?;
+        self.await_line("input line", limit)?;
         self.vnc(&[
-            "move".into(),
-            x.to_string(),
-            y.to_string(),
             "pause".into(),
-            "0.1".into(),
-            "click".into(),
-            "1".into(),
-            "pause".into(),
-            "0.3".into(),
+            "0.5".into(),
             "type".into(),
             line.into(),
             "pause".into(),
-            "0.2".into(),
+            "0.3".into(),
             "key".into(),
             "enter".into(),
         ]);
-        self.alive()
+        self.await_line("button placing:drop", limit)?;
+        self.vnc(&["pause".into(), "0.5".into(), "key".into(), "enter".into()]);
+        self.await_gone("button placing:drop", limit)
     }
 
     /// Clicks the done checkbox of the task titled `title` in the plan.

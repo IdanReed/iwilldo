@@ -1,5 +1,5 @@
 //! The real TUI (`iwilldo`) in a pseudo-terminal, driven by keys: quick
-//! capture (`Ctrl-a`), search (`/`) to focus a task by a word of its title,
+//! capture (`Ctrl-a`, the name, then its place), search (`/`) to focus a task by a word of its title,
 //! then the default keymap's commands (`space` done, `d` trash on a search
 //! hit, `s` the date picker and its `2` for Tomorrow), `Esc` to close.
 
@@ -10,6 +10,9 @@ use std::{
 };
 
 use crate::pty::Pty;
+
+/// On screen only while a new task waits for its place.
+const PLACING: &str = "Escape rename";
 
 pub struct Tui {
     pub pty: Pty,
@@ -51,11 +54,26 @@ impl Tui {
         })
     }
 
-    /// Quick capture (`Ctrl-a`, the line, Enter).
-    pub fn capture(&mut self, line: &str) {
+    /// Quick add: `Ctrl-a`, the line, Enter, then Enter again to drop the
+    /// task in the list it highlights.
+    pub fn capture(&mut self, line: &str) -> Result<(), String> {
         self.pty.keys(b"\x01");
         self.pty.keys(line.as_bytes());
         self.pty.keys(b"\r");
+        if !self.pty.wait_for(PLACING, Duration::from_secs(10)) {
+            return Err(format!(
+                "the TUI never asked where {line:?} goes:\n{}",
+                self.pty.screen()
+            ));
+        }
+        self.pty.keys(b"\r");
+        if !self.pty.wait_until_gone(PLACING, Duration::from_secs(10)) {
+            return Err(format!(
+                "the TUI never placed {line:?}:\n{}",
+                self.pty.screen()
+            ));
+        }
+        Ok(())
     }
 
     /// Searches for `word` and leaves the box: the first hit is focused.

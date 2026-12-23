@@ -118,6 +118,18 @@ impl Pty {
         false
     }
 
+    /// Waits until the screen no longer shows `text`.
+    pub fn wait_until_gone(&self, text: &str, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        while Instant::now() < deadline {
+            if !self.reader().shows(text) {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        false
+    }
+
     /// Types `bytes` as keys, a little apart (crossterm reads key by key).
     pub fn keys(&mut self, bytes: &[u8]) {
         for b in bytes {
