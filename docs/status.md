@@ -10,7 +10,7 @@ The orchestrator keeps this file up to date. It's the resume point after compact
 - **Windows:** tag `desktop-v0.4.0` is released and in the Scoop bucket `IdanReed/scoop-bucket` (docs/windows.md "Releases").
 - **0.3.0** was the first feedback round (docs/briefs/feedback.md), **0.4.0** the round after it (docs/briefs/round2.md): the capture sheet, one wording in every shell, the review's findings. Android and iOS have both rounds on main, not released (no signing key, no SDK).
 - **Layout:** the projects-left / plan-right layout (docs/layout.md) is on main for every shell. The SwiftUI views are only parsed: no SDK.
-- T3 `e2e-multi-device`: green 5 of 5 on a cold emulator, 13 checks each (branch `drag`, merged). A drag now moves the task it was pressed on when a sync changes the list; the driver scrolls to its row and looks before it presses; live updates are timed once the phone has signed in, limit unchanged. The whole `verify-e2e` has not run since.
+- T3 `e2e-multi-device`: green 5 of 5 on a cold emulator, 13 checks each (branch `drag`, merged). A drag now moves the task it was pressed on when a sync changes the list; the driver scrolls to its row and looks before it presses; live updates are timed once the phone has signed in, limit unchanged. The whole `verify-e2e` passes in one run (2026-12-23).
 - **Waiting for the user's explicit go:** copying live Ido data (M4 dry run, M5 migration), switching Claude Code's MCP, retiring Ido, the Xcode SDK, the Android signing key.
 
 ## Goal (2026-12-20)
@@ -62,7 +62,8 @@ The user asked for the server, the GUI and the TUI in their hands first; mobile 
 | Layout: TUI | agent | worktree `layout-tui` | merged, released in 0.2.0 | brief docs/briefs/layout.md |
 | Layout: GUI | agent | worktree `layout-gui` | merged, released in 0.2.0 | brief docs/briefs/layout.md |
 | K1 core text batch | — | — | in round 2 (docs/briefs/round2.md) | brief docs/briefs/m3-k1-core-text.md: X1–X13, ViewModel.account, ViewModel.commands, hint out of ChoiceVm.detail, shells' core requests |
-| M4 P1 performance | agent + orchestrator | merged | done but Android | docs/perf.md; after 0.4.0, so not released. The server part (spaces kept in memory, reviewed for membership) needs a server release, which is an [APPROVAL] step |
+| M4 P1 performance | agent + orchestrator | merged | done (no phone measured) | docs/perf.md; after 0.4.0, so not released. The server part (spaces kept in memory, reviewed for membership) needs a server release, which is an [APPROVAL] step |
+| Round 3: leftovers | orchestrator | merged | done, not released | TUI project names beside the detail, no panic in tiny windows; quick add shows the folders of same-named projects; `nix run .#android-perf`. `verify` and `verify-e2e` green as whole runs (13/13 multi-device). Held for the user's feedback on 0.4.0 |
 | Round 2: core, gui, tui, mobile | agents | merged, released in 0.4.0 | done | 1288 tests; multi-device e2e 13/13 (its drivers still typed the pre-0.3.0 quick-add line, so it could not pass from 0.3.0 until now); iOS views parsed only |
 | Round 2: review fixes (quick add) | agent | merged | done | five findings of the pre-release review, released in 0.4.0; open: the detail's buttons act on the whole selection (the user decides) |
 | M5-prep D2 Android release build (local only) | agent | merged | done | f34542a: `nix run .#android-release` (signed APK from IWILLDO_RELEASE_PROPERTIES, refusals before build, debuggable/ABI/signer checks after), T1 check android-release-signing 18/18, T2 android-release-selftest 4/4; throwaway-signed release APK installed and ran on the emulator. Pin `releaseCertSha256` is [CONFIRM] until the user creates the real key |
