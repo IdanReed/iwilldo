@@ -6,18 +6,22 @@
 
 mod support;
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use futures::channel::mpsc;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use iwilldo_config::Config;
 use iwilldo_core::{
     Event,
+    effects::AuthSession,
     event::{CaptureWhen, DialogEvent, EditEvent},
     view_model::{CaptureSheetVm, DialogVm},
 };
 use iwilldo_desktop::{CoreLink, GuiShell, QuickAddView, ShellMsg, keymap};
-use iwilldo_runtime::InlineRuntime;
+use iwilldo_runtime::{InlineRuntime, SessionStorage};
 use support::{Recorder, fixture, seed};
 
 struct Popup {
@@ -34,11 +38,24 @@ fn open(cx: &mut TestAppContext) -> Popup {
 }
 
 fn open_with(cx: &mut TestAppContext, config: Config) -> Popup {
+    open_as(cx, config, true, None)
+}
+
+/// On a replica with or without data, signed in or not.
+fn open_as(
+    cx: &mut TestAppContext,
+    config: Config,
+    data: bool,
+    session: Option<AuthSession>,
+) -> Popup {
     let dir = tempfile::tempdir().unwrap();
     let replica = dir.path().join("replica.db");
-    seed::write_replica(&replica, false);
+    if data {
+        seed::write_replica(&replica, false);
+    }
     let (tx, messages) = mpsc::unbounded();
     let mut options = support::options(&replica, false);
+    options.auth.storage = SessionStorage::memory(session);
     options.capture_only = true;
     let mut runtime = InlineRuntime::open(&options, GuiShell::new(tx));
     runtime.start_core();
@@ -475,5 +492,91 @@ fn on_a_small_screen_the_places_give_way(cx: &mut TestAppContext) {
             assert!(field.top() > when.bottom(), "{at}");
             assert!(field.bottom() < add.top(), "{at}");
         }
+    }
+}
+
+/// A session whose server doesn't answer.
+fn offline() -> AuthSession {
+    AuthSession {
+        issuer: "http://127.0.0.1:9/application/o/iwilldo/".into(),
+        client_id: "iwilldo".into(),
+        token_endpoint: "http://127.0.0.1:9/application/o/token/".into(),
+        access_token: "access".into(),
+        refresh_token: "refresh".into(),
+        expires_at: i64::MAX / 2,
+        subject: "me".into(),
+        username: "me".into(),
+        email: "me@example.com".into(),
+    }
+}
+
+/// The popup of a profile without data; how often it opened the main window.
+fn open_without_data(
+    cx: &mut TestAppContext,
+    session: Option<AuthSession>,
+    result: Result<(), String>,
+) -> (Popup, Rc<Cell<usize>>) {
+    let mut p = open_as(cx, Config::default(), false, session);
+    let opened = Rc::new(Cell::new(0));
+    let count = Rc::clone(&opened);
+    p.view.update(&mut p.cx, |v, _| {
+        v.opens_main_with(Box::new(move || {
+            count.set(count.get() + 1);
+            result.clone()
+        }));
+    });
+    (p, opened)
+}
+
+/// Nobody signed in, or nothing synced yet: there is no field to type in and
+/// nothing is sent. Enter and the button open the main window; Escape and
+/// Close only close.
+#[gpui::test]
+fn without_a_space_it_offers_the_main_window(cx: &mut TestAppContext) {
+    for session in [None, Some(offline())] {
+        for (how, opens) in [("enter", 1), ("open-main", 1), ("escape", 0), ("close", 0)] {
+            let (mut p, opened) = open_without_data(cx, session.clone(), Ok(()));
+            let welcome = p
+                .view
+                .read_with(&p.cx, |v, _| v.view_model().welcome.clone());
+            assert_eq!(welcome.is_some(), session.is_none());
+            p.cx.update(|window, _| window.refresh());
+            p.settle();
+            let layout = p.view.read_with(&p.cx, |v, _| v.layout());
+            assert!(layout.input("line").is_none(), "a name it can't save");
+            assert!(layout.button("add").is_none());
+            p.type_text("Call mum");
+            p.keys("tab");
+            assert_eq!(p.windows(), 1);
+            if how.contains('-') || how == "close" {
+                p.click(how);
+            } else {
+                p.keys(how);
+            }
+            assert_eq!(p.windows(), 0, "{how}");
+            assert_eq!(opened.get(), opens, "{how}");
+            assert_eq!(p.events(), Vec::<String>::new(), "{how}");
+        }
+    }
+}
+
+#[gpui::test]
+fn a_main_window_that_does_not_start_keeps_the_notice(cx: &mut TestAppContext) {
+    let (mut p, opened) = open_without_data(cx, None, Err("no such file".into()));
+    p.keys("enter");
+    assert_eq!((p.windows(), opened.get()), (1, 1));
+    p.keys("escape");
+    assert_eq!(p.windows(), 0);
+}
+
+/// Data is all it takes: signed out, or signed in with no server in reach.
+#[gpui::test]
+fn with_data_it_adds_signed_out_and_offline(cx: &mut TestAppContext) {
+    for session in [None, Some(offline())] {
+        let mut p = open_as(cx, Config::default(), true, session);
+        p.type_text("Call mum");
+        p.keys("enter");
+        assert_eq!(p.windows(), 0);
+        assert_eq!(p.task("Call mum").title, "Call mum");
     }
 }

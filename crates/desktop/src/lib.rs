@@ -19,7 +19,14 @@ pub mod startup;
 pub mod theme;
 pub mod view;
 
-use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+use std::{
+    cell::RefCell,
+    ffi::OsString,
+    path::PathBuf,
+    process::{Command, Stdio},
+    rc::Rc,
+    time::Duration,
+};
 
 use futures::channel::mpsc;
 use gpui::{
@@ -58,8 +65,9 @@ const FRAME: (f32, f32) = (16., 40.);
 pub enum Mode {
     /// The app on the profile's replica.
     App,
-    /// The quick-add popup on the profile's replica.
-    QuickAdd,
+    /// The quick-add popup on the profile's replica. `main_args` start the
+    /// main window on the same profile.
+    QuickAdd { main_args: Vec<OsString> },
     /// Fixed view models, no core: `--fixture`. Each is shown in turn; with
     /// a ready file, the next one is shown once that file is removed.
     Fixtures { shots: Vec<Shot>, quick_add: bool },
@@ -298,9 +306,9 @@ pub fn run(launch: Launch) -> Result<(), String> {
     } = launch;
     let (tx, rx) = mpsc::unbounded::<ShellMsg>();
     let runtime = match &mode {
-        Mode::App | Mode::QuickAdd => {
+        Mode::App | Mode::QuickAdd { .. } => {
             let mut options = Options::new(profile, PlatformKind::Desktop);
-            options.capture_only = matches!(mode, Mode::QuickAdd);
+            options.capture_only = matches!(mode, Mode::QuickAdd { .. });
             let runtime =
                 Runtime::start(options, GuiShell::new(tx.clone())).map_err(|e| e.to_string())?;
             if let Some(e) = runtime.replica_error() {
@@ -318,9 +326,13 @@ pub fn run(launch: Launch) -> Result<(), String> {
         Some(runtime) => Rc::clone(runtime) as Rc<dyn CoreLink>,
         None => Rc::new(NoCore),
     };
+    let mut main_args = None;
     let (quick_add, shots) = match mode {
         Mode::App => (false, None),
-        Mode::QuickAdd => (true, None),
+        Mode::QuickAdd { main_args: args } => {
+            main_args = Some(args);
+            (true, None)
+        }
         Mode::Fixtures { shots, quick_add } => (quick_add, Some(shots)),
     };
     let steady = shots.is_some();
@@ -340,6 +352,11 @@ pub fn run(launch: Launch) -> Result<(), String> {
                         Ok((window, view)) => {
                             if steady {
                                 view.update(cx, |v, _| v.steady());
+                            }
+                            if let Some(args) = main_args {
+                                view.update(cx, |v, _| {
+                                    v.opens_main_with(Box::new(move || start_main(&args)));
+                                });
                             }
                             match shots {
                                 Some(shots) => {
@@ -456,6 +473,21 @@ fn open_main(
 
 /// The popup: a layer-shell overlay on Wayland compositors that have it
 /// (niri, sway: always on top, takes the keyboard), else a pop-up window.
+/// Starts the main window as a process that outlives this one.
+fn start_main(args: &[OsString]) -> Result<(), String> {
+    let failed = |e: std::io::Error| format!("IWillDo didn't start: {e}");
+    let mut command = Command::new(std::env::current_exe().map_err(failed)?);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // Not in the popup's group: what stops that one leaves the window alone.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    command.spawn().map(drop).map_err(failed)
+}
+
 fn open_quick_add(
     link: Rc<dyn CoreLink>,
     rx: mpsc::UnboundedReceiver<ShellMsg>,

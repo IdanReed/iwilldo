@@ -1,7 +1,7 @@
 // The Windows release build is a GUI program: no console window of its own.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use std::{path::PathBuf, process::ExitCode};
+use std::{ffi::OsString, path::PathBuf, process::ExitCode};
 
 use clap::{Parser, ValueEnum};
 use iwilldo_core::{event::PaletteName, palette};
@@ -102,6 +102,21 @@ fn shots(cli: &Cli) -> Result<Vec<Shot>, String> {
     Ok(shots)
 }
 
+/// The arguments for the main window on the same profile and config.
+fn main_args(cli: &Cli) -> Vec<OsString> {
+    let mut args = Vec::new();
+    for (flag, value) in [
+        ("--replica", cli.replica.as_ref().map(OsString::from)),
+        ("--profile", cli.profile.as_ref().map(OsString::from)),
+        ("--config", cli.config.as_ref().map(OsString::from)),
+    ] {
+        if let Some(value) = value {
+            args.extend([flag.into(), value]);
+        }
+    }
+    args
+}
+
 fn main() -> ExitCode {
     startup::init();
     let cli = Cli::try_parse().unwrap_or_else(|e| startup::exit_with(&e));
@@ -121,7 +136,9 @@ fn main() -> ExitCode {
     let (config, notices) = iwilldo_config::load_or_default(cli.config.as_deref());
     let mode = if cli.fixture.is_empty() && cli.shots.is_none() {
         if cli.quick_add {
-            Mode::QuickAdd
+            Mode::QuickAdd {
+                main_args: main_args(&cli),
+            }
         } else {
             Mode::App
         }

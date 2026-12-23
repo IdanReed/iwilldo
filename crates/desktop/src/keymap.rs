@@ -29,6 +29,9 @@ pub const QUICK_ADD_WHEN_CONTEXT: &str = "IWillDoQuickAddWhen";
 /// The capture sheet's calendar: the arrows move the day, Enter adds.
 pub const QUICK_ADD_CALENDAR_CONTEXT: &str = "IWillDoQuickAddCalendar";
 
+/// The quick-add window with no space to add to: Enter opens the main window.
+pub const QUICK_ADD_NOTICE_CONTEXT: &str = "IWillDoQuickAddNotice";
+
 /// An arrow key in the capture sheet's calendar.
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = iwilldo, no_json)]
@@ -102,6 +105,7 @@ pub fn bind(keymap: &Keymap, cx: &mut App) -> Vec<String> {
         KeyBinding::new("shift-tab", PreviousField, Some(QUICK_ADD_CONTEXT)),
         KeyBinding::new("enter", SubmitForm, Some(QUICK_ADD_WHEN_CONTEXT)),
         KeyBinding::new("enter", SubmitForm, Some(QUICK_ADD_CALENDAR_CONTEXT)),
+        KeyBinding::new("enter", SubmitForm, Some(QUICK_ADD_NOTICE_CONTEXT)),
     ]);
     for (key, next) in [
         ("right", true),

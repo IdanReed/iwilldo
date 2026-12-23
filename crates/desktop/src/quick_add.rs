@@ -14,6 +14,9 @@
 //! - Enter in any part, and the Add button, are `EditEvent::Submit` with the
 //!   name (a capture-only core adds the task and answers
 //!   `Platform::CloseWindow`). Escape closes the picker, then the window.
+//!
+//! A profile with no space yet has nothing to add to: the window says so
+//! instead ([`notice`]) and offers to open the main window.
 
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
@@ -41,12 +44,16 @@ use crate::{
     dates::{self, Ymd},
     keymap::{
         CloseQuickAdd, MoveDay, NextField, NextWhen, PreviousField, PreviousWhen,
-        QUICK_ADD_CALENDAR_CONTEXT, QUICK_ADD_CONTEXT, QUICK_ADD_WHEN_CONTEXT, SubmitForm,
+        QUICK_ADD_CALENDAR_CONTEXT, QUICK_ADD_CONTEXT, QUICK_ADD_NOTICE_CONTEXT,
+        QUICK_ADD_WHEN_CONTEXT, SubmitForm,
     },
     layout::{Layout, tracked},
     theme::{self, Shades, em},
     view::{CoreLink, ShellMsg},
 };
+
+/// Starts the main window, in a process of its own.
+pub type OpenMain = Box<dyn Fn() -> Result<(), String>>;
 
 pub struct QuickAddView {
     vm: ViewModel,
@@ -71,6 +78,11 @@ pub struct QuickAddView {
     middle: ScrollHandle,
     /// The size last asked for, where the window follows its screen.
     asked: Option<Size<Pixels>>,
+    /// The keyboard while the window shows a [`notice`].
+    notice_focus: FocusHandle,
+    open_main: Option<OpenMain>,
+    /// Why the main window didn't start.
+    open_error: Option<String>,
     applied_theme: Option<ThemeVm>,
     shades: Shades,
     steady: bool,
@@ -190,6 +202,9 @@ impl QuickAddView {
             to_calendar: false,
             middle: ScrollHandle::new(),
             asked: None,
+            notice_focus: cx.focus_handle(),
+            open_main: None,
+            open_error: None,
             applied_theme: None,
             shades,
             steady: false,
@@ -227,19 +242,25 @@ impl QuickAddView {
         }
     }
 
+    /// How to start the main window, for a profile with nothing to add to.
+    pub fn opens_main_with(&mut self, open: OpenMain) {
+        self.open_main = Some(open);
+    }
+
     /// Screenshot runs: the caret doesn't blink.
     pub fn steady(&mut self) {
         self.steady = true;
     }
 
-    /// Once the capture field is on screen, write the painted layout
+    /// Once the capture field (or the notice) is on screen, write the painted layout
     /// (`Layout::describe`) to `path`, once: the e2e tools type only then.
     pub fn report_ready_to(&mut self, path: PathBuf) {
         self.ready_file = Some(path);
     }
 
     fn report_ready(&mut self, window: &mut Window) {
-        if self.vm.editing.is_none() || self.vm.phase != Phase::Ready {
+        let asks = self.vm.editing.is_some() && self.vm.phase == Phase::Ready;
+        if !asks && notice(&self.vm).is_none() {
             return;
         }
         let Some(path) = self.ready_file.take() else {
@@ -305,6 +326,12 @@ impl QuickAddView {
             });
         }
         self.follow_sheet(&vm, window, cx);
+        match (notice(&self.vm).is_some(), notice(&vm).is_some()) {
+            (false, true) => window.focus(&self.notice_focus, cx),
+            // The main window signed in meanwhile.
+            (true, false) => window.focus(&self.handle(Part::Name, cx), cx),
+            _ => {}
+        }
         self.vm = vm;
     }
 
@@ -404,6 +431,20 @@ impl QuickAddView {
         }
         let text = self.input.read(cx).value().to_string();
         self.link.send(Event::Edit(EditEvent::Submit { text }));
+    }
+
+    /// The notice's button and Enter: the main window, instead of this one.
+    fn open_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.open_main else {
+            return;
+        };
+        match open() {
+            Ok(()) => window.remove_window(),
+            Err(e) => {
+                self.open_error = Some(e);
+                cx.notify();
+            }
+        }
     }
 
     fn take_date(&self, cx: &gpui::App) -> Typed {
@@ -859,11 +900,60 @@ impl QuickAddView {
     }
 }
 
+impl QuickAddView {
+    /// Why nothing can be added, and the way out.
+    fn render_notice(&self, notice: Notice, cx: &mut Context<Self>) -> gpui::Div {
+        let theme = cx.theme().clone();
+        let open = Button::new("open-main")
+            .primary()
+            .label("Open IWillDo")
+            .on_click(cx.listener(|this, _, window, cx| this.open_main(window, cx)));
+        let close = Button::new("close")
+            .outline()
+            .label("Close")
+            .on_click(cx.listener(|_, _, window, _| window.remove_window()));
+        div()
+            .key_context(QUICK_ADD_NOTICE_CONTEXT)
+            .track_focus(&self.notice_focus)
+            .on_action(cx.listener(|this, _: &SubmitForm, window, cx| this.open_main(window, cx)))
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .child(
+                div()
+                    .text_size(em(22., cx))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(notice.title),
+            )
+            .child(
+                div()
+                    .text_center()
+                    .text_color(theme.muted_foreground)
+                    .child(notice.message),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(tracked(&self.layout, false, "open-main", open))
+                    .child(tracked(&self.layout, false, "close", close)),
+            )
+            .when_some(self.open_error.clone(), |d, e| {
+                d.child(div().text_center().text_color(theme.danger).child(e))
+            })
+    }
+}
+
 impl Render for QuickAddView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.report_ready(window);
         *self.layout.borrow_mut() = Layout::default();
         let theme = cx.theme().clone();
+        let notice = notice(&self.vm);
         let error = self.vm.editing.as_ref().and_then(|e| e.error.clone());
         let sheet = sheet(&self.vm).cloned();
         let title = sheet
@@ -929,23 +1019,54 @@ impl Render for QuickAddView {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(title),
                     )
-                    .child(self.label("Tab next · Enter adds · Esc closes", cx)),
+                    .child(self.label(
+                        if notice.is_some() {
+                            "Enter opens IWillDo · Esc closes"
+                        } else {
+                            "Tab next · Enter adds · Esc closes"
+                        },
+                        cx,
+                    )),
             )
-            .child(
-                tracked(
-                    &self.layout,
-                    true,
-                    "line",
-                    // The name in the text's own size, not a control's.
-                    Input::new(&self.input).text_size(theme.font_size),
-                )
-                .flex_none(),
-            )
-            .when_some(error, |d, e| {
-                d.child(div().flex_none().text_color(theme.danger).child(e))
+            .map(|d| match notice {
+                Some(notice) => d.child(self.render_notice(notice, cx)),
+                None => d
+                    .child(
+                        tracked(
+                            &self.layout,
+                            true,
+                            "line",
+                            // The name in the text's own size, not a control's.
+                            Input::new(&self.input).text_size(theme.font_size),
+                        )
+                        .flex_none(),
+                    )
+                    .when_some(error, |d, e| {
+                        d.child(div().flex_none().text_color(theme.danger).child(e))
+                    })
+                    .children(body),
             })
-            .children(body)
     }
+}
+
+struct Notice {
+    title: String,
+    message: String,
+}
+
+/// What to say when the profile has no space to add to: nobody signed in, or
+/// the first sync is still to come (this process doesn't sync).
+fn notice(vm: &ViewModel) -> Option<Notice> {
+    if let Some(welcome) = &vm.welcome {
+        return Some(Notice {
+            title: welcome.title.clone(),
+            message: welcome.message.clone(),
+        });
+    }
+    (vm.phase == Phase::Ready && vm.space.is_none()).then(|| Notice {
+        title: "Waiting for the first sync…".to_owned(),
+        message: "Open IWillDo to fetch your tasks.".to_owned(),
+    })
 }
 
 fn sheet(vm: &ViewModel) -> Option<&CaptureSheetVm> {
