@@ -9,7 +9,7 @@ use axum::http::HeaderMap;
 use iwilldo_domain::ops::Ctx;
 use iwilldo_domain::{DomainResult, LocalDate, SpaceData, SpaceId, SpaceInfo, Write};
 
-use crate::{Accept, ApiFailure, AppState, Caller};
+use crate::{Accept, ApiFailure, AppState, Caller, SpaceRead};
 
 /// A domain operation run by [`Backend::write_space`]: reads the space and
 /// returns its result and the writes to apply (all or nothing).
@@ -39,7 +39,7 @@ pub trait Backend: Send + Sync + 'static {
         &self,
         caller: &Caller,
         space: SpaceId,
-    ) -> impl Future<Output = Result<SpaceData, ApiFailure>> + Send;
+    ) -> impl Future<Output = Result<SpaceRead, ApiFailure>> + Send;
 
     fn write_space<T: Send + 'static>(
         &self,
@@ -71,7 +71,7 @@ impl Backend for AppState {
         &self,
         caller: &Caller,
         space: SpaceId,
-    ) -> impl Future<Output = Result<SpaceData, ApiFailure>> + Send {
+    ) -> impl Future<Output = Result<SpaceRead, ApiFailure>> + Send {
         crate::read_space(self, caller, space)
     }
 

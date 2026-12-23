@@ -843,11 +843,18 @@ impl ServerStore {
     }
 
     pub fn space_replica(&self, space: SpaceId) -> StoreResult<SpaceReplica> {
+        Ok(self.space_replica_at(space)?.1)
+    }
+
+    /// The space's `seq` and its registers as of it: [`Self::log_since`]
+    /// from there continues them.
+    pub fn space_replica_at(&self, space: SpaceId) -> StoreResult<(u64, SpaceReplica)> {
         let tx = self.conn.unchecked_transaction()?;
         server::require_space(&tx, space)?;
+        let seq = server::space_seq(&tx, space)?;
         let replica = registers::load_replica(&tx, space)?;
         drop(tx);
-        Ok(replica)
+        Ok((seq as u64, replica))
     }
 
     /// The log after `cursor`: (new cursor, newest winning change per

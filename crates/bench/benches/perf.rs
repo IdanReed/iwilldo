@@ -475,8 +475,8 @@ fn server(bench: &Bench, data: &Dataset, dir: &Path) {
         _ => None,
     })
     .expect("a config");
-    let clock_source = ManualClock::new(now);
-    let state = AppState::new(config, store, clock_source.clock()).expect("a server");
+    let state = AppState::new(config.clone(), store, ManualClock::new(now).clock());
+    let state = state.expect("a server");
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -522,6 +522,36 @@ fn server(bench: &Bench, data: &Dataset, dir: &Path) {
             assert!(!answer.body.contains("\"isError\":true"), "{}", answer.body);
         });
     }
+    // A process's first read of a space loads it; a device's sync in between
+    // costs what it wrote.
+    for (name, body) in [(SERVER_ROWS[4], &rows[0]), (SERVER_ROWS[5], &rows[2])] {
+        bench.row(name, None, 7, |_, clock| {
+            let store = ServerStore::open(&path).expect("opens");
+            let state = AppState::new(config.clone(), store, ManualClock::new(now).clock());
+            let state = state.expect("a server");
+            clock
+                .time(|| rt.block_on(iwilldo_server::mcp::transport::post(&state, &headers, body)));
+        });
+    }
+    bench.row(SERVER_ROWS[6], Some(50.0), 9, |i, clock| {
+        let edits = remote_edits(
+            i as u64,
+            &data.personal,
+            data.today,
+            now + i as i64 * 2_000,
+            100,
+        );
+        let mut store = state.store();
+        store
+            .apply_server_changes(data.personal.info.id, &edits)
+            .expect("applies");
+        drop(store);
+        clock.time(|| {
+            rt.block_on(iwilldo_server::mcp::transport::post(
+                &state, &headers, &rows[2],
+            ))
+        });
+    });
     let request = SyncRequest {
         api_version: API_VERSION,
         node: 0x55,
@@ -542,11 +572,14 @@ fn server(bench: &Bench, data: &Dataset, dir: &Path) {
     });
 }
 
-const SERVER_ROWS: [&str; 4] = [
+const SERVER_ROWS: [&str; 7] = [
     "server: get_agenda, the next 62 days",
     "server: get_agenda, the last 62 days with done",
     "server: search",
     "server: sync pull from 0",
+    "server: get_agenda, first of the process",
+    "server: search, first of the process",
+    "server: search after 100 changes",
 ];
 
 fn main() {

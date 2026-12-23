@@ -45,6 +45,7 @@ use tokio::sync::{broadcast, watch};
 
 pub use auth::{AuthError, Identity, Verifier};
 pub use config::{Config, ConfigError, OidcConfig};
+pub use space::SpaceRead;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -164,6 +165,8 @@ pub(crate) struct Inner {
     clocks: Mutex<HashMap<SpaceId, HlcClock>>,
     /// When each space last had its throttled upkeep (generation, purge).
     upkept_at: Mutex<HashMap<SpaceId, i64>>,
+    /// Spaces kept materialised; locked only while the store is.
+    spaces: Mutex<space::Spaces>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -174,6 +177,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Inner {
     pub(crate) fn store(&self) -> MutexGuard<'_, ServerStore> {
         lock(&self.store)
+    }
+
+    pub(crate) fn spaces(&self) -> MutexGuard<'_, space::Spaces> {
+        lock(&self.spaces)
     }
 
     /// One stamp for a server-side batch in `space`, from that space's
@@ -212,6 +219,7 @@ impl Inner {
     pub(crate) fn forget(&self, space: SpaceId) {
         lock(&self.upkept_at).remove(&space);
         lock(&self.clocks).remove(&space);
+        self.spaces().forget(space);
     }
 }
 
@@ -230,6 +238,7 @@ impl AppState {
                 node,
                 clocks: Mutex::new(HashMap::new()),
                 upkept_at: Mutex::new(HashMap::new()),
+                spaces: Mutex::default(),
             }),
             verifier: Verifier::new(config.oidc.clone()),
             limiter: config
@@ -511,7 +520,7 @@ pub async fn read_space(
     state: &AppState,
     caller: &Caller,
     space: SpaceId,
-) -> Result<SpaceData, ApiFailure> {
+) -> Result<SpaceRead, ApiFailure> {
     let user = caller.user();
     let outcome = state
         .blocking(move |inner| Ok(space::read(inner, user, space)))

@@ -381,9 +381,10 @@ impl<'a> View<'a> {
         lines.join("\n")
     }
 
-    /// `search`: the hits in rank order; a full page says there may be more.
-    pub fn search(&self, query: &str, limit: usize) -> String {
-        let hits: Vec<&Task> = SearchIndex::build(self.space)
+    /// `search` in the space's `index`: the hits in rank order; a full page
+    /// says there may be more.
+    pub fn search(&self, index: &SearchIndex, query: &str, limit: usize) -> String {
+        let hits: Vec<&Task> = index
             .search(self.space, query, limit)
             .into_iter()
             .filter_map(|id| self.live_task(id))

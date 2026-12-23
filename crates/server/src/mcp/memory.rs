@@ -15,7 +15,7 @@ use iwilldo_domain::{
 };
 
 use super::backend::{Backend, SpaceOp};
-use crate::{ApiFailure, Caller};
+use crate::{ApiFailure, Caller, SpaceRead};
 
 /// Counter-based uuidv7s (unique per backend, ordered by creation).
 pub struct Ids(pub u64);
@@ -202,8 +202,8 @@ impl Backend for Memory {
             .collect())
     }
 
-    async fn read_space(&self, caller: &Caller, space: SpaceId) -> Result<SpaceData, ApiFailure> {
-        self.member(caller, space)
+    async fn read_space(&self, caller: &Caller, space: SpaceId) -> Result<SpaceRead, ApiFailure> {
+        self.member(caller, space).map(SpaceRead::from)
     }
 
     async fn write_space<T: Send + 'static>(
