@@ -764,6 +764,7 @@ pub enum SettingsEvent {
     CreateToken {
         name: String,
     },
+    /// Asks for confirmation.
     RevokeToken {
         agent: String,
     },
