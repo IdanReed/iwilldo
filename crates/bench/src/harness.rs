@@ -5,10 +5,16 @@
 //! that is busy with other work, wall time includes waiting for a core; CPU
 //! time doesn't, so it is the number to compare between two such runs.
 
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
-/// Milliseconds of CPU this process has used, where the platform says.
+/// Milliseconds of CPU this process has used, where the platform says
+/// (`--no-cpu`: never; valgrind can't run rustix's clock).
 fn cpu_ms() -> Option<f64> {
+    static OFF: LazyLock<bool> = LazyLock::new(|| std::env::args().any(|a| a == "--no-cpu"));
+    if *OFF {
+        return None;
+    }
     #[cfg(unix)]
     {
         let t = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
@@ -48,6 +54,7 @@ impl Clock {
 
 pub struct Bench {
     filter: Option<String>,
+    runs: Option<usize>,
 }
 
 fn median(sorted: &[f64]) -> f64 {
@@ -60,13 +67,15 @@ fn median(sorted: &[f64]) -> f64 {
 }
 
 impl Bench {
-    /// Reads the filter from the arguments (`cargo bench … -- toggle`) and
-    /// prints the table's head.
+    /// Reads the filter (`cargo bench … -- toggle`) and `--runs=N` (instead
+    /// of each row's own number) from the arguments, and prints the table's
+    /// head.
     pub fn from_args() -> Bench {
         let filter = std::env::args().skip(1).find(|a| !a.starts_with('-'));
+        let runs = std::env::args().find_map(|a| a.strip_prefix("--runs=")?.parse().ok());
         println!("| Scenario | Budget (ms) | Median | Min–max | CPU median | Runs | Load |");
         println!("|---|---:|---:|---:|---:|---:|---:|");
-        Bench { filter }
+        Bench { filter, runs }
     }
 
     pub fn wants(&self, name: &str) -> bool {
@@ -84,6 +93,7 @@ impl Bench {
         if !self.wants(name) {
             return;
         }
+        let runs = self.runs.unwrap_or(runs).max(1);
         run(0, &mut Clock::default());
         let (mut wall, mut cpu) = (Vec::new(), Vec::new());
         for i in 1..=runs {
