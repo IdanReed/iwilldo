@@ -192,14 +192,14 @@ private fun Loading() {
 private fun Welcome(vm: ViewModel, send: (Event) -> Unit) {
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.widthIn(max = 420.dp)) {
-            Text("IWillDo", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+            Text(vm.welcome?.title.orEmpty(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
             Text(
-                "Plan your week, together. Sign in to sync your spaces.",
+                vm.welcome?.message.orEmpty(),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag("welcome"),
             )
-            Button(onClick = { send(Event.Settings(SettingsEvent.SignIn)) }, modifier = Modifier.testTag("sign-in")) { Text("Sign in") }
+            Button(onClick = { send(Event.Settings(SettingsEvent.SignIn)) }, modifier = Modifier.testTag("sign-in")) { Text(vm.welcome?.signIn.orEmpty()) }
             Text(vm.sync.label, style = MaterialTheme.typography.labelSmall, color = LocalShades.current.muted, modifier = Modifier.testTag("sync-status"))
             TextButton(onClick = { send(Event.Nav(NavEvent.OpenSettings)) }, modifier = Modifier.testTag("welcome-settings")) { Text("Settings") }
         }

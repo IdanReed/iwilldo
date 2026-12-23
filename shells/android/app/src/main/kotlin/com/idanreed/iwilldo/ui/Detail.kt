@@ -22,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -111,20 +110,19 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
                 }
                 Spacer8()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NatureVm.entries.forEach { n ->
-                        val (label, id) =
-                            when (n) {
-                                NatureVm.RED -> "Must" to CommandId.NATURERED
-                                NatureVm.GREEN -> "Nice" to CommandId.NATUREGREEN
-                                NatureVm.UNKNOWN -> "Unsorted" to CommandId.NATUREUNKNOWN
-                            }
+                    // The core's nature actions, in its words; an occurrence has none.
+                    for (action in detail.actions) {
+                        val nature = natureOf(action.command) ?: continue
+                        // "Clear nature" is something to do, not a state.
+                        val current = nature != NatureVm.UNKNOWN && detail.nature == nature
                         FilterChip(
-                            selected = detail.nature == n,
-                            onClick = { command(id) },
-                            enabled = editable,
-                            label = { Text(label) },
-                            leadingIcon = natureColor(n)?.let { c -> { NatureDot(c) } },
-                            modifier = Modifier.testTag("nature:${n.name.lowercase()}"),
+                            selected = current,
+                            onClick = { if (action.enabled) command(action.command) },
+                            // The core disables the nature the task has; its chip is lit, not dimmed.
+                            enabled = action.enabled || current,
+                            label = { Text(action.label) },
+                            leadingIcon = natureColor(nature)?.let { c -> { NatureDot(c) } },
+                            modifier = Modifier.testTag("nature:${nature.name.lowercase()}"),
                         )
                     }
                 }
@@ -220,6 +218,15 @@ fun DetailPane(detail: DetailVm, shared: Boolean, send: (Event) -> Unit, modifie
         }
     }
 }
+
+/** The nature a command sets, or null for any other command. */
+private fun natureOf(command: CommandId): NatureVm? =
+    when (command) {
+        CommandId.NATURERED -> NatureVm.RED
+        CommandId.NATUREGREEN -> NatureVm.GREEN
+        CommandId.NATUREUNKNOWN -> NatureVm.UNKNOWN
+        else -> null
+    }
 
 /**
  * The commands the detail's own controls run (the done box, the title, the

@@ -65,15 +65,11 @@ import com.idanreed.iwilldo.shared.DateChoiceVm
 import com.idanreed.iwilldo.shared.DialogEvent
 import com.idanreed.iwilldo.shared.DialogVm
 import com.idanreed.iwilldo.shared.Event
-import com.idanreed.iwilldo.shared.ProjectForm
 import com.idanreed.iwilldo.shared.RuleEnd
 import com.idanreed.iwilldo.shared.RuleFreq
-import com.idanreed.iwilldo.shared.RuleSpec
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Screenshot tests render dialogs and sheets inline (in the main window,
@@ -198,14 +194,6 @@ private fun ChooseSheet(dialog: DialogVm.Choose, send: (Event) -> Unit, cancel: 
 }
 
 /**
- * What a list dialog's entry shows after its label: its detail (a path, an
- * email, a date), never a desktop key hint (`ChoiceVm.hint`: a touch screen
- * has no keymap; for one round the core still repeats the hint in `detail`).
- * T5 D5.
- */
-fun choiceDetail(choice: ChoiceVm): String = choice.detail.takeUnless { it == choice.hint }.orEmpty()
-
-/**
  * One entry of a list dialog on one line: the label, and its detail (a
  * day's date, a project's path, a member's email) muted at the end, so the
  * schedule sheet's dozen entries stay short (T5 D15).
@@ -232,10 +220,10 @@ private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, lead: Boolean, onPick: ()
             }
         }
         Text(choice.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        val detail = choiceDetail(choice)
-        if (detail.isNotEmpty()) {
+        // Never `ChoiceVm.hint`: a touch screen has no keymap (T5 D5).
+        if (choice.detail.isNotEmpty()) {
             Text(
-                detail,
+                choice.detail,
                 style = MaterialTheme.typography.labelMedium,
                 color = LocalShades.current.muted,
                 maxLines = 1,
@@ -250,7 +238,10 @@ private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, lead: Boolean, onPick: ()
 @Composable
 private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -> Unit) {
     SheetFrame("dialog:date", cancel) {
-        Text(dialog.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+            Text(dialog.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(dialog.selectedLabel, style = MaterialTheme.typography.labelMedium, color = LocalShades.current.muted, modifier = Modifier.testTag("date-selected"))
+        }
         DateChoices(dialog.quick, dialog.selected, dialog.today, dialog.error, onPick = { send(Event.Dialog(DialogEvent.Date(it))) }) {
             if (dialog.selected != null) {
                 TextButton(onClick = { send(Event.Dialog(DialogEvent.Date(null))) }, modifier = Modifier.testTag("date:clear")) { Text("No date") }
@@ -295,7 +286,7 @@ fun DateChoices(
                     .testTag("date:${choice.label}"),
         ) {
             Text(choice.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(shortDate(choice.date), style = MaterialTheme.typography.labelMedium, color = LocalShades.current.muted)
+            Text(choice.detail, style = MaterialTheme.typography.labelMedium, color = LocalShades.current.muted)
             if (choice.date == selected) Icon(Icons.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
         }
     }
@@ -326,14 +317,6 @@ fun DateChoices(
         }
     }
 }
-
-private val ShortDate = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-
-/**
- * An ISO date the core gives as data ("2026-12-18") in the words the core
- * uses everywhere else ("Fri 18 Dec"); anything else unchanged (T5 D12).
- */
-fun shortDate(iso: String): String = runCatching { LocalDate.parse(iso).format(ShortDate) }.getOrDefault(iso)
 
 /** A field of the rule editor an error can sit under. */
 enum class RuleField { INTERVAL, MONTH_DAY, MONTH, COUNT, UNTIL }
@@ -511,7 +494,7 @@ private fun ProjectDialog(dialog: DialogVm.Project, send: (Event) -> Unit, cance
     var form by remember(dialog.form) { mutableStateOf(dialog.form) }
     val dark = LocalShades.current.dark
     DialogFrame("dialog:project", cancel) {
-        Text("Project", style = MaterialTheme.typography.titleLarge)
+        Text(dialog.title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -541,7 +524,7 @@ private fun ProjectDialog(dialog: DialogVm.Project, send: (Event) -> Unit, cance
                     FilterChip(
                         selected = form.defaultAssignee.isEmpty(),
                         onClick = { form = form.copy(defaultAssignee = "") },
-                        label = { Text("None") },
+                        label = { Text(dialog.unassigned) },
                         modifier = Modifier.testTag("default-assignee:none"),
                     )
                     for (m in dialog.members) {

@@ -224,7 +224,8 @@ fun DragList(
                             val placeholder = headers[row.day]?.placeholder
                             EmptyRow(
                                 row.day,
-                                text = placeholder?.title?.takeIf { it.isNotEmpty() } ?: headers[row.day]?.emptyText ?: "No tasks",
+                                // The core leaves a day that says enough by itself without a text.
+                                text = placeholder?.title ?: headers[row.day]?.emptyText ?: "No tasks",
                                 onTap = placeholder?.let { p -> { send(Event.Pointer(PointerEvent.Activate(p.row))) } },
                                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                             )

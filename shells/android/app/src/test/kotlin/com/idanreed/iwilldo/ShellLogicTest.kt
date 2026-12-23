@@ -1,6 +1,7 @@
 package com.idanreed.iwilldo
 
 import androidx.compose.ui.text.font.FontWeight
+import com.idanreed.iwilldo.shared.DialogVm
 import com.idanreed.iwilldo.capture.ShareActivity
 import com.idanreed.iwilldo.effects.AppAuthSignIn
 import com.idanreed.iwilldo.screenshots.TestApp
@@ -11,7 +12,6 @@ import com.idanreed.iwilldo.ui.MdBlock
 import com.idanreed.iwilldo.ui.inlineMarkdown
 import com.idanreed.iwilldo.ui.markdownBlocks
 import com.idanreed.iwilldo.ui.presetColor
-import com.idanreed.iwilldo.ui.shortDate
 import com.idanreed.iwilldo.widget.widgetRows
 import java.util.Base64
 import org.junit.Assert.assertEquals
@@ -55,10 +55,10 @@ class ShellPiecesTest {
 
     @Test
     fun isoDatesReadAsShortDates() {
-        assertEquals("Wed 16 Dec", shortDate("2026-12-16"))
-        assertEquals("Mon 21 Dec", shortDate("2026-12-21"))
-        assertEquals("Fri 1 Jan", shortDate("2027-01-01"))
-        assertEquals("not a date", shortDate("not a date"))
+        // The core's words for each quick date: no shell formats one.
+        val quick = (FixtureJson.load<ViewModel>("dialog__date").dialog as DialogVm.Date).quick
+        assertEquals("Wed 16 Dec", quick.first { it.date == "2026-12-16" }.detail)
+        assertEquals("Mon 21 Dec", quick.first { it.date == "2026-12-21" }.detail)
     }
 
     @Test

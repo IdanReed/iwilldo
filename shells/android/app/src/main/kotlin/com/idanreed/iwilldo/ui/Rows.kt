@@ -323,7 +323,7 @@ fun EmptyRow(key: String, onTap: (() -> Unit)?, modifier: Modifier = Modifier, t
         modifier =
             modifier.fillMaxWidth()
                 .height(height)
-                .then(if (onTap != null) Modifier.clickable(onClick = onTap) else Modifier)
+                .then(if (onTap != null) Modifier.clickable(onClickLabel = "Add a task", onClick = onTap) else Modifier)
                 .padding(horizontal = CardMargin + 8.dp)
                 .testTag("empty:$key"),
     ) {

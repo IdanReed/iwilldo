@@ -172,6 +172,7 @@ private fun TrashScreen(trash: OverlayVm.Trash, vm: ViewModel, send: (Event) -> 
                             textDecoration = if (row.done) TextDecoration.LineThrough else TextDecoration.None,
                         )
                         Text(row.subtitle, style = ChipText, color = LocalShades.current.muted)
+                        row.home?.let { HomeChip(it) }
                     }
                     TextButton(onClick = { on(row, CommandId.RESTOREFROMTRASH) }, modifier = Modifier.testTag("restore:${row.title}")) { Text("Restore") }
                     TextButton(onClick = { on(row, CommandId.REMOVEFROMLIST) }, modifier = Modifier.testTag("purge:${row.title}")) {

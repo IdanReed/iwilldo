@@ -102,7 +102,7 @@ fun lists(plan: PlanVm): List<PlanList> = sourceLists(listOfNotNull(plan.overdue
 /** The headers of [lists], by their keys. */
 private fun headers(plan: PlanVm): Map<String, HeaderInfo> {
     // The core's wording for an empty day, for days the drag preview empties.
-    val empty = plan.days.flatMap { it.list.rows }.firstOrNull { it.kind == RowKind.PLACEHOLDER }?.title
+    val empty = plan.days.flatMap { it.list.rows }.firstOrNull { it.kind == RowKind.PLACEHOLDER && it.title.isNotEmpty() }?.title
     val days =
         plan.days.associate { day ->
             day.date to
