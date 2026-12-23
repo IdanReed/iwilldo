@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.idanreed.iwilldo.capture.CaptureActivity
 import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.RowKind
 import com.idanreed.iwilldo.shared.SettingsEvent
 import com.idanreed.iwilldo.shared.ThemeChoice
 import org.junit.After
@@ -57,7 +58,7 @@ class UxShotsTest {
                 "Plan the garden",
             )
         for (line in lines) core().update(Event.Capture(line))
-        compose.awaitCore { v -> v.plan.days.sumOf { d -> d.list.rows.count { it.title != "Nothing planned" } } >= 7 }
+        compose.awaitCore { v -> v.plan.days.sumOf { d -> d.list.rows.count { it.kind == RowKind.TASK } } >= 7 }
         compose.waitUntil(TIMEOUT_MS) { vm().toast == null }
     }
 

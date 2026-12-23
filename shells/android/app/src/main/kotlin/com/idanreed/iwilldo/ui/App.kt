@@ -2,8 +2,10 @@ package com.idanreed.iwilldo.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,12 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -26,7 +26,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,34 +33,35 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.Stable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import com.idanreed.iwilldo.plan.LocalPaneDrag
-import com.idanreed.iwilldo.plan.PaneDrag
-import com.idanreed.iwilldo.plan.PaneDragOverlay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.idanreed.iwilldo.plan.LocalPaneDrag
+import com.idanreed.iwilldo.plan.PaneDrag
+import com.idanreed.iwilldo.plan.PaneDragOverlay
 import com.idanreed.iwilldo.shared.CommandId
+import com.idanreed.iwilldo.shared.EditEvent
 import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.MobileTab
 import com.idanreed.iwilldo.shared.NavEvent
@@ -120,10 +120,10 @@ fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifi
                 vm.phase == Phase.WELCOME -> Welcome(vm, send)
                 else -> Ready(vm, send, nav)
             }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                ToastBar(vm.toast, send, Modifier.navigationBarsPadding().padding(bottom = toastLift))
-                vm.editing?.let { EditorHost(it, vm.dialog, send) }
+            if (captureSheet(vm) != null) {
+                Scrim(Modifier.fillMaxSize().testTag("capture-scrim")) { send(Event.Edit(EditEvent.Cancel)) }
             }
+            EditorLayer(vm.editing, vm, send, Modifier.padding(bottom = toastLift))
             DialogHost(vm.dialog, send)
         }
     }
@@ -145,14 +145,25 @@ fun toastLift(vm: ViewModel, wide: Boolean): Dp {
     }
 }
 
+/** The dimmed screen behind quick add: a tap closes the sheet. */
+@Composable
+fun Scrim(modifier: Modifier = Modifier, onTap: () -> Unit) {
+    Box(
+        modifier
+            .background(Color.Black.copy(alpha = 0.4f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close", onClick = onTap)
+    )
+}
+
 /** The phone's tab bar (with the + button) and select mode's action bar. */
 val BottomBarHeight = 64.dp
 
-/** The + button: the core's capture editor with its live preview. */
+/** The + button: the core's quick add ([CaptureSheet]). */
 @Composable
 fun AddButton(send: (Event) -> Unit, modifier: Modifier = Modifier) {
     FloatingActionButton(
         onClick = { send(Event.Command(CommandId.QUICKADD)) },
+        containerColor = MaterialTheme.colorScheme.primary,
         elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
         modifier = modifier.size(48.dp).testTag("add"),
     ) {
@@ -181,15 +192,15 @@ private fun Loading() {
 private fun Welcome(vm: ViewModel, send: (Event) -> Unit) {
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.widthIn(max = 420.dp)) {
-            Text("IWillDo", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+            Text(vm.welcome?.title.orEmpty(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
             Text(
-                "Plan your week, together. Sign in to sync your spaces.",
+                vm.welcome?.message.orEmpty(),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag("welcome"),
             )
-            Button(onClick = { send(Event.Settings(SettingsEvent.SignIn)) }, modifier = Modifier.testTag("sign-in")) { Text("Sign in") }
-            Text(vm.sync.label, style = MaterialTheme.typography.labelSmall, color = LocalExtraColors.current.muted, modifier = Modifier.testTag("sync-status"))
+            Button(onClick = { send(Event.Settings(SettingsEvent.SignIn)) }, modifier = Modifier.testTag("sign-in")) { Text(vm.welcome?.signIn.orEmpty()) }
+            Text(vm.sync.label, style = MaterialTheme.typography.labelSmall, color = LocalShades.current.muted, modifier = Modifier.testTag("sync-status"))
             TextButton(onClick = { send(Event.Nav(NavEvent.OpenSettings)) }, modifier = Modifier.testTag("welcome-settings")) { Text("Settings") }
         }
     }
@@ -212,9 +223,20 @@ private fun Ready(vm: ViewModel, send: (Event) -> Unit, nav: SourcesNav) {
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= WideLayout) Wide(vm, send, entries = entriesColumn(vm, maxWidth)) else Phone(vm, send, nav)
+        val wide = maxWidth >= WideLayout
+        CompositionLocalProvider(LocalFocusShown provides focusShown(vm, wide)) {
+            if (wide) Wide(vm, send, entries = entriesColumn(vm, maxWidth)) else Phone(vm, send, nav)
+        }
     }
 }
+
+/**
+ * Whether the core's focused row has its ring: where it says something to a
+ * finger, that is beside its open detail (wide layouts), and while there are
+ * cut or copied tasks to paste after it.
+ */
+fun focusShown(vm: ViewModel, wide: Boolean): Boolean =
+    (wide && vm.layout.detailVisible && vm.detail != null) || vm.selection.clipboard != null
 
 /**
  * The phone's Sources tab opens on the sources themselves (PLAN §5: "Sources
@@ -243,7 +265,7 @@ private fun Phone(vm: ViewModel, send: (Event) -> Unit, nav: SourcesNav) {
     BackHandler(enabled = sources && listShown && !canGoBack(vm)) { listShown = false }
     val detail = vm.detail
     if (vm.layout.detailVisible && detail != null) {
-        DetailPane(detail, vm.space?.shared == true, send, Modifier.safeDrawingPadding())
+        DetailPane(detail, vm.space?.shared == true, send, Modifier.background(LocalShades.current.detail).safeDrawingPadding())
         return
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -291,11 +313,13 @@ private fun PaneDragArea(modifier: Modifier = Modifier, content: @Composable () 
 /** The phone's Sources tab: Inbox, Stash and the project tree, and a new project. */
 @Composable
 private fun SourcesHome(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.testTag("sources-home")) {
-        PaneHeader {
-            Text("Sources", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 12.dp).testTag("sources-title"))
+    Pane(LocalShades.current.tree, modifier) {
+        Column(Modifier.fillMaxSize().testTag("sources-home")) {
+            PaneHeader {
+                Text("Sources", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 12.dp).testTag("sources-title"))
+            }
+            SourceEntries(vm, send, onPicked = onPicked, Modifier.weight(1f))
         }
-        SourceEntries(vm, send, onPicked = onPicked, Modifier.weight(1f))
     }
 }
 
@@ -306,7 +330,7 @@ private fun SourcesHome(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Un
  */
 @Composable
 private fun Tabs(tab: MobileTab, send: (Event) -> Unit, add: Boolean, onSources: () -> Unit) {
-    NavigationBar(Modifier.height(BottomBarHeight).testTag("tabs")) {
+    NavigationBar(Modifier.height(BottomBarHeight).testTag("tabs"), containerColor = LocalShades.current.window) {
         NavigationBarItem(
             selected = tab == MobileTab.PLAN,
             onClick = { send(Event.Nav(NavEvent.SetMobileTab(MobileTab.PLAN))) },
@@ -349,7 +373,7 @@ private fun Wide(vm: ViewModel, send: (Event) -> Unit, entries: Boolean) {
         gesturesEnabled = sources && !entries,
         drawerContent = {
             if (sources && !entries) {
-                ModalDrawerSheet(Modifier.width(300.dp)) {
+                ModalDrawerSheet(Modifier.width(300.dp), drawerContainerColor = LocalShades.current.tree) {
                     SourceEntries(vm, send, onPicked = { scope.launch { drawer.close() } }, Modifier.fillMaxHeight())
                 }
             }
@@ -377,9 +401,7 @@ private fun Wide(vm: ViewModel, send: (Event) -> Unit, entries: Boolean) {
                     Row(Modifier.fillMaxSize()) {
                         if (both) {
                             if (entries) {
-                                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(EntriesWidth).fillMaxHeight()) {
-                                    SourceEntries(vm, send, onPicked = {}, Modifier.fillMaxHeight(), dropTarget = true)
-                                }
+                                SourceEntries(vm, send, onPicked = {}, Modifier.width(EntriesWidth).fillMaxHeight(), dropTarget = true)
                                 PaneDivider()
                             }
                             SourcesAndStash(
@@ -410,9 +432,7 @@ private fun Wide(vm: ViewModel, send: (Event) -> Unit, entries: Boolean) {
                         PlanPane(vm, send, (if (both) Modifier.width(width) else Modifier.weight(1f)).fillMaxHeight())
                         if (detail != null) {
                             PaneDivider()
-                            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(DetailWidth).fillMaxHeight()) {
-                                DetailPane(detail, vm.space?.shared == true, send)
-                            }
+                            DetailPane(detail, vm.space?.shared == true, send, Modifier.width(DetailWidth).fillMaxHeight())
                         }
                     }
                 }
@@ -446,13 +466,13 @@ private fun SplitDivider(onDrag: (Dp) -> Unit, onRelease: () -> Unit, onReset: (
     val drag by rememberUpdatedState(onDrag)
     val release by rememberUpdatedState(onRelease)
     val reset by rememberUpdatedState(onReset)
-    val colors = MaterialTheme.colorScheme
+    val shades = LocalShades.current
     Box(
         contentAlignment = Alignment.Center,
         modifier =
             Modifier.width(SplitDividerWidth)
                 .fillMaxHeight()
-                .background(colors.surfaceContainer)
+                .background(shades.window)
                 .pointerInput(Unit) { detectTapGestures(onDoubleTap = { reset() }) }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(onDragEnd = { release() }, onDragCancel = { release() }) { change, dx ->
@@ -462,6 +482,6 @@ private fun SplitDivider(onDrag: (Dp) -> Unit, onRelease: () -> Unit, onReset: (
                 }
                 .testTag("split-divider"),
     ) {
-        Box(Modifier.width(4.dp).height(40.dp).background(colors.outline, CircleShape))
+        Box(Modifier.width(4.dp).height(40.dp).background(shades.muted, CircleShape))
     }
 }

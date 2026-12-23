@@ -27,7 +27,7 @@ public struct PlanScreen: Hashable {
         public let inPeriod: Bool
     }
 
-    public init(_ plan: PlanVm, dark: Bool) {
+    public init(_ plan: PlanVm, theme: Theme) {
         title = plan.title
         mode = plan.mode
         overdue = plan.overdueLabel
@@ -40,16 +40,16 @@ public struct PlanScreen: Hashable {
                     isToday: day.isToday, isPast: day.isPast, acceptsDrops: day.list.acceptsDrops),
                 upcoming: day.upcoming)
         }
-        list = FlatList(group + parts, dark: dark)
+        list = FlatList(group + parts, theme: theme)
         if plan.mode == .twoWeeks {
-            columns = Self.weeks(parts).map { FlatList($0, dark: dark) }
+            columns = Self.weeks(parts).map { FlatList($0, theme: theme) }
         } else {
             columns = [list]
         }
         days = plan.days.map {
             DayHeader(date: $0.date, label: $0.label, longLabel: $0.longLabel, isToday: $0.isToday, inPeriod: $0.inPeriod)
         }
-        month = plan.mode == .month ? Self.weeks(plan.days).map { week in week.map { MonthDay($0, dark: dark) } } : []
+        month = plan.mode == .month ? Self.weeks(plan.days).map { week in week.map { MonthDay($0, theme: theme) } } : []
     }
 
     private static func weeks<T>(_ days: [T]) -> [[T]] {
@@ -109,9 +109,9 @@ public struct EntryModel: Identifiable, Hashable {
     public let vm: SourceEntryVm
     public let color: RGB?
 
-    public init(_ vm: SourceEntryVm, dark: Bool) {
+    public init(_ vm: SourceEntryVm, theme: Theme) {
         self.vm = vm
-        color = Palette.color(vm.color, dark: dark)
+        color = theme.color(vm.color)
     }
 
     public var id: String { vm.row.key }
@@ -157,11 +157,11 @@ public struct SourcesScreen: Hashable {
     /// The open Stash beside another source (`CommandId.toggleStash`).
     public let stash: FlatList?
 
-    public init(_ sources: SourcesVm, dark: Bool) {
-        entries = sources.entries.map { EntryModel($0, dark: dark) }
+    public init(_ sources: SourcesVm, theme: Theme) {
+        entries = sources.entries.map { EntryModel($0, theme: theme) }
         selected = sources.selected
-        lists = FlatList(sources.lists.map { FlatList.Part(list: $0, header: FlatList.header($0)) }, dark: dark)
-        stash = sources.stash.map { FlatList([FlatList.Part(list: $0, header: FlatList.header($0))], dark: dark) }
+        lists = FlatList(sources.lists.map { FlatList.Part(list: $0, header: FlatList.header($0)) }, theme: theme)
+        stash = sources.stash.map { FlatList([FlatList.Part(list: $0, header: FlatList.header($0))], theme: theme) }
     }
 
     public var title: String {
@@ -205,14 +205,49 @@ public struct DetailScreen: Hashable {
     public let nature: RGB?
     public let assignee: Chip?
     public let checklist: FlatList
+    /// The core's actions the detail's own controls don't already run.
     public let actions: [ActionModel]
+    /// The core's nature actions, in its words; an occurrence has none.
+    public let natureChoices: [NatureChoice]
 
-    public init(_ vm: DetailVm, dark: Bool) {
+    public struct NatureChoice: Hashable, Identifiable {
+        public let action: ActionModel
+        /// The marker's colour; none for "Clear nature".
+        public let color: RGB?
+        /// The task's nature now. The core disables its action: the choice
+        /// is lit, not dimmed. Clearing is something to do, never a state.
+        public let current: Bool
+
+        public var id: String { action.id }
+        public var label: String { action.label }
+        public var enabled: Bool { action.enabled }
+    }
+
+    public init(_ vm: DetailVm, theme: Theme) {
         self.vm = vm
-        nature = Palette.nature(vm.nature, dark: dark)
-        assignee = vm.assignee.map { Chip($0, dark: dark) }
-        checklist = FlatList([FlatList.Part(list: vm.checklist, header: FlatList.header(vm.checklist))], dark: dark)
-        actions = vm.actions.map(ActionModel.init)
+        nature = theme.nature(vm.nature)
+        assignee = vm.assignee.map { Chip($0, theme: theme) }
+        checklist = FlatList([FlatList.Part(list: vm.checklist, header: FlatList.header(vm.checklist))], theme: theme)
+        let all = vm.actions.map(ActionModel.init)
+        natureChoices = all.compactMap { action in
+            guard let nature = Self.nature(action.vm.command) else { return nil }
+            return NatureChoice(
+                action: action, color: theme.nature(nature), current: nature != .unknown && vm.nature == nature)
+        }
+        // The title, the notes and "Add checklist item" are controls of a
+        // task's detail; an occurrence's are read-only.
+        let inline: [CommandId] = vm.kind == .upcoming ? [] : [.editTitle, .editDescription, .addChecklistItem]
+        actions = all.filter { Self.nature($0.vm.command) == nil && !inline.contains($0.vm.command) }
+    }
+
+    /// The nature a command sets, or nil for any other.
+    private static func nature(_ command: CommandId) -> NatureVm? {
+        switch command {
+        case .natureRed: return .red
+        case .natureGreen: return .green
+        case .natureUnknown: return .unknown
+        default: return nil
+        }
     }
 
     public var title: String { vm.title }
@@ -239,20 +274,11 @@ public struct DetailScreen: Hashable {
     /// runs its command.
     public func run(_ command: CommandId) -> Gesture { vm.row.run(command) }
     public func run(_ action: ActionModel) -> Gesture { run(action.vm.command) }
+    /// Nil for a nature the core refuses (the one it has).
+    public func set(_ nature: NatureChoice) -> Gesture? { nature.enabled ? run(nature.action) : nil }
 
     /// Tapping the title edits it; the description, likewise.
     public var editTitle: Gesture { run(.editTitle) }
     public var editDescription: Gesture { run(.editDescription) }
     public var addChecklistItem: Gesture { run(.addChecklistItem) }
-
-    /// The nature picker (tasks and templates): must, nice, none. The
-    /// labels are the core's help labels for the same commands.
-    public var natureChoices: [(label: String, nature: NatureVm, gesture: Gesture)] {
-        guard vm.kind == .task || vm.kind == .template else { return [] }
-        return [
-            ("Must do", .red, run(.natureRed)),
-            ("Nice to do", .green, run(.natureGreen)),
-            ("Clear nature", .unknown, run(.natureUnknown)),
-        ]
-    }
 }

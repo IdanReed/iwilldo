@@ -7,10 +7,16 @@ public struct Chip: Hashable {
     public let short: String
     public let color: RGB?
 
-    public init(_ vm: ChipVm, dark: Bool) {
+    public init(_ vm: ChipVm, theme: Theme) {
         label = vm.label
         short = vm.short
-        color = Palette.color(vm.color, dark: dark)
+        color = theme.color(vm.color)
+    }
+
+    /// An icon (an emoji) is shown; a home without one has a dot in its colour.
+    public var icon: String? {
+        guard let first = short.first, !first.isLetter, !first.isNumber else { return nil }
+        return short
     }
 
     /// The text colour on a filled chip.
@@ -44,12 +50,12 @@ public struct RowModel: Identifiable, Hashable {
     public let home: Chip?
     public let badges: [Badge]
 
-    public init(_ vm: RowVm, dark: Bool) {
+    public init(_ vm: RowVm, theme: Theme) {
         self.vm = vm
         id = vm.row.key
-        nature = Palette.nature(vm.nature, dark: dark)
-        assignee = vm.assignee.map { Chip($0, dark: dark) }
-        home = vm.home.map { Chip($0, dark: dark) }
+        nature = theme.nature(vm.nature)
+        assignee = vm.assignee.map { Chip($0, theme: theme) }
+        home = vm.home.map { Chip($0, theme: theme) }
         var badges: [Badge] = []
         if let day = vm.day { badges.append(.day(day, overdue: day.hasPrefix("overdue"))) }
         if vm.stashed { badges.append(.stashed) }
@@ -62,6 +68,8 @@ public struct RowModel: Identifiable, Hashable {
     public var row: RowRef { vm.row }
     /// Markdown inline (the view renders light styling).
     public var title: String { vm.title }
+    /// What VoiceOver reads for a placeholder without words: a tap adds there.
+    public var spoken: String { isPlaceholder && title.isEmpty ? "Add a task" : title }
     public var kind: RowKind { vm.kind }
     public var done: Bool { vm.done }
     public var selected: Bool { vm.selected }

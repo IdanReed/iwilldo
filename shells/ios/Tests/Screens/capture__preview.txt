@@ -1,6 +1,22 @@
-root: ready · tab: plan · theme: light
+root: ready · tab: plan · theme: claudeLight
 bar: Personal · sync idle “Not synced yet”
 plan: today “” · 30% wide
 sources: inbox [Open the stash]
-editor: Quick add “” placeholder “Task @today #project/section !r +stash”
-  preview: Task: Call mum | In: Inbox | On: Tomorrow
+editor: Quick add “” placeholder “What needs doing?”
+  When: No day | Today | ✓Tomorrow | Another day… | Stash
+  Where: Inbox · filter “” placeholder “Find a project or section”
+    ✓ Inbox
+    # Projects
+      🏠 Home › Week #34c759
+      🏠 Home › Month #34c759
+      🏠 Home › Ideas #34c759
+      💼 Work › Week #007aff
+      💼 Work › Month #007aff
+      💼 Work › Ideas #007aff
+      Side project › Week #af52de
+      Side project › Month #af52de
+      Side project › Ideas #af52de
+      🌐 Website › Week
+      🌐 Website › Month
+      🌐 Website › Ideas
+  [Add]

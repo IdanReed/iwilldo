@@ -14,73 +14,85 @@ struct DetailView: View {
 
     var body: some View {
         List {
-            Section {
-                Button { model.send(detail.editTitle) } label: {
-                    HStack(spacing: 6) {
-                        NatureMarker(detail.nature)
-                        InlineMarkdown(detail.title).font(.title3.weight(.semibold))
-                            .strikethrough(detail.vm.done)
-                            .foregroundStyle(Color.primary)
-                    }
-                }
-                .disabled(detail.kind == .upcoming)
-                Button { model.send(detail.editDescription) } label: {
-                    if detail.hasDescription {
-                        markdown(detail.description).foregroundStyle(Color.primary)
-                    } else {
-                        Text("Add notes").foregroundStyle(.secondary)
-                    }
-                }
-                .disabled(detail.kind == .upcoming)
-            }
-            Section {
-                ForEach(Array(detail.facts.enumerated()), id: \.offset) { _, fact in
-                    if fact.label.isEmpty {
-                        Text(fact.value).font(.footnote).foregroundStyle(.secondary)
-                    } else {
-                        LabeledContent(fact.label, value: fact.value)
-                    }
-                }
-                if let assignee = detail.assignee {
-                    HStack { Text("Assignee"); Spacer(); ChipView(assignee, compact: true); Text(assignee.label) }
+            Group { sections }.listRowBackground(Rectangle().fill(.card))
+        }
+        .listStyle(.insetGrouped)
+        .ground(.detail)
+        .navigationTitle(detail.kind == .template ? "Template" : (detail.kind == .upcoming ? "Upcoming" : "Task"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.window, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+    }
+
+    @ViewBuilder
+    private var sections: some View {
+        Section {
+            Button { model.send(detail.editTitle) } label: {
+                HStack(spacing: 6) {
+                    NatureMarker(detail.nature)
+                    InlineMarkdown(detail.title).font(.title3.weight(.semibold))
+                        .strikethrough(detail.vm.done)
+                        .foregroundStyle(.text)
                 }
             }
-            if !detail.natureChoices.isEmpty {
-                Section("Nature") {
-                    HStack {
-                        ForEach(Array(detail.natureChoices.enumerated()), id: \.offset) { _, choice in
-                            Button {
-                                model.send(choice.gesture)
-                            } label: {
-                                HStack(spacing: 4) {
-                                    NatureMarker(Palette.nature(choice.nature, dark: screen.dark))
-                                    Text(choice.label).font(.footnote)
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(detail.vm.nature == choice.nature ? Color.accentColor : Color.secondary)
+            .disabled(detail.kind == .upcoming)
+            Button { model.send(detail.editDescription) } label: {
+                if detail.hasDescription {
+                    markdown(detail.description).foregroundStyle(.text)
+                } else {
+                    Text("Add notes").foregroundStyle(.muted)
+                }
+            }
+            .disabled(detail.kind == .upcoming)
+        }
+        Section {
+            ForEach(Array(detail.facts.enumerated()), id: \.offset) { _, fact in
+                if fact.label.isEmpty {
+                    Text(fact.value).font(.footnote).foregroundStyle(.muted)
+                } else {
+                    LabeledContent { Text(fact.value).foregroundStyle(.muted) } label: { Text(fact.label) }
+                }
+            }
+            if let assignee = detail.assignee {
+                HStack { Text("Assignee"); Spacer(); ChipView(assignee, compact: true); Text(assignee.label) }
+            }
+        }
+        if !detail.natureChoices.isEmpty {
+            // The core's nature actions, in its words.
+            HStack(spacing: 8) {
+                ForEach(detail.natureChoices) { choice in
+                    Button {
+                        if let gesture = detail.set(choice) { model.send(gesture) }
+                    } label: {
+                        HStack(spacing: 4) {
+                            if let color = choice.color, !choice.current { NatureMarker(color) }
+                            Text(choice.label).lineLimit(1).minimumScaleFactor(0.8)
                         }
+                        .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(BlockButton(lit: choice.current))
+                    .disabled(!choice.enabled)
+                    .accessibilityAddTraits(choice.current ? .isSelected : [])
                 }
             }
-            Section {
-                FlatRows(list: detail.checklist, screen: screen, model: model)
-                if detail.kind != .upcoming {
-                    Button { model.send(detail.addChecklistItem) } label: {
-                        Label("Add checklist item", systemImage: "plus")
-                    }
-                }
-            }
-            Section {
-                ForEach(detail.actions) { action in
-                    Button(action.label, role: action.destructive ? .destructive : nil) { model.send(detail.run(action)) }
-                        .disabled(!action.enabled)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+        Section {
+            FlatRows(list: detail.checklist, screen: screen, model: model)
+            if detail.kind != .upcoming {
+                Button { model.send(detail.addChecklistItem) } label: {
+                    Label("Add checklist item", systemImage: "plus").foregroundStyle(.accent)
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle(detail.kind == .template ? "Template" : (detail.kind == .upcoming ? "Upcoming" : "Task"))
-        .navigationBarTitleDisplayMode(.inline)
+        Section {
+            ForEach(detail.actions) { action in
+                ActionButton(action.label, destructive: action.destructive, enabled: action.enabled) {
+                    model.send(detail.run(action))
+                }
+            }
+        }
     }
 
     private func markdown(_ text: String) -> Text {
@@ -124,12 +136,12 @@ struct Modals: ViewModifier {
                 if let editor {
                     EditorSheet(editor: editor, send: model.send)
                         .id("\(editor.kind)/\(editor.vm.row.key)")
-                        .themed(screen.view.theme)
+                        .themed(screen.theme).presentationBackground(.popup)
                 }
             }
             .sheet(isPresented: shown(sheetDialog != nil, cancel: DialogModel.cancel)) {
                 if let dialog = sheetDialog {
-                    DialogSheet(dialog: dialog, dark: screen.dark, send: model.send).themed(screen.view.theme)
+                    DialogSheet(dialog: dialog, send: model.send).themed(screen.theme).presentationBackground(.popup)
                 }
             }
             .alert(confirm?.title ?? "", isPresented: shown(confirm != nil, cancel: DialogModel.cancel)) {
@@ -170,32 +182,24 @@ struct EditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    if editor.multiline {
-                        TextEditor(text: $text).frame(minHeight: 180).focused($focused)
-                    } else {
-                        TextField(editor.placeholder, text: $text)
-                            .focused($focused)
-                            .submitLabel(editor.chains ? .next : .done)
-                            .onSubmit { send(editor.submitAndNext(text) ?? editor.submit(text)) }
-                    }
-                } footer: {
-                    if let error = editor.error { Text(error).foregroundStyle(.red) }
-                }
-                if let preview = editor.preview {
-                    Section {
-                        ForEach(Array(preview.enumerated()), id: \.offset) { _, line in
-                            Text(line).font(.footnote)
-                        }
-                    }
+            Group {
+                if capture {
+                    CaptureForm(
+                        editor: editor, name: $text, focused: $focused, submit: { send(editor.submit(text)) }, send: send)
+                } else {
+                    form
                 }
             }
-            .navigationTitle(editor.title)
-            .navigationBarTitleDisplayMode(.inline)
+            .bar(title: editor.title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { send(editor.cancel) } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { send(editor.submit(text)) } }
+                ToolbarItem(placement: .confirmationAction) {
+                    // Without a name it is dimmed, but a tap still goes to the core, which says what is missing.
+                    Button { send(editor.submit(text)) } label: {
+                        Text(editor.submitLabel).fontWeight(.semibold)
+                            .foregroundStyle(editor.submitDimmed ? ThemeStyle.muted : .accent)
+                    }
+                }
             }
             .onChange(of: text) { _, new in
                 if let typed = editor.typed(new) { send(typed) }
@@ -205,7 +209,27 @@ struct EditorSheet: View {
                 if let typed = editor.typed(text) { send(typed) }
             }
         }
-        .presentationDetents(editor.multiline ? [.large] : [.medium, .large])
+        // Quick add is as tall as it gets from the start: the keyboard moves nothing.
+        .presentationDetents(editor.multiline || capture ? [.large] : [.medium, .large])
+    }
+
+    private var capture: Bool { editor.kind == .capture }
+
+    private var form: some View {
+        ThemedForm {
+            Section {
+                if editor.multiline {
+                    TextEditor(text: $text).scrollContentBackground(.hidden).frame(minHeight: 180).focused($focused)
+                } else {
+                    ThemedField(editor.placeholder, text: $text)
+                        .focused($focused)
+                        .submitLabel(editor.chains ? .next : .done)
+                        .onSubmit { send(editor.submitAndNext(text) ?? editor.submit(text)) }
+                }
+            } footer: {
+                if let error = editor.error { Text(error).foregroundStyle(.danger) }
+            }
+        }
     }
 }
 
@@ -213,7 +237,6 @@ struct EditorSheet: View {
 
 struct DialogSheet: View {
     let dialog: DialogModel
-    let dark: Bool
     let send: (Event) -> Void
 
     var body: some View {
@@ -221,7 +244,7 @@ struct DialogSheet: View {
         case .choose(let choose): ChooseSheet(choose: choose, send: send)
         case .date(let date): DateSheet(dialog: date, send: send)
         case .rule(let rule): RuleSheet(initial: rule, send: send).id(rule)
-        case .project(let project): ProjectSheet(initial: project, dark: dark, send: send)
+        case .project(let project): ProjectSheet(initial: project, send: send)
         case .confirm: EmptyView()
         }
     }
@@ -233,6 +256,9 @@ struct ChooseSheet: View {
     let choose: ChooseDialog
     let send: (Event) -> Void
     @State private var filter = ""
+    @Environment(\.appTheme) private var theme
+
+    private var border: Color { theme.border.color }
 
     var body: some View {
         NavigationStack {
@@ -247,20 +273,22 @@ struct ChooseSheet: View {
                             Circle().fill(color.color).frame(width: 10, height: 10)
                         }
                         VStack(alignment: .leading, spacing: 1) {
-                            InlineMarkdown(choice.label).foregroundStyle(choice.enabled ? Color.primary : Color.secondary)
+                            InlineMarkdown(choice.label).foregroundStyle(choice.enabled ? ThemeStyle.text : .muted)
                             if !choice.detail.isEmpty {
-                                Text(choice.detail).font(.caption).foregroundStyle(.secondary)
+                                Text(choice.detail).font(.caption).foregroundStyle(.muted)
                             }
                         }
                         Spacer(minLength: 0)
-                        if choice.checked { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                        if choice.checked { Image(systemName: "checkmark").foregroundStyle(.accent) }
                     }
                 }
                 .disabled(!choice.enabled)
+                .listRowBackground(Color.clear)
+                .listRowSeparatorTint(border)
             }
             .listStyle(.plain)
-            .navigationTitle(Text((try? AttributedString(markdown: choose.title)) ?? AttributedString(choose.title)))
-            .navigationBarTitleDisplayMode(.inline)
+            .ground(.popup)
+            .bar(title: choose.title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { send(DialogModel.cancel) } }
             }
@@ -291,35 +319,24 @@ struct FilterField: ViewModifier {
 struct DateSheet: View {
     let dialog: DateDialog
     let send: (Event) -> Void
-    @State private var date = Date()
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    ForEach(Array(dialog.quick.enumerated()), id: \.offset) { _, quick in
-                        Button(quick.label) { send(dialog.pick(quick.date)) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !dialog.selectedLabel.isEmpty {
+                        Text(dialog.selectedLabel).font(.callout).foregroundStyle(.muted)
                     }
+                    DateChoices(dialog: dialog, send: send)
+                    Button("Clear date") { send(dialog.clear) }.buttonStyle(BlockButton(destructive: true))
                 }
-                Section {
-                    DatePicker("Day", selection: $date, displayedComponents: .date).datePickerStyle(.graphical)
-                    Button("Schedule") { send(dialog.pick(Self.string(date))) }
-                }
-                Section {
-                    Button("Clear date", role: .destructive) { send(dialog.clear) }
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
             }
-            .navigationTitle(dialog.title)
-            .navigationBarTitleDisplayMode(.inline)
+            .background(.popup)
+            .bar(title: dialog.title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { send(DialogModel.cancel) } }
-            }
-            .onAppear {
-                if let c = DateDialog.components(dialog.initial),
-                    let day = Calendar.current.date(from: DateComponents(year: c.year, month: c.month, day: c.day))
-                {
-                    date = day
-                }
             }
         }
     }
@@ -327,6 +344,45 @@ struct DateSheet: View {
     static func string(_ date: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return DateDialog.date(year: c.year ?? 1970, month: c.month ?? 1, day: c.day ?? 1)
+    }
+}
+
+/// The core's quick dates and a calendar: the date dialog's, and the
+/// capture sheet's "Another day…". A quick date is one tap; the calendar
+/// has a button, since spinning its month and year wheels already changes
+/// its day.
+struct DateChoices: View {
+    let dialog: DateDialog
+    let send: (Event) -> Void
+    @State private var day: Date
+
+    init(dialog: DateDialog, send: @escaping (Event) -> Void) {
+        self.dialog = dialog
+        self.send = send
+        let start = DateDialog.components(dialog.initial).flatMap {
+            Calendar.current.date(from: DateComponents(year: $0.year, month: $0.month, day: $0.day))
+        }
+        _day = State(initialValue: start ?? Date())
+    }
+
+    var body: some View {
+        if let error = dialog.error { Text(error).font(.footnote).foregroundStyle(.danger) }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+            ForEach(Array(dialog.quick.enumerated()), id: \.offset) { _, quick in
+                let current = quick.date == dialog.selected
+                Button { send(dialog.pick(quick.date)) } label: {
+                    VStack(spacing: 0) {
+                        Text(quick.label).lineLimit(1)
+                        Text(quick.detail).font(.caption2).foregroundStyle(current ? ThemeStyle.onAccent : .muted)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(BlockButton(lit: current))
+                .accessibilityAddTraits(current ? .isSelected : [])
+            }
+        }
+        DatePicker("Day", selection: $day, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
+        Button(dialog.pickLabel) { send(dialog.pick(DateSheet.string(day))) }.buttonStyle(BlockButton(lit: true))
     }
 }
 
@@ -344,19 +400,24 @@ struct RuleSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     Picker("Repeats", selection: $form.freq) {
                         ForEach(Array(RuleForm.frequencies.enumerated()), id: \.offset) { _, item in Text(item.1).tag(item.0) }
                     }
                     Stepper("Every \(form.interval) \(form.unit)", value: $form.interval, in: 1...99)
                     if form.showsWeekdays {
-                        HStack {
+                        HStack(spacing: 4) {
                             ForEach(0..<7, id: \.self) { day in
-                                Button(RuleForm.weekdayLabels[day]) { form.toggle(weekday: day) }
-                                    .buttonStyle(.bordered)
-                                    .tint(form.weekdays.contains(day) ? Color.accentColor : Color.secondary)
-                                    .font(.caption)
+                                let on = form.weekdays.contains(day)
+                                Button { form.toggle(weekday: day) } label: {
+                                    Text(RuleForm.weekdayLabels[day]).font(.caption)
+                                        .foregroundStyle(on ? ThemeStyle.onAccent : .text)
+                                        .frame(maxWidth: .infinity, minHeight: Metrics.rowHeight)
+                                        .background(on ? ThemeStyle.accent : .selected, in: RoundedRectangle(cornerRadius: 6))
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityAddTraits(on ? .isSelected : [])
                             }
                         }
                     }
@@ -369,9 +430,9 @@ struct RuleSheet: View {
                         Stepper("On day \(form.monthDay)", value: $form.monthDay, in: 1...31)
                     }
                 } footer: {
-                    Text(form.error ?? form.text).foregroundStyle(form.error == nil ? Color.secondary : Color.red)
+                    Text(form.error ?? form.text).foregroundStyle(form.error == nil ? ThemeStyle.muted : .danger)
                 }
-                Section("Ends") {
+                Section {
                     Picker("Ends", selection: $form.end) {
                         ForEach(Array(RuleForm.endLabels.enumerated()), id: \.offset) { _, item in Text(item.1).tag(item.0) }
                     }
@@ -383,10 +444,11 @@ struct RuleSheet: View {
                         DatePicker("On", selection: $until, displayedComponents: .date)
                             .onChange(of: until) { _, new in form.until = DateSheet.string(new) }
                     }
+                } header: {
+                    SectionTitle("Ends")
                 }
             }
-            .navigationTitle(form.title)
-            .navigationBarTitleDisplayMode(.inline)
+            .bar(title: form.title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { send(DialogModel.cancel) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { send(form.submit) } }
@@ -400,58 +462,69 @@ struct RuleSheet: View {
 
 /// The project form: title, icon, colour, default assignee.
 struct ProjectSheet: View {
-    let dark: Bool
     let send: (Event) -> Void
     @State private var model: ProjectFormModel
 
-    init(initial: ProjectFormModel, dark: Bool, send: @escaping (Event) -> Void) {
-        self.dark = dark
+    init(initial: ProjectFormModel, send: @escaping (Event) -> Void) {
         self.send = send
         _model = State(initialValue: initial)
     }
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
-                    TextField("Title", text: $model.form.title)
-                    TextField("Icon (an emoji)", text: $model.form.icon)
+                    ThemedField("Title", text: $model.form.title)
+                    ThemedField("Icon (an emoji)", text: $model.form.icon)
                 }
-                Section("Colour") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 9)) {
+                Section {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Metrics.rowHeight), spacing: 0)]) {
                         ForEach(model.swatches) { swatch in
                             Button { model.form.color = swatch.key } label: {
                                 Circle()
                                     .fill(swatch.color?.color ?? Color.clear)
-                                    .overlay(Circle().stroke(Color.secondary, lineWidth: swatch.color == nil ? 1 : 0))
-                                    .overlay(Circle().stroke(Color.primary, lineWidth: model.form.color == swatch.key ? 2 : 0))
+                                    .overlay(Circle().stroke(.muted, lineWidth: swatch.color == nil ? 1 : 0))
+                                    .overlay(Circle().stroke(.text, lineWidth: model.form.color == swatch.key ? 2 : 0))
                                     .frame(width: 26, height: 26)
+                                    .frame(width: Metrics.rowHeight, height: Metrics.rowHeight)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.borderless)
                             .accessibilityLabel(swatch.key.isEmpty ? "No colour" : swatch.key)
                         }
                     }
-                    TextField("#rrggbb", text: $model.form.color)
+                    ThemedField("#rrggbb", text: $model.form.color)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                } header: {
+                    SectionTitle("Colour")
                 }
                 if !model.members.isEmpty {
-                    Section("Default assignee") {
-                        ForEach(model.members) { member in
-                            HStack {
-                                Text(member.label)
-                                Spacer()
-                                if member.checked && model.hasDefaultAssignee { Image(systemName: "checkmark") }
+                    Section {
+                        ForEach(model.assignees) { member in
+                            let chosen = model.form.defaultAssignee == member.id
+                            Button { model.form.defaultAssignee = member.id } label: {
+                                HStack(spacing: 8) {
+                                    Circle().fill(member.color?.color ?? Color.clear).frame(width: 10, height: 10)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(member.label).foregroundStyle(.text)
+                                        if !member.detail.isEmpty {
+                                            Text(member.detail).font(.caption).foregroundStyle(.muted)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                    if chosen { Image(systemName: "checkmark").foregroundStyle(.accent) }
+                                }
+                                .contentShape(Rectangle())
                             }
+                            .accessibilityAddTraits(chosen ? .isSelected : [])
                         }
-                        if model.hasDefaultAssignee {
-                            Button("No default assignee") { model.clearDefaultAssignee() }
-                        }
+                    } header: {
+                        SectionTitle("Default assignee")
                     }
                 }
             }
-            .navigationTitle("Project")
-            .navigationBarTitleDisplayMode(.inline)
+            .bar(title: model.title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { send(DialogModel.cancel) } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { send(model.submit) } }

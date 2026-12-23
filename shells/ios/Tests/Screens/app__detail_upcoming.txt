@@ -1,14 +1,14 @@
-root: ready · tab: plan · theme: light
+root: ready · tab: plan · theme: claudeLight
 bar: Personal · sync idle “Synced just now”
 plan: twoWeeks “14 – 27 Dec 2026” · 55% wide
   bar: 1 overdue [Roll to today]
   # Monday, 14 December · 1 left · past
-    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759
+    [ ] Fix the sink ●#b3261e · 🏠 Home › Week #34c759
   # Tuesday, 15 December · past
     (Nothing planned)
   # Wednesday, 16 December · 2 left · today
     [ ] Call the plumber · I Inbox
-    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · notes
+    [ ] Prepare slides ●#2f6f2d · 💼 Work › Week #007aff · notes
     [x] Expense report · 💼 Work › Week #007aff
     [x] Water the plants · 🏠 Home › Week #34c759
   # Thursday, 17 December · 1 left
@@ -21,14 +21,14 @@ plan: twoWeeks “14 – 27 Dec 2026” · 55% wide
   # Sunday, 20 December
     (Nothing planned)
   # Monday, 21 December
-    (Nothing planned)
+    ()
     ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
   # Tuesday, 22 December
     (Nothing planned)
   # Wednesday, 23 December
     (Nothing planned)
   # Thursday, 24 December
-    (Nothing planned)
+    ()
     ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
   # Friday, 25 December
     (Nothing planned)
@@ -45,7 +45,7 @@ sources: inbox [Open the stash]
   › Side project #af52de [open]
   · › 🌐 Website (1)
   # Inbox · 3 left
-    [ ] Buy milk ●#ff3b30
+    [ ] Buy milk ●#b3261e
     [ ] Call the plumber · Today
     [ ] Read *Dune* · stashed
 detail: upcoming “Take out the trash”
@@ -54,4 +54,4 @@ detail: upcoming “Take out the trash”
   Repeats: every week on Monday, Thursday
   Created by Idan · 15 Dec
   # Checklist · no drops
-  actions: 
+  actions: Go to template

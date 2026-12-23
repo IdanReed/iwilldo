@@ -61,18 +61,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.idanreed.iwilldo.shared.ChoiceVm
+import com.idanreed.iwilldo.shared.DateChoiceVm
 import com.idanreed.iwilldo.shared.DialogEvent
 import com.idanreed.iwilldo.shared.DialogVm
 import com.idanreed.iwilldo.shared.Event
-import com.idanreed.iwilldo.shared.ProjectForm
 import com.idanreed.iwilldo.shared.RuleEnd
 import com.idanreed.iwilldo.shared.RuleFreq
-import com.idanreed.iwilldo.shared.RuleSpec
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Screenshot tests render dialogs and sheets inline (in the main window,
@@ -85,7 +82,7 @@ val LocalInlineDialogs = compositionLocalOf { false }
  * the project picker, the action menu, assignees) and the date picker are
  * bottom sheets; the repeat-rule editor, the project form and confirmations
  * are dialogs. Every answer is a `DialogEvent`; dismissing is `Cancel`. The
- * quick-add preview shows in the editor ([EditorHost]).
+ * quick-add sheet is the editor's ([EditorHost]).
  */
 @Composable
 fun DialogHost(dialog: DialogVm?, send: (Event) -> Unit) {
@@ -188,21 +185,13 @@ private fun ChooseSheet(dialog: DialogVm.Choose, send: (Event) -> Unit, cancel: 
             )
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            val dark = MaterialTheme.colorScheme.surface.run { red + green + blue } < 1.5f
+            val dark = LocalShades.current.dark
             // A leading column only when some entry has an icon or a colour (projects, members).
             val lead = dialog.choices.any { it.icon.isNotEmpty() || it.color != null }
             dialog.choices.forEachIndexed { index, choice -> ChoiceRow(choice, dark, lead) { send(Event.Dialog(DialogEvent.Choose(index.toUInt()))) } }
         }
     }
 }
-
-/**
- * What a list dialog's entry shows after its label: its detail (a path, an
- * email, a date), never a desktop key hint (`ChoiceVm.hint`: a touch screen
- * has no keymap; for one round the core still repeats the hint in `detail`).
- * T5 D5.
- */
-fun choiceDetail(choice: ChoiceVm): String = choice.detail.takeUnless { it == choice.hint }.orEmpty()
 
 /**
  * One entry of a list dialog on one line: the label, and its detail (a
@@ -231,12 +220,12 @@ private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, lead: Boolean, onPick: ()
             }
         }
         Text(choice.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        val detail = choiceDetail(choice)
-        if (detail.isNotEmpty()) {
+        // Never `ChoiceVm.hint`: a touch screen has no keymap (T5 D5).
+        if (choice.detail.isNotEmpty()) {
             Text(
-                detail,
+                choice.detail,
                 style = MaterialTheme.typography.labelMedium,
-                color = LocalExtraColors.current.muted,
+                color = LocalShades.current.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 12.dp).widthIn(max = 180.dp).testTag("choice-detail:${choice.label}"),
@@ -246,45 +235,67 @@ private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, lead: Boolean, onPick: ()
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -> Unit) {
-    var picking by remember { mutableStateOf(false) }
     SheetFrame("dialog:date", cancel) {
-        Text(dialog.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-        // A date the core couldn't read (the picker stays open, F2).
-        dialog.error?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("date-error"),
-            )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+            Text(dialog.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(dialog.selectedLabel, style = MaterialTheme.typography.labelMedium, color = LocalShades.current.muted, modifier = Modifier.testTag("date-selected"))
         }
-        for (quick in dialog.quick) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .clickable { send(Event.Dialog(DialogEvent.Date(quick.date))) }
-                        .heightIn(min = 44.dp)
-                        .padding(horizontal = 24.dp)
-                        .testTag("date:${quick.label}"),
-            ) {
-                Text(quick.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Text(shortDate(quick.date), style = MaterialTheme.typography.labelMedium, color = LocalExtraColors.current.muted)
-                if (quick.date == dialog.selected) Icon(Icons.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { picking = true }, modifier = Modifier.testTag("date:pick")) { Text("Pick a date…") }
+        DateChoices(dialog.quick, dialog.selected, dialog.today, dialog.error, onPick = { send(Event.Dialog(DialogEvent.Date(it))) }) {
             if (dialog.selected != null) {
                 TextButton(onClick = { send(Event.Dialog(DialogEvent.Date(null))) }, modifier = Modifier.testTag("date:clear")) { Text("No date") }
             }
         }
     }
+}
+
+/**
+ * The core's quick dates, and "Pick a date…", which opens Material's
+ * calendar; [onPick] gets an ISO date. For the schedule's date sheet and the
+ * capture sheet's picker; [more] are further buttons beside the last one.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateChoices(
+    quick: List<DateChoiceVm>,
+    selected: String?,
+    today: String,
+    error: String?,
+    onPick: (String) -> Unit,
+    more: @Composable () -> Unit = {},
+) {
+    var picking by remember { mutableStateOf(false) }
+    // A date the core couldn't read (the picker stays open, F2).
+    error?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("date-error"),
+        )
+    }
+    for (choice in quick) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier.fillMaxWidth()
+                    .clickable { onPick(choice.date) }
+                    .heightIn(min = 44.dp)
+                    .padding(horizontal = 24.dp)
+                    .testTag("date:${choice.label}"),
+        ) {
+            Text(choice.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(choice.detail, style = MaterialTheme.typography.labelMedium, color = LocalShades.current.muted)
+            if (choice.date == selected) Icon(Icons.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { picking = true }, modifier = Modifier.testTag("date:pick")) { Text("Pick a date…") }
+        more()
+    }
     if (picking) {
-        val initial = (dialog.selected ?: dialog.today).let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val initial = (selected ?: today).let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val state = rememberDatePickerState(initialSelectedDateMillis = initial?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli())
         DatePickerDialog(
             onDismissRequest = { picking = false },
@@ -294,7 +305,7 @@ private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -
                         picking = false
                         state.selectedDateMillis?.let { ms ->
                             val date = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                            send(Event.Dialog(DialogEvent.Date(date.toString())))
+                            onPick(date.toString())
                         }
                     },
                     modifier = Modifier.testTag("date-picker-ok"),
@@ -306,14 +317,6 @@ private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -
         }
     }
 }
-
-private val ShortDate = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-
-/**
- * An ISO date the core gives as data ("2026-12-18") in the words the core
- * uses everywhere else ("Fri 18 Dec"); anything else unchanged (T5 D12).
- */
-fun shortDate(iso: String): String = runCatching { LocalDate.parse(iso).format(ShortDate) }.getOrDefault(iso)
 
 /** A field of the rule editor an error can sit under. */
 enum class RuleField { INTERVAL, MONTH_DAY, MONTH, COUNT, UNTIL }
@@ -373,7 +376,7 @@ private fun RuleDialog(dialog: DialogVm.Rule, send: (Event) -> Unit, cancel: () 
             Text(
                 dialog.text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (dialog.error != null) MaterialTheme.colorScheme.error else LocalExtraColors.current.muted,
+                color = if (dialog.error != null) MaterialTheme.colorScheme.error else LocalShades.current.muted,
                 modifier = Modifier.testTag("rule-text"),
             )
         }
@@ -489,9 +492,9 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
 @Composable
 private fun ProjectDialog(dialog: DialogVm.Project, send: (Event) -> Unit, cancel: () -> Unit) {
     var form by remember(dialog.form) { mutableStateOf(dialog.form) }
-    val dark = MaterialTheme.colorScheme.surface.run { red + green + blue } < 1.5f
+    val dark = LocalShades.current.dark
     DialogFrame("dialog:project", cancel) {
-        Text("Project", style = MaterialTheme.typography.titleLarge)
+        Text(dialog.title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -521,7 +524,7 @@ private fun ProjectDialog(dialog: DialogVm.Project, send: (Event) -> Unit, cance
                     FilterChip(
                         selected = form.defaultAssignee.isEmpty(),
                         onClick = { form = form.copy(defaultAssignee = "") },
-                        label = { Text("None") },
+                        label = { Text(dialog.unassigned) },
                         modifier = Modifier.testTag("default-assignee:none"),
                     )
                     for (m in dialog.members) {
@@ -557,7 +560,7 @@ fun ColorSwatch(name: String?, selected: Boolean, dark: Boolean, tag: String, on
                 .clickable(onClick = onPick)
                 .testTag(tag),
     ) {
-        if (selected) Icon(Icons.Check, contentDescription = "Selected", tint = if (color == null) MaterialTheme.colorScheme.onSurface else Color.White, modifier = Modifier.size(18.dp))
+        if (selected) Icon(Icons.Check, contentDescription = "Selected", tint = if (color == null) MaterialTheme.colorScheme.onSurface else readableOn(color), modifier = Modifier.size(18.dp))
         else if (color == null) Text("–", style = MaterialTheme.typography.labelMedium)
     }
 }

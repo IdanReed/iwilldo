@@ -5,6 +5,7 @@
 // decides (PLAN §5, Mobile). Parsed on Linux.
 #if os(iOS)
 import IWillDoCore
+import IWillDoKit
 import IWillDoUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -31,7 +32,7 @@ struct PlanPane: View {
                 planBar(oneLine: pane.size.width >= 640)
                 if plan.overdueBar, let roll = plan.rollOverdue {
                     HStack {
-                        Text(plan.overdue).font(.footnote).foregroundStyle(.red)
+                        Text(plan.overdue).font(.footnote).foregroundStyle(.danger)
                         Spacer()
                         Button("Roll to today") { model.send(roll) }.font(.footnote)
                     }
@@ -40,6 +41,7 @@ struct PlanPane: View {
                 }
                 days(width: pane.size.width, height: pane.size.height)
             }
+            .background(.plan)
         }
     }
 
@@ -50,7 +52,7 @@ struct PlanPane: View {
         } else if plan.mode == .twoWeeks, width >= Self.twoColumns {
             HStack(spacing: 0) {
                 ForEach(Array(plan.columns.enumerated()), id: \.offset) { i, column in
-                    if i > 0 { Divider() }
+                    if i > 0 { PaneLine(vertical: true) }
                     PlanList(list: column, screen: screen, model: model)
                 }
             }
@@ -67,7 +69,7 @@ struct PlanPane: View {
                         }
                         // At most half the pane, so the days keep room.
                         .frame(maxWidth: beside ? width / 2 : .infinity, maxHeight: beside ? .infinity : min(height / 2, 280))
-                        Divider()
+                        PaneLine(vertical: beside)
                     }
                     PlanList(list: plan.list, screen: screen, model: model)
                 }
@@ -90,7 +92,7 @@ struct PlanPane: View {
                 }
                 Button(plan.title) { model.send(plan.thisWeek) }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.text)
                     .accessibilityHint(plan.steps ? "This \(plan.period)" : "")
                 if plan.steps {
                     Button { model.send(plan.nextWeek) } label: { Image(systemName: "chevron.right") }
@@ -103,7 +105,7 @@ struct PlanPane: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
-        .background(.bar)
+        .background(.window)
     }
 
     private var modes: some View {
@@ -131,6 +133,7 @@ struct PlanList: View {
                 appeared: { visible.insert($0) }, disappeared: { visible.remove($0) })
         }
         .listStyle(.plain)
+        .ground(.plan)
         .environment(\.defaultMinListRowHeight, 30)
         .refreshable { model.send(Chrome.syncNow) }
         .overlay(alignment: .top) {
@@ -139,7 +142,7 @@ struct PlanList: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.bar)
+                    .background(.plan)
             }
         }
     }
@@ -153,8 +156,8 @@ struct DayHeaderLabel: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).font(.subheadline.weight(isToday ? .bold : .semibold))
-                .foregroundStyle(isToday ? Color.accentColor : Color.primary)
-            if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                .foregroundStyle(isToday ? ThemeStyle.accent : .text)
+            if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.muted) }
             Spacer(minLength: 0)
         }
     }
@@ -175,9 +178,10 @@ struct SourcesPane: View {
             GeometryReader { pane in
                 VStack(spacing: 0) {
                     lists.frame(height: pane.size.height * 0.6)
-                    Divider()
+                    PaneLine(vertical: false)
                     List { FlatRows(list: stash, screen: screen, model: model) }
                         .listStyle(.plain)
+                        .ground(.lists)
                         .environment(\.defaultMinListRowHeight, 30)
                         .overlay(alignment: .topTrailing) {
                             if let toggle = sources.toggleStash {
@@ -207,6 +211,7 @@ struct SourcesPane: View {
             FlatRows(list: sources.lists, screen: screen, model: model)
         }
         .listStyle(.plain)
+        .ground(.lists)
         .environment(\.defaultMinListRowHeight, 30)
         .refreshable { model.send(Chrome.syncNow) }
     }
@@ -224,28 +229,38 @@ struct EntryCell: View {
             if let expand = entry.expand {
                 Button { model.send(expand) } label: {
                     Image(systemName: entry.expanded ? "chevron.down" : "chevron.right").font(.caption)
+                        .foregroundStyle(.muted)
+                        .frame(width: 40, height: Metrics.rowHeight)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(entry.expanded ? "Collapse" : "Expand")
             } else {
-                Color.clear.frame(width: 12)
+                Color.clear.frame(width: 40, height: 1)
             }
             if !entry.icon.isEmpty {
                 Text(entry.icon)
             } else if entry.isFolder {
-                Image(systemName: "folder").foregroundStyle(entry.color?.color ?? Color.secondary)
+                Image(systemName: "folder").foregroundStyle(entry.color?.color ?? screen.theme.muted.color)
             } else if let color = entry.color {
                 Circle().fill(color.color).frame(width: 8, height: 8)
             }
             Text(entry.title).fontWeight(entry.selected ? .semibold : .regular)
             Spacer(minLength: 0)
-            if !entry.overdue.isEmpty { Text(entry.overdue).font(.caption).foregroundStyle(.red) }
-            if !entry.count.isEmpty { Text(entry.count).font(.caption).foregroundStyle(.secondary) }
+            if !entry.overdue.isEmpty { Text(entry.overdue).font(.caption).foregroundStyle(.danger) }
+            if !entry.count.isEmpty { Text(entry.count).font(.caption).foregroundStyle(.muted) }
         }
         .padding(.leading, CGFloat(entry.indent) * 14)
+        .frame(minHeight: Metrics.rowHeight)
         .contentShape(Rectangle())
         .onTapGesture { model.send(entry.tap) }
-        .listRowBackground(entry.selected ? Color.accentColor.opacity(0.12) : nil)
+        .listRowInsets(EdgeInsets(top: 0, leading: Metrics.margin, bottom: 0, trailing: 16))
+        .listRowSeparator(.hidden)
+        // The tree's shade, above the lists' own.
+        .listRowBackground(
+            Rectangle().fill(.tree).overlay {
+                if entry.selected { BlockBackground(Theme.Block(fill: screen.theme.cardSelected, ring: nil)) }
+            })
         .contextMenu {
             Button("Actions…") { model.send(entry.vm.row.run(.actionMenu)) }
         }
@@ -296,6 +311,7 @@ struct FlatRows: View {
             }
                 .padding(.top, 6)
                 .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
                 .dropDestination(for: String.self) { payloads, _ in
                     // A drag from the other pane (two-pane layout): the top of this list.
                     guard header.acceptsDrops else { return false }
@@ -310,9 +326,13 @@ struct FlatRows: View {
                 if let event = item.foldEvent { model.send(event) }
             } label: {
                 Label("\(count) done", systemImage: folded ? "chevron.right" : "chevron.down")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.muted)
+                    .frame(minHeight: Metrics.rowHeight)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
         }
     }
 }
@@ -326,12 +346,14 @@ struct RowCell: View {
 
     var body: some View {
         RowView(row, onToggle: { if let toggle = row.toggleDone { model.send(toggle) } })
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: row.isPlaceholder ? Metrics.emptyHeight : Metrics.rowHeight, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture { model.send(row.tap(selectMode: screen.selectMode)) }
-            .listRowBackground(row.selected ? Color.accentColor.opacity(0.15) : nil)
+            .blockRow(screen.theme.block(row, focusShown: screen.focusShown))
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 if let swipe = row.swipe {
-                    Button { model.send(swipe) } label: { Label("Schedule", systemImage: "calendar") }.tint(.blue)
+                    Button { model.send(swipe) } label: { Label("Schedule", systemImage: "calendar") }.tint(Palette.swipeSchedule.color)
                 }
             }
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -339,7 +361,7 @@ struct RowCell: View {
                     Button { model.send(toggle) } label: {
                         Label(row.done ? "Not done" : "Done", systemImage: row.done ? "circle" : "checkmark")
                     }
-                    .tint(.green)
+                    .tint(Palette.swipeDone.color)
                 }
             }
             .contextMenu {

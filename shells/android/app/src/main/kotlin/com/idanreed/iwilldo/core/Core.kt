@@ -98,6 +98,7 @@ class Core(context: Context, dbPath: String, private val effects: Effects) {
                     val vm = ViewModel.bincodeDeserialize(ffi.view())
                     _view.value = vm
                     viewState = vm
+                    effects.widgets.theme(vm)
                 }
                 is Effect.Http -> effects.http.handle(effect.value, resolve)
                 is Effect.Time -> effects.time.handle(effect.value, resolve)

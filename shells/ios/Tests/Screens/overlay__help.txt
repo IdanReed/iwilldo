@@ -1,12 +1,12 @@
-root: ready · tab: plan · theme: light
+root: ready · tab: plan · theme: claudeLight
 bar: Personal · sync idle “Synced just now”
 plan: today “Today, Wed 16 Dec” · 30% wide
   1 overdue [Roll to today]
   # Overdue · 1 task · no drops
-    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759 · !overdue 2d
+    [ ] Fix the sink ●#b3261e · 🏠 Home › Week #34c759 · !overdue 2d
   # Wednesday, 16 December · 2 left · today
     [ ] Call the plumber · I Inbox
-    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · notes
+    [ ] Prepare slides ●#2f6f2d · 💼 Work › Week #007aff · notes
     [x] Expense report · 💼 Work › Week #007aff
     [x] Water the plants · 🏠 Home › Week #34c759
 sources: inbox [Open the stash]
@@ -18,7 +18,7 @@ sources: inbox [Open the stash]
   › Side project #af52de [open]
   · › 🌐 Website (1)
   # Inbox · 3 left
-    [ ] Buy milk ●#ff3b30
+    [ ] Buy milk ●#b3261e
     [ ] Call the plumber · Today
     [ ] Read *Dune* · stashed
 overlay: help
@@ -27,6 +27,6 @@ overlay: help
   Create and edit: Add task after (o), Add task before (O), Edit title (i), Edit description (e), Add checklist item (c), Quick add (Ctrl-a)
   Task: Toggle done (Space), Must do (1), Nice to do (2), Clear nature (3)
   Plan: Schedule date (s), Schedule today (t), Reset schedule (r), Stash (S), Move to project (m), Convert to template (T), Assign to (@), Roll overdue to today (R)
-  Remove: Delete (d), Move to trash (Ctrl-Backspace), Restore (U)
+  Remove: Remove or delete (d), Move to trash (Ctrl-Backspace), Restore (U)
   Clipboard and history: Copy (Ctrl-c), Cut (Ctrl-x), Paste (Ctrl-v), Undo (u), Redo (Ctrl-r)
-  Views: Search (/), Action menu (a), Keyboard shortcuts (?), Toggle stash (\), Toggle details (v), Toggle sources (P), Zen mode (z), Next plan view (w), Plan: today (g d), Plan: week (g w), Plan: 2 weeks (g 2), Plan: month (g m), Split side by side / stacked (|), Grow the plan (<), Shrink the plan (>), Reset the split (=), Previous week ([), Next week (]), This week (.), Yours / All (Y), Trash (g t), Settings (g s), Sync now (Ctrl-s), Fold done tasks (D)
+  Views: Search (/), Action menu (a), Keyboard shortcuts (?), Toggle stash (\), Toggle details (v), Toggle sources (P), Zen mode (z), Next plan view (w), Plan: today (g d), Plan: week (g w), Plan: 2 weeks (g 2), Plan: month (g m), Split side by side / stacked (|), Grow the plan (<), Shrink the plan (>), Reset the split (=), Turn the lists (g l), Turn the plan (g p), Previous week ([), Next week (]), This week (.), Yours / All (Y), Trash (g t), Settings (g s), Sync now (Ctrl-s), Fold done tasks (D)

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -47,7 +48,6 @@ import com.idanreed.iwilldo.ui.AppContent
 import com.idanreed.iwilldo.ui.LocalInlineDialogs
 import com.idanreed.iwilldo.ui.canGoBack
 import com.idanreed.iwilldo.ui.RuleField
-import com.idanreed.iwilldo.ui.choiceDetail
 import com.idanreed.iwilldo.ui.detailButtons
 import com.idanreed.iwilldo.ui.inlineCommands
 import com.idanreed.iwilldo.ui.ruleErrorField
@@ -565,15 +565,28 @@ class ShellEventsTest {
     fun anUpcomingDetailIsReadOnly() {
         show("app__detail_upcoming")
         compose.onNodeWithTag("detail-upcoming-note", useUnmergedTree = true).assertIsDisplayed()
-        for (tag in listOf("nature:red", "nature:green", "nature:unknown", "detail-day", "detail-recurrence")) {
+        for (tag in listOf("detail-day", "detail-recurrence")) {
             compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().assertIsNotEnabled().performClick()
         }
         for (tag in listOf("detail-title", "detail-home")) compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(emptyList<Event>(), takeSent())
-        for (tag in listOf("checklist-add", "detail-description")) {
+        for (tag in listOf("checklist-add", "detail-description", "nature:red", "nature:green", "nature:unknown")) {
             assertTrue(tag, compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         }
+        // The one way on: its template.
+        tapIn("action:Go to template")
+        assertEquals(listOf(command(CommandId.OPEN)), takeSent())
+    }
+
+    /** The nature chips are the core's actions: the one the task has is lit, and tapping it does nothing. */
+    @Test
+    fun theNatureChipsShowTheTasksNature() {
+        show("app__detail_shared")
+        compose.onNodeWithTag("nature:green").performScrollTo().assertIsSelected().performClick()
+        assertEquals(emptyList<Event>(), takeSent())
+        tapIn("nature:unknown")
+        assertEquals(listOf(command(CommandId.NATUREUNKNOWN)), takeSent())
     }
 
     @Test
@@ -668,10 +681,13 @@ class ShellEventsTest {
     @Test
     fun choiceDetailsKeepPathsAndDropHints() {
         val projects = (FixtureJson.load<ViewModel>("dialog__projects").dialog as DialogVm.Choose).choices
-        assertEquals(projects.map { it.detail }, projects.map { choiceDetail(it) })
+        show("dialog__projects")
+        for (project in projects.filter { it.detail.isNotEmpty() }) {
+            compose.onNodeWithTag("choice-detail:${project.label}", useUnmergedTree = true).assertTextEquals(project.detail)
+        }
         val actions = (FixtureJson.load<ViewModel>("dialog__actions_project").dialog as DialogVm.Choose).choices
-        assertTrue(actions.all { choiceDetail(it).isEmpty() || choiceDetail(it) != it.hint })
-        assertEquals("", choiceDetail(actions.first { it.label == "Rename" }))
+        assertTrue(actions.all { it.detail.isEmpty() || it.detail != it.hint })
+        assertEquals("", actions.first { it.label == "Rename" }.detail)
     }
 
     /** Help on a phone explains the gestures and shows no desktop keys (T5 D5). */

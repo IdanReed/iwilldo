@@ -10,19 +10,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -32,12 +28,12 @@ import com.idanreed.iwilldo.shared.CommandId
 import com.idanreed.iwilldo.shared.EditEvent
 import com.idanreed.iwilldo.shared.EditKind
 import com.idanreed.iwilldo.shared.Event
-import com.idanreed.iwilldo.ui.EditorHost
-import com.idanreed.iwilldo.ui.IWillDoTheme
-import com.idanreed.iwilldo.ui.ToastBar
+import com.idanreed.iwilldo.shared.NavEvent
 import com.idanreed.iwilldo.shared.ViewModel
-import androidx.compose.runtime.Composable
-import androidx.compose.foundation.layout.Column
+import com.idanreed.iwilldo.ui.EditorLayer
+import com.idanreed.iwilldo.ui.IWillDoTheme
+import com.idanreed.iwilldo.ui.Scrim
+import com.idanreed.iwilldo.ui.captureSheet
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -45,9 +41,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Quick capture over whatever is on screen (PLAN §5): the Quick Settings
  * tile and the widget's add button open it. It asks the app's core for its
- * capture editor (`CommandId.QuickAdd`) and shows it with the core's live
- * preview; the core parses the line (`@today #project !r +stash`) and
- * creates the task. The dialog closes once the editor does (submitted or
+ * quick add (`CommandId.QuickAdd`) and shows it as the capture sheet: a
+ * name and, if wanted, a day and a place. The dialog closes once the editor does (submitted or
  * cancelled), showing the core's "Added …" as a toast.
  */
 class CaptureActivity : ComponentActivity() {
@@ -74,7 +69,15 @@ class CaptureActivity : ComponentActivity() {
                 cancelled = true
                 core.update(Event.Edit(EditEvent.Cancel))
             }
-            BackHandler { if (editing != null) cancel() else finish() }
+            // Back closes the sheet's open date picker first, then the sheet.
+            val picking = captureSheet(vm)?.picker != null
+            BackHandler {
+                when {
+                    picking -> core.update(Event.Nav(NavEvent.Back))
+                    editing != null -> cancel()
+                    else -> finish()
+                }
+            }
             CaptureContent(vm, core::update) { if (editing != null) cancel() else finish() }
         }
     }
@@ -117,26 +120,15 @@ class CaptureActivity : ComponentActivity() {
 }
 
 /**
- * The capture dialog's content: the core's capture editor (with its live
- * preview) over a scrim; a tap outside is [onOutside] (cancel).
+ * The capture dialog's content: the core's capture sheet over a scrim; a tap outside is [onOutside] (cancel).
  */
 @Composable
 fun CaptureContent(vm: ViewModel, send: (Event) -> Unit, autoFocus: Boolean = true, onOutside: () -> Unit) {
     val editing = vm.editing?.takeIf { it.kind == EditKind.CAPTURE }
     IWillDoTheme(vm.theme, surface = false) {
-        Box(
-            Modifier.fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.4f))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onOutside)
-                .semantics { testTagsAsResourceId = true }
-                .testTag("capture-screen")
-        ) {
-            Column(Modifier.align(Alignment.BottomCenter)) {
-                ToastBar(vm.toast, send)
-                if (editing != null) {
-                    EditorHost(editing, vm.dialog, send, Modifier.clickable(enabled = false) {}, autoFocus = autoFocus)
-                }
-            }
+        Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("capture-screen")) {
+            Scrim(Modifier.fillMaxSize().testTag("capture-scrim"), onOutside)
+            EditorLayer(editing, vm, send, autoFocus = autoFocus)
         }
     }
 }

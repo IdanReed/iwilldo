@@ -1,1 +1,1 @@
-root: welcome
+root: welcome “Welcome to IWillDo” Plan your week, together. Sign in to sync your spaces. [Sign in]

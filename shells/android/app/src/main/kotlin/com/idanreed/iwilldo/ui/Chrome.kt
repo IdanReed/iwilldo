@@ -1,5 +1,6 @@
 package com.idanreed.iwilldo.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,10 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import com.idanreed.iwilldo.shared.ActionVm
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -33,10 +30,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.idanreed.iwilldo.shared.ActionVm
 import com.idanreed.iwilldo.shared.CommandId
 import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.NavEvent
@@ -59,7 +60,8 @@ fun ToastBar(toast: ToastVm?, send: (Event) -> Unit, modifier: Modifier = Modifi
         color = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         shape = MaterialTheme.shapes.small,
-        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, LocalShades.current.border),
+        shadowElevation = 4.dp,
         modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).testTag("toast"),
     ) {
         Row(
@@ -90,8 +92,7 @@ fun MainTopBar(
     /** The wide layout: the menu also shows or hides the sources pane and the stash beside it. */
     wide: Boolean = false,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Surface(color = colors.surface, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = LocalShades.current.window, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(56.dp).padding(horizontal = 4.dp)) {
             if (navigation != null) navigation() else Box(Modifier.size(12.dp))
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -124,10 +125,10 @@ fun MainTopBar(
 /** "Synced just now", "Offline · 3 changes waiting"; a tap syncs now. */
 @Composable
 fun SyncLabel(vm: ViewModel, send: (Event) -> Unit) {
-    val extra = LocalExtraColors.current
+    val extra = LocalShades.current
     val color =
         when (vm.sync.state) {
-            SyncState.ERROR -> extra.overdue
+            SyncState.ERROR -> extra.danger
             else -> extra.muted
         }
     Row(
@@ -230,7 +231,7 @@ fun splitBulkActions(actions: List<ActionVm>): Pair<List<ActionVm>, List<ActionV
 fun SelectActions(selection: SelectionVm, send: (Event) -> Unit, modifier: Modifier = Modifier) {
     if (selection.actions.isEmpty()) return
     val (primary, rest) = splitBulkActions(selection.actions)
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth().testTag("bulk-bar")) {
+    Surface(color = LocalShades.current.window, modifier = modifier.fillMaxWidth().testTag("bulk-bar")) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -302,7 +303,10 @@ fun ClipboardBanner(selection: SelectionVm, send: (Event) -> Unit, modifier: Mod
 /** A small header above a pane's list (the plan's week, the selected source). */
 @Composable
 fun PaneHeader(content: @Composable RowScope.() -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(48.dp).padding(horizontal = 4.dp)) { content() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().height(48.dp).background(LocalPane.current).padding(horizontal = 4.dp),
+    ) {
+        content()
     }
 }

@@ -148,7 +148,9 @@ final class EndToEndTests: XCTestCase {
 
         XCTAssertTrue(shell.transport.respond(path: "/api/v1/me", status: 200, body: meJSON))
         XCTAssertTrue(shell.transport.respond(path: "/api/v1/sync", status: 200, body: syncJSON))
-        XCTAssertTrue(shell.wait { $0.space?.name == "Device test" && $0.sync.label.hasPrefix("Synced just now") })
+        XCTAssertTrue(shell.wait { $0.space?.name == "Device test" && $0.sync.label.hasSuffix("last synced just now") })
+        // The Inbox the device made; this server never takes it.
+        XCTAssertEqual(shell.view.sync.label, "2 changes waiting · last synced just now")
 
         // The live-update stream, with the session's bearer.
         XCTAssertTrue(shell.executor.wait { !shell.streams.opened.isEmpty })

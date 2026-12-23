@@ -5,11 +5,20 @@ import Foundation
 public struct EditorModel: Hashable {
     public let vm: EditingVm
     /// The quick-add preview (`DialogVm::Capture`), for the capture editor.
+    /// It is what the user reads until the sheet's choices are there.
     public let preview: [String]?
+    /// The capture sheet; nil until the replica is loaded.
+    public let sheet: CaptureSheetModel?
 
-    public init(_ vm: EditingVm, dialog: DialogVm?) {
+    public init(_ vm: EditingVm, dialog: DialogVm?, theme: Theme) {
         self.vm = vm
-        if case .capture(let preview)? = dialog { self.preview = preview } else { preview = nil }
+        if vm.kind == .capture, case .capture(let preview, let sheet)? = dialog {
+            self.preview = preview
+            self.sheet = sheet.map { CaptureSheetModel($0, theme: theme) }
+        } else {
+            preview = nil
+            sheet = nil
+        }
     }
 
     public var kind: EditKind { vm.kind }
@@ -20,6 +29,7 @@ public struct EditorModel: Hashable {
 
     /// The sheet's title (the shell's words for each kind).
     public var title: String {
+        if let sheet { return sheet.title }
         switch vm.kind {
         case .title: return "Edit title"
         case .description: return "Description"
@@ -35,6 +45,10 @@ public struct EditorModel: Hashable {
     }
 
     public func submit(_ text: String) -> Event { .edit(.submit(text: text)) }
+    /// The button that submits.
+    public var submitLabel: String { sheet?.vm.add ?? "Save" }
+    /// Dimmed, but a tap still goes to the core, which says what is missing.
+    public var submitDimmed: Bool { sheet.map { !$0.vm.canAdd } ?? false }
 
     /// "Save and next" chains another editor of the same kind (new tasks
     /// and checklist items).
@@ -52,6 +66,78 @@ public struct EditorModel: Hashable {
     public func typed(_ text: String) -> Event? {
         vm.kind == .capture ? .dialog(.filter(text: text)) : nil
     }
+}
+
+/// Quick add on one sheet (docs/layout.md "The capture sheet"): the name is
+/// the editor's; this is when and where, all of it the core's (the choices,
+/// their order and their words). A tap sends one `DialogEvent`; the core
+/// answers with the sheet as it is then.
+public struct CaptureSheetModel: Hashable {
+    public let vm: CaptureSheetVm
+    public let when: [When]
+    /// The date picker, while "Another day…" is open.
+    public let picker: DateDialog?
+    /// The places, a group per heading; the first can have none.
+    public let groups: [Group]
+
+    public struct When: Hashable, Identifiable {
+        public let index: Int
+        public let label: String
+        public let checked: Bool
+        public let event: Event
+        public var id: Int { index }
+    }
+
+    public struct Place: Hashable, Identifiable {
+        public let label: String
+        public let icon: String
+        public let color: RGB?
+        public let checked: Bool
+        public let id: String
+        public var event: Event { .dialog(.captureWhere(section: id)) }
+    }
+
+    public struct Group: Hashable, Identifiable {
+        public let index: Int
+        public let heading: String
+        public let places: [Place]
+        public var id: Int { index }
+    }
+
+    public init(_ vm: CaptureSheetVm, theme: Theme) {
+        self.vm = vm
+        when = vm.when.enumerated().map {
+            When(
+                index: $0.offset, label: $0.element.label, checked: $0.element.checked,
+                event: .dialog(.captureWhen(when: $0.element.when)))
+        }
+        picker = vm.picker.map {
+            DateDialog(title: vm.whenLabel, selected: $0.selected, today: $0.today, quick: $0.quick, error: $0.error, capture: true)
+        }
+        var groups: [(String, [Place])] = []
+        for place in vm.places {
+            if groups.isEmpty || !place.heading.isEmpty { groups.append((place.heading, [])) }
+            groups[groups.count - 1].1.append(
+                Place(
+                    label: place.label, icon: place.icon, color: theme.color(place.color), checked: place.checked,
+                    id: place.section))
+        }
+        self.groups = groups.enumerated().map { Group(index: $0.offset, heading: $0.element.0, places: $0.element.1) }
+    }
+
+    public var title: String { vm.title }
+    public var whenLabel: String { vm.whenLabel }
+    public var whereLabel: String { vm.whereLabel }
+    /// The chosen place, beside its heading: the list may be filtered or
+    /// scrolled away from it.
+    public var place: String { vm.place }
+    public var filter: String { vm.filter }
+    public var filterPlaceholder: String { vm.filterPlaceholder }
+    public var empty: String { vm.empty }
+    public var notes: [String] { vm.notes }
+
+    /// Every keystroke in the "where" field.
+    public func typed(filter text: String) -> Event { .dialog(.captureFilter(text: text)) }
 }
 
 /// A row of a list dialog.
@@ -84,24 +170,26 @@ public enum DialogModel: Hashable {
     case confirm(ConfirmDialog)
 
     /// Nil for no dialog, and for the capture preview (part of the editor).
-    public init?(_ vm: DialogVm?, dark: Bool) {
+    public init?(_ vm: DialogVm?, theme: Theme) {
         switch vm {
         case nil, .capture?: return nil
-        case .date(let title, let selected, let today, let quick, _)?:
-            self = .date(DateDialog(title: title, selected: selected, today: today, quick: quick))
+        case .date(let title, let selected, let today, let quick, let error, let selectedLabel)?:
+            self = .date(DateDialog(
+                    title: title, selected: selected, today: today, quick: quick, error: error, selectedLabel: selectedLabel))
         case .choose(let title, let filter, let choices, let highlighted)?:
             self = .choose(
                 ChooseDialog(
                     title: title, filter: filter,
                     choices: choices.enumerated().map {
                         ChoiceRow(
-                            index: $0.offset, vm: $0.element, color: Palette.color($0.element.color, dark: dark),
+                            index: $0.offset, vm: $0.element, color: theme.color($0.element.color),
                             highlighted: $0.offset == Int(highlighted))
                     }))
         case .rule(let title, let rule, let text, let error)?:
             self = .rule(RuleForm(title: title, spec: rule, text: text, error: error))
-        case .project(let form, let colors, let members)?:
-            self = .project(ProjectFormModel(form: form, colors: colors, members: members, dark: dark))
+        case .project(let form, let colors, let members, let title, let unassigned)?:
+            self = .project(ProjectFormModel(
+                    form: form, colors: colors, members: members, title: title, unassigned: unassigned, theme: theme))
         case .confirm(let title, let message, let confirm, let destructive)?:
             self = .confirm(ConfirmDialog(title: title, message: message, confirmLabel: confirm, destructive: destructive))
         }
@@ -122,15 +210,31 @@ public struct DateDialog: Hashable {
     public let selected: String?
     public let today: String
     public let quick: [DateChoiceVm]
+    /// A date the core couldn't read; the picker stays open.
+    public let error: String?
+    /// `selected` in words: "Wed 16 Dec", "" without one.
+    public let selectedLabel: String
+    /// The capture sheet's picker, answered with a day of the new task.
+    public let capture: Bool
 
-    public init(title: String, selected: String?, today: String, quick: [DateChoiceVm]) {
+    public init(
+        title: String, selected: String?, today: String, quick: [DateChoiceVm], error: String? = nil,
+        selectedLabel: String = "", capture: Bool = false
+    ) {
         self.title = title
         self.selected = selected
         self.today = today
         self.quick = quick
+        self.error = error
+        self.selectedLabel = selectedLabel
+        self.capture = capture
     }
 
-    public func pick(_ date: String) -> Event { .dialog(.date(date: date)) }
+    public func pick(_ date: String) -> Event {
+        capture ? .dialog(.captureWhen(when: .day(date: date))) : .dialog(.date(date: date))
+    }
+    /// The button that picks the calendar's day.
+    public var pickLabel: String { capture ? "Use this day" : "Schedule" }
     public var clear: Event { .dialog(.date(date: nil)) }
     /// The calendar's starting day.
     public var initial: String { selected ?? today }
@@ -276,38 +380,41 @@ public struct ProjectFormModel: Hashable {
     }
 
     public struct Member: Hashable, Identifiable {
-        public let index: Int
+        public let id: String
         public let label: String
         public let detail: String
         public let color: RGB?
-        public let checked: Bool
-        public var id: Int { index }
     }
 
+    /// "Edit “Home”", "New project".
+    public let title: String
+    /// The default assignee's name when there is none.
+    public let unassigned: String
     public var form: ProjectForm
     /// The presets, then "none".
     public let swatches: [Swatch]
     public let members: [Member]
 
-    public init(form: ProjectForm, colors: [String], members: [ChoiceVm], dark: Bool) {
+    public init(
+        form: ProjectForm, colors: [String], members: [ChoiceVm], title: String, unassigned: String, theme: Theme
+    ) {
+        self.title = title
+        self.unassigned = unassigned
         self.form = form
-        swatches = colors.map { Swatch(key: $0, color: Palette.color($0, dark: dark)) } + [Swatch(key: "", color: nil)]
-        self.members = members.enumerated().map {
-            Member(
-                index: $0.offset, label: $0.element.label, detail: $0.element.detail,
-                color: Palette.color($0.element.color, dark: dark), checked: $0.element.checked)
+        swatches = colors.map { Swatch(key: $0, color: theme.color($0)) } + [Swatch(key: "", color: nil)]
+        self.members = members.map {
+            Member(id: $0.id, label: $0.label, detail: $0.detail, color: theme.color($0.color))
         }
     }
 
     /// The colour being edited, resolved (a preset or `#rrggbb`).
-    public func color(dark: Bool) -> RGB? { Palette.color(form.color, dark: dark) }
+    public func color(theme: Theme) -> RGB? { theme.color(form.color) }
 
-    /// Whether the form has a default assignee (the member list can't be
-    /// answered with another member yet: `ChoiceVm` carries no user id;
-    /// docs/ios.md, Core gaps).
-    public var hasDefaultAssignee: Bool { !form.defaultAssignee.isEmpty }
-
-    public mutating func clearDefaultAssignee() { form.defaultAssignee = "" }
+    /// Who new tasks go to: nobody, then every member (their user id is what
+    /// the form carries).
+    public var assignees: [Member] {
+        [Member(id: "", label: unassigned, detail: "", color: nil)] + members
+    }
 
     public var submit: Event { .dialog(.project(form: form)) }
 }

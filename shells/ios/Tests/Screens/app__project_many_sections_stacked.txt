@@ -1,15 +1,15 @@
-root: ready · tab: plan · theme: light
+root: ready · tab: plan · theme: claudeLight
 bar: Personal · sync idle “Synced just now”
 plan: week “14 – 20 Dec 2026” · 55% wide
   bar: 3 overdue [Roll to today]
   # Monday, 14 December · 2 left · past
-    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759
+    [ ] Fix the sink ●#b3261e · 🏠 Home › Week #34c759
     [ ] Order the cabinets · 🔨 Renovation › Kitchen #ff9500
   # Tuesday, 15 December · 1 left · past
     [ ] Pick a countertop · 🔨 Renovation › Kitchen #ff9500
   # Wednesday, 16 December · 3 left · today
     [ ] Call the plumber · I Inbox
-    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · notes
+    [ ] Prepare slides ●#2f6f2d · 💼 Work › Week #007aff · notes
     [ ] Fix the leak · 🔨 Renovation › Bathroom #ff9500
     [x] Expense report · 💼 Work › Week #007aff
     [x] Water the plants · 🏠 Home › Week #34c759

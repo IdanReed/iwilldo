@@ -76,16 +76,16 @@ public struct FlatList: Hashable {
     /// Each list: its header, its todo rows (or its placeholder), its upcoming
     /// occurrences, then its done rows (under a fold, for sections). The order
     /// focus and the core's lists use.
-    public init(_ parts: [Part], dark: Bool) {
+    public init(_ parts: [Part], theme: Theme) {
         var items: [FlatItem] = []
         for part in parts {
             let ref = part.list.list
             items.append(.header(part.header))
             for row in part.list.rows {
-                items.append(.row(RowModel(row, dark: dark), list: ref, part: .todo))
+                items.append(.row(RowModel(row, theme: theme), list: ref, part: .todo))
             }
             for row in part.upcoming {
-                items.append(.row(RowModel(row, dark: dark), list: ref, part: .upcoming))
+                items.append(.row(RowModel(row, theme: theme), list: ref, part: .upcoming))
             }
             if !part.list.done.isEmpty {
                 if ref.sectionId != nil {
@@ -93,7 +93,7 @@ public struct FlatList: Hashable {
                 }
                 if !(ref.sectionId != nil && part.list.doneFolded) {
                     for row in part.list.done {
-                        items.append(.row(RowModel(row, dark: dark), list: ref, part: .done))
+                        items.append(.row(RowModel(row, theme: theme), list: ref, part: .done))
                     }
                 }
             }

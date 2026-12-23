@@ -9,9 +9,12 @@ import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.idanreed.iwilldo.FixtureJson
+import com.idanreed.iwilldo.Themes
+import com.idanreed.iwilldo.shared.PaletteName
 import com.idanreed.iwilldo.shared.TodayWidgetVm
 import com.idanreed.iwilldo.shared.ViewModel
 import com.idanreed.iwilldo.widget.TodayWidgetContent
+import com.idanreed.iwilldo.widget.WidgetTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -40,7 +43,7 @@ class WidgetScreenshotTest(private val case: String) {
         if (night) RuntimeEnvironment.setQualifiers("+night")
         val today: TodayWidgetVm? = fixture?.let { FixtureJson.load<ViewModel>(it).widget }
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        val result = runBlocking { GlanceRemoteViews().compose(activity, size) { TodayWidgetContent(today) } }
+        val result = runBlocking { GlanceRemoteViews().compose(activity, size) { TodayWidgetContent(today, if (fixture == null) null else theme) } }
         val density = activity.resources.displayMetrics.density
         val margin = (8 * density).roundToInt()
         val host = FrameLayout(activity).apply { setBackgroundColor(WALLPAPER) }
@@ -55,6 +58,9 @@ class WidgetScreenshotTest(private val case: String) {
         host.layout(0, 0, host.measuredWidth, host.measuredHeight)
         host.captureRoboImage(Screenshots.path("widget__$case"), Screenshots.options)
     }
+
+    /** The app's two sides, as the store keeps them with the system's choice. */
+    private val theme = WidgetTheme.next(WidgetTheme.next(null, Themes.vm(PaletteName.CLAUDEDARK)), Themes.vm(PaletteName.CLAUDELIGHT))
 
     companion object {
         private const val WALLPAPER = 0xFF37474F.toInt()

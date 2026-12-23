@@ -23,7 +23,7 @@ public struct AppScreen {
     }
 
     public let view: ViewModel
-    public let dark: Bool
+    public let theme: Theme
     public let root: Root
     public let tab: MobileTab
     public let plan: PlanScreen
@@ -39,27 +39,31 @@ public struct AppScreen {
 
     public init(_ view: ViewModel) {
         self.view = view
-        let dark = view.theme.dark
-        self.dark = dark
+        let theme = Theme(view.theme)
+        self.theme = theme
         switch view.phase {
         case .loading: root = .loading
         case .welcome: root = .welcome(WelcomeModel(view))
         case .ready: root = .ready
         }
         tab = view.layout.mobileTab
-        plan = PlanScreen(view.plan, dark: dark)
-        sources = SourcesScreen(view.sources, dark: dark)
+        plan = PlanScreen(view.plan, theme: theme)
+        sources = SourcesScreen(view.sources, theme: theme)
         split = Split(view.layout)
-        detail = view.detail.map { DetailScreen($0, dark: dark) }
-        overlay = OverlayModel(view.overlay, space: view.space, sync: view.sync, dark: dark)
-        editor = view.editing.map { EditorModel($0, dialog: view.dialog) }
-        dialog = DialogModel(view.dialog, dark: dark)
+        detail = view.detail.map { DetailScreen($0, theme: theme) }
+        overlay = OverlayModel(view.overlay, space: view.space, sync: view.sync, theme: theme)
+        editor = view.editing.map { EditorModel($0, dialog: view.dialog, theme: theme) }
+        dialog = DialogModel(view.dialog, theme: theme)
         toast = view.toast.map(ToastModel.init)
         selectBar = view.layout.selectMode ? SelectBar(view.selection) : nil
         chrome = Chrome(view)
     }
 
     public var ready: Bool { root == .ready }
+    public var dark: Bool { theme.dark }
+    /// Whether the focused row shows its ring: only while the clipboard
+    /// holds rows, for where Paste goes. A finger has no focus otherwise.
+    public var focusShown: Bool { view.selection.clipboard != nil }
     public var selectMode: Bool { view.layout.selectMode }
     /// The detail is pushed over the destination.
     public var detailPushed: Bool { detail != nil }
@@ -77,11 +81,14 @@ public struct AppScreen {
 
 /// The welcome screen (no session, no data).
 public struct WelcomeModel: Hashable {
+    /// The core's words.
+    public let vm: WelcomeVm
     /// Debug builds: the server and issuer, editable before signing in.
     public let server: String?
     public let issuer: String?
 
     public init(_ view: ViewModel) {
+        vm = view.welcome ?? WelcomeVm(title: "IWillDo", message: "", signIn: "Sign in")
         if case .settings(let settings)? = view.overlay, settings.issuer != nil {
             server = settings.serverUrl
             issuer = settings.issuer

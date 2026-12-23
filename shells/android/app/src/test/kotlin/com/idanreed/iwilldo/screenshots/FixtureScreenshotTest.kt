@@ -11,7 +11,9 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.idanreed.iwilldo.FixtureJson
 import com.idanreed.iwilldo.capture.CaptureContent
 import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.PaletteName
 import com.idanreed.iwilldo.shared.ViewModel
+import com.idanreed.iwilldo.themed
 import com.idanreed.iwilldo.ui.AppContent
 import com.idanreed.iwilldo.ui.LocalInlineDialogs
 import org.junit.Rule
@@ -40,7 +42,7 @@ class PhoneScreenshotTest(private val case: String) {
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun cases(): List<Array<Any>> = themed(FixtureJson.names().filterNot { it.startsWith("app__") }) + extraPhoneCases()
+        fun cases(): List<Array<Any>> = themed(FixtureJson.names().filterNot { it.startsWith("app__") }) + extraPhoneCases() + themeCases()
 
         /**
          * The `app__` fixtures on a phone too: what a phone shows of them (the
@@ -51,6 +53,9 @@ class PhoneScreenshotTest(private val case: String) {
             listOf("app__loaded", "app__welcome", "app__loading", "app__toast", "app__editing_new_task", "app__shared", "app__plan_today", "app__plan_week", "app__plan_two_weeks", "app__plan_month")
                 .map { arrayOf<Any>("$it@phone") } +
                 listOf("mobile__sources@list", "mobile__sources@list_dark", "app__plan_month@phone_dark").map { arrayOf<Any>(it) }
+
+        /** One full screen per theme (docs/layout.md §Themes). */
+        private fun themeCases(): List<Array<Any>> = PaletteName.entries.map { arrayOf<Any>("app__plan_week@theme-${it.name.lowercase()}") }
     }
 }
 
@@ -78,7 +83,8 @@ private fun render(compose: androidx.compose.ui.test.junit4.AndroidComposeTestRu
     val name = case.substringBefore("@")
     val variant = case.substringAfter("@", "").split("_")
     val fixture = FixtureJson.load<ViewModel>(name)
-    val vm = fixture.copy(theme = fixture.theme.copy(dark = "dark" in variant))
+    val palette = PaletteName.entries.firstOrNull { "theme-${it.name.lowercase()}" in variant }
+    val vm = fixture.themed(palette ?: if ("dark" in variant) PaletteName.CLAUDEDARK else PaletteName.CLAUDELIGHT)
     compose.setContent { CompositionLocalProvider(LocalInlineDialogs provides true) { Fixture(name, vm) } }
     compose.waitForIdle()
     if ("list" in variant) {

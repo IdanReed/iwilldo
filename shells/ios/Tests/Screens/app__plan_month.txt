@@ -1,4 +1,4 @@
-root: ready · tab: plan · theme: light
+root: ready · tab: plan · theme: claudeLight
 bar: Personal · sync idle “Synced just now”
 plan: month “December 2026” · 65% wide
   bar: 1 overdue [Roll to today]
@@ -36,12 +36,12 @@ plan: month “December 2026” · 65% wide
   # Sunday, 13 December · past
     (Nothing planned)
   # Monday, 14 December · 1 left · past
-    [ ] Fix the sink ●#ff3b30 · 🏠 Home › Week #34c759
+    [ ] Fix the sink ●#b3261e · 🏠 Home › Week #34c759
   # Tuesday, 15 December · past
     (Nothing planned)
   # Wednesday, 16 December · 2 left · today
     [ ] Call the plumber · I Inbox [focus]
-    [ ] Prepare slides ●#34c759 · 💼 Work › Week #007aff · notes
+    [ ] Prepare slides ●#2f6f2d · 💼 Work › Week #007aff · notes
     [x] Expense report · 💼 Work › Week #007aff
     [x] Water the plants · 🏠 Home › Week #34c759
   # Thursday, 17 December · 1 left
@@ -54,14 +54,14 @@ plan: month “December 2026” · 65% wide
   # Sunday, 20 December
     (Nothing planned)
   # Monday, 21 December
-    (Nothing planned)
+    ()
     ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
   # Tuesday, 22 December
     (Nothing planned)
   # Wednesday, 23 December
     (Nothing planned)
   # Thursday, 24 December
-    (Nothing planned)
+    ()
     ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
   # Friday, 25 December
     (Nothing planned)
@@ -70,14 +70,14 @@ plan: month “December 2026” · 65% wide
   # Sunday, 27 December
     (Nothing planned)
   # Monday, 28 December
-    (Nothing planned)
+    ()
     ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
   # Tuesday, 29 December
     (Nothing planned)
   # Wednesday, 30 December
     (Nothing planned)
   # Thursday, 31 December
-    (Nothing planned)
+    ()
     ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
   # Friday, 1 January
     (Nothing planned)
@@ -94,7 +94,7 @@ sources: project(id: "01900000-0000-7000-8000-000000070002") [Open the stash]
   › Side project #af52de [open]
   · › 🌐 Website (1)
   # Week · 2 left
-    [ ] Fix the sink ●#ff3b30 · !overdue 2d
+    [ ] Fix the sink ●#b3261e · !overdue 2d
     [ ] Vacuum · Tomorrow · ☑1/3
     ↻ Take out the trash · repeats
     ▾ 1 done

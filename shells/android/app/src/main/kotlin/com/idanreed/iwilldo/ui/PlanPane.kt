@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,17 +78,19 @@ private val Modes =
 @Composable
 fun PlanPane(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
     val plan = vm.plan
-    BoxWithConstraints(modifier) {
-        val width = maxWidth
-        Column(Modifier.fillMaxSize()) {
-            PlanHeader(plan, send, oneLine = width >= HeaderOneLine)
-            // Today mode has the overdue group itself.
-            if (plan.mode != PlanMode.TODAY && plan.overdueLabel.isNotEmpty()) OverdueBar(plan.overdueLabel, send)
-            val body = Modifier.weight(1f).fillMaxWidth()
-            when {
-                plan.mode == PlanMode.MONTH && plan.days.isNotEmpty() -> Month(vm, send, width, body)
-                plan.mode == PlanMode.TWOWEEKS && width >= TwoColumns -> TwoWeeks(vm, send, body)
-                else -> PlanDays(vm, send, planState(vm), body)
+    Pane(LocalShades.current.plan, modifier) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val width = maxWidth
+            Column(Modifier.fillMaxSize()) {
+                PlanHeader(plan, send, oneLine = width >= HeaderOneLine)
+                // Today mode has the overdue group itself.
+                if (plan.mode != PlanMode.TODAY && plan.overdueLabel.isNotEmpty()) OverdueBar(plan.overdueLabel, send)
+                val body = Modifier.weight(1f).fillMaxWidth()
+                when {
+                    plan.mode == PlanMode.MONTH && plan.days.isNotEmpty() -> Month(vm, send, width, body)
+                    plan.mode == PlanMode.TWOWEEKS && width >= TwoColumns -> TwoWeeks(vm, send, body)
+                    else -> PlanDays(vm, send, planState(vm), body)
+                }
             }
         }
     }
@@ -101,7 +102,7 @@ fun lists(plan: PlanVm): List<PlanList> = sourceLists(listOfNotNull(plan.overdue
 /** The headers of [lists], by their keys. */
 private fun headers(plan: PlanVm): Map<String, HeaderInfo> {
     // The core's wording for an empty day, for days the drag preview empties.
-    val empty = plan.days.flatMap { it.list.rows }.firstOrNull { it.kind == RowKind.PLACEHOLDER }?.title
+    val empty = plan.days.flatMap { it.list.rows }.firstOrNull { it.kind == RowKind.PLACEHOLDER && it.title.isNotEmpty() }?.title
     val days =
         plan.days.associate { day ->
             day.date to
@@ -237,9 +238,7 @@ private fun PlanHeader(plan: PlanVm, send: (Event) -> Unit, oneLine: Boolean) {
         if (oneLine) PlanModes(plan.mode, send, Modifier.width(320.dp).padding(end = 8.dp))
     }
     if (!oneLine) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            PlanModes(plan.mode, send, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp))
-        }
+        PlanModes(plan.mode, send, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp))
     }
 }
 
@@ -269,7 +268,7 @@ private fun OverdueBar(label: String, send: (Event) -> Unit) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
-                color = LocalExtraColors.current.overdue,
+                color = LocalShades.current.danger,
                 modifier = Modifier.weight(1f).testTag("plan-overdue"),
             )
             TextButton(onClick = { send(Event.Command(CommandId.ROLLOVERDUE)) }, modifier = Modifier.testTag("roll-overdue")) {

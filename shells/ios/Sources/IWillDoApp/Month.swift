@@ -22,20 +22,19 @@ struct MonthGridView: View {
                         Button { show(day) } label: {
                             VStack(spacing: 0) {
                                 DateNumber(day: day, text: day.number)
-                                Text(day.count > 0 ? "\(day.count)" : " ").font(.caption2).foregroundStyle(Color.accentColor)
+                                Text(day.count > 0 ? "\(day.count)" : " ").font(.caption2).foregroundStyle(.accent)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .opacity(day.inPeriod ? 1 : 0.5)
                         .accessibilityLabel(day.spoken)
                         .modifier(DropOnDay(day: day, screen: screen, model: model))
                     }
                 }
             }
         }
-        .background(.bar)
+        .background(.plan)
     }
 }
 
@@ -58,10 +57,10 @@ struct MonthCalendarView: View {
             VStack(spacing: 0) {
                 WeekdaysView(week: weeks.first ?? []).frame(height: Self.weekdays)
                 ForEach(weeks, id: \.first?.date) { week in
-                    Divider()
+                    PaneLine(vertical: false)
                     HStack(spacing: 0) {
                         ForEach(week) { day in
-                            if day != week.first { Divider() }
+                            if day != week.first { PaneLine(vertical: true) }
                             cell(day, lines: lines)
                         }
                     }
@@ -75,32 +74,32 @@ struct MonthCalendarView: View {
         let shown = day.shown(lines: lines)
         return VStack(alignment: .leading, spacing: 0) {
             DateNumber(day: day, text: day.label).frame(height: Self.date).padding(.horizontal, 4)
-            ForEach(shown.rows) { row in title(row) }
+            ForEach(shown.rows) { row in title(row, dimmed: !day.inPeriod) }
             if shown.more > 0, lines > 0 {
-                Text("+\(shown.more) more").font(.caption2).foregroundStyle(.secondary)
+                Text("+\(shown.more) more").font(.caption2).foregroundStyle(.muted)
                     .frame(height: Self.title).padding(.horizontal, 6)
             }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(day.isToday ? Color.accentColor.opacity(0.06) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture { model.send(day.openWeek) }
-        .opacity(day.inPeriod ? 1 : 0.5)
         .modifier(DropOnDay(day: day, screen: screen, model: model))
     }
 
-    private func title(_ row: RowModel) -> some View {
+    private func title(_ row: RowModel, dimmed: Bool) -> some View {
         HStack(spacing: 4) {
             NatureMarker(row.nature)
             InlineMarkdown(row.title).font(.caption).lineLimit(1)
                 .strikethrough(row.strikethrough)
-                .foregroundStyle(row.muted ? Color.secondary : Color.primary)
+                .foregroundStyle(row.muted || dimmed ? ThemeStyle.muted : .text)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 3)
-        .frame(height: Self.title)
-        .background(row.selected ? Color.accentColor.opacity(0.15) : Color.clear)
+        .padding(.horizontal, 4)
+        .frame(height: Self.title - 2)
+        .background(row.selected ? ThemeStyle.selected : .card, in: RoundedRectangle(cornerRadius: 4))
+        .padding(.horizontal, 2)
+        .padding(.vertical, 1)
         .opacity(row.cut ? 0.5 : 1)
         .contentShape(Rectangle())
         .onTapGesture { model.send(row.tap(selectMode: screen.selectMode)) }
@@ -131,7 +130,7 @@ private struct DropOnDay: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .overlay { if over { RoundedRectangle(cornerRadius: 4).stroke(Color.accentColor, lineWidth: 2) } }
+            .overlay { if over { RoundedRectangle(cornerRadius: 4).stroke(.accent, lineWidth: 2) } }
             .dropDestination(for: String.self) { payloads, _ in
                 let events = payloads.compactMap { screen.rowIndex.drop(payload: $0, on: .day(day.list)) }
                 events.forEach(model.send)
@@ -147,22 +146,23 @@ private struct WeekdaysView: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(week) { day in
-                Text(day.weekday).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                Text(day.weekday).font(.caption2).foregroundStyle(.muted).frame(maxWidth: .infinity)
             }
         }
     }
 }
 
-/// A day's date; today's is on the accent.
+/// A day's date; today's is on the accent, a past one's and one of the
+/// months around muted.
 private struct DateNumber: View {
     let day: MonthDay
     let text: String
 
     var body: some View {
         Text(text).font(.caption)
-            .foregroundStyle(day.isToday ? Color.white : (day.isPast ? Color.secondary : Color.primary))
+            .foregroundStyle(day.isToday ? ThemeStyle.onAccent : (day.isPast || !day.inPeriod ? .muted : .text))
             .frame(minWidth: 20, minHeight: 20)
-            .background { if day.isToday { Circle().fill(Color.accentColor) } }
+            .background { if day.isToday { Circle().fill(.accent) } }
     }
 }
 #endif

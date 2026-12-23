@@ -139,7 +139,7 @@ fun MonthGrid(plan: PlanVm, show: (String) -> Unit, modifier: Modifier = Modifie
     val colors = MaterialTheme.colorScheme
     val bounds = rememberBounds()
     rememberMonthTarget(plan.days) { bounds.rect }
-    Column(modifier.background(colors.surfaceContainerLow).then(bounds.modifier).testTag("month")) {
+    Column(modifier.then(bounds.modifier).testTag("month")) {
         Weekdays(plan.days)
         for (week in plan.days.chunked(7)) {
             Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -151,8 +151,8 @@ fun MonthGrid(plan: PlanVm, show: (String) -> Unit, modifier: Modifier = Modifie
                         modifier =
                             Modifier.weight(1f)
                                 .fillMaxHeight()
+                                .background(if (day.inPeriod) Color.Transparent else LocalShades.current.window)
                                 .clickable { show(day.date) }
-                                .alpha(if (day.inPeriod) 1f else 0.5f)
                                 .testTag("month-day:${day.date}")
                                 .semantics { contentDescription = listOf(day.longLabel, day.list.subtitle).filter { it.isNotEmpty() }.joinToString(", ") },
                     ) {
@@ -160,7 +160,7 @@ fun MonthGrid(plan: PlanVm, show: (String) -> Unit, modifier: Modifier = Modifie
                         Text(
                             if (count > 0) "$count" else "",
                             style = ChipText,
-                            color = colors.primary,
+                            color = if (day.inPeriod) colors.primary else colors.onSurfaceVariant,
                             maxLines = 1,
                             modifier = Modifier.clearAndSetSemantics {},
                         )
@@ -256,7 +256,7 @@ private fun CalendarDay(day: DayVm, fits: Int, selectMode: Boolean, send: (Event
     val more = rows(day).size - shown.size
     Row(
         modifier
-            .background(if (day.isToday) colors.primary.copy(alpha = 0.06f) else Color.Transparent)
+            .background(if (day.inPeriod) Color.Transparent else LocalShades.current.window)
             .clickable(onClickLabel = "Show this week") {
                 send(Event.Nav(NavEvent.SetPlanMode(PlanMode.WEEK)))
                 send(Event.Nav(NavEvent.ShowWeek(day.date)))
@@ -264,7 +264,7 @@ private fun CalendarDay(day: DayVm, fits: Int, selectMode: Boolean, send: (Event
             .testTag("month-day:${day.date}")
     ) {
         if (!first) PaneDivider()
-        Column(Modifier.weight(1f).alpha(if (day.inPeriod) 1f else 0.5f)) {
+        Column(Modifier.weight(1f)) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineVariant))
             Box(Modifier.height(DateLine - 1.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) { DateNumber(day, dateLabel(day)) }
             for (row in shown) MonthTitle(row, selectMode, send)
@@ -272,7 +272,7 @@ private fun CalendarDay(day: DayVm, fits: Int, selectMode: Boolean, send: (Event
                 Text(
                     "+$more more",
                     style = ChipText,
-                    color = LocalExtraColors.current.muted,
+                    color = LocalShades.current.muted,
                     maxLines = 1,
                     modifier = Modifier.height(TitleLine).padding(horizontal = 6.dp, vertical = 2.dp).testTag("month-more:${day.date}"),
                 )
@@ -283,7 +283,7 @@ private fun CalendarDay(day: DayVm, fits: Int, selectMode: Boolean, send: (Event
 
 @Composable
 private fun MonthTitle(row: RowVm, selectMode: Boolean, send: (Event) -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val shades = LocalShades.current
     val dim = row.done || row.kind == RowKind.UPCOMING
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -291,7 +291,8 @@ private fun MonthTitle(row: RowVm, selectMode: Boolean, send: (Event) -> Unit) {
         modifier =
             Modifier.fillMaxWidth()
                 .height(TitleLine)
-                .background(if (row.selected) selectedTint() else Color.Transparent)
+                .padding(horizontal = 2.dp, vertical = 1.dp)
+                .background(if (row.selected) shades.cardSelected else shades.card, RoundedCornerShape(3.dp))
                 .clickable {
                     send(
                         Event.Pointer(
@@ -305,9 +306,9 @@ private fun MonthTitle(row: RowVm, selectMode: Boolean, send: (Event) -> Unit) {
     ) {
         Box(Modifier.width(3.dp).height(14.dp).background(natureColor(row.nature) ?: Color.Transparent, RoundedCornerShape(2.dp)))
         Text(
-            inlineMarkdown(row.title, colors.primary),
+            inlineMarkdown(row.title, shades.accent),
             style = MaterialTheme.typography.labelMedium,
-            color = if (dim) colors.onSurfaceVariant else colors.onSurface,
+            color = if (dim) shades.muted else shades.text,
             textDecoration = if (row.done) TextDecoration.LineThrough else TextDecoration.None,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -321,7 +322,7 @@ private fun Weekdays(days: List<DayVm>) {
     Row(Modifier.fillMaxWidth().height(MonthWeekdays), verticalAlignment = Alignment.CenterVertically) {
         for (day in days.take(7)) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Text(day.label.substringBefore(' '), style = ChipText, color = LocalExtraColors.current.muted, maxLines = 1)
+                Text(day.label.substringBefore(' '), style = ChipText, color = LocalShades.current.muted, maxLines = 1)
             }
         }
     }
@@ -341,7 +342,7 @@ private fun DateNumber(day: DayVm, text: String) {
             color =
                 when {
                     day.isToday -> colors.onPrimary
-                    day.isPast -> colors.onSurfaceVariant
+                    day.isPast || !day.inPeriod -> colors.onSurfaceVariant
                     else -> colors.onSurface
                 },
             maxLines = 1,

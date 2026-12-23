@@ -202,7 +202,104 @@ final class ScreensEndToEndTests: XCTestCase {
         shell.send(editor.submit("Call mum @tomorrow !r"))
         XCTAssertTrue(shell.wait { $0.tasks(on: self.tomorrow).map(\.0) == ["Call mum"] })
         XCTAssertNil(shell.screen.editor)
-        XCTAssertEqual(shell.screen.plan.list.rows.first { $0.title == "Call mum" }?.nature, Palette.color("red", dark: false))
+        XCTAssertEqual(shell.screen.plan.list.rows.first { $0.title == "Call mum" }?.nature, shell.screen.theme.must)
+    }
+
+    func testTheCaptureSheetTakesADayAndAPlaceByTaps() throws {
+        let shell = launch()
+        defer { shell.close() }
+        // A project to choose.
+        shell.send(shell.screen.sources.entries[0].vm.row.run(.actionMenu))
+        XCTAssertTrue(shell.wait { $0.dialog != nil })
+        try choose(shell, "New project")
+        XCTAssertTrue(shell.wait { $0.editing?.kind == .newProject })
+        shell.send(try XCTUnwrap(shell.screen.editor).submit("House"))
+        XCTAssertTrue(shell.wait { $0.sources.entries.contains { $0.title == "House" } })
+
+        shell.send(Chrome.quickAdd)
+        XCTAssertTrue(shell.wait { AppScreen($0).editor?.sheet != nil })
+        func sheet() throws -> CaptureSheetModel { try XCTUnwrap(shell.screen.editor?.sheet) }
+        // Without a name the core says so, at the name's field; typing clears it.
+        XCTAssertEqual(shell.screen.editor?.submitDimmed, true)
+        shell.send(try XCTUnwrap(shell.screen.editor).submit(""))
+        XCTAssertTrue(shell.wait { $0.editing?.error != nil })
+        shell.send(try XCTUnwrap(shell.screen.editor?.typed("Paint the door")))
+        XCTAssertTrue(shell.wait { $0.editing?.error == nil && AppScreen($0).editor?.submitDimmed == false })
+
+        // Another day… opens the calendar, and back closes only that.
+        let another = try XCTUnwrap(try sheet().when.first { $0.label == "Another day…" })
+        shell.send(another.event)
+        XCTAssertTrue(shell.wait { AppScreen($0).editor?.sheet?.picker != nil })
+        shell.send(AppScreen.back)
+        XCTAssertTrue(shell.wait { AppScreen($0).editor?.sheet.map { $0.picker == nil } == true })
+        shell.send(another.event)
+        XCTAssertTrue(shell.wait { AppScreen($0).editor?.sheet?.picker != nil })
+        shell.send(try XCTUnwrap(try sheet().picker).pick("2026-12-24"))
+        XCTAssertTrue(shell.wait { AppScreen($0).editor?.sheet?.when.first(where: \.checked)?.label == "Thu 24 Dec" })
+
+        // Where: narrowed by typing, chosen by a tap.
+        shell.send(try sheet().typed(filter: "hou"))
+        XCTAssertTrue(shell.wait { AppScreen($0).editor?.sheet?.filter == "hou" })
+        let place = try XCTUnwrap(try sheet().groups.flatMap(\.places).first)
+        XCTAssertTrue(place.label.hasPrefix("House"), place.label)
+        shell.send(place.event)
+        XCTAssertTrue(shell.wait { AppScreen($0).editor?.sheet?.place == place.label })
+
+        shell.send(try XCTUnwrap(shell.screen.editor).submit("Paint the door"))
+        XCTAssertTrue(shell.wait { $0.editing == nil && $0.tasks(on: "2026-12-24").map(\.0) == ["Paint the door"] })
+        let row = try XCTUnwrap(shell.screen.plan.list.rows.first { $0.title == "Paint the door" })
+        XCTAssertEqual(row.home?.label, place.label)
+    }
+
+    func testAShareLeavesAnOpenCaptureSheetAlone() throws {
+        let shell = launch()
+        defer { shell.close() }
+        shell.send(Chrome.quickAdd)
+        XCTAssertTrue(shell.wait { AppScreen($0).editor?.sheet != nil })
+        let tomorrow = try XCTUnwrap(shell.screen.editor?.sheet?.when.first { $0.label == "Tomorrow" })
+        shell.send(tomorrow.event)
+        shell.send(.capture(text: "Shared @today"))
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.today).map(\.0) == ["Shared"] })
+        XCTAssertEqual(shell.screen.editor?.sheet?.when.first(where: \.checked)?.label, "Tomorrow")
+        shell.send(try XCTUnwrap(shell.screen.editor).submit("Mine"))
+        XCTAssertTrue(shell.wait { $0.tasks(on: self.tomorrow).map(\.0) == ["Mine"] })
+    }
+
+    func testRevokingATokenAsksFirst() throws {
+        let shell = launch()
+        defer { shell.close() }
+        shell.send(Chrome.settings)
+        XCTAssertTrue(shell.wait { $0.overlay != nil })
+        guard case .settings(let settings)? = shell.screen.overlay else { return XCTFail("settings") }
+        let token = TokenVm(agent: "01900000-0000-7000-8000-0000000000c1", name: "Claude", created: "")
+        shell.send(settings.revoke(token))
+        XCTAssertTrue(shell.wait { $0.dialog != nil })
+        guard case .confirm(let confirm)? = shell.screen.dialog else { return XCTFail("a confirmation") }
+        XCTAssertEqual(confirm.confirmLabel, "Revoke")
+        XCTAssertTrue(confirm.destructive)
+        XCTAssertEqual(shell.screen.modalHost, .overlay, "over Settings")
+        shell.send(confirm.cancel)
+        XCTAssertTrue(shell.wait { $0.dialog == nil })
+        XCTAssertNotNil(shell.view.overlay)
+    }
+
+    func testChoosingAThemeChangesTheColoursAndTheWidgets() throws {
+        let store = WidgetStore(container: dir.url)
+        let widgets = WidgetsHandler(store: store)
+        let shell = launch(widgets: widgets)
+        defer { shell.close() }
+        shell.send(Chrome.settings)
+        XCTAssertTrue(shell.wait { $0.overlay != nil })
+        guard case .settings(let settings)? = shell.screen.overlay else { return XCTFail("settings") }
+        for option in settings.palettes.flatMap(\.choices) {
+            shell.send(option.event)
+            XCTAssertTrue(shell.wait { $0.theme.name == option.id }, option.label)
+            // The tile showed the very colours the app now wears.
+            XCTAssertEqual(shell.screen.theme.plan, option.theme.plan, option.label)
+            XCTAssertEqual(shell.screen.theme.text, option.theme.text, option.label)
+            widgets.theme(shell.view)
+            XCTAssertEqual(store.readTheme()?.current.name, option.id)
+        }
     }
 
     func testTheDetailEditsTitleNatureAndChecklist() throws {
@@ -220,7 +317,7 @@ final class ScreensEndToEndTests: XCTestCase {
         XCTAssertTrue(shell.wait { $0.detail?.title == "Vacuum upstairs" })
 
         detail = try XCTUnwrap(shell.screen.detail)
-        shell.send(detail.natureChoices[0].gesture)
+        shell.send(try XCTUnwrap(detail.set(detail.natureChoices[0])))
         XCTAssertTrue(shell.wait { $0.detail?.nature == .red })
 
         shell.send(detail.addChecklistItem)
@@ -272,7 +369,14 @@ final class ScreensEndToEndTests: XCTestCase {
             AppScreen(view).sources.lists.rows.contains { $0.kind == .template && $0.title == "Take out the trash" }
         })
         // Upcoming occurrences show in the plan, read-only.
-        XCTAssertTrue(shell.screen.plan.list.rows.contains { $0.isUpcoming && $0.dragKey == nil })
+        let upcoming = try XCTUnwrap(shell.screen.plan.list.rows.first(where: \.isUpcoming))
+        XCTAssertNil(upcoming.dragKey)
+        // One's detail leads to the template.
+        shell.send(upcoming.tap(selectMode: false))
+        XCTAssertTrue(shell.wait { $0.detail?.kind == .upcoming })
+        let detail = try XCTUnwrap(shell.screen.detail)
+        shell.send(detail.run(try XCTUnwrap(detail.actions.first { $0.label == "Go to template" })))
+        XCTAssertTrue(shell.wait { $0.detail?.kind == .template && $0.detail?.title == "Take out the trash" })
     }
 
     // MARK: search and trash
@@ -340,7 +444,7 @@ final class ScreensEndToEndTests: XCTestCase {
         defer { shell.close() }
         capture(shell, "Buy milk @today", "Later @tomorrow")
         XCTAssertTrue(shell.executor.wait { store.read()?.rows.map(\.title) == ["Buy milk"] })
-        let model = TodayWidgetModel(try XCTUnwrap(store.read()), dark: false)
+        let model = TodayWidgetModel(try XCTUnwrap(store.read()), theme: .fallback)
         XCTAssertTrue(model.title.hasPrefix("Today"), model.title)
         // A widget's add button opens quick capture.
         shell.send(DeepLink.capture.events)

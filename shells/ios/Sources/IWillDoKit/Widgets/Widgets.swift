@@ -1,14 +1,42 @@
 import Foundation
 
+/// The widget's colours: the app's theme. The extension draws by day and by
+/// night while the app may not run, and the core's view model has only the
+/// theme on screen. So the last `light` and the last `dark` one are kept:
+/// with `ThemeChoice.system` the phone switches between them (one that was
+/// never on screen is the other's), else `current` is both.
+public struct WidgetTheme: Equatable {
+    public let current: ThemeVm
+    public let light: ThemeVm?
+    public let dark: ThemeVm?
+
+    public init(current: ThemeVm, light: ThemeVm?, dark: ThemeVm?) {
+        self.current = current
+        self.light = light
+        self.dark = dark
+    }
+
+    /// `old` with `theme` now on screen.
+    public static func next(_ old: WidgetTheme?, _ theme: ThemeVm) -> WidgetTheme {
+        WidgetTheme(current: theme, light: theme.dark ? old?.light : theme, dark: theme.dark ? theme : old?.dark)
+    }
+
+    public func theme(systemDark: Bool) -> Theme {
+        guard current.choice == .system else { return Theme(current) }
+        return Theme((systemDark ? dark : light) ?? current)
+    }
+}
+
 /// Asks WidgetKit to redraw (`WidgetCenter.shared.reloadAllTimelines()`).
 public protocol WidgetReloader {
     func reloadAll()
 }
 
-/// The Today widget's payload in the App Group container:
-/// `<container>/Widgets/today.bin`, the bincode of the core's
-/// `TodayWidgetVm`. The app writes it, the widget extension reads it; the
-/// extension never links the core.
+/// The Today widget's payload in the App Group container, in
+/// `<container>/Widgets`: `today.bin`, the bincode of the core's
+/// `TodayWidgetVm`, and the app's theme (`theme.bin`, `theme-light.bin`,
+/// `theme-dark.bin`: `ThemeVm`s). The app writes them, the widget extension
+/// reads them; the extension never links the core.
 public final class WidgetStore {
     public let directory: URL
 
@@ -21,16 +49,35 @@ public final class WidgetStore {
         self.init(directory: container.appendingPathComponent("Widgets", isDirectory: true))
     }
 
-    private var file: URL { directory.appendingPathComponent("today.bin") }
+    private func file(_ name: String) -> URL { directory.appendingPathComponent("\(name).bin") }
 
-    public func write(_ today: TodayWidgetVm) throws {
+    private func write(_ bytes: [UInt8], _ name: String) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Data(today.bincode()).write(to: file, options: .atomic)
+        try Data(bytes).write(to: file(name), options: .atomic)
+    }
+
+    public func write(_ today: TodayWidgetVm) throws { try write(today.bincode(), "today") }
+
+    /// The theme now on screen (the side's own file first: the extension
+    /// may read between the two).
+    public func write(theme: ThemeVm) throws {
+        try write(theme.bincode(), theme.dark ? "theme-dark" : "theme-light")
+        try write(theme.bincode(), "theme")
+    }
+
+    /// The app's theme, or nil before the app has loaded once.
+    public func readTheme() -> WidgetTheme? {
+        func read(_ name: String) -> ThemeVm? {
+            guard let data = try? Data(contentsOf: file(name)) else { return nil }
+            return try? ThemeVm.fromBincode([UInt8](data))
+        }
+        guard let current = read("theme") else { return nil }
+        return WidgetTheme(current: current, light: read("theme-light"), dark: read("theme-dark"))
     }
 
     /// The last payload, or nil before the app has run (or an unreadable one).
     public func read() -> TodayWidgetVm? {
-        guard let data = try? Data(contentsOf: file) else { return nil }
+        guard let data = try? Data(contentsOf: file("today")) else { return nil }
         return try? TodayWidgetVm.fromBincode([UInt8](data))
     }
 }
@@ -42,6 +89,7 @@ public final class WidgetsHandler {
     private let reloader: WidgetReloader?
     private let lock = NSLock()
     private var _latest: TodayWidgetVm?
+    private var _theme: ThemeVm?
 
     /// `store` is nil when the App Group is unavailable (free signing that
     /// dropped it): the widget then shows its "open the app" placeholder.
@@ -54,6 +102,24 @@ public final class WidgetsHandler {
         lock.lock()
         defer { lock.unlock() }
         return _latest
+    }
+
+    /// The app's theme, from each new view. Before the replica is loaded the
+    /// core shows its default, not the user's choice.
+    public func theme(_ view: ViewModel) {
+        guard view.phase != .loading else { return }
+        lock.lock()
+        let changed = _theme != view.theme
+        _theme = view.theme
+        lock.unlock()
+        // A launch with the theme the widget already has redraws nothing.
+        guard changed, let store, store.readTheme()?.current != view.theme else { return }
+        do {
+            try store.write(theme: view.theme)
+        } catch {
+            return
+        }
+        reloader?.reloadAll()
     }
 
     public func handle(_ operation: WidgetsOperation) {
@@ -85,16 +151,18 @@ public struct TodayWidgetModel: Hashable {
         public let nature: RGB?
     }
 
+    public let theme: Theme
     public let title: String
     public let rows: [Row]
     /// "3 overdue", or "".
     public let overdue: String
     public let empty: String
 
-    public init(_ vm: TodayWidgetVm, dark: Bool) {
+    public init(_ vm: TodayWidgetVm, theme: Theme) {
+        self.theme = theme
         title = vm.title
         rows = vm.rows.map {
-            Row(id: $0.task, title: $0.title, done: $0.done, nature: Palette.nature($0.nature, dark: dark))
+            Row(id: $0.task, title: $0.title, done: $0.done, nature: theme.nature($0.nature))
         }
         overdue = vm.overdue
         empty = vm.empty
@@ -106,8 +174,9 @@ public struct TodayWidgetModel: Hashable {
         return (shown, rows.count - shown.count)
     }
 
-    /// Rows per family: small, medium, large.
-    public static let capacity = (small: 4, medium: 4, large: 10)
+    /// Rows per family: small, medium, large. The blocks that fit under the
+    /// title and the overdue line, with the "+N" line after them.
+    public static let capacity = (small: 3, medium: 3, large: 10)
 
     public static let tap = DeepLink.plan.url
     public static let add = DeepLink.capture.url

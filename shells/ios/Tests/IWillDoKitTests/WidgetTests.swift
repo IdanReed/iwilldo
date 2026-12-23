@@ -44,6 +44,42 @@ final class WidgetTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.url.appendingPathComponent("Widgets/today.bin").path))
     }
 
+    func testTheWidgetKeepsTheAppsThemeForBothSides() throws {
+        let store = WidgetStore(container: dir.url)
+        let reloader = CountingReloader()
+        let handler = WidgetsHandler(store: store, reloader: reloader)
+        var view = try Repo.view("app__loaded")
+        let light = view.theme
+        let night = try Repo.dark()
+        guard case .settings(let settings)? = try Repo.view("overlay__settings").overlay else { return XCTFail("settings") }
+        let palette = try XCTUnwrap(settings.palettes.first { $0.name == night.name }).palette
+        let dark = ThemeVm(choice: .system, dark: true, name: night.name, palette: palette)
+
+        // Before the replica is loaded the core shows its default, not the user's choice.
+        view.phase = .loading
+        handler.theme(view)
+        XCTAssertNil(store.readTheme())
+        view.phase = .ready
+        handler.theme(view)
+        // The dark one was never on screen yet: the light one's colours stay.
+        XCTAssertEqual(store.readTheme()?.theme(systemDark: true), Theme(light))
+        view.theme = dark
+        handler.theme(view)
+        XCTAssertEqual(store.readTheme(), WidgetTheme(current: dark, light: light, dark: dark))
+        XCTAssertEqual(store.readTheme()?.theme(systemDark: false), Theme(light))
+        XCTAssertEqual(store.readTheme()?.theme(systemDark: true), Theme(dark))
+        XCTAssertEqual(reloader.count, 2)
+        handler.theme(view)
+        XCTAssertEqual(reloader.count, 2, "unchanged: no reload")
+        // A relaunch with the stored theme doesn't reload either.
+        WidgetsHandler(store: store, reloader: reloader).theme(view)
+        XCTAssertEqual(reloader.count, 2)
+        // A chosen side is both.
+        view.theme.choice = .dark
+        handler.theme(view)
+        XCTAssertEqual(store.readTheme()?.theme(systemDark: false).name, night.name)
+    }
+
     func testWithoutAnAppGroupTheLatestIsStillKept() {
         let handler = WidgetsHandler()
         handler.handle(.update(today: today))
@@ -57,17 +93,18 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(store.read())
     }
 
-    func testTheWidgetsModel() {
-        let model = TodayWidgetModel(today, dark: true)
+    func testTheWidgetsModel() throws {
+        let dark = try Repo.dark()
+        let model = TodayWidgetModel(today, theme: dark)
         XCTAssertEqual(model.title, "Today · Wed 16 Dec")
         XCTAssertEqual(model.rows.map(\.title), ["Call the plumber", "Prepare slides", "Expense report"])
-        XCTAssertEqual(model.rows.map(\.nature), [nil, Palette.color("green", dark: true), Palette.color("red", dark: true)])
+        XCTAssertEqual(model.rows.map(\.nature), [nil, dark.nice, dark.must])
         XCTAssertEqual(model.overdue, "1 overdue")
         let small = model.shown(capacity: 2)
         XCTAssertEqual(small.rows.map(\.id), ["t1", "t2"])
         XCTAssertEqual(small.more, 1)
         XCTAssertEqual(model.shown(capacity: 10).more, 0)
-        let empty = TodayWidgetModel(TodayWidgetVm(title: "Today", rows: [], overdue: "", empty: "Nothing planned today"), dark: false)
+        let empty = TodayWidgetModel(TodayWidgetVm(title: "Today", rows: [], overdue: "", empty: "Nothing planned today"), theme: .fallback)
         XCTAssertTrue(empty.rows.isEmpty)
         XCTAssertEqual(empty.empty, "Nothing planned today")
         XCTAssertEqual(TodayWidgetModel.tap.absoluteString, "com.idanreed.iwilldo://plan")

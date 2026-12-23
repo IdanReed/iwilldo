@@ -1,0 +1,25 @@
+root: ready · tab: plan · theme: claudeLight
+bar: Personal · sync idle “Not synced yet”
+plan: today “” · 30% wide
+sources: inbox [Open the stash]
+editor: Quick add “” placeholder “What needs doing?”
+  When: No day | Today | Tomorrow | ✓Thu 24 Dec | Stash
+    calendar at 2026-12-24
+    Today (Wed 16 Dec) | Tomorrow (Thu 17 Dec) | Friday (Fri 18 Dec) | Saturday (Sat 19 Dec) | Sunday (Sun 20 Dec) | Next Monday (Mon 21 Dec)
+  Where: Inbox · filter “” placeholder “Find a project or section”
+    ✓ Inbox
+    # Projects
+      🏠 Home › Week #34c759
+      🏠 Home › Month #34c759
+      🏠 Home › Ideas #34c759
+      💼 Work › Week #007aff
+      💼 Work › Month #007aff
+      💼 Work › Ideas #007aff
+      Side project › Week #af52de
+      Side project › Month #af52de
+      Side project › Ideas #af52de
+      🌐 Website › Week
+      🌐 Website › Month
+      🌐 Website › Ideas
+  notes: No project matches “nowhere”; it stays in the title
+  [Add]

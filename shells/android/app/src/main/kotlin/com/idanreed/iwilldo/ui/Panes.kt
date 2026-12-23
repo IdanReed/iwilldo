@@ -16,29 +16,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import com.idanreed.iwilldo.plan.DragList
 import com.idanreed.iwilldo.plan.EntriesTarget
-import com.idanreed.iwilldo.plan.LocalPaneDrag
-import com.idanreed.iwilldo.plan.rememberBounds
 import com.idanreed.iwilldo.plan.HeaderInfo
+import com.idanreed.iwilldo.plan.LocalPaneDrag
 import com.idanreed.iwilldo.plan.listKey
+import com.idanreed.iwilldo.plan.rememberBounds
 import com.idanreed.iwilldo.plan.sourceLists
 import com.idanreed.iwilldo.shared.CommandId
 import com.idanreed.iwilldo.shared.Event
@@ -62,55 +63,57 @@ fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modif
     val selected = vm.sources.entries.firstOrNull { it.selected }
     // A source with one list named as the source (the Inbox, the Stash): the pane's header is its header (T5 D13).
     val only = vm.sources.lists.singleOrNull()?.takeIf { it.title == selected?.title }
-    Column(modifier) {
-        PaneHeader {
-            if (navigation != null) navigation() else Spacer(Modifier.width(12.dp))
-            selected?.let { EntryIcon(it) }
-            Text(
-                selected?.title ?: "",
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("source-title"),
-            )
-            if (only != null && only.subtitle.isNotEmpty()) {
+    Pane(LocalShades.current.lists, modifier) {
+        Column(Modifier.fillMaxSize()) {
+            PaneHeader {
+                if (navigation != null) navigation() else Spacer(Modifier.width(12.dp))
+                selected?.let { EntryIcon(it) }
                 Text(
-                    only.subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp).testTag("source-subtitle"),
+                    selected?.title ?: "",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("source-title"),
                 )
-            }
-            if (selected != null && selected.source !is Source.Stash) {
-                IconButton(
-                    onClick = {
-                        send(Event.Pointer(PointerEvent.Click(selected.row, Modifiers(range = false, toggle = false))))
-                        send(Event.Command(CommandId.ACTIONMENU))
-                    },
-                    modifier = Modifier.testTag("source-menu"),
-                ) {
-                    Icon(Icons.More, contentDescription = "Project actions")
+                if (only != null && only.subtitle.isNotEmpty()) {
+                    Text(
+                        only.subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp).testTag("source-subtitle"),
+                    )
+                }
+                if (selected != null && selected.source !is Source.Stash) {
+                    IconButton(
+                        onClick = {
+                            send(Event.Pointer(PointerEvent.Click(selected.row, Modifiers(range = false, toggle = false))))
+                            send(Event.Command(CommandId.ACTIONMENU))
+                        },
+                        modifier = Modifier.testTag("source-menu"),
+                    ) {
+                        Icon(Icons.More, contentDescription = "Project actions")
+                    }
                 }
             }
+            val headers =
+                vm.sources.lists.associate { list ->
+                    listKey(list.list) to
+                        HeaderInfo(
+                            subtitle = list.subtitle,
+                            placeholder = list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER },
+                            foldId = (list.list as? ListRef.Section)?.id,
+                            hidden = list === only,
+                        )
+                }
+            DragList(
+                sourceLists(vm.sources.lists),
+                send,
+                tag = "sources-list",
+                headers = headers,
+                selectMode = vm.layout.selectMode,
+                modifier = Modifier.weight(1f),
+            )
         }
-        val headers =
-            vm.sources.lists.associate { list ->
-                listKey(list.list) to
-                    HeaderInfo(
-                        subtitle = list.subtitle,
-                        placeholder = list.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER },
-                        foldId = (list.list as? ListRef.Section)?.id,
-                        hidden = list === only,
-                    )
-            }
-        DragList(
-            sourceLists(vm.sources.lists),
-            send,
-            tag = "sources-list",
-            headers = headers,
-            selectMode = vm.layout.selectMode,
-            modifier = Modifier.weight(1f),
-        )
     }
 }
 
@@ -123,7 +126,7 @@ fun SourceLists(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modif
  */
 @Composable
 fun SourceEntries(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, modifier: Modifier = Modifier, dropTarget: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
+    val shades = LocalShades.current
     val state = rememberLazyListState()
     val bounds = rememberBounds()
     val panes = LocalPaneDrag.current
@@ -139,14 +142,16 @@ fun SourceEntries(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, mo
     // A new project goes at the top of the tree: `NewBelow` on the Inbox's entry
     // (the core's "New project"), run on it without selecting it (T5 D3).
     val inbox = vm.sources.entries.firstOrNull { it.source is Source.Inbox }
-    LazyColumn(modifier.then(bounds.modifier).testTag("entries"), state = state) {
+    LazyColumn(modifier.background(shades.tree).then(bounds.modifier).testTag("entries"), state = state) {
         items(vm.sources.entries, key = { itemKeyOf(it) }) { entry ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier.fillMaxWidth()
                         .height(44.dp)
-                        .background(if (entry.selected) colors.secondaryContainer else colors.surfaceContainerLow)
+                        .padding(horizontal = 4.dp)
+                        .clip(CardShape)
+                        .background(if (entry.selected) shades.cardSelected else Color.Transparent)
                         .clickable {
                             if (entry.isFolder) {
                                 send(Event.Pointer(PointerEvent.Activate(entry.row)))
@@ -155,7 +160,7 @@ fun SourceEntries(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, mo
                                 onPicked()
                             }
                         }
-                        .padding(start = (8 + 16 * entry.depth.toInt()).dp, end = 4.dp)
+                        .padding(start = (4 + 16 * entry.depth.toInt()).dp)
                         .testTag("entry:${entry.title}"),
             ) {
                 val id = (entry.row.item as? ItemRef.Folder)?.id ?: (entry.row.item as? ItemRef.Project)?.id
@@ -179,9 +184,9 @@ fun SourceEntries(vm: ViewModel, send: (Event) -> Unit, onPicked: () -> Unit, mo
                     modifier = Modifier.weight(1f).padding(start = 8.dp),
                 )
                 if (entry.overdue.isNotEmpty()) {
-                    Text(entry.overdue, style = ChipText, color = LocalExtraColors.current.overdue, modifier = Modifier.padding(horizontal = 4.dp))
+                    Text(entry.overdue, style = ChipText, color = LocalShades.current.danger, modifier = Modifier.padding(horizontal = 4.dp))
                 }
-                Text(entry.count, style = ChipText, color = LocalExtraColors.current.muted, modifier = Modifier.padding(horizontal = 4.dp))
+                Text(entry.count, style = ChipText, color = LocalShades.current.muted, modifier = Modifier.padding(horizontal = 4.dp))
                 if (entry.source !is Source.Stash) {
                     IconButton(
                         onClick = {
@@ -225,7 +230,7 @@ private fun itemKeyOf(entry: SourceEntryVm): String =
 
 @Composable
 fun EntryIcon(entry: SourceEntryVm) {
-    val dark = MaterialTheme.colorScheme.surface.run { red + green + blue } < 1.5f
+    val dark = LocalShades.current.dark
     val color = presetColor(entry.color, dark)
     Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
         when {
@@ -271,29 +276,31 @@ fun SourcesAndStash(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = M
 
 @Composable
 private fun StashColumn(stash: ListVm, vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        PaneHeader {
-            Icon(Icons.Stash, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp).size(18.dp))
-            Text(
-                stash.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
-            Text(stash.subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IconButton(onClick = { send(Event.Command(CommandId.TOGGLESTASH)) }, modifier = Modifier.testTag("stash-close")) {
-                Icon(Icons.Close, contentDescription = "Close the stash")
+    Pane(LocalShades.current.lists, modifier) {
+        Column(Modifier.fillMaxSize()) {
+            PaneHeader {
+                Icon(Icons.Stash, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp).size(18.dp))
+                Text(
+                    stash.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                Text(stash.subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                IconButton(onClick = { send(Event.Command(CommandId.TOGGLESTASH)) }, modifier = Modifier.testTag("stash-close")) {
+                    Icon(Icons.Close, contentDescription = "Close the stash")
+                }
             }
+            val key = listKey(stash.list)
+            DragList(
+                sourceLists(listOf(stash)),
+                send,
+                tag = "stash-list",
+                headers = mapOf(key to HeaderInfo(placeholder = stash.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER }, hidden = true)),
+                selectMode = vm.layout.selectMode,
+                modifier = Modifier.weight(1f),
+            )
         }
-        val key = listKey(stash.list)
-        DragList(
-            sourceLists(listOf(stash)),
-            send,
-            tag = "stash-list",
-            headers = mapOf(key to HeaderInfo(placeholder = stash.rows.firstOrNull { it.kind == RowKind.PLACEHOLDER }, hidden = true)),
-            selectMode = vm.layout.selectMode,
-            modifier = Modifier.weight(1f),
-        )
     }
 }
