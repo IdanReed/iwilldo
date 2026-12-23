@@ -712,6 +712,12 @@ pub fn list_lines(
             out.push_ghost(p, ghost(e));
             continue;
         }
+        // The untitled slot of a day that shows something else: a line only
+        // when the focus is on it.
+        let slot = row.kind == RowKind::Placeholder && row.title.is_empty() && !row.focused;
+        if slot && !(upcoming.is_empty() && list.done.is_empty()) {
+            continue;
+        }
         if let Some(e) = beside.filter(|e| e.above) {
             out.push_ghost(p, ghost(e));
         }

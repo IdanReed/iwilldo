@@ -4,8 +4,8 @@ expression: terminal.backend()
 ---
 " Personal                 │ Inbox                                3 left┃ Today Week [2 weeks] Month   14 – 27 Dec 2026        1 overdue R: to today  ‹ [  .  ] ›"
 "  Inbox                  3│▍○ Buy milk                                 ┃ Mon 14 ───────────────────────────── 1 left│ Mon 21 ───────────────────────────────────"
-"  Stash                  2│ ○ Call the plumber                    Today┃▍○ Fix the sink               🏠 Home › Week│                                           " Hidden by multi-width symbols: [(103, " ")]
-"▾ Areas               5 !1│ ○ Read Dune                           stash┃                                            │ ↻ Take out the trash        🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"  Stash                  2│ ○ Call the plumber                    Today┃▍○ Fix the sink               🏠 Home › Week│ ↻ Take out the trash        🏠 Home › Week" Hidden by multi-width symbols: [(103, " "), (147, " ")]
+"▾ Areas               5 !1│ ○ Read Dune                           stash┃                                            │                                           "
 "    🏠 Home           3 !1│                                            ┃                                            │                                           " Hidden by multi-width symbols: [(5, " ")]
 "    💼 Work              2│                                            ┃                                            │                                           " Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side project          │                                            ┃                                            │                                           "
@@ -23,8 +23,8 @@ expression: terminal.backend()
 "                          │                     │  Inbox                                                       │Week│                                           "
 "                          │                     │  Pick date…                                                  │    │                                           "
 "                          │                     │  Move to project…                                            │left│ Thu 24 ───────────────────────────────────"
-"                          │                     │                                                              │Week│                                           "
-"                          │                     │j/k · Enter pick · Esc close                                  │Week│ ↻ Take out the trash        🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"                          │                     │                                                              │Week│ ↻ Take out the trash        🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
+"                          │                     │j/k · Enter pick · Esc close                                  │Week│                                           "
 "                          │                     └──────────────────────────────────────────────────────────────┘    │                                           "
 "                          │                                            ┃                                            │                                           "
 "                          │                                            ┃                                            │                                           "

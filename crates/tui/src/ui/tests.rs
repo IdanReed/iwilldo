@@ -1318,3 +1318,20 @@ fn settings_mark_the_cell_and_keep_the_swatches() {
     let plain = crate::render::text(&screen(0, 0, false));
     assert!(plain.contains("Tokyo Night") && !plain.contains("Task 2d"));
 }
+
+/// A day with only an upcoming occurrence shows it even in a cell of one
+/// line: the untitled slot of its empty list takes no room until the focus
+/// is on it.
+#[test]
+fn an_untitled_slot_gives_way_to_what_the_day_shows() {
+    let mut vm = fixture("app__detail_task");
+    let text = screen(&render(&app_with(vm.clone()), 80, 30));
+    assert_eq!(text.matches("↻ Take out the trash").count(), 2, "{text}");
+    let day = vm.plan.days.iter_mut().find(|d| d.date == "2026-12-24");
+    let slot = &mut day.expect("Thu 24").list.rows[0];
+    assert!(slot.kind == iwilldo_core::view_model::RowKind::Placeholder && slot.title.is_empty());
+    let before = screen(&render(&app_with(vm.clone()), 160, 45));
+    let day = vm.plan.days.iter_mut().find(|d| d.date == "2026-12-24");
+    day.unwrap().list.rows[0].focused = true;
+    assert_ne!(screen(&render(&app_with(vm), 160, 45)), before);
+}
