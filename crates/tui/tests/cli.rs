@@ -99,6 +99,11 @@ fn login_add_status_sync_and_logout_against_the_server() {
     assert!(status.contains("Account   signed out"), "{status}");
     let sync = fails(&cli.run(&real, &["sync"], ""));
     assert!(sync.contains("not signed in"), "{sync}");
+    // No space to add to: `add` says so in the same words, on stderr.
+    let add = cli.run(&real, &["add", "Buy", "milk"], "");
+    fails(&add);
+    assert_eq!(text(&add), sync);
+    assert!(add.stdout.is_empty(), "{add:?}");
 
     // `login`: the loopback flow (dev-oidc signs the hinted user in), then
     // the first sync gives alice a space.
@@ -158,6 +163,8 @@ fn login_add_status_sync_and_logout_against_the_server() {
     assert!(status.contains("signed out"), "{status}");
     // The replica was wiped with the session: nothing is waiting.
     assert!(status.contains("Pending   nothing waiting"), "{status}");
+    let add = fails(&cli.run(&real, &["add", "Buy", "milk"], ""));
+    assert!(add.contains("not signed in (iwilldo login)"), "{add}");
 }
 
 /// `iwilldo keys` lists the keymap of the given config; `--server` needs a

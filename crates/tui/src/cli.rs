@@ -127,6 +127,9 @@ pub enum RenderScheme {
     Light,
 }
 
+/// Why a command that needs an account stops.
+pub const NOT_SIGNED_IN: &str = "not signed in (iwilldo login)";
+
 /// How long `iwilldo add` waits for the core's verdict.
 pub const ADD_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -255,6 +258,8 @@ fn render_file(
 enum AddMsg {
     /// The core has loaded the replica.
     Ready,
+    /// It has, and there is no account and no space to add to.
+    SignedOut,
     Saved,
     Idle,
 }
@@ -270,7 +275,11 @@ impl Shell for AddShell {
     fn render(&mut self, vm: ViewModel) {
         if !self.ready && vm.phase != Phase::Loading {
             self.ready = true;
-            let _ = self.tx.send(AddMsg::Ready);
+            let _ = self.tx.send(if vm.phase == Phase::Welcome {
+                AddMsg::SignedOut
+            } else {
+                AddMsg::Ready
+            });
         }
     }
 
@@ -315,6 +324,7 @@ fn add(profile: &Profile, text: String) -> Result<(), String> {
                     });
                 }
             }
+            Ok(AddMsg::SignedOut) => return Err(NOT_SIGNED_IN.to_owned()),
             Ok(AddMsg::Saved) => break true,
             Ok(AddMsg::Idle) | Err(_) => break false,
         }
@@ -362,7 +372,8 @@ fn headless(
     Ok(runtime)
 }
 
-/// The settings view model (opening the overlay).
+/// The settings view model (opening the overlay): the members, and why a
+/// sign-in failed.
 fn settings(runtime: &Runtime) -> Option<SettingsVm> {
     runtime.send(Event::Nav(NavEvent::OpenSettings));
     match runtime.view().overlay {
@@ -379,8 +390,10 @@ fn account_line(account: &AccountVm) -> String {
     }
 }
 
-fn signed_in(runtime: &Runtime) -> Option<SettingsVm> {
-    settings(runtime).filter(|s| matches!(s.account, AccountVm::SignedIn { .. }))
+/// The account, when signed in.
+fn signed_in(runtime: &Runtime) -> Option<AccountVm> {
+    let account = runtime.view().account.account;
+    matches!(account, AccountVm::SignedIn { .. }).then_some(account)
 }
 
 /// `iwilldo sync`: one round now; fails when signed out, offline or
@@ -388,7 +401,7 @@ fn signed_in(runtime: &Runtime) -> Option<SettingsVm> {
 fn sync(profile: &Profile, config: &Config) -> Result<(), String> {
     let runtime = headless(profile, config, None)?;
     if signed_in(&runtime).is_none() {
-        return Err("not signed in (iwilldo login)".to_owned());
+        return Err(NOT_SIGNED_IN.to_owned());
     }
     runtime.send(Event::Settings(SettingsEvent::SyncNow));
     runtime.flush();
@@ -422,27 +435,23 @@ fn login(
         return Err(debug_only("--server"));
     }
     let runtime = headless(profile, config, browser)?;
-    if let Some(s) = signed_in(&runtime) {
-        println!("Already signed in as {}", account_line(&s.account));
+    if let Some(account) = signed_in(&runtime) {
+        println!("Already signed in as {}", account_line(&account));
         return Ok(());
     }
-    runtime.send(Event::Nav(NavEvent::Back));
     if let Some((url, issuer)) = server {
         runtime.send(Event::Settings(SettingsEvent::SetServer { url, issuer }));
     }
     runtime.send(Event::Settings(SettingsEvent::SignIn));
     runtime.flush();
-    match settings(&runtime) {
-        Some(s) if matches!(s.account, AccountVm::SignedIn { .. }) => {
-            println!("Signed in as {}", account_line(&s.account));
-            println!("{}", runtime.view().sync.label);
-            Ok(())
-        }
-        Some(s) => Err(s
-            .error
-            .unwrap_or_else(|| "sign-in didn't finish".to_owned())),
-        None => Err("sign-in didn't finish".to_owned()),
+    if let Some(account) = signed_in(&runtime) {
+        println!("Signed in as {}", account_line(&account));
+        println!("{}", runtime.view().sync.label);
+        return Ok(());
     }
+    Err(settings(&runtime)
+        .and_then(|s| s.error)
+        .unwrap_or_else(|| "sign-in didn't finish".to_owned()))
 }
 
 /// `iwilldo logout`: the core's confirmation (it counts the unsynced
@@ -472,13 +481,11 @@ fn logout(profile: &Profile, config: &Config, yes: bool) -> Result<(), String> {
     runtime.send(Event::Dialog(DialogEvent::Confirm));
     runtime.flush();
     runtime.flush_store();
-    match settings(&runtime).map(|s| s.account) {
-        Some(AccountVm::SignedIn { .. }) => Err("still signed in".to_owned()),
-        _ => {
-            println!("Signed out");
-            Ok(())
-        }
+    if signed_in(&runtime).is_some() {
+        return Err("still signed in".to_owned());
     }
+    println!("Signed out");
+    Ok(())
 }
 
 /// `iwilldo status`: account, server, space, changes waiting, last sync.
@@ -487,13 +494,8 @@ fn status(profile: &Profile, config: &Config) -> Result<(), String> {
     let vm = runtime.view();
     let settings = settings(&runtime);
     let row = |k: &str, v: &str| println!("{k:<9} {v}");
-    match &settings {
-        Some(s) => {
-            row("Account", &account_line(&s.account));
-            row("Server", &s.server_url);
-        }
-        None => row("Account", "signed out"),
-    }
+    row("Account", &account_line(&vm.account.account));
+    row("Server", &vm.account.server_url);
     if let Some(space) = &vm.space {
         let mut line = space.name.clone();
         if let Some(members) = settings.as_ref().and_then(|s| s.space.as_ref()) {

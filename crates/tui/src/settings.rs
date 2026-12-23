@@ -8,7 +8,9 @@
 use iwilldo_core::{
     Event,
     event::{Flow, PlanMode, SettingsEvent, SplitDirection, ThemeChoice},
-    view_model::{AccountVm, ArrangementVm, PaletteChoiceVm, SettingsVm, SyncState, ViewModel},
+    view_model::{
+        AccountVm, ArrangementVm, PaletteChoiceVm, SettingsVm, SyncState, ViewModel, WelcomeVm,
+    },
 };
 
 /// How a piece of text is drawn.
@@ -214,7 +216,7 @@ impl Item {
 
     /// What a click on the line does, outside a table's cells: a theme is
     /// picked at once. Any other line only gets the highlight, so that a
-    /// stray click revokes no token and resets nothing.
+    /// stray click cancels no invite and resets nothing.
     pub fn click(&self) -> Option<&Act> {
         self.act.as_ref().filter(|act| {
             matches!(
@@ -426,7 +428,7 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
                     ..Item::text(vec![
                         seg(token.name.clone(), Tone::Plain),
                         seg(format!("  {}", token.created), Tone::Muted),
-                        seg("  revoke", Tone::Bold),
+                        seg("  revoke…", Tone::Bold),
                     ])
                 }
                 .with_hint(&format!("Enter: revoke {}", token.name)),
@@ -615,15 +617,12 @@ fn palette(choice: &PaletteChoiceVm) -> Item {
 }
 
 /// The welcome screen's lines (no account and no data yet).
-pub fn welcome(debug: bool) -> Vec<Item> {
+pub fn welcome(welcome: &WelcomeVm, debug: bool) -> Vec<Item> {
     let mut out = vec![
-        Item::heading("Welcome to IWillDo"),
-        Item::text(vec![seg(
-            "Sign in with your IWillDo account to sync your tasks.",
-            Tone::Plain,
-        )]),
+        Item::heading(welcome.title.clone()),
+        Item::text(vec![seg(welcome.message.clone(), Tone::Plain)]),
         Item::blank(),
-        Item::button("Sign in", Act::Send(SettingsEvent::SignIn))
+        Item::button(welcome.sign_in.clone(), Act::Send(SettingsEvent::SignIn))
             .with_hint("Enter: sign in in your browser"),
     ];
     if debug {

@@ -14,11 +14,11 @@ expression: terminal.backend()
 "                          │                            │                           │                           ┃ ✓ Water the plants               🏠 Home › Week" Hidden by multi-width symbols: [(147, " ")]
 "                          │                            │                           │                           ┃                                                "
 "                          │                            │                           │                           ┃                                                "
-"                          │                     ┌ Edit project ────────────────────────────────────────────────┐                                                "
+"                          │                     ┌ Edit “Home” ─────────────────────────────────────────────────┐                                                "
 "                          │                     │› Title             Home                                      │                                                "
 "                          │                     │  Icon (emoji)      🏠                                        │                                                " Hidden by multi-width symbols: [(70, " ")]
 "                          │                     │  Colour            ● green                                   │                                                "
-"                          │                     │  Default assignee  Nobody (shared)                           │                                                "
+"                          │                     │  Default assignee  Anyone                                    │                                                "
 "                          │                     │                                                              │                                                "
 "                          │                     │↑↓ field · ←→ choose · Enter save · Esc cancel                │                                                "
 "                          │                     └──────────────────────────────────────────────────────────────┘                                                "

@@ -46,4 +46,4 @@ expression: terminal.backend()
 "                          │                                                                                    ┃                                                "
 "                          │                                                                                    ┃                                                "
 "Unscheduled 1 task  u / Ctrl-z: undo                                                                                                                            "
-"                                                                                                            Synced just now · 1 change waiting · ? help · q quit"
+"                                                                                                       1 change waiting · last synced just now · ? help · q quit"

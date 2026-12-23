@@ -9,11 +9,11 @@ expression: terminal.backend()
 "    🏠 Home         3 !1│  ▾ 1 done                 │                           " Hidden by multi-width symbols: [(5, " ")]
 "    💼 Work            2│ ✓ Water the plants   Today│                           " Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side project        │                           │                           "
-"    🌐 W┌ Edit project ────────────────────────────────────────────────┐        " Hidden by multi-width symbols: [(5, " ")]
+"    🌐 W┌ Edit “Home” ─────────────────────────────────────────────────┐        " Hidden by multi-width symbols: [(5, " ")]
 "        │› Title             Home                                      │        "
 "        │  Icon (emoji)      🏠                                        │        " Hidden by multi-width symbols: [(30, " ")]
 "        │  Colour            ● green                                   │        "
-"        │  Default assignee  Nobody (shared)                           │        "
+"        │  Default assignee  Anyone                                    │        "
 "        │                                                              │        "
 "        │↑↓ field · ←→ choose · Enter save · Esc cancel                │        "
 "        └──────────────────────────────────────────────────────────────┘        "

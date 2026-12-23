@@ -326,3 +326,54 @@ fn the_real_tui_takes_the_terminals_side() {
         assert!(drawn.is_some(), "no {shade}: {}", pty.screen_dump());
     }
 }
+
+/// `iwilldo add` without a text, in a real terminal: with nothing to add to
+/// it says so and leaves without drawing; signed out but with its data, it
+/// takes the line and saves it.
+#[cfg(unix)]
+#[test]
+fn the_quick_add_line_needs_a_space() {
+    fn popup(replica: &Path) -> Pty {
+        let mut cmd = Command::new(IWILLDO);
+        cmd.arg("add")
+            .arg("--replica")
+            .arg(replica)
+            .env("TERM", "xterm")
+            .env_remove("COLORTERM");
+        isolated(&mut cmd, replica.parent().unwrap());
+        Pty::spawn(cmd, 80, 24)
+    }
+    fn exit(pty: &mut Pty) -> std::process::ExitStatus {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = pty.child.try_wait().unwrap() {
+                return status;
+            }
+            if Instant::now() > deadline {
+                let _ = pty.child.kill();
+                panic!("still running: {}", pty.screen_dump());
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+    let soon = || Instant::now() + Duration::from_secs(10);
+
+    let empty = tempfile::tempdir().unwrap();
+    let mut pty = popup(&empty.path().join("replica.db"));
+    assert_eq!(exit(&mut pty).code(), Some(1));
+    let said = pty.wait_for(0, "not signed in (iwilldo login)", soon());
+    assert!(said.is_some(), "{}", pty.screen_dump());
+    // Not even the alternate screen.
+    assert!(!pty.screen_dump().contains("\x1b[?1049h"));
+
+    let dir = tempfile::tempdir().unwrap();
+    let replica = replica(&dir);
+    let mut pty = popup(&replica);
+    let drawn = pty.wait_for(0, "Quick add", soon());
+    assert!(drawn.is_some(), "{}", pty.screen_dump());
+    pty.master.write_all(b"Buy milk\r").unwrap();
+    assert!(exit(&mut pty).success(), "{}", pty.screen_dump());
+    let (_a, rx) = process_a(&replica);
+    let seen = wait_for(&rx, soon(), |vm| all_titles(vm).contains("Buy milk"));
+    assert!(seen.is_some(), "the task wasn't saved");
+}

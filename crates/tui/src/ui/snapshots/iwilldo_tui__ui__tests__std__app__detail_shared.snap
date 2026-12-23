@@ -13,11 +13,11 @@ expression: terminal.backend()
 "                          │                                                  ┃ ✓ Expense report  💼 Work › Week│                                                " Hidden by multi-width symbols: [(98, " ")]
 "                          │                                                  ┃ ✓ Water the plants            🏠│ Created by Idan · 15 Dec                       " Hidden by multi-width symbols: [(110, " ")]
 "                          │                                                  ┃                                 │                                                "
-"                          │                                                  ┃                                 │ Space Mark as done  s Schedule date            "
-"                          │                                                  ┃                                 │ t Schedule today  r Reset schedule  S Stash    "
-"                          │                                                  ┃                                 │ m Move to project  @ Assign to…                "
-"                          │                                                  ┃                                 │ e Edit description  c Add checklist item       "
-"                          │                                                  ┃                                 │ T Convert to template                          "
+"                          │                                                  ┃                                 │ Space Mark as done  1 Must do  3 Clear nature  "
+"                          │                                                  ┃                                 │ s Schedule date  t Schedule today              "
+"                          │                                                  ┃                                 │ r Reset schedule  S Stash  m Move to project   "
+"                          │                                                  ┃                                 │ @ Assign to…  e Edit description               "
+"                          │                                                  ┃                                 │ c Add checklist item  T Convert to template    "
 "                          │                                                  ┃                                 │ Ctrl-Backspace Move to trash                   "
 "                          │                                                  ┃                                 │                                                "
 "                          │                                                  ┃                                 │                                                "

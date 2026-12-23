@@ -143,6 +143,7 @@ fn loading_welcome_and_problems() {
     insta::assert_snapshot!("loading", render(&app, 60, 6).backend());
     let mut vm = sample::ready();
     vm.phase = Phase::Welcome;
+    vm.welcome = fixture("app__welcome").welcome;
     insta::assert_snapshot!("welcome", render(&app_with(vm), 60, 8).backend());
 }
 
@@ -818,6 +819,17 @@ fn key_hints_follow_a_remapped_keymap() {
     let default = screen(&render(&app_with(fixture("dialog__actions")), 160, 45));
     let line = default.lines().find(|l| l.contains("Schedule")).unwrap();
     assert!(!line.contains("Ctrl-d") && line.contains(" s│"), "{line}");
+    // An entry without a command of its own follows its key's command.
+    let menu = |config: &str| {
+        let mut app = App::new(iwilldo_config::parse(config).config, Vec::new());
+        app.set_view(fixture("dialog__actions_project"));
+        let text = screen(&render(&app, 160, 45));
+        let line = text.lines().find(|l| l.contains("New project below"));
+        line.expect("the entry").to_owned()
+    };
+    assert!(menu("").contains(" o│"), "{}", menu(""));
+    let moved = menu("[keymap]\no = \"none\"\nF5 = \"new_below\"\n");
+    assert!(moved.contains(" F5│"), "{moved}");
     // The project picker's paths are not hints.
     let mut app2 = App::new(loaded.config.clone(), Vec::new());
     app2.set_view(fixture("dialog__projects"));
@@ -865,7 +877,7 @@ fn the_rule_editor_and_project_form_draw_their_working_copies() {
 
     let app = app_with(fixture("dialog__project_form"));
     let text = screen(&render(&app, 100, 30));
-    for part in ["Home", "🏠", "green", "Nobody (shared)"] {
+    for part in ["Home", "🏠", "green", "Anyone", "Edit “Home”"] {
         assert!(text.contains(part), "{part}: {text}");
     }
 }
@@ -1120,7 +1132,7 @@ fn placing_names_the_keymaps_keys() {
 #[test]
 fn hints_titles_and_the_signed_out_label_read_right() {
     let text = screen(&render(&app_with(fixture("app__detail_upcoming")), 160, 45));
-    assert!(text.contains("Edit its template in Home › Week"), "{text}");
+    assert!(text.contains("Enter Go to template"), "{text}");
     assert!(!text.contains("No description"), "{text}");
 
     let t = render(&app_with(fixture("mobile__schedule_sheet")), 160, 45);
@@ -1305,4 +1317,21 @@ fn settings_mark_the_cell_and_keep_the_swatches() {
     // Without the themes there is nothing to show of them but their names.
     let plain = crate::render::text(&screen(0, 0, false));
     assert!(plain.contains("Tokyo Night") && !plain.contains("Task 2d"));
+}
+
+/// A day with only an upcoming occurrence shows it even in a cell of one
+/// line: the untitled slot of its empty list takes no room until the focus
+/// is on it.
+#[test]
+fn an_untitled_slot_gives_way_to_what_the_day_shows() {
+    let mut vm = fixture("app__detail_task");
+    let text = screen(&render(&app_with(vm.clone()), 80, 30));
+    assert_eq!(text.matches("↻ Take out the trash").count(), 2, "{text}");
+    let day = vm.plan.days.iter_mut().find(|d| d.date == "2026-12-24");
+    let slot = &mut day.expect("Thu 24").list.rows[0];
+    assert!(slot.kind == iwilldo_core::view_model::RowKind::Placeholder && slot.title.is_empty());
+    let before = screen(&render(&app_with(vm.clone()), 160, 45));
+    let day = vm.plan.days.iter_mut().find(|d| d.date == "2026-12-24");
+    day.unwrap().list.rows[0].focused = true;
+    assert_ne!(screen(&render(&app_with(vm), 160, 45)), before);
 }

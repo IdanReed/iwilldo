@@ -1009,9 +1009,13 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     for line in text::wrap(facts, text_w, "") {
         drawn.push(inset(line), false);
     }
-    drawn.push(Line::from(""), false);
 
-    // The description.
+    // The description. An occurrence can't be edited, so an empty one has
+    // no line there: its action goes to the template.
+    let no_line = d.kind == RowKind::Upcoming && d.description.trim().is_empty();
+    if !no_line {
+        drawn.push(Line::from(""), false);
+    }
     let editing_description = matches!(
         &app.vm.editing,
         Some(e) if e.kind == iwilldo_core::view_model::EditKind::Description
@@ -1019,16 +1023,7 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     if editing_description {
         let hint = Line::from(Span::styled("Editing the description…", p.muted()));
         drawn.push(inset(hint), false);
-    } else if d.kind == RowKind::Upcoming {
-        // Nothing here can be edited: the template is what makes it.
-        let hint = if d.home.is_empty() {
-            "Edit its template".to_owned()
-        } else {
-            format!("Edit its template in {}", d.home)
-        };
-        for line in text::wrap(vec![Span::styled(hint, p.muted())], text_w, "") {
-            drawn.push(inset(line), false);
-        }
+    } else if no_line {
     } else if d.description.trim().is_empty() {
         let keys = app
             .config

@@ -74,6 +74,9 @@ let
         case "$(basename "$1" .json)" in
           app__editing_error) echo " " ;;
           capture__preview) echo "Call mum @tomorrow" ;;
+          capture__another_day) echo "Call mum #nowhere" ;;
+          capture__where) echo "Fix the shelf" ;;
+          mobile__capture) echo "Buy paint @thu !r" ;;
           dialog__capture) echo "Buy paint @fri #home/month !r +stash #nowhere" ;;
         esac
       }

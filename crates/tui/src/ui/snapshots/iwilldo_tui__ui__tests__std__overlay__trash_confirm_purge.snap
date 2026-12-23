@@ -3,7 +3,7 @@ source: crates/tui/src/ui/tests.rs
 expression: terminal.backend()
 ---
 "┌ Trash ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐"
-"│ ○ Old idea                                                                                                                   Deleted yesterday · 29 days left│"
+"│ ○ Old idea                                                                                                  🏠 Home › Month  Deleted yesterday · 29 days left│" Hidden by multi-width symbols: [(111, " ")]
 "│                                                                                                                                                              │"
 "│Tasks in the trash are deleted forever after 30 days.                                                                                                         │"
 "│                                                                                                                                                              │"

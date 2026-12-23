@@ -1,6 +1,5 @@
 ---
 source: crates/tui/src/ui/tests.rs
-assertion_line: 221
 expression: terminal.backend()
 ---
 "                                                                                                                                                                "
@@ -15,7 +14,7 @@ expression: terminal.backend()
 "                                                                                                                                                                "
 "                                                                                                                                                                "
 "                                          ┌ Quick add ───────────────────────────────────────────────────────────────┐                                          "
-"                                          │› Task @today #project/section !r +stash                                  │                                          "
+"                                          │› What needs doing?                                                       │                                          "
 "                                          │                                                                          │                                          "
 "                                          │Task: Call mum                                                            │                                          "
 "                                          │In: Inbox                                                                 │                                          "

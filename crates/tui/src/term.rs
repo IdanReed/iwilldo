@@ -32,11 +32,13 @@ use iwilldo_core::{
     Event, ViewModel,
     effects::PlatformOperation,
     event::{AppEvent, PlatformKind, SettingsEvent},
+    view_model::Phase,
 };
 use iwilldo_runtime::{Browser, Options, Profile, Runtime, Shell, auth::xdg_open};
 
 use crate::{
     app::{Action, App},
+    cli::{ADD_TIMEOUT, NOT_SIGNED_IN},
     external, terminal_colors, ui,
 };
 
@@ -269,6 +271,25 @@ pub fn run(
     }
     runtime.send(Event::App(AppEvent::Foreground));
 
+    // Nothing to add to: said on the command line, before anyone types.
+    let mut early = Vec::new();
+    if mode == Mode::Capture && runtime.replica_error().is_none() {
+        let deadline = Instant::now() + ADD_TIMEOUT;
+        while let Ok(msg) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            let phase = match &msg {
+                UiMsg::Render(vm) => vm.phase,
+                _ => Phase::Loading,
+            };
+            if phase == Phase::Welcome {
+                return Err(NOT_SIGNED_IN.to_owned());
+            }
+            early.push(msg);
+            if phase != Phase::Loading {
+                break;
+            }
+        }
+    }
+
     let editor = external::editor_command(config.defaults.editor.as_deref());
     let mouse = mode == Mode::Full;
     if mouse {
@@ -290,6 +311,7 @@ pub fn run(
     let mut looped = Looped {
         terminal: &mut terminal,
         rx: &rx,
+        early,
         runtime: &runtime,
         input: &input,
         modes,
@@ -306,6 +328,8 @@ pub fn run(
 struct Looped<'a> {
     terminal: &'a mut ratatui::DefaultTerminal,
     rx: &'a mpsc::Receiver<UiMsg>,
+    /// What came before the screen was up.
+    early: Vec<UiMsg>,
     runtime: &'a Runtime,
     input: &'a InputThread,
     modes: Modes,
@@ -323,10 +347,15 @@ impl Looped<'_> {
     fn run(&mut self, app: &mut App) -> io::Result<bool> {
         loop {
             self.terminal.draw(|frame| ui::draw(frame, app))?;
-            let Ok(first) = self.rx.recv() else {
-                return Ok(true);
-            };
-            for msg in std::iter::once(first).chain(self.rx.try_iter().collect::<Vec<_>>()) {
+            let mut messages = std::mem::take(&mut self.early);
+            if messages.is_empty() {
+                let Ok(first) = self.rx.recv() else {
+                    return Ok(true);
+                };
+                messages.push(first);
+            }
+            messages.extend(self.rx.try_iter());
+            for msg in messages {
                 let actions = match msg {
                     UiMsg::Render(vm) => app.set_view(*vm),
                     UiMsg::Term(event::Event::Key(key)) if key.kind != KeyEventKind::Release => {
