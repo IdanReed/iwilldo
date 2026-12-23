@@ -26,6 +26,11 @@ const TREE_DEFAULT: u16 = 24;
 /// these.
 const LIST_WANTS: u16 = 40;
 const STASH_WANTS: u16 = 30;
+/// Short of that, the tree still gets this, where project names mostly read
+/// whole, as long as the lists keep `LIST_READS` (and no stash is beside them). An open detail pane and
+/// the plan make room for both, down to their own minimums.
+const TREE_READS: u16 = 22;
+const LIST_READS: u16 = 28;
 /// The detail pane shrinks to this before the split loses room.
 const DETAIL_MIN: u16 = 32;
 /// The smallest halves of a stacked split.
@@ -258,7 +263,7 @@ pub fn panes(app: &App, area: Rect) -> Panes {
         let plan = plan_min;
         let wants = if vm.layout.sources_visible {
             let stash = vm.sources.stash.as_ref().map_or(0, |_| STASH_MIN + 1);
-            plan + 1 + TREE_MIN + 1 + LIST_MIN + stash
+            plan + 1 + TREE_READS + 1 + LIST_READS + stash
         } else {
             plan
         };
@@ -289,7 +294,11 @@ pub fn panes(app: &App, area: Rect) -> Panes {
     let (left, divider, plan) = match direction {
         SplitDirection::SideBySide => {
             let stash = vm.sources.stash.as_ref().map_or(0, |_| STASH_MIN + 1);
-            let left_min = TREE_MIN + 1 + LIST_MIN + stash;
+            let left_min = if detail {
+                TREE_READS + 1 + LIST_READS + stash
+            } else {
+                TREE_MIN + 1 + LIST_MIN + stash
+            };
             let width = plan_length(area.width, share, left_min, plan_min);
             split_right(area, width)
         }
@@ -502,7 +511,14 @@ fn left_widths(
             // Titles matter more: the tree leaves the others most of the
             // room, however wide the window.
             let others = others.max(room * 3 / 5);
-            tree.min(room.saturating_sub(others)).max(TREE_MIN)
+            let least = if has(LeftColumn::Stash) {
+                0
+            } else {
+                TREE_READS.min(tree).min(room.saturating_sub(LIST_READS))
+            };
+            tree.min(room.saturating_sub(others))
+                .max(least)
+                .max(TREE_MIN)
         };
         out.push((LeftColumn::Tree, width));
         room -= width.min(room);

@@ -755,6 +755,9 @@ pub fn list_lines(
     out
 }
 
+/// The cells of a project's name that show before its count does.
+const NAME_READS: usize = 10;
+
 /// A sources entry: the tree's indent and fold, the icon (or colour dot),
 /// the title, then the counts. `editing` marks the entry being renamed.
 pub fn entry_line(p: &Palette, e: &SourceEntryVm, width: usize, editing: bool) -> Line<'static> {
@@ -778,9 +781,18 @@ pub fn entry_line(p: &Palette, e: &SourceEntryVm, width: usize, editing: bool) -
     if editing {
         left.push(Span::styled("✎ ", p.accent()));
     }
+    // In a narrow tree the name matters more than how much is left in it;
+    // what is overdue stays.
+    let marks: usize = left.iter().map(|s| text::width(&s.content)).sum();
+    let overdue = match text::width(&e.overdue) {
+        0 => 0,
+        w => w + 2,
+    };
+    let room = width.saturating_sub(marks + text::width(&e.count) + overdue + 1);
+    let counted = room >= text::width(&e.title).min(NAME_READS);
     left.push(Span::styled(e.title.clone(), title));
     let mut right = Vec::new();
-    if !e.count.is_empty() {
+    if counted && !e.count.is_empty() {
         right.push(Span::styled(e.count.clone(), p.muted()));
     }
     if !e.overdue.is_empty() {

@@ -215,7 +215,7 @@ fn help(
     let (body, footer) = with_footer(inner);
     // As many columns as are at least 60 wide.
     let columns = ((body.width / 60).max(1) as usize).min(3);
-    let width = usize::from(body.width) / columns - 1;
+    let width = (usize::from(body.width) / columns).saturating_sub(1);
     let mut lines: Vec<Vec<Line<'static>>> = Vec::new();
     let key_w = groups
         .iter()

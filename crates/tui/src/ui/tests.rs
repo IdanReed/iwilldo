@@ -1198,6 +1198,38 @@ fn the_status_line_says_what_comes_next() {
     assert!(line.starts_with("    "), "{line}");
 }
 
+/// No screen panics in a window too small to show anything.
+#[test]
+fn every_fixture_draws_in_the_smallest_windows() {
+    for (_, vm) in fixtures() {
+        let app = app_with(vm);
+        for width in [1, 2, 3, 5, 8, 13, 21] {
+            for height in [1, 2, 3, 5, 8] {
+                render(&app, width, height);
+            }
+        }
+    }
+}
+
+/// With the detail open, projects keep names that read: the pane and the
+/// plan give way first, then the counts.
+#[test]
+fn project_names_read_beside_the_detail() {
+    // Narrower, the tree makes way for the lists.
+    for width in [120, 130, 140, 160, 200] {
+        let text = screen(&render(&app_with(fixture("app__detail_task")), width, 40));
+        for name in ["Home", "Work", "Website"] {
+            assert!(
+                text.lines().any(|l| {
+                    let tree: String = l.split('│').next().unwrap_or_default().into();
+                    tree.contains(name)
+                }),
+                "{name} at {width}\n{text}"
+            );
+        }
+    }
+}
+
 /// T5 review D7: help says every command whole, on as many lines as it
 /// takes, and scrolling stops at its end.
 #[test]

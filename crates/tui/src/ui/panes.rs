@@ -433,7 +433,16 @@ fn draw_list_column(
             subtitle = format!("{subtitle} {after}").trim_start().to_owned();
         }
         let height = usize::from(area.height) - 2;
-        let inner = list_lines(p, list, &[], width - 2, false, Fit::Column, None).airy(height);
+        let inner = list_lines(
+            p,
+            list,
+            &[],
+            width.saturating_sub(2),
+            false,
+            Fit::Column,
+            None,
+        )
+        .airy(height);
         let mut lines = clip_slot(app, slot, inner, height, p);
         lines.resize(height, Line::default());
         let mut boxed = vec![placing::outline_top(p, title, &subtitle, width)];
