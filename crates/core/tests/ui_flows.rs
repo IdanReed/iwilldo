@@ -8,14 +8,14 @@
 mod ui_support;
 
 use iwilldo_core::data::{self, keys};
-use iwilldo_core::effects::{PlatformOperation, StoreOperation};
+use iwilldo_core::effects::{PlatformOperation, StoreOperation, StoreResult};
 use iwilldo_core::event::{
     CapturePart, CommandId::*, DialogEvent, DropAt, Edge, EditEvent, Event, ItemRef, ListRef,
     NavEvent, PlanMode, PointerEvent, RowRef, SettingsEvent, Source,
 };
 use iwilldo_core::testing::*;
-use iwilldo_core::view_model::{DialogVm, OverlayVm};
-use iwilldo_domain::{Id, TaskState};
+use iwilldo_core::view_model::{CaptureSheetVm, DialogVm, OverlayVm};
+use iwilldo_domain::{Id, Nature, TaskState};
 use ui_support::*;
 
 fn applied(shell: &Shell) -> usize {
@@ -528,4 +528,166 @@ fn one_quick_add_window_adds_one_task() {
     shell.resolve_store();
     assert_eq!(added(&shell).len(), 1);
     assert_eq!(closes(&shell), 1);
+}
+
+fn sheet_of(shell: &Shell) -> CaptureSheetVm {
+    match shell.view().dialog {
+        Some(DialogVm::Capture { sheet: Some(s), .. }) => s,
+        other => panic!("the sheet, not {other:?}"),
+    }
+}
+
+const SAVE_FAILED: &str = "Couldn't save your changes on this device";
+
+fn error_of(shell: &Shell) -> Option<String> {
+    shell.view().editing.expect("open").error
+}
+
+/// Answers the parked store: every save of a task fails, after it landed
+/// (`landed`) or without.
+fn fail_saves(shell: &mut Shell, landed: bool) {
+    shell.park_store = false;
+    for mut request in std::mem::take(&mut shell.parked_store) {
+        let save = matches!(request.operation, StoreOperation::ApplyLocal { .. });
+        let answer = if save && !landed {
+            None
+        } else {
+            Some(shell.store.handle(&request.operation))
+        };
+        let answer = answer.filter(|_| !save);
+        let failed = StoreResult::Error("disk full".to_owned());
+        request.resolve(answer.unwrap_or(failed)).expect("resolves");
+    }
+    shell.settle();
+}
+
+/// The window closes on the store's answer. Until then it says it is
+/// saving, and neither Enter nor Escape does anything.
+#[test]
+fn quick_add_closes_once_the_task_is_saved() {
+    let (shell, _) = popup();
+    let mut shell = shell.start();
+    shell.park_store = true;
+    shell.send(submit("Call mum @today"));
+    let sheet = sheet_of(&shell);
+    assert_eq!((sheet.add.as_str(), sheet.can_add), ("Saving…", false));
+    shell.send(submit("Call mum @today"));
+    shell.send(Event::Edit(EditEvent::Cancel));
+    shell.send(Event::Dialog(DialogEvent::Cancel));
+    shell.command(Escape);
+    shell.nav(NavEvent::Back);
+    assert_eq!(sheet_of(&shell).add, "Saving…");
+    assert_eq!((closes(&shell), added(&shell).len()), (0, 0));
+    shell.resolve_store();
+    assert_eq!((closes(&shell), added(&shell).len()), (1, 1));
+}
+
+/// Escape after an Enter from before the load waits for that task too;
+/// without one, or after a refusal, it closes.
+#[test]
+fn cancel_closes_the_window_unless_a_task_is_being_saved() {
+    let (mut shell, _) = popup();
+    shell.park_store = true;
+    let mut shell = shell.start();
+    shell.send(submit("Call mum"));
+    shell.send(Event::Edit(EditEvent::Cancel));
+    assert_eq!(closes(&shell), 0);
+    shell.resolve_store();
+    assert_eq!((closes(&shell), added(&shell).len()), (1, 1));
+
+    let (shell, _) = popup();
+    let mut shell = shell.start();
+    shell.send(submit("  "));
+    assert_eq!(closes(&shell), 0);
+    shell.send(Event::Edit(EditEvent::Cancel));
+    assert_eq!((closes(&shell), added(&shell).len()), (1, 0));
+}
+
+/// A failed save keeps the window with the error, the name and the choices,
+/// also after an Escape. The retry saves what they are by then, as the same
+/// task, whether or not the first save landed after all.
+#[test]
+fn a_failed_quick_add_is_retried_as_the_same_task() {
+    for landed in [false, true] {
+        let (shell, w) = popup();
+        let mut shell = shell.start();
+        let place = |shell: &mut Shell, section: Id| {
+            shell.send(Event::Dialog(DialogEvent::CaptureWhere {
+                section: section.to_string(),
+            }));
+        };
+        place(&mut shell, w.home_month);
+        shell.park_store = true;
+        shell.send(submit("Call mum @today +stash !r"));
+        shell.send(Event::Edit(EditEvent::Cancel));
+        fail_saves(&mut shell, landed);
+        assert_eq!(closes(&shell), 0);
+        assert_eq!(error_of(&shell).as_deref(), Some(SAVE_FAILED));
+        assert_eq!(shell.toast().as_deref(), Some(SAVE_FAILED));
+        let sheet = sheet_of(&shell);
+        assert_eq!((sheet.add.as_str(), sheet.can_add), ("Add", true));
+        assert_eq!(sheet.place, "Home › Month");
+        assert_eq!(added(&shell).len(), usize::from(landed));
+        // nothing retries by itself
+        let saves = applied(&shell);
+        shell.fire_timers();
+        assert_eq!(applied(&shell), saves);
+
+        // another name, no day, no stash, no nature, another place
+        shell.send(Event::Dialog(DialogEvent::Filter {
+            text: "Call dad".to_owned(),
+        }));
+        assert_eq!(error_of(&shell), None);
+        place(&mut shell, w.work_week);
+        shell.send(submit("Call dad"));
+        assert_eq!(closes(&shell), 1);
+        for tasks in [added(&shell), {
+            let space = shell.space().tasks.values();
+            space
+                .filter(|t| t.title.starts_with("Call ") && t.id != w.plumber)
+                .cloned()
+                .collect()
+        }] {
+            assert_eq!(tasks.len(), 1, "landed: {landed}");
+            assert_eq!(tasks[0].title, "Call dad");
+            assert_eq!(tasks[0].home.section, w.work_week);
+            assert_eq!(tasks[0].nature, Nature::Unknown);
+            assert!(tasks[0].day.is_none() && tasks[0].stash.is_none());
+        }
+        // what is synced later is that task and nothing of the first try
+        let queued = shell.store.outbox.iter().map(|e| e.2.id);
+        let queued: std::collections::BTreeSet<Id> = queued.collect();
+        assert_eq!(
+            queued.into_iter().collect::<Vec<_>>(),
+            [added(&shell)[0].id]
+        );
+    }
+}
+
+/// `iwilldo add`: no `CloseWindow` without a save, and the reason.
+#[test]
+fn a_capture_event_that_is_not_saved_does_not_close() {
+    let (shell, _) = popup();
+    let mut shell = shell.start();
+    shell.store.broken = true;
+    shell.send(Event::Capture {
+        text: "Call mum".to_owned(),
+    });
+    assert_eq!(closes(&shell), 0);
+    assert_eq!(shell.toast().as_deref(), Some(SAVE_FAILED));
+}
+
+/// The main window: a failed save is a toast, once, and the save isn't
+/// repeated.
+#[test]
+fn a_failed_save_in_the_main_window_is_a_toast() {
+    let (mut shell, _) = local();
+    shell.store.broken = true;
+    let before = applied(&shell);
+    shell.send(Event::Capture {
+        text: "Call mum".to_owned(),
+    });
+    assert_eq!(shell.toast().as_deref(), Some(SAVE_FAILED));
+    assert_eq!(applied(&shell), before + 1);
+    assert_eq!(closes(&shell), 0);
 }

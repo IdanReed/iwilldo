@@ -11,6 +11,7 @@ use iwilldo_domain::query::{self, TreeKind};
 use iwilldo_domain::{Id, LocalDate, SpaceData};
 
 use crate::Cmd;
+use crate::data::strings;
 use crate::event::{CapturePart, CaptureWhen, DialogEvent, MobileTab, Source};
 use crate::view_model::{CapturePickerVm, CapturePlaceVm, CaptureSheetVm, CaptureWhenVm};
 
@@ -41,11 +42,24 @@ pub(crate) struct Picks {
     pub chosen_in_filter: bool,
     /// The date picker is open, with the last typed date's error.
     pub picker: Option<Option<String>>,
-    /// The quick-add window has added its task: there is no second one.
-    pub added: bool,
+    /// The quick-add window's task, once it is submitted: there is no
+    /// second one.
+    pub added: Option<Added>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Added {
+    pub id: Id,
+    /// The store refused it: the next `Submit` saves this task again.
+    pub failed: bool,
 }
 
 impl Picks {
+    /// Its task is being saved, or is saved and the window about to close.
+    fn saving(&self) -> bool {
+        self.added.is_some_and(|a| !a.failed)
+    }
+
     /// The filter chooses the place: nothing was chosen in its list.
     fn filtering(&self) -> bool {
         !self.filter.trim().is_empty() && !self.chosen_in_filter
@@ -262,6 +276,7 @@ pub(crate) fn sheet(h: &dyn Host, text: &str, picks: &Picks) -> Option<CaptureSh
     let today = h.today();
     let (typed, can_add) = parse(text, today, space);
     let resolved = resolve(h, space, typed.as_ref(), picks);
+    let saving = picks.saving();
     let places: Vec<CapturePlaceVm> = places(h, space, &picks.filter)
         .into_iter()
         .map(|p| {
@@ -297,8 +312,8 @@ pub(crate) fn sheet(h: &dyn Host, text: &str, picks: &Picks) -> Option<CaptureSh
         },
         places,
         notes: typed.as_ref().map(notes).unwrap_or_default(),
-        add: "Add".to_owned(),
-        can_add,
+        add: if saving { "Saving…" } else { "Add" }.to_owned(),
+        can_add: can_add && !saving,
     })
 }
 
@@ -461,11 +476,31 @@ fn choose_place(picks: &mut Picks, section: Id) {
     picks.chosen_in_filter = true;
 }
 
-/// Escape and Back close an open date picker before the sheet.
+/// Escape and Back close an open date picker before the sheet, and nothing
+/// while the task is being saved. Whether that was all they do.
 pub(crate) fn close_picker(h: &mut dyn Host) -> bool {
+    if saving(h) {
+        return true;
+    }
     match h.ui_mut().dialog.as_mut() {
         Some(Dialog::Capture { picks, .. }) => picks.picker.take().is_some(),
         _ => false,
+    }
+}
+
+/// Whether the quick-add window waits for the store.
+pub(crate) fn saving(h: &dyn Host) -> bool {
+    state(h).is_some_and(|(_, picks)| picks.saving())
+}
+
+/// The store refused the window's task: the sheet is as it was, for another
+/// try.
+pub(crate) fn save_failed(h: &mut dyn Host) {
+    if let Some(Dialog::Capture { picks, .. }) = h.ui_mut().dialog.as_mut()
+        && let Some(added) = picks.added.as_mut()
+    {
+        added.failed = true;
+        edit::set_error(h, strings::SAVE_FAILED.to_owned());
     }
 }
 
@@ -476,7 +511,7 @@ pub(crate) fn add(h: &mut dyn Host, text: &str) -> Cmd {
     let (Some((_, picks)), Some(space)) = (state(h), h.space()) else {
         return Cmd::done();
     };
-    if picks.added || matches!(picks.picker, Some(Some(_))) {
+    if picks.saving() || matches!(picks.picker, Some(Some(_))) {
         return Cmd::done();
     }
     let typed = match parse_capture(text, h.today(), space) {
@@ -498,18 +533,19 @@ pub(crate) fn add(h: &mut dyn Host, text: &str) -> Cmd {
     if let Err(message) = edit::check(h, move |s, c| ops::create_task(s, c, probe)) {
         return edit::fail(h, message);
     }
-    let (added, cmd) = edit::add_captured(h, new);
-    if added {
+    let again = picks.added.map(|a| a.id);
+    let (added, cmd) = edit::add_captured(h, new, again);
+    if let Some(id) = added {
         remember(h, to.section);
         if h.capture_only() {
-            // The window shows this sheet until it is closed.
-            set_picks(
-                h,
-                Picks {
-                    added: true,
+            // The window shows this sheet until the store has answered.
+            h.ui_mut().dialog = Some(Dialog::Capture {
+                text: text.to_owned(),
+                picks: Picks {
+                    added: Some(Added { id, failed: false }),
                     ..picks
                 },
-            );
+            });
         } else {
             let ui = h.ui_mut();
             ui.editing = None;
