@@ -59,6 +59,7 @@ extension WidgetsOperation: WireType {}
 
 // View-model parts (fixtures, the widget's App Group payload).
 extension TodayWidgetVm: WireType {}
+extension ThemeVm: WireType {}
 extension RowVm: WireType {}
 extension ListVm: WireType {}
 extension DayVm: WireType {}

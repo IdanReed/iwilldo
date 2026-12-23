@@ -45,6 +45,8 @@ final class AppModel: ObservableObject {
     let core: Core
     let captures: CaptureQueue?
     private let lifecycle: Lifecycle
+    /// Stores the app's theme for the widget, from every new view.
+    private let widgetTheme: ObserverToken
 
     private init() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -52,6 +54,7 @@ final class AppModel: ObservableObject {
         let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.current)
         captures = container.map(CaptureQueue.init(container:))
         let transport = URLSessionTransport()
+        let widgets = WidgetsHandler(store: container.map(WidgetStore.init(container:)), reloader: WidgetCenterReloader())
         let handlers = EffectHandlers(
             time: TimeHandler(),
             http: HttpHandler(transport: transport, allowInsecure: AppModel.debugBuild),
@@ -61,11 +64,12 @@ final class AppModel: ObservableObject {
             platform: PlatformHandler(
                 ui: UIKitPlatform(),
                 events: ServerEvents(transport: URLSessionEventStreams(), allowInsecure: AppModel.debugBuild)),
-            widgets: WidgetsHandler(store: container.map(WidgetStore.init(container:)), reloader: WidgetCenterReloader()))
+            widgets: widgets)
         let core = Core.open(
             databasePath: environment.databasePath, filesDir: environment.filesDir, executor: QueueExecutor.main,
             handlers: handlers)
         self.core = core
+        widgetTheme = core.observe { widgets.theme($0) }
         let dark = UITraitCollection.current.userInterfaceStyle == .dark
         lifecycle = Lifecycle(systemDark: dark, captures: captures) { core.update($0) }
         lifecycle.start(environment.platformInfo(systemDark: dark))

@@ -109,7 +109,8 @@ final class SignInTests: XCTestCase {
             + #""profiles":[{"user":"\#(me)","name":"Noa","email":"noa@example.com","color":"pink"}],"agents":[]}"#
         XCTAssertTrue(shell.transport.respond(path: "/api/v1/sync", status: 200, body: body))
         XCTAssertTrue(shell.wait { $0.phase == .ready && $0.space?.name == "Shared" })
-        XCTAssertTrue(shell.screen.chrome.syncLabel.hasPrefix("Synced"), shell.screen.chrome.syncLabel)
+        // The Inbox the device made; this server never takes it.
+        XCTAssertTrue(shell.wait { $0.sync.label == "2 changes waiting · last synced just now" }, shell.screen.chrome.syncLabel)
 
         shell.send(Chrome.settings)
         XCTAssertTrue(shell.wait { if case .settings? = $0.overlay { return true } else { return false } })

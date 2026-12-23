@@ -21,7 +21,8 @@ struct RootView: View {
                 if let overlay = screen.overlay {
                     OverlayView(overlay: overlay, model: model)
                         .modifier(Modals(screen: screen, host: .overlay, model: model))
-                        .themed(screen.view.theme)
+                        .themed(screen.theme)
+                        .presentationBackground(.popup)
                 }
             }
             .modifier(Modals(screen: screen, host: .root, model: model))
@@ -34,14 +35,14 @@ struct RootView: View {
                 Button("Cancel", role: .cancel) {}
             }
             .onChange(of: scheme) { _, _ in model.systemTheme(dark: AppModel.systemIsDark()) }
-            .themed(screen.view.theme)
+            .themed(screen.theme)
     }
 
     @ViewBuilder
     private func content(_ screen: AppScreen) -> some View {
         switch screen.root {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(.window)
         case .welcome(let welcome):
             WelcomeView(welcome: welcome, sync: screen.chrome.syncLabel, debug: AppModel.debugBuild, send: model.send)
         case .ready:
@@ -58,9 +59,11 @@ struct RootView: View {
 }
 
 extension View {
-    /// The core's theme: `System` follows the phone; Light and Dark force it.
-    func themed(_ theme: ThemeVm) -> some View {
-        preferredColorScheme(theme.choice == .system ? nil : (theme.dark ? .dark : .light))
+    /// The core's theme, on every presented view too: its colours, and the
+    /// light or dark system controls and keyboard that go with it (`System`
+    /// follows the phone; Light and Dark force it).
+    func themed(_ theme: Theme) -> some View {
+        wearing(theme).preferredColorScheme(theme.choice == .system ? nil : (theme.dark ? .dark : .light))
     }
 }
 
@@ -75,16 +78,20 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
-            Text("IWillDo").font(.largeTitle.weight(.semibold))
-            Text("Sign in to sync your spaces.").foregroundStyle(.secondary)
-            Button("Sign in") { send(welcome.signIn) }.buttonStyle(.borderedProminent)
+            Text(welcome.vm.title).font(.largeTitle.weight(.semibold)).multilineTextAlignment(.center)
+            if !welcome.vm.message.isEmpty {
+                Text(welcome.vm.message).foregroundStyle(.muted).multilineTextAlignment(.center)
+            }
+            Button(welcome.vm.signIn) { send(welcome.signIn) }.buttonStyle(BlockButton(lit: true))
             if debug {
                 Button("Server…") { send(welcome.openSettings) }.font(.footnote)
             }
-            if !sync.isEmpty { Text(sync).font(.footnote).foregroundStyle(.secondary) }
+            if !sync.isEmpty { Text(sync).font(.footnote).foregroundStyle(.muted) }
             Spacer()
         }
         .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.window)
     }
 }
 
@@ -110,9 +117,13 @@ struct ReadyView: View {
                             .tabItem { Label("Sources", systemImage: "tray.2") }
                             .tag(MobileTab.sources)
                     }
+                    .toolbarBackground(.window, for: .tabBar)
+                    .toolbarBackground(.visible, for: .tabBar)
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.window, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar { toolbar }
             .navigationDestination(isPresented: detailShown) {
                 // The modals are presented from the root, over the pushed detail too.
@@ -161,7 +172,7 @@ struct ReadyView: View {
         ToolbarItem(placement: .principal) {
             VStack(spacing: 0) {
                 Text(screen.chrome.title).font(.headline)
-                Text(screen.chrome.syncLabel).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Text(screen.chrome.syncLabel).font(.caption2).foregroundStyle(.muted).lineLimit(1)
             }
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
@@ -204,10 +215,10 @@ struct SplitPanes: View {
     }
 
     private func divider(total: Double, kept: Double) -> some View {
-        Capsule().fill(.secondary).frame(width: 4, height: 40)
+        Capsule().fill(.muted).frame(width: 4, height: 40)
             .frame(width: Split.divider)
             .frame(maxHeight: .infinity)
-            .background(.bar)
+            .background(.window)
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { model.send(Split.reset) }
             .gesture(
@@ -245,7 +256,9 @@ struct ToastView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .background(.popup, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.border))
+            .shadow(radius: 6)
             .padding(.horizontal, 12)
             .padding(.bottom, 56)
             .id(toast.id)
@@ -261,15 +274,15 @@ struct SelectBarView: View {
         VStack(spacing: 6) {
             HStack {
                 Text(bar.label.isEmpty ? "Tap tasks to select them" : bar.label).font(.footnote.weight(.semibold))
-                if let clipboard = bar.clipboard { Text("· \(clipboard)").font(.footnote).foregroundStyle(.secondary) }
+                if let clipboard = bar.clipboard { Text("· \(clipboard)").font(.footnote).foregroundStyle(.muted) }
                 Spacer()
                 Button("Done") { send(SelectBar.done) }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(bar.actions) { action in
-                        Button(action.label, role: action.destructive ? .destructive : nil) { send(action.event) }
-                            .buttonStyle(.bordered)
+                        Button(action.label) { send(action.event) }
+                            .buttonStyle(BlockButton(destructive: action.destructive))
                             .disabled(!action.enabled)
                     }
                 }
@@ -277,7 +290,7 @@ struct SelectBarView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.bar)
+        .background(.window)
     }
 }
 #endif

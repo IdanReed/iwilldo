@@ -60,18 +60,27 @@ final class DialogTests: XCTestCase {
         XCTAssertEqual(DateDialog.components("2026-12-24")?.day, 24)
         XCTAssertNil(DateDialog.components("soon"))
         let dialog = DateDialog(title: "Schedule", selected: nil, today: "2026-12-16", quick: [])
+        XCTAssertEqual(dialog.pick("2026-12-20"), .dialog(.date(date: "2026-12-20")))
+        let capture = DateDialog(title: "When", selected: nil, today: "2026-12-16", quick: [], capture: true)
+        XCTAssertEqual(capture.pick("2026-12-20"), .dialog(.captureWhen(when: .day(date: "2026-12-20"))))
         XCTAssertEqual(dialog.initial, "2026-12-16", "no date yet: the calendar opens on today")
     }
 
-    func testTheProjectFormEditsLocally() {
+    func testTheProjectFormEditsLocally() throws {
+        let light = try Repo.light()
+        let noa = ChoiceVm(
+            label: "Noa", detail: "noa@example.com", icon: "", color: "pink", enabled: true, checked: false, id: "u-2",
+            command: nil, hint: "")
         var model = ProjectFormModel(
             form: ProjectForm(title: "Home", icon: "🏠", color: "green", defaultAssignee: "u-1"),
-            colors: Palette.presets, members: [], dark: false)
-        XCTAssertTrue(model.hasDefaultAssignee)
+            colors: Palette.presets, members: [noa], title: "Edit “Home”", unassigned: "Anyone", theme: light)
+        XCTAssertEqual(model.assignees.map(\.label), ["Anyone", "Noa"])
+        model.form.defaultAssignee = model.assignees[1].id
+        XCTAssertEqual(model.submit, .dialog(.project(form: ProjectForm(title: "Home", icon: "🏠", color: "green", defaultAssignee: "u-2"))))
         model.form.title = "House"
         model.form.color = "#123abc"
-        model.clearDefaultAssignee()
-        XCTAssertEqual(model.color(dark: false), RGB(0x12, 0x3a, 0xbc))
+        model.form.defaultAssignee = model.assignees[0].id
+        XCTAssertEqual(model.color(theme: light), RGB(0x12, 0x3a, 0xbc))
         XCTAssertEqual(
             model.submit, .dialog(.project(form: ProjectForm(title: "House", icon: "🏠", color: "#123abc", defaultAssignee: ""))))
         XCTAssertEqual(model.swatches.last?.key, "", "and no colour")
@@ -89,23 +98,22 @@ final class DialogTests: XCTestCase {
         for invalid in [nil, "", "#12345", "#1234567", "1234567", "#gg0000", "mauve"] as [String?] {
             XCTAssertNil(Palette.color(invalid, dark: false), invalid ?? "nil")
         }
-        XCTAssertEqual(Palette.nature(.red, dark: false), Palette.color("red", dark: false))
-        XCTAssertEqual(Palette.nature(.green, dark: true), Palette.color("green", dark: true))
-        XCTAssertNil(Palette.nature(.unknown, dark: false), "no marker")
         XCTAssertEqual(Palette.text(on: RGB(255, 204, 0)), .black, "dark text on yellow")
         XCTAssertEqual(Palette.text(on: RGB(0, 122, 255)), .white, "white text on blue")
     }
 
-    func testChipsAndBadges() {
+    func testChipsAndBadges() throws {
         let vm = RowVm(
             row: RowRef(list: .section(id: "s"), item: .task(id: "t")), title: "Pay *rent*", kind: .task, done: false,
             nature: .red, assignee: ChipVm(label: "Noa", short: "N", color: "pink"),
             home: ChipVm(label: "Home › Week", short: "🏠", color: nil), day: "overdue 3d", stashed: true, recurring: true,
             hasDescription: true, checklist: "1/3", focused: false, selected: false, cut: false, draggable: true)
-        let row = RowModel(vm, dark: false)
+        let row = RowModel(vm, theme: try Repo.light())
         XCTAssertEqual(row.assignee?.color, Palette.color("pink", dark: false))
         XCTAssertEqual(row.assignee?.textColor, Palette.text(on: Palette.color("pink", dark: false)!))
         XCTAssertNil(row.home?.color)
+        XCTAssertEqual(row.home?.icon, "🏠")
+        XCTAssertNil(row.assignee?.icon, "initials are no icon")
         XCTAssertEqual(row.badges, [.day("overdue 3d", overdue: true), .stashed, .recurring, .description, .checklist("1/3")])
         XCTAssertEqual(row.dragKey, "section:s/task:t")
         XCTAssertFalse(row.muted)

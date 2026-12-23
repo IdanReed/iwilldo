@@ -38,6 +38,8 @@ struct TodayEntry: TimelineEntry {
     }
 
     var date = Date()
+    /// The app's, or nil before the app has loaded once.
+    var theme: WidgetTheme?
     let content: Content
 }
 
@@ -61,8 +63,8 @@ struct TodayProvider: TimelineProvider {
     private func current() -> TodayEntry {
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.current)
         else { return TodayEntry(content: .noAppGroup) }
-        guard let today = WidgetStore(container: container).read() else { return TodayEntry(content: .empty) }
-        return TodayEntry(content: .today(today))
+        let store = WidgetStore(container: container)
+        return TodayEntry(theme: store.readTheme(), content: store.read().map(TodayEntry.Content.today) ?? .empty)
     }
 }
 
@@ -80,18 +82,21 @@ struct TodayEntryView: View {
     }
 
     var body: some View {
+        // iOS draws the widget by day and by night while the app doesn't run.
+        let theme = entry.theme?.theme(systemDark: scheme == .dark) ?? .fallback
         Group {
             switch entry.content {
             case .today(let today):
-                TodayWidgetView(TodayWidgetModel(today, dark: scheme == .dark), capacity: capacity)
+                TodayWidgetView(TodayWidgetModel(today, theme: theme), capacity: capacity)
             case .empty:
-                Text("Open IWillDo to show today's tasks").font(.caption).foregroundStyle(.secondary)
+                Text("Open IWillDo to show today's tasks").font(.caption).foregroundStyle(.muted)
             case .noAppGroup:
-                Text("Open IWillDo to set up the widget").font(.caption).foregroundStyle(.secondary)
+                Text("Open IWillDo to set up the widget").font(.caption).foregroundStyle(.muted)
             }
         }
+        .wearing(theme)
         .widgetURL(TodayWidgetModel.tap)
-        .containerBackground(for: .widget) { Color.clear }
+        .containerBackground(for: .widget) { theme.plan.color }
     }
 }
 #endif

@@ -192,6 +192,12 @@ final class ScreenTests: XCTestCase {
             XCTAssertEqual(action.event, .command(command: action.vm.command), name)
         }
         if let detail = screen.detail {
+            // Every action of the core shows, and none twice.
+            let shown = detail.actions.map(\.vm.command) + detail.natureChoices.map(\.action.vm.command)
+            XCTAssertEqual(Set(shown).count, shown.count, name)
+            let own: Set<CommandId> = detail.kind == .upcoming ? [] : [.editTitle, .editDescription, .addChecklistItem]
+            XCTAssertEqual(Set(shown), Set(detail.vm.actions.map(\.command)).subtracting(own), name)
+            XCTAssertTrue(detail.natureChoices.allSatisfy { $0.enabled || $0.current || detail.vm.nature == .unknown }, name)
             // The detail's buttons act on its own row, whatever has the focus.
             for action in detail.actions {
                 XCTAssertEqual(detail.run(action), [detail.vm.row.focusEvent, .command(command: action.vm.command)], name)

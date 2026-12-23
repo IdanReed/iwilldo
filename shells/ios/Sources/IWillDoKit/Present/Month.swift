@@ -24,7 +24,7 @@ public struct MonthDay: Identifiable, Hashable {
     /// To do, upcoming, then done: the order of the day's list.
     public let rows: [RowModel]
 
-    public init(_ day: DayVm, dark: Bool) {
+    public init(_ day: DayVm, theme: Theme) {
         date = day.date
         list = day.list.list
         let parts = day.label.split(separator: " ")
@@ -40,7 +40,7 @@ public struct MonthDay: Identifiable, Hashable {
         inPeriod = day.inPeriod
         let todo = day.list.rows.filter { $0.kind == .task }
         count = todo.count
-        rows = (todo + day.upcoming + (day.list.doneFolded ? [] : day.list.done)).map { RowModel($0, dark: dark) }
+        rows = (todo + day.upcoming + (day.list.doneFolded ? [] : day.list.done)).map { RowModel($0, theme: theme) }
     }
 
     public var id: String { date }

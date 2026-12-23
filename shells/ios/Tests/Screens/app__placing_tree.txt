@@ -1,0 +1,39 @@
+root: ready · tab: plan · theme: claudeLight
+bar: Personal · sync idle “Synced just now”
+plan: week “14 – 20 Dec 2026” · 40% wide
+  bar: 1 overdue [Roll to today]
+  # Monday, 14 December · 1 left · past
+    [ ] Fix the sink ●#b3261e · 🏠 Home › Week #34c759
+  # Tuesday, 15 December · past
+    (Nothing planned)
+  # Wednesday, 16 December · 2 left · today
+    [ ] Call the plumber · I Inbox [focus]
+    [ ] Prepare slides ●#2f6f2d · 💼 Work › Week #007aff · notes
+    [x] Expense report · 💼 Work › Week #007aff
+    [x] Water the plants · 🏠 Home › Week #34c759
+  # Thursday, 17 December · 1 left
+    [ ] Vacuum · 🏠 Home › Week #34c759 · ☑1/3
+    ~ Take out the trash · 🏠 Home › Week #34c759 · repeats
+  # Friday, 18 December · 1 left
+    [ ] Review PR #42 · 💼 Work › Week #007aff · stashed
+  # Saturday, 19 December
+    (Nothing planned)
+  # Sunday, 20 December
+    (Nothing planned)
+sources: project(id: "01900000-0000-7000-8000-000000070006") [Open the stash]
+  › Inbox (3) fixed
+  › Stash (2) fixed
+  ▸ Areas (5) !1 [open]
+  · › 🏠 Home #34c759 (3) !1
+  · › 💼 Work #007aff (2) ◀
+  › Side project #af52de [open]
+  · › 🌐 Website (1)
+  # Week · 2 left
+    [ ] Prepare slides ●#2f6f2d · Today · notes
+    [ ] Review PR #42 · Fri 18 · stashed
+    ▾ 1 done
+    [x] Expense report · Today
+  # Month
+    (No tasks)
+  # Ideas
+    (No tasks)

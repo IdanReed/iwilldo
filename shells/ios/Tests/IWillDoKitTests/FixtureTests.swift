@@ -49,7 +49,9 @@ final class FixtureTests: XCTestCase {
 
         let capture = try Repo.view("capture__preview")
         XCTAssertEqual(capture.editing?.row, RowRef(list: .tree, item: .placeholder))
-        XCTAssertEqual(capture.dialog, .capture(preview: ["Task: Call mum", "In: Inbox", "On: Tomorrow"]))
+        guard case .capture(let preview, let sheet?)? = capture.dialog else { return XCTFail("a capture sheet") }
+        XCTAssertEqual(preview, ["Task: Call mum", "In: Inbox", "On: Tomorrow"])
+        XCTAssertEqual(sheet.when.filter(\.checked).map(\.when), [.day(date: "2026-12-17")])
 
         let rule = try Repo.view("dialog__rule")
         guard case .rule(_, let spec, let text, nil)? = rule.dialog else { return XCTFail("a rule dialog") }

@@ -23,6 +23,18 @@ final class ScreenFactsTests: XCTestCase {
         return nil
     }
 
+    private func checkPlacing(_ s: AppScreen) {
+        XCTAssertNil(s.editor)
+        XCTAssertNil(s.dialog)
+        XCTAssertEqual(headers(s.sources.lists), ["Week", "Month", "Ideas"])
+    }
+
+    private func checkArrangement(_ s: AppScreen, _ mode: PlanMode, share: Int) {
+        XCTAssertEqual(s.plan.mode, mode)
+        XCTAssertEqual(s.split.share, share)
+        XCTAssertEqual(headers(s.sources.lists), ["Week", "Month", "Ideas"], "one under the other")
+    }
+
     // A fixture's facts.
     private typealias Facts = (AppScreen) throws -> Void
 
@@ -34,6 +46,8 @@ final class ScreenFactsTests: XCTestCase {
         "app__welcome": { s in
             guard case .welcome(let welcome) = s.root else { return XCTFail("welcome") }
             XCTAssertEqual(welcome.signIn, .settings(.signIn))
+            XCTAssertEqual(welcome.vm.title, "Welcome to IWillDo")
+            XCTAssertEqual(welcome.vm.signIn, "Sign in")
             XCTAssertNil(welcome.server, "release builds show no server field")
         },
         "app__loaded": { s in
@@ -53,7 +67,7 @@ final class ScreenFactsTests: XCTestCase {
             XCTAssertEqual(s.sources.selected, .inbox)
             XCTAssertEqual(s.sources.title, "Inbox")
             XCTAssertEqual(self.titles(s.sources.lists), ["Buy milk", "Call the plumber", "Read *Dune*"])
-            XCTAssertEqual(s.sources.lists.rows[0].nature, Palette.color("red", dark: false))
+            XCTAssertEqual(s.sources.lists.rows[0].nature, s.theme.must)
         },
         "app__stash": { s in
             XCTAssertEqual(s.sources.selected, .stash)
@@ -187,7 +201,7 @@ final class ScreenFactsTests: XCTestCase {
         },
         "app__detail_shared": { s in
             let d = try XCTUnwrap(s.detail)
-            XCTAssertEqual(d.nature, Palette.color("green", dark: false))
+            XCTAssertEqual(d.nature, s.theme.nice)
             XCTAssertEqual(d.actions.first { $0.vm.command == .assign }?.enabled, true)
         },
         "app__detail_template": { s in
@@ -199,7 +213,8 @@ final class ScreenFactsTests: XCTestCase {
         "app__detail_upcoming": { s in
             let d = try XCTUnwrap(s.detail)
             XCTAssertEqual(d.kind, .upcoming)
-            XCTAssertTrue(d.actions.isEmpty, "an occurrence is read-only")
+            XCTAssertEqual(d.actions.map(\.label), ["Go to template"], "an occurrence is read-only")
+            XCTAssertEqual(d.run(d.actions[0]), [d.vm.row.focusEvent, .command(command: .open)])
             XCTAssertTrue(d.natureChoices.isEmpty)
         },
         "app__editing_checklist": { s in
@@ -232,18 +247,74 @@ final class ScreenFactsTests: XCTestCase {
             XCTAssertEqual(s.editor?.text, "Call the plumber")
             XCTAssertEqual(s.editor?.title, "Edit title")
         },
+        // The desktop's placing step and its arrangements: a phone places a
+        // task in the capture sheet, and always draws one vertical list.
+        "app__placing_folder": { s in self.checkPlacing(s) },
+        "app__placing_section": { s in self.checkPlacing(s) },
+        "app__placing_stash": { s in self.checkPlacing(s) },
+        "app__placing_tree": { s in self.checkPlacing(s) },
+        "app__plan_today_stacked": { s in self.checkArrangement(s, .today, share: 40) },
+        "app__plan_week_stacked": { s in self.checkArrangement(s, .week, share: 55) },
+        "app__plan_two_weeks_stacked": { s in self.checkArrangement(s, .twoWeeks, share: 55) },
+        "app__plan_month_stacked": { s in self.checkArrangement(s, .month, share: 60) },
+        "app__plan_week_across": { s in self.checkArrangement(s, .week, share: 40) },
+        "app__project_down": { s in self.checkArrangement(s, .week, share: 40) },
+        "overlay__settings_layout": { s in
+            guard case .settings(let set)? = s.overlay else { return XCTFail("settings") }
+            XCTAssertEqual(set.palettes.flatMap(\.choices).filter(\.selected).map(\.theme.name), [s.theme.name])
+        },
         "capture__empty": { s in
             XCTAssertEqual(s.editor?.kind, .capture)
-            XCTAssertEqual(s.editor?.preview, ["Type a task: title @today #project/section !r +stash"])
+            let sheet = try XCTUnwrap(s.editor?.sheet)
+            XCTAssertEqual(s.editor?.title, "Quick add")
+            XCTAssertEqual(sheet.when.map(\.label), ["No day", "Today", "Tomorrow", "Another day…", "Stash"])
+            XCTAssertEqual(sheet.when.filter(\.checked).map(\.label), ["No day"])
+            XCTAssertEqual(sheet.when[2].event, .dialog(.captureWhen(when: .day(date: "2026-12-17"))))
+            XCTAssertEqual(sheet.when[3].event, .dialog(.captureWhen(when: .pickDay)))
+            XCTAssertNil(sheet.picker)
+            XCTAssertEqual(sheet.groups.map(\.heading), ["", "Projects"])
+            XCTAssertEqual(sheet.groups[0].places.map(\.label), ["Inbox"])
+            XCTAssertEqual(s.editor?.submitLabel, "Add")
+            XCTAssertEqual(s.editor?.submitDimmed, true, "nothing to add yet")
+            XCTAssertEqual(s.editor?.submit(""), .edit(.submit(text: "")), "the core says what is missing")
             XCTAssertTrue(s.sources.entries.isEmpty, "a capture-only process has no sources")
         },
         "capture__preview": { s in
-            XCTAssertEqual(s.editor?.preview, ["Task: Call mum", "In: Inbox", "On: Tomorrow"])
+            let sheet = try XCTUnwrap(s.editor?.sheet)
+            XCTAssertEqual(sheet.when.filter(\.checked).map(\.label), ["Tomorrow"])
+            XCTAssertEqual(s.editor?.submitDimmed, false)
             XCTAssertEqual(s.editor?.typed("Call mum @tomorrow"), .dialog(.filter(text: "Call mum @tomorrow")))
+        },
+        "capture__another_day": { s in
+            let sheet = try XCTUnwrap(s.editor?.sheet)
+            XCTAssertEqual(sheet.when.filter(\.checked).map(\.label), ["Thu 24 Dec"], "the day chosen in the picker")
+            let picker = try XCTUnwrap(sheet.picker)
+            XCTAssertEqual(picker.initial, "2026-12-24")
+            XCTAssertEqual(picker.pick("2026-12-25"), .dialog(.captureWhen(when: .day(date: "2026-12-25"))))
+            XCTAssertEqual(sheet.notes, ["No project matches “nowhere”; it stays in the title"])
+        },
+        "capture__where": { s in
+            let sheet = try XCTUnwrap(s.editor?.sheet)
+            XCTAssertEqual(sheet.filter, "areas")
+            XCTAssertEqual(sheet.place, "Home › Month")
+            XCTAssertEqual(sheet.groups.map(\.heading), ["Recent", "Projects"])
+            let place = try XCTUnwrap(sheet.groups[0].places.first(where: \.checked))
+            XCTAssertEqual(place.label, "Home › Month")
+            XCTAssertEqual(place.color, s.theme.color("green"))
+            XCTAssertEqual(place.event, .dialog(.captureWhere(section: "01900000-0000-7000-8000-000000070004")))
+            XCTAssertEqual(sheet.typed(filter: "wo"), .dialog(.captureFilter(text: "wo")))
+        },
+        "mobile__capture": { s in
+            let sheet = try XCTUnwrap(s.editor?.sheet)
+            XCTAssertEqual(sheet.place, "Home › Week")
+            XCTAssertEqual(sheet.when.filter(\.checked).map(\.label), ["Tomorrow"])
+            XCTAssertEqual(s.editor?.cancel, .edit(.cancel))
+            XCTAssertNil(s.dialog, "the sheet is the editor's")
         },
         "dialog__capture": { s in
             XCTAssertEqual(s.editor?.kind, .capture)
-            XCTAssertEqual(s.editor?.preview?.last, "No project matches “nowhere”; the task goes to the Inbox")
+            XCTAssertEqual(s.editor?.preview?.last, "No project matches “nowhere”; it stays in the title")
+            XCTAssertNil(s.editor?.sheet, "no sheet: the preview says it all")
             XCTAssertNil(s.dialog)
         },
         "dialog__actions": { s in
@@ -285,13 +356,17 @@ final class ScreenFactsTests: XCTestCase {
             XCTAssertEqual(d.pick("2026-12-24"), .dialog(.date(date: "2026-12-24")))
             XCTAssertEqual(d.clear, .dialog(.date(date: nil)))
             XCTAssertEqual(d.initial, "2026-12-16")
+            XCTAssertEqual(d.selectedLabel, "Wed 16 Dec")
+            XCTAssertEqual(d.quick.last?.detail, "Mon 21 Dec")
         },
         "dialog__project_form": { s in
             guard case .project(let p)? = s.dialog else { return XCTFail("project") }
             XCTAssertEqual(p.form, ProjectForm(title: "Home", icon: "🏠", color: "green", defaultAssignee: ""))
             XCTAssertEqual(p.swatches.count, 9)
-            XCTAssertEqual(p.color(dark: false), Palette.color("green", dark: false))
-            XCTAssertEqual(p.members.map(\.label), ["Idan", "Noa"])
+            XCTAssertEqual(p.color(theme: s.theme), Palette.color("green", dark: false))
+            XCTAssertEqual(p.title, "Edit “Home”")
+            XCTAssertEqual(p.assignees.map(\.label), ["Anyone", "Idan", "Noa"])
+            XCTAssertEqual(p.assignees[2].id, "01900000-0000-7000-8000-0000000000b2")
             XCTAssertEqual(p.submit, .dialog(.project(form: p.form)))
         },
         "dialog__projects": { s in
@@ -333,7 +408,7 @@ final class ScreenFactsTests: XCTestCase {
             XCTAssertEqual(s.plan.list.rows.filter(\.isUpcoming).count, 3)
             XCTAssertEqual(s.plan.list.rows.filter(\.isPlaceholder).first?.title, "Nothing planned")
             let sink = try XCTUnwrap(s.plan.list.rows.first)
-            XCTAssertEqual(sink.nature, Palette.color("red", dark: false))
+            XCTAssertEqual(sink.nature, s.theme.must)
             XCTAssertEqual(sink.home?.label, "Home › Week")
             XCTAssertEqual(sink.swipe, .pointer(.swipe(row: sink.row)))
         },
@@ -403,11 +478,16 @@ final class ScreenFactsTests: XCTestCase {
             XCTAssertFalse(set.serverEditable, "release builds")
             XCTAssertEqual(set.invite("noa"), .settings(.invite(username: "noa")))
             XCTAssertEqual(set.setTheme(.dark), .settings(.setTheme(theme: .dark)))
+            XCTAssertEqual(set.palettes.map(\.title), ["Dark themes", "Light themes"])
+            XCTAssertEqual(set.palettes.map(\.choices.count), [5, 3])
+            XCTAssertEqual(set.palettes.flatMap(\.choices).filter(\.selected).map(\.theme.name), [s.theme.name])
+            XCTAssertEqual(set.palettes[0].choices[3].event, .settings(.setPalette(name: .tokyoNight)))
         },
         "overlay__trash": { s in
             guard case .trash(let t)? = s.overlay else { return XCTFail("trash") }
             XCTAssertEqual(t.rows.map(\.title), ["Old idea"])
             XCTAssertEqual(t.rows[0].subtitle, "Deleted yesterday · 29 days left")
+            XCTAssertNotNil(t.rows[0].home, "where restoring puts it")
             let ref = t.rows[0].vm.row
             XCTAssertEqual(t.rows[0].restore, [ref.focusEvent, .command(command: .restoreFromTrash)])
             XCTAssertEqual(t.rows[0].purge, [ref.focusEvent, .command(command: .removeFromList)])

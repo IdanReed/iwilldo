@@ -16,13 +16,13 @@ public enum ScreenDigest {
             line(0, "root: loading")
             return out.joined(separator: "\n") + "\n"
         case .welcome(let welcome):
-            line(0, "root: welcome" + (welcome.server.map { " · server \($0)" } ?? ""))
+            line(0, "root: welcome “\(welcome.vm.title)” \(welcome.vm.message) [\(welcome.vm.signIn)]" + (welcome.server.map { " · server \($0)" } ?? ""))
             return out.joined(separator: "\n") + "\n"
         case .ready:
             break
         }
         let chrome = screen.chrome
-        var head = "root: ready · tab: \(screen.tab) · theme: \(screen.dark ? "dark" : "light")"
+        var head = "root: ready · tab: \(screen.tab) · theme: \(screen.theme.name)"
         if screen.selectMode { head += " · select mode" }
         line(0, head)
         var bar = "bar: \(chrome.title) · sync \(chrome.syncState) “\(chrome.syncLabel)”"
@@ -70,7 +70,9 @@ public enum ScreenDigest {
             line(0, "detail: \(detail.kind) “\(detail.title)”" + (detail.nature.map { " ●\($0)" } ?? ""))
             if detail.hasDescription { line(1, "description: \(detail.description.replacingOccurrences(of: "\n", with: "⏎"))") }
             for fact in detail.facts { line(1, fact.label.isEmpty ? fact.value : "\(fact.label): \(fact.value)") }
-            if !detail.natureChoices.isEmpty { line(1, "nature: " + detail.natureChoices.map(\.label).joined(separator: " | ")) }
+            if !detail.natureChoices.isEmpty { 
+                line(1, "nature: " + detail.natureChoices.map { ($0.current ? "✓" : "") + $0.label }.joined(separator: " | "))
+            }
             list(detail.checklist, 1, &out)
             line(1, "actions: " + detail.actions.map { $0.enabled ? $0.label : "(\($0.label))" }.joined(separator: " | "))
         }
@@ -83,7 +85,7 @@ public enum ScreenDigest {
             case .trash(let trash):
                 line(0, "overlay: trash · \(trash.note)")
                 for row in trash.rows {
-                    line(1, "\(row.done ? "[x]" : "[ ]") \(row.title) · \(row.subtitle)" + (row.selected ? " [sel]" : ""))
+                    line(1, "\(row.done ? "[x]" : "[ ]") \(row.title) · \(row.subtitle)" + (row.selected ? " [sel]" : "") + (row.home.map { " · \($0.short) \($0.label)" } ?? ""))
                 }
             case .help(let help):
                 line(0, "overlay: help")
@@ -113,6 +115,9 @@ public enum ScreenDigest {
                 for token in settings.tokens { line(1, "token: \(token.name) · \(token.created)") }
                 if let token = settings.newToken { line(1, "new token: \(token)") }
                 line(1, "theme: \(settings.theme)")
+                for side in settings.palettes {
+                    line(2, "\(side.title): " + side.choices.map { ($0.selected ? "✓" : "") + $0.label }.joined(separator: " | "))
+                }
                 if let error = settings.error { line(1, "error: \(error)") }
                 line(1, "about: \(settings.about)")
             }
@@ -124,14 +129,34 @@ public enum ScreenDigest {
             if editor.chains { text += " [next]" }
             line(0, text)
             if let error = editor.error { line(1, "error: \(error)") }
-            if let preview = editor.preview { line(1, "preview: " + preview.joined(separator: " | ")) }
+            if let sheet = editor.sheet {
+                line(1, "\(sheet.whenLabel): " + sheet.when.map { ($0.checked ? "✓" : "") + $0.label }.joined(separator: " | "))
+                if let picker = sheet.picker {
+                    line(2, "calendar at \(picker.initial)" + (picker.error.map { " · error: \($0)" } ?? ""))
+                    line(2, picker.quick.map { "\($0.label) (\($0.detail))" }.joined(separator: " | "))
+                }
+                line(1, "\(sheet.whereLabel): \(sheet.place) · filter “\(sheet.filter)” placeholder “\(sheet.filterPlaceholder)”")
+                for group in sheet.groups {
+                    if !group.heading.isEmpty { line(2, "# \(group.heading)") }
+                    for place in group.places {
+                        line(2, (place.checked ? "✓ " : "  ") + (place.icon.isEmpty ? "" : place.icon + " ") + place.label
+                            + (place.color.map { " \($0)" } ?? ""))
+                    }
+                }
+                if !sheet.empty.isEmpty { line(2, sheet.empty) }
+                if !sheet.notes.isEmpty { line(1, "notes: " + sheet.notes.joined(separator: " | ")) }
+                line(1, "[\(editor.submitLabel)\(editor.submitDimmed ? ", dimmed" : "")]")
+            } else if let preview = editor.preview {
+                line(1, "preview: " + preview.joined(separator: " | "))
+            }
         }
 
         if let dialog = screen.dialog {
             switch dialog {
             case .date(let date):
-                line(0, "dialog: date “\(date.title)” selected \(date.selected ?? "none") today \(date.today)")
-                line(1, date.quick.map { "\($0.label) \($0.date)" }.joined(separator: " | "))
+                line(0, "dialog: date “\(date.title)” selected \(date.selected ?? "none") “\(date.selectedLabel)” today \(date.today)")
+                if let error = date.error { line(1, "error: \(error)") }
+                line(1, date.quick.map { "\($0.label) \($0.date) (\($0.detail))" }.joined(separator: " | "))
             case .choose(let choose):
                 line(0, "dialog: choose “\(choose.title)”" + (choose.filter.map { " filter “\($0)”" } ?? ""))
                 for choice in choose.choices {
@@ -157,10 +182,10 @@ public enum ScreenDigest {
                 if let error = rule.error { line(1, "error: \(error)") }
             case .project(let project):
                 let form = project.form
-                line(0, "dialog: project “\(form.title)” icon “\(form.icon)” color “\(form.color)”")
+                line(0, "dialog: project “\(project.title)” title “\(form.title)” icon “\(form.icon)” color “\(form.color)”")
                 line(1, "swatches: " + project.swatches.map { $0.key.isEmpty ? "none" : $0.key }.joined(separator: " "))
-                for member in project.members {
-                    line(1, "member: \(member.label) <\(member.detail)>" + (member.checked ? " ✓" : ""))
+                for member in project.assignees {
+                    line(1, "assignee: \(member.label) <\(member.detail)>" + (member.id == form.defaultAssignee ? " ✓" : ""))
                 }
             case .confirm(let confirm):
                 line(0, "dialog: confirm “\(confirm.title)” · \(confirm.message) · [\(confirm.confirmLabel)\(confirm.destructive ? ", destructive" : "")]")

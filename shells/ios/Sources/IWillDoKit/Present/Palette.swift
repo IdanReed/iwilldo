@@ -55,12 +55,11 @@ public struct RGB: Hashable, CustomStringConvertible {
     public static let black = RGB(0, 0, 0)
 }
 
-/// The colours the view models name. The core sends a preset key (`red
-/// orange yellow green teal blue purple pink`) or `#rrggbb` for project and
-/// member colours, and `NatureVm` for a task's nature; this is how iOS draws
-/// them: the presets are Apple's system colours (their light and dark
-/// variants, written out because xtool has no asset catalogs), and a nature
-/// is a small marker in the must (red) or nice (green) colour.
+/// The colours the view models name for projects and members: a preset key
+/// (`red orange yellow green teal blue purple pink`) or `#rrggbb`. The
+/// presets are Apple's system colours (their light and dark variants,
+/// written out because xtool has no asset catalogs). Everything else is the
+/// theme's (`Theme`).
 public enum Palette {
     public static let presets = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
 
@@ -84,14 +83,11 @@ public enum Palette {
         return RGB(hex: key)
     }
 
-    /// The nature marker: must (red), nice (green), none for unknown.
-    public static func nature(_ nature: NatureVm, dark: Bool) -> RGB? {
-        switch nature {
-        case .red: return color("red", dark: dark)
-        case .green: return color("green", dark: dark)
-        case .unknown: return nil
-        }
-    }
+    /// The buttons behind a swiped row. iOS always writes on them in white,
+    /// so these are the same in every theme, dark enough for it.
+    public static let swipeSchedule = RGB(0x25, 0x63, 0xeb)
+    public static let swipeDone = RGB(0x2f, 0x6f, 0x2d)
+    public static let swipeDelete = RGB(0xb3, 0x26, 0x1e)
 
     /// Text on a filled chip: white where it reaches WCAG's 3:1 for large
     /// or bold text (blue, purple, pink, red), else black (yellow, green,

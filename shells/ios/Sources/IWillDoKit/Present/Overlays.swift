@@ -7,15 +7,15 @@ public enum OverlayModel: Hashable {
     case settings(SettingsScreen)
     case help(HelpScreen)
 
-    public init?(_ vm: OverlayVm?, space: SpaceVm?, sync: SyncVm, dark: Bool) {
+    public init?(_ vm: OverlayVm?, space: SpaceVm?, sync: SyncVm, theme: Theme) {
         switch vm {
         case nil: return nil
         case .search(let query, let results, let note)?:
-            self = .search(SearchScreen(query: query, results: results.map { RowModel($0, dark: dark) }, note: note))
+            self = .search(SearchScreen(query: query, results: results.map { RowModel($0, theme: theme) }, note: note))
         case .trash(let rows, let note)?:
-            self = .trash(TrashScreen(rows: rows.map(TrashRow.init), note: note))
+            self = .trash(TrashScreen(rows: rows.map { TrashRow($0, theme: theme) }, note: note))
         case .settings(let settings)?:
-            self = .settings(SettingsScreen(settings, space: space, sync: sync, dark: dark))
+            self = .settings(SettingsScreen(settings, space: space, sync: sync, theme: theme))
         case .help(let groups)?:
             self = .help(HelpScreen(groups: groups))
         }
@@ -49,9 +49,12 @@ public struct SearchScreen: Hashable {
 
 public struct TrashRow: Identifiable, Hashable {
     public let vm: TrashRowVm
+    /// Where it was, and where restoring puts it.
+    public let home: Chip?
 
-    public init(_ vm: TrashRowVm) {
+    public init(_ vm: TrashRowVm, theme: Theme) {
         self.vm = vm
+        home = vm.home.map { Chip($0, theme: theme) }
     }
 
     public var id: String { vm.row.key }
@@ -100,17 +103,17 @@ public struct SettingsScreen: Hashable {
     public let accountColor: RGB?
     public let members: [MemberRow]
 
-    public init(_ vm: SettingsVm, space: SpaceVm?, sync: SyncVm, dark: Bool) {
+    public init(_ vm: SettingsVm, space: SpaceVm?, sync: SyncVm, theme: Theme) {
         self.vm = vm
         self.space = space
         self.sync = sync
         if case .signedIn(_, _, let color) = vm.account {
-            accountColor = Palette.color(color, dark: dark)
+            accountColor = theme.color(color)
         } else {
             accountColor = nil
         }
         let isOwner = vm.space?.isOwner ?? false
-        members = (vm.space?.members ?? []).map { MemberRow($0, canRemove: isOwner && !$0.isOwner, dark: dark) }
+        members = (vm.space?.members ?? []).map { MemberRow($0, canRemove: isOwner && !$0.isOwner, theme: theme) }
     }
 
     public enum Account: Hashable {
@@ -169,10 +172,35 @@ public struct SettingsScreen: Hashable {
     public var theme: ThemeChoice { vm.theme }
     public func setTheme(_ theme: ThemeChoice) -> Event { .settings(.setTheme(theme: theme)) }
 
+    /// The eight themes, the dark ones first (the core's order), each in its
+    /// own colours. Picking one makes it its side's theme.
+    public var palettes: [(title: String, choices: [PaletteOption])] {
+        let options = vm.palettes.map(PaletteOption.init)
+        return [("Dark themes", options.filter(\.theme.dark)), ("Light themes", options.filter { !$0.theme.dark })]
+            .filter { !$0.1.isEmpty }
+    }
+
     public var error: String? { vm.error }
     public var about: String { vm.about }
     public var serverURL: String { vm.serverUrl }
     public var issuer: String? { vm.issuer }
+}
+
+/// A theme on offer.
+public struct PaletteOption: Identifiable, Hashable {
+    public let theme: Theme
+    public let label: String
+    /// The one on screen.
+    public let selected: Bool
+
+    public init(_ vm: PaletteChoiceVm) {
+        theme = Theme(vm)
+        label = vm.label
+        selected = vm.selected
+    }
+
+    public var id: PaletteName { theme.name }
+    public var event: Event { .settings(.setPalette(name: theme.name)) }
 }
 
 public struct MemberRow: Identifiable, Hashable {
@@ -180,9 +208,9 @@ public struct MemberRow: Identifiable, Hashable {
     public let chip: Chip
     public let canRemove: Bool
 
-    public init(_ vm: MemberVm, canRemove: Bool, dark: Bool) {
+    public init(_ vm: MemberVm, canRemove: Bool, theme: Theme) {
         self.vm = vm
-        chip = Chip(vm.chip, dark: dark)
+        chip = Chip(vm.chip, theme: theme)
         self.canRemove = canRemove
     }
 
