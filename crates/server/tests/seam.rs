@@ -537,6 +537,42 @@ async fn the_purge_job_runs_on_its_interval() {
     assert!(env.server_data(home.id).tombstones.contains(&old));
 }
 
+/// A space in memory is no way in: membership is asked of the store on every
+/// use, for a removed member and a deleted space too.
+#[tokio::test]
+async fn a_space_in_memory_is_shut_to_everyone_but_its_members() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let mallory = env.user("mallory").await;
+    let home = env.create_space(&alice, "Home").await;
+    let bob = env.share(&alice, home.id, "bob").await;
+    add_task(&env, &alice.caller(), home.id, "Private").await;
+    let read = async |caller: Caller| {
+        iwilldo_server::read_space(env.state(), &caller, home.id)
+            .await
+            .map(|data| data.search_index().search(&data, "private", 10).len())
+            .map_err(|e| e.status)
+    };
+
+    // In memory from here on, with its search index.
+    assert_eq!(read(alice.caller()).await, Ok(1));
+    assert_eq!(read(mallory.caller()).await, Err(403));
+    assert_eq!(read(bob.caller()).await, Ok(1));
+
+    let member = format!("/api/v1/spaces/{}/members/{}", home.id, bob.id);
+    let (status, body) = env.delete(&alice.token, &member).await;
+    assert!(status.is_success(), "{body}");
+    assert_eq!(read(bob.caller()).await, Err(403));
+    assert_eq!(read(alice.caller()).await, Ok(1));
+
+    // A refused read leaves the space usable, and a deleted one is gone.
+    let space = format!("/api/v1/spaces/{}", home.id);
+    let (status, body) = env.delete(&alice.token, &space).await;
+    assert!(status.is_success(), "{body}");
+    assert_eq!(read(alice.caller()).await, Err(403));
+    assert_eq!(read(bob.caller()).await, Err(403));
+}
+
 /// Reads come from memory, brought up to date from the log: whoever wrote
 /// (a device, the server, its upkeep, another process), they hold exactly
 /// what the store does, and so does their search index.

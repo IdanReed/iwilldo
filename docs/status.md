@@ -2,13 +2,13 @@
 
 The orchestrator keeps this file up to date. It's the resume point after compaction or a crash: read CLAUDE.md, PLAN.md, then this file. Briefs for running tracks are in `docs/briefs/`; a stopped agent is resumed with SendMessage by its id, or restarted from its brief if its worktree is gone.
 
-## Live since 2026-12-22 (server v0.1.0, desktop 0.3.0)
+## Live since 2026-12-22 (server v0.1.0, desktop 0.4.0)
 
 - **Server:** `https://iwilldo.svc.idanreed.com`, image `ghcr.io/idanreed/iwilldo-server:0.1.0`, deployed from BBS `44206c0` (its `stacks/iwilldo`, not this repo's `deploy/` drafts, is what runs). It starts empty; Ido is untouched.
 - **Desktop:** the user's PC gets `iwilldo`, `iwilldo-desktop` and `iwilldo-quick-add` from this flake through home-manager. A new version there = push main, bump the `iwilldo` input in BBS, `home-manager switch`.
 - **Sign-in:** the user has signed in and synced a test task from a real device.
-- **Windows:** tag `desktop-v0.3.0` is released and in the Scoop bucket `IdanReed/scoop-bucket` (docs/windows.md "Releases").
-- **0.3.0** is the first feedback round (docs/briefs/feedback.md): eight themes, flows and sizes per arrangement, draggable dividers, monospace font, quick add in two steps. Branch `feedback` is merged. Still open: Android and iOS have no themes, flows or placing; the `--quick-add` window still takes the typed line; docs/desktop.md does not describe the new parts.
+- **Windows:** tag `desktop-v0.4.0` is released and in the Scoop bucket `IdanReed/scoop-bucket` (docs/windows.md "Releases").
+- **0.3.0** was the first feedback round (docs/briefs/feedback.md), **0.4.0** the round after it (docs/briefs/round2.md): the capture sheet, one wording in every shell, the review's findings. Android and iOS have both rounds on main, not released (no signing key, no SDK).
 - **Layout:** the projects-left / plan-right layout (docs/layout.md) is on main for every shell. The SwiftUI views are only parsed: no SDK.
 - T3 `e2e-multi-device`: green 5 of 5 on a cold emulator, 13 checks each (branch `drag`, merged). A drag now moves the task it was pressed on when a sync changes the list; the driver scrolls to its row and looks before it presses; live updates are timed once the phone has signed in, limit unchanged. The whole `verify-e2e` has not run since.
 - **Waiting for the user's explicit go:** copying live Ido data (M4 dry run, M5 migration), switching Claude Code's MCP, retiring Ido, the Xcode SDK, the Android signing key.
@@ -62,9 +62,9 @@ The user asked for the server, the GUI and the TUI in their hands first; mobile 
 | Layout: TUI | agent | worktree `layout-tui` | merged, released in 0.2.0 | brief docs/briefs/layout.md |
 | Layout: GUI | agent | worktree `layout-gui` | merged, released in 0.2.0 | brief docs/briefs/layout.md |
 | K1 core text batch | — | — | in round 2 (docs/briefs/round2.md) | brief docs/briefs/m3-k1-core-text.md: X1–X13, ViewModel.account, ViewModel.commands, hint out of ChoiceVm.detail, shells' core requests |
-| M4 P1 performance | agent (the core one) | worktree `r2-perf` | running | brief docs/briefs/m4-p1-performance.md; no emulator, no shells; Android numbers stay open |
-| Round 2: core, gui, tui, mobile | agents | merged on `round2` | done | 1275 tests before the phones joined; multi-device e2e 13/13 (its drivers still typed the pre-0.3.0 quick-add line, so it could not pass from 0.3.0 until now); iOS views parsed only |
-| Round 2: review fixes (quick add) | agent (the GUI one) | `r2-gui` | running | five findings of the pre-release review; 0.4.0 waits for them |
+| M4 P1 performance | agent + orchestrator | merged | done but Android | docs/perf.md; after 0.4.0, so not released. The server part (spaces kept in memory, reviewed for membership) needs a server release, which is an [APPROVAL] step |
+| Round 2: core, gui, tui, mobile | agents | merged, released in 0.4.0 | done | 1288 tests; multi-device e2e 13/13 (its drivers still typed the pre-0.3.0 quick-add line, so it could not pass from 0.3.0 until now); iOS views parsed only |
+| Round 2: review fixes (quick add) | agent | merged | done | five findings of the pre-release review, released in 0.4.0; open: the detail's buttons act on the whole selection (the user decides) |
 | M5-prep D2 Android release build (local only) | agent | merged | done | f34542a: `nix run .#android-release` (signed APK from IWILLDO_RELEASE_PROPERTIES, refusals before build, debuggable/ABI/signer checks after), T1 check android-release-signing 18/18, T2 android-release-selftest 4/4; throwaway-signed release APK installed and ran on the emulator. Pin `releaseCertSha256` is [CONFIRM] until the user creates the real key |
 | M1 A-domain-core | agent | merged | done | f978008; T1 at merge 232/232 (139 domain); proptests 3k–20k cases; test-port: 60 ported (24 adapted), 3 skipped, 2 waiting for A-domain-rec; deviations order-3, sched-1, del-1b, trash-1 added. New public helpers: SpaceData::applied/kind_of, order_key::{is_canonical_key,keys_between,plan_move_by}, drop::paste_copies, query::{ancestors,project_counts,day_counts,default_member_name}. `query::agenda`'s `today` param now unused (fork: overdue = todo before `from`) |
 | M1 A-domain-rec | agent | merged | done | 642108b; T1 309/309 at merge (216 domain); parity goldens from the fork's own code: rrule expansion 1,062 cases, toText 70, searchSpace 59 queries on 900 tasks (incl. the 500-row cap); proptests (idempotent generation, identical replicas, never regenerate known ids, index == rebuild). Test-port 30 ported (9 adapted), 7 skip; :522 ported by the orchestrator with the id guard. Deviations rec-4b, rec-2b, search-2. Additive API: recurrence::generate_template, search::highlights. Callers stamp Generated.writes with Hlc::generated(date) and checkpoints with their own tick |
