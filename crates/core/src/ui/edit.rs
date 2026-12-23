@@ -3,7 +3,7 @@
 //! Validation errors land in `EditingVm::error` and keep the editor open.
 
 use crux_core::Command;
-use iwilldo_domain::capture::parse_capture;
+use iwilldo_domain::capture::{Capture, parse_capture};
 use iwilldo_domain::ops::{
     self, Ctx, NewProject, NewTask, Position, ProjectPatch, TaskPatch, TemplatePatch, TreePlacement,
 };
@@ -14,7 +14,7 @@ use crate::effects::PlatformOperation;
 use crate::event::{EditEvent, ItemRef, ListRef, RowRef, Source};
 use crate::view_model::EditKind;
 
-use super::capture::Picks;
+use super::capture::{self as sheet, Picks};
 use super::commands::{self, set_focus};
 use super::host::{Host, commit_with};
 use super::placing;
@@ -525,7 +525,7 @@ pub(crate) fn sentence(message: &str) -> String {
     }
 }
 
-fn fail(h: &mut dyn Host, message: String) -> Cmd {
+pub(crate) fn fail(h: &mut dyn Host, message: String) -> Cmd {
     set_error(h, message);
     Cmd::done()
 }
@@ -552,11 +552,8 @@ fn save<T: 'static>(
 }
 
 fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
+    sheet::ensure_open(h);
     let Some(editing) = h.ui().editing.clone() else {
-        // The quick-add popup always shows its capture line.
-        if h.capture_only() {
-            return capture(h, text);
-        }
         return Cmd::done();
     };
     let trimmed = text.trim().to_owned();
@@ -817,7 +814,7 @@ fn submit(h: &mut dyn Host, text: &str, next: bool) -> Cmd {
                 None => Cmd::done(),
             }
         }
-        EditTarget::Capture => capture(h, text),
+        EditTarget::Capture => submit_capture(h, text),
     }
 }
 
@@ -842,53 +839,58 @@ fn focus_new(h: &mut dyn Host, row: RowRef) {
 
 // ───────────────────────────── capture ─────────────────────────────
 
-/// Quick capture (PLAN §5 syntax): `Event::Capture` adds the task at once;
-/// the capture editor goes on to placing it, where there are panes to.
+/// `Event::Capture` (PLAN §5 syntax): adds the task at once, whatever is
+/// open.
 pub(crate) fn capture(h: &mut dyn Host, text: &str) -> Cmd {
-    let editor = h
-        .ui()
-        .editing
-        .as_ref()
-        .is_some_and(|e| e.target == EditTarget::Capture);
-    let Some(space) = h.space() else {
-        return Cmd::done();
-    };
-    let parsed = match parse_capture(text, h.today(), space) {
-        Ok(parsed) => parsed,
-        Err(e) => {
-            let message = sentence(&e.message);
-            if editor {
-                return fail(h, message);
-            }
+    match parse_new(h, text) {
+        Ok(Some(parsed)) => add_captured(h, parsed.into_new_task()).1,
+        Ok(None) => Cmd::done(),
+        Err(message) => {
             h.toast(message);
-            return Cmd::done();
+            Cmd::done()
         }
+    }
+}
+
+/// The capture editor's line: the sheet adds the task; where there are panes
+/// it goes on to placing it.
+fn submit_capture(h: &mut dyn Host, text: &str) -> Cmd {
+    if sheet::available(h) {
+        return sheet::add(h, text);
+    }
+    match parse_new(h, text) {
+        Ok(Some(parsed)) => {
+            placing::start(h, text, &parsed);
+            Cmd::done()
+        }
+        Ok(None) => Cmd::done(),
+        Err(message) => fail(h, message),
+    }
+}
+
+/// The parsed line, if a task can be made of it; `None` without a space.
+fn parse_new(h: &dyn Host, text: &str) -> Result<Option<Capture>, String> {
+    let Some(space) = h.space() else {
+        return Ok(None);
     };
-    let title = parsed.title.clone();
-    let new = parsed.clone().into_new_task();
-    let probe = new.clone();
-    if let Err(message) = check(h, move |s, c| ops::create_task(s, c, probe)) {
-        if editor {
-            return fail(h, message);
-        }
-        h.toast(message);
-        return Cmd::done();
-    }
-    if editor && placing::available(h) {
-        placing::start(h, text, &parsed);
-        return Cmd::done();
-    }
-    let label = format!("Added “{title}”");
+    let parsed = parse_capture(text, h.today(), space).map_err(|e| sentence(&e.message))?;
+    let probe = parsed.clone().into_new_task();
+    check(h, move |s, c| ops::create_task(s, c, probe))?;
+    Ok(Some(parsed))
+}
+
+/// Creates a captured task and says so; a `capture_only` process is then
+/// done. Whether it was added.
+pub(crate) fn add_captured(h: &mut dyn Host, new: NewTask) -> (bool, Cmd) {
+    let label = format!("Added “{}”", new.title);
     let (created, cmd) = commit_with(h, Some(label), move |s, c| {
         let created = ops::create_task(s, c, new)?;
         Ok((created.id, created.writes))
     });
-    if editor {
-        h.ui_mut().editing = None;
-        h.ui_mut().dialog = None;
+    let added = created.is_some();
+    if added && h.capture_only() {
+        let close = Command::notify_shell(PlatformOperation::CloseWindow).into();
+        return (true, cmd.and(close));
     }
-    if created.is_some() && h.capture_only() {
-        return cmd.and(Command::notify_shell(PlatformOperation::CloseWindow).into());
-    }
-    cmd
+    (added, cmd)
 }

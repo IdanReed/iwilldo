@@ -4,6 +4,7 @@
 use crate::Cmd;
 use crate::event::NavEvent;
 
+use super::capture;
 use super::commands::{change_plan_mode, close_overlay, open_overlay, select_source, set_focus};
 use super::edit;
 use super::host::Host;
@@ -110,11 +111,14 @@ fn search(h: &mut dyn Host, query: String) {
     });
 }
 
-/// System back: the editor → the dialog → select mode → the overlay → the
+/// System back: the capture sheet's date picker → the editor → the dialog → select mode → the overlay → the
 /// detail pane. (While placing, `placing::nav` goes back to the name.)
 fn back(h: &mut dyn Host) -> Cmd {
     if h.data_confirm().is_some() {
         return h.answer_confirm(false);
+    }
+    if capture::close_picker(h) {
+        return Cmd::done();
     }
     if h.ui().editing.is_some() {
         return edit::cancel(h);

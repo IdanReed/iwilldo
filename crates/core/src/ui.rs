@@ -64,9 +64,7 @@ pub(crate) fn handle(h: &mut dyn host::Host, event: Event) -> Cmd {
     if !h.is_ready() {
         let capture = match &event {
             Event::Capture { .. } => true,
-            Event::Edit(crate::event::EditEvent::Submit { .. }) => {
-                h.ui().editing.is_none() && h.capture_only()
-            }
+            Event::Edit(crate::event::EditEvent::Submit { .. }) => h.capture_only(),
             _ => false,
         };
         if capture {
