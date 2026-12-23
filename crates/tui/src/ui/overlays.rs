@@ -218,7 +218,7 @@ fn help(
         .unwrap_or(0)
         .min(20);
     for group in groups {
-        let mut block = vec![Line::styled(group.title.clone(), p.accent())];
+        let mut block = vec![Line::from(Span::styled(group.title.clone(), p.accent()))];
         for action in &group.commands {
             let keys = app.config.keymap.hint(action.command);
             let keys = if keys.is_empty() {
