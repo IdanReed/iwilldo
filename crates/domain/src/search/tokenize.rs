@@ -43,7 +43,17 @@ pub(crate) struct Token(pub String);
 
 impl Ord for Token {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.0.encode_utf16().cmp(other.0.encode_utf16())
+        let (a, b) = (self.0.as_bytes(), other.0.as_bytes());
+        match a.iter().zip(b).find(|(x, y)| x != y) {
+            None => a.len().cmp(&b.len()),
+            // UTF-8 bytes order as UTF-16 does, but for a character beyond
+            // the BMP (first byte from F0) against one from U+E000 (first
+            // byte EE or EF).
+            Some((x, y)) if *x >= 0xee && *y >= 0xee => {
+                self.0.encode_utf16().cmp(other.0.encode_utf16())
+            }
+            Some((x, y)) => x.cmp(y),
+        }
     }
 }
 
@@ -114,6 +124,17 @@ fn character_pairs(run: &[char]) -> Vec<String> {
 
 /// `searchTokensOf`, as the token sequence (with repeats, in text order).
 pub(crate) fn tokens(text: &str) -> Vec<String> {
+    if !text.is_ascii() {
+        return unicode_tokens(text);
+    }
+    // ASCII has nothing to normalize or fold, and no unsegmented scripts.
+    text.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| word[..word.len().min(MAX_TOKEN_LENGTH)].to_ascii_lowercase())
+        .collect()
+}
+
+fn unicode_tokens(text: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     for (part, unsegmented) in text_parts(text) {
         if !unsegmented {
@@ -410,6 +431,22 @@ pub(crate) fn highlights(text: &str, query: &str) -> Vec<(String, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    proptest::proptest! {
+        #[test]
+        fn ascii_text_has_the_same_tokens_either_way(text in "[ -~\t\n]{0,90}|[a-zA-Z0-9]{60,70}") {
+            proptest::prop_assert_eq!(tokens(&text), unicode_tokens(&text));
+        }
+
+        #[test]
+        fn tokens_order_by_utf16(
+            a in "[ab\u{e9}\u{7ff}\u{800}\u{d7ff}\u{e000}\u{ffff}\u{10000}\u{20bb7}\u{10ffff}]{0,4}",
+            b in "[ab\u{e9}\u{7ff}\u{800}\u{d7ff}\u{e000}\u{ffff}\u{10000}\u{20bb7}\u{10ffff}]{0,4}",
+        ) {
+            let utf16 = a.encode_utf16().cmp(b.encode_utf16());
+            proptest::prop_assert_eq!(Token(a).cmp(&Token(b)), utf16);
+        }
+    }
 
     // search.test.ts:227 "search tokens › splits query runs of unsegmented
     // scripts into pairs and phrases".

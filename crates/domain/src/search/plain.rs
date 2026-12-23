@@ -151,9 +151,28 @@ fn blocks(nodes: &[Node], out: &mut Vec<Piece>) {
     }
 }
 
+/// Whether `text` holds nothing the Markdown parser could act on, so that it
+/// is its own plain text: one line of letters, digits, inner spaces and
+/// punctuation that starts no construct. Most titles are, and parsing them
+/// is most of the cost of indexing a space.
+fn is_plain(text: &str) -> bool {
+    !text.starts_with([' ', '-'])
+        && !text.ends_with(' ')
+        && text
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | ',' | '\'' | '?' | '%'))
+}
+
 /// The plain text of a title (`kind == Title`, blocks joined by a space) or
 /// a description (blocks joined by a newline).
 pub(crate) fn plain_text(markdown: &str, kind: Kind) -> String {
+    if is_plain(markdown) {
+        return markdown.to_owned();
+    }
+    parsed_text(markdown, kind)
+}
+
+fn parsed_text(markdown: &str, kind: Kind) -> String {
     let Ok(root) = markdown::to_mdast(markdown, &options(kind)) else {
         return markdown.to_owned();
     };
@@ -190,6 +209,20 @@ pub(crate) fn plain_text(markdown: &str, kind: Kind) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(2000))]
+
+        /// The shortcut gives what the parser would.
+        #[test]
+        fn plain_lines_are_their_own_text(
+            text in "(www|http|1|a|é|東|ß|[-,'?% ]|[a-z0-9]{1,3}){0,12}",
+        ) {
+            for kind in [Kind::Title, Kind::Content] {
+                proptest::prop_assert_eq!(plain_text(&text, kind), parsed_text(&text, kind));
+            }
+        }
+    }
 
     // richText.test.ts:177 "renders plain text without markdown syntax".
     #[test]
