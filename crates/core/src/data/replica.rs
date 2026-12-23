@@ -193,14 +193,14 @@ impl Replica {
                 hlc.observe(newest, 0);
             }
             let data = replica.materialize();
-            let search = SearchIndex::build(&data);
             spaces.insert(
                 id,
                 SpaceState {
                     cursor,
                     replica,
                     data,
-                    search,
+                    // Built below.
+                    search: SearchIndex::default(),
                 },
             );
         }

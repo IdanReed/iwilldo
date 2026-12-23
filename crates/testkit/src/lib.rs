@@ -167,6 +167,7 @@ impl TestEnv {
                 space,
             ))
             .unwrap_or_else(|e| panic!("read_space: {e:?}"))
+            .into()
     }
 
     /// The server's (direct) base URL.

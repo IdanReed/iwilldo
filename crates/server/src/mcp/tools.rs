@@ -393,7 +393,10 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
     };
     let me = viewer(caller);
     match tool {
-        "list_projects" => Ok(View::new(&read().await?, me).projects()),
+        "list_projects" => {
+            let data = read().await?;
+            Ok(View::new(&data, me).projects())
+        }
         "get_project" => {
             let a: args::GetProject = typed(&args);
             let data = read().await?;
@@ -421,11 +424,13 @@ pub async fn call<B: Backend>(backend: &B, caller: &Caller, tool: &str, args: Va
         }
         "search" => {
             let a: args::Search = typed(&args);
-            Ok(View::new(&read().await?, me).search(&a.query, a.limit))
+            let data = read().await?;
+            Ok(View::new(&data, me).search(data.search_index(), &a.query, a.limit))
         }
         "get_items" => {
             let a: args::Ids = typed(&args);
-            Ok(View::new(&read().await?, me).items(&a.ids))
+            let data = read().await?;
+            Ok(View::new(&data, me).items(&a.ids))
         }
         "create_tasks" => {
             let a: args::CreateTasks = typed(&args);

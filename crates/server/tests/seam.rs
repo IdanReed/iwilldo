@@ -8,11 +8,13 @@ use std::time::Duration;
 
 use common::{Device, add_task, env, write};
 use iwilldo_domain::ops::{self, NewTask};
+use iwilldo_domain::search::SearchIndex;
 use iwilldo_domain::{
     Assignee, Creator, Field, Id, LocalDate, TaskField, TaskState, TemplateField, ids,
 };
 use iwilldo_server::Caller;
-use iwilldo_sync::Hlc;
+use iwilldo_store::{ImportData, ServerStore};
+use iwilldo_sync::{Change, Hlc};
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
 
@@ -533,4 +535,100 @@ async fn the_purge_job_runs_on_its_interval() {
         .unwrap();
     assert_eq!(hint.space, home.id);
     assert!(env.server_data(home.id).tombstones.contains(&old));
+}
+
+/// Reads come from memory, brought up to date from the log: whoever wrote
+/// (a device, the server, its upkeep, another process), they hold exactly
+/// what the store does, and so does their search index.
+#[tokio::test]
+async fn reads_from_memory_match_the_store() {
+    let env = env().await;
+    let alice = env.user("alice").await;
+    let home = env.create_space(&alice, "Home").await;
+    let check = async |what: &str, title: &str| {
+        let data = iwilldo_server::read_space(env.state(), &alice.caller(), home.id)
+            .await
+            .unwrap();
+        let stored = env.server_data(home.id);
+        assert_eq!(data.tasks, stored.tasks, "{what}");
+        assert_eq!(data.templates, stored.templates, "{what}");
+        assert_eq!(data.projects, stored.projects, "{what}");
+        assert_eq!(data.sections, stored.sections, "{what}");
+        assert_eq!(data.checklist, stored.checklist, "{what}");
+        assert_eq!(data.tombstones, stored.tombstones, "{what}");
+        assert_eq!(*data.search_index(), SearchIndex::build(&stored), "{what}");
+        let hits = data.search_index().search(&data, title, 10);
+        assert_eq!(
+            !hits.is_empty(),
+            !title.is_empty(),
+            "{what}: finds {title:?}"
+        );
+        data
+    };
+
+    let mut phone = Device::new(&alice, 1);
+    let first = phone.add_task(home.id, "Alpha");
+    phone.sync(&env).await;
+    let before = check("a device's push", "alpha").await;
+
+    let second = add_task(&env, &alice.caller(), home.id, "Bravo").await;
+    check("a server write", "bravo").await;
+    // A read keeps what it saw.
+    assert!(!before.tasks.contains_key(&second));
+    assert!(
+        before
+            .search_index()
+            .search(&before, "bravo", 10)
+            .is_empty()
+    );
+
+    write(&env, &alice.caller(), home.id, move |data, ctx| {
+        ops::trash(data, ctx, &[first])
+    })
+    .await
+    .unwrap();
+    let data = check("a trashed task", "bravo").await;
+    assert!(data.search_index().search(&data, "alpha", 10).is_empty());
+
+    write(&env, &alice.caller(), home.id, move |data, ctx| {
+        let created = ops::convert_to_template(data, ctx, second, "FREQ=DAILY")?;
+        Ok(created.writes)
+    })
+    .await
+    .unwrap();
+    // The upkeep generates an instance, then (a month on) purges the trash.
+    env.clock.advance(Duration::from_secs(61));
+    check("generated instances", "bravo").await;
+    env.clock.advance(31 * DAY);
+    let data = check("the purge", "bravo").await;
+    assert!(!data.tasks.contains_key(&first) && data.knows(first));
+
+    let mut other =
+        ServerStore::open(&env.data_dir().join(iwilldo_server::config::DB_FILE)).unwrap();
+    let third = add_task(&env, &alice.caller(), home.id, "Delta").await;
+    check("another server write", "delta").await;
+    let change = Change {
+        id: third,
+        field: Field::Task(TaskField::Title("Charlie".into())),
+        hlc: Hlc {
+            wall_ms: env.clock.now_ms() + 1000,
+            counter: 0,
+            node: 9,
+        },
+    };
+    other.apply_server_changes(home.id, &[change]).unwrap();
+    check("another process", "charlie").await;
+
+    // A replaced dataset with the same space starts over.
+    let users = vec![other.user(alice.id).unwrap().unwrap()];
+    let info = other.spaces_of(alice.id).unwrap().remove(0);
+    other
+        .import_dataset(&ImportData {
+            users,
+            spaces: vec![(info, Vec::new())],
+            agents: Vec::new(),
+        })
+        .unwrap();
+    let data = check("a new dataset", "").await;
+    assert!(data.tasks.is_empty());
 }
