@@ -349,9 +349,10 @@ impl Palette {
     /// The sync label's colour.
     pub fn sync(&self, state: SyncState) -> Style {
         match state {
-            SyncState::Error | SyncState::SignedOut => self.danger(),
+            SyncState::Error => self.danger(),
             SyncState::Offline => Style::new().fg(self.offline),
-            SyncState::Idle | SyncState::Syncing => self.muted(),
+            // Signed out is a choice, not a failure.
+            SyncState::Idle | SyncState::Syncing | SyncState::SignedOut => self.muted(),
         }
     }
 }

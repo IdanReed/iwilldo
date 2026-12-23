@@ -747,6 +747,13 @@ pub fn list_lines(
             );
         }
     } else {
+        // Only a section folds; a day's done rows are always there.
+        if !list.done.is_empty() && matches!(list.list, ListRef::Section { .. }) {
+            out.push(
+                Line::styled(format!("  ▾ {} done", list.done.len()), p.muted()),
+                false,
+            );
+        }
         for row in &list.done {
             put(&mut out, row, renames(row));
         }

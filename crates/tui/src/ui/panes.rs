@@ -1019,6 +1019,16 @@ fn draw_detail(frame: &mut Frame, app: &App, p: &Palette, d: &DetailVm, area: Re
     if editing_description {
         let hint = Line::from(Span::styled("Editing the description…", p.muted()));
         drawn.push(inset(hint), false);
+    } else if d.kind == RowKind::Upcoming {
+        // Nothing here can be edited: the template is what makes it.
+        let hint = if d.home.is_empty() {
+            "Edit its template".to_owned()
+        } else {
+            format!("Edit its template in {}", d.home)
+        };
+        for line in text::wrap(vec![Span::styled(hint, p.muted())], text_w, "") {
+            drawn.push(inset(line), false);
+        }
     } else if d.description.trim().is_empty() {
         let keys = app
             .config

@@ -347,6 +347,7 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
             }
             let mut item = Item::text(segs);
             if space.is_owner && !member.is_owner && !member.is_you {
+                item.segs.push(seg("  remove…", Tone::Bold));
                 item.act = Some(Act::Send(S::RemoveMember {
                     user: member.user.clone(),
                 }));
@@ -360,6 +361,7 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
                 seg(invite.clone(), Tone::Plain),
             ]);
             if space.is_owner {
+                item.segs.push(seg("  cancel", Tone::Bold));
                 item.act = Some(Act::Send(S::CancelInvite {
                     username: invite.clone(),
                 }));
@@ -424,6 +426,7 @@ pub fn items(vm: &ViewModel, settings: &SettingsVm) -> Vec<Item> {
                     ..Item::text(vec![
                         seg(token.name.clone(), Tone::Plain),
                         seg(format!("  {}", token.created), Tone::Muted),
+                        seg("  revoke", Tone::Bold),
                     ])
                 }
                 .with_hint(&format!("Enter: revoke {}", token.name)),

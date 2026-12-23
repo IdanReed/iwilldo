@@ -1114,6 +1114,44 @@ fn placing_names_the_keymaps_keys() {
     );
 }
 
+/// T5 review D3, D5, D9: an upcoming occurrence points to its template and
+/// offers no edit of its own, dialog titles render their Markdown, and being
+/// signed out isn't drawn as a failure.
+#[test]
+fn hints_titles_and_the_signed_out_label_read_right() {
+    let text = screen(&render(&app_with(fixture("app__detail_upcoming")), 160, 45));
+    assert!(text.contains("Edit its template in Home › Week"), "{text}");
+    assert!(!text.contains("No description"), "{text}");
+
+    let t = render(&app_with(fixture("mobile__schedule_sheet")), 160, 45);
+    let (x, y) = find(&t, "┌ Read Dune ─")[0];
+    let title = &t.backend().buffer()[(x + 7, y)];
+    assert!(title.modifier.contains(Modifier::ITALIC), "{title:?}");
+
+    let t = render(&app_with(fixture("app__welcome")), 160, 45);
+    let at = find(&t, "Sign in to sync ·")[0];
+    let label = &t.backend().buffer()[at];
+    assert!(label.modifier.contains(Modifier::DIM), "{label:?}");
+    assert_eq!(label.fg, Color::Reset);
+}
+
+/// T5 review D11: a section's done rows have a line that says they fold, a
+/// day's (which never fold) don't.
+#[test]
+fn a_section_marks_its_done_rows() {
+    let mut vm = fixture("app__project");
+    let text = screen(&render(&app_with(vm.clone()), 160, 45));
+    assert_eq!(text.matches("▾ 1 done").count(), 1, "{text}");
+    let list = &mut vm.sources.lists[0];
+    assert!(!list.done.is_empty());
+    list.done_folded = true;
+    let text = screen(&render(&app_with(vm), 160, 45));
+    assert!(
+        text.contains("▸ 1 done") && !text.contains("▾ 1 done"),
+        "{text}"
+    );
+}
+
 /// Settings: the cell under the cursor stands out in its row, and the
 /// swatches keep their themes' colours under the cursor.
 #[test]

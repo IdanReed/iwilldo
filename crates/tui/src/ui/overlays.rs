@@ -133,12 +133,11 @@ fn trash_line(p: &Palette, row: &TrashRowVm, width: usize) -> Line<'static> {
         focused: row.focused,
         selected: row.selected,
     };
+    let mut left = vec![Span::styled(format!(" {mark}"), p.muted())];
+    left.extend(text::inline(&row.title, title_style));
     menu_line(
         p,
-        vec![
-            Span::styled(format!(" {mark}"), p.muted()),
-            Span::styled(row.title.clone(), title_style),
-        ],
+        left,
         vec![Span::styled(row.subtitle.clone(), p.muted())],
         width,
         marked,

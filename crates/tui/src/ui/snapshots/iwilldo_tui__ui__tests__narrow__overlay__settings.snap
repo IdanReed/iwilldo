@@ -16,7 +16,7 @@ expression: terminal.backend()
 "│Space: Home (you own it)                                                      │"
 "│    Rename…                                                                   │"
 "│  I Idan  idan@example.com  owner · you                                       │"
-"│    N Noa  noa@example.com                                                    │"
+"│    N Noa  noa@example.com  remove…                                           │"
 "│    Invite by username…                                                       │"
 "│    Delete this space…                                                        │"
 "│                                                                              │"

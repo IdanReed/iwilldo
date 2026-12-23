@@ -6,8 +6,8 @@ expression: terminal.backend()
 "  Inbox        3│▍○ Fix the sink             overdue 2d┃ Mon 28 ──────│ Tue 29 ──────│ Wed 30 ──────│ Thu 31 ──────│ Fri 1 ───────│ Sat 2 ───────│ Sun 3 ───────"
 "  Stash        2│ ○ Vacuum                 1/3 Tomorrow┃ ·            │ ·            │ ·            │ ·            │ ·            │ ·            │ ·            "
 "▾ Areas     5 !1│ ↻ Take out the trash                 ┃ ↻ Take out   │              │              │ ↻ Take out   │              │              │              "
-"    🏠 Home 3 !1│ ✓ Water the plants              Today┃   the trash  │              │              │   the trash  │              │              │              " Hidden by multi-width symbols: [(5, " ")]
-"    💼 Work    2│                                      ┃              │              │              │              │              │              │              " Hidden by multi-width symbols: [(5, " ")]
+"    🏠 Home 3 !1│  ▾ 1 done                            ┃   the trash  │              │              │   the trash  │              │              │              " Hidden by multi-width symbols: [(5, " ")]
+"    💼 Work    2│ ✓ Water the plants              Today┃              │              │              │              │              │              │              " Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side proje… │                                      ┃              │              │              │              │              │              │              "
 "    🌐 Website 1│                                      ┃              │              │              │              │              │              │              " Hidden by multi-width symbols: [(5, " ")]
 "                │                                      ┃              │              │              │              │              │              │              "
