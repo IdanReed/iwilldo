@@ -77,7 +77,7 @@ source: crates/core/tests/ui_fixtures.rs
         "Task: Call mum #nowhere",
         "In: Inbox",
         "On: 24 Dec",
-        "No project matches “nowhere”; the task goes to the Inbox"
+        "No project matches “nowhere”; it stays in the title"
       ],
       "sheet": {
         "title": "Quick add",
@@ -266,7 +266,7 @@ source: crates/core/tests/ui_fixtures.rs
         ],
         "empty": "",
         "notes": [
-          "No project matches “nowhere”; the task goes to the Inbox"
+          "No project matches “nowhere”; it stays in the title"
         ],
         "add": "Add",
         "can_add": true

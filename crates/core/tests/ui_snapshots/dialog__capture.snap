@@ -564,7 +564,7 @@ source: crates/core/tests/ui_fixtures.rs
         "On: Fri 18",
         "Must do",
         "Stashed",
-        "No project matches “nowhere”; the task goes to the Inbox"
+        "No project matches “nowhere”; it stays in the title"
       ],
       "sheet": null
     }
