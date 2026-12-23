@@ -21,6 +21,10 @@ use crate::event::{
 pub struct ViewModel {
     pub phase: Phase,
     pub theme: ThemeVm,
+    /// Who is signed in, without opening Settings (`sync` has the state).
+    pub account: AccountSummaryVm,
+    /// The first screen's text (`Phase::Welcome` only).
+    pub welcome: Option<WelcomeVm>,
     /// The current space and the others the user can switch to.
     pub space: Option<SpaceVm>,
     pub sources: SourcesVm,
@@ -56,6 +60,21 @@ pub enum Phase {
     /// Loaded, no account and no local data: the welcome / sign-in screen.
     Welcome,
     Ready,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AccountSummaryVm {
+    /// The user's name, email and colour, as `SettingsVm::account`.
+    pub account: AccountVm,
+    pub server_url: String,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct WelcomeVm {
+    pub title: String,
+    pub message: String,
+    /// The button (`SettingsEvent::SignIn`).
+    pub sign_in: String,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -357,6 +376,8 @@ pub enum DialogVm {
         /// A typed date the core couldn't read ("Not a date: 2026-13-01");
         /// the picker stays open.
         error: Option<String>,
+        /// `selected` to show: "Wed 16 Dec" ("" without one).
+        selected_label: String,
     },
     /// A list to choose from (project picker, action menu, assignee list,
     /// space switcher, the mobile schedule sheet): `Choose`, `Filter`.
@@ -379,6 +400,10 @@ pub enum DialogVm {
         form: crate::event::ProjectForm,
         colors: Vec<String>,
         members: Vec<ChoiceVm>,
+        /// "Edit “Home”", "New project".
+        title: String,
+        /// The default assignee's name when there is none: "Anyone".
+        unassigned: String,
     },
     Confirm {
         title: String,
@@ -468,13 +493,16 @@ pub struct CapturePlaceVm {
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DateChoiceVm {
     pub label: String,
+    /// `YYYY-MM-DD`, to send back.
     pub date: String,
+    /// "Wed 16 Dec".
+    pub detail: String,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ChoiceVm {
     pub label: String,
-    /// A secondary line (a project's path, a key hint).
+    /// A secondary line (a project's path, a member's email, a date).
     pub detail: String,
     pub icon: String,
     pub color: Option<String>,
@@ -487,9 +515,7 @@ pub struct ChoiceVm {
     /// The command an action-menu entry runs, so a shell with its own
     /// keymap can show its own key hint.
     pub command: Option<CommandId>,
-    /// The default key hint ("s", "Ctrl-j"), apart from `detail` so phones
-    /// can leave it out. (For one round `detail` still carries it too, so no
-    /// shell's rendering changes; see docs/core.md.)
+    /// The default key hint ("s", "Ctrl-j"), for shells with a keyboard.
     pub hint: String,
 }
 
@@ -525,6 +551,8 @@ pub struct TrashRowVm {
     pub subtitle: String,
     pub focused: bool,
     pub selected: bool,
+    /// Where it was, and where restoring puts it.
+    pub home: Option<ChipVm>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -660,7 +688,8 @@ pub struct SelectionVm {
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct SyncVm {
     pub state: SyncState,
-    /// "Synced 2 min ago", "Offline · 3 changes waiting", "Sign in to sync".
+    /// "Synced 2 min ago", "1 change waiting · last synced 2 min ago",
+    /// "Offline · 3 changes waiting", "Sign in to sync".
     pub label: String,
     pub pending: u32,
 }

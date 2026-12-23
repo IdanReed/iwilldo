@@ -23,8 +23,8 @@ use crate::effects::{Effect, PlatformOperation};
 use crate::event::ThemeChoice as ThemeChoiceAlias;
 use crate::event::{CommandId, Event, ItemRef, ListRef, RowRef};
 use crate::view_model::{
-    AccountVm, Phase, SettingsVm, SpaceVm, SyncState, SyncVm, ThemeVm, ToastVm, TodayWidgetVm,
-    ViewModel,
+    AccountSummaryVm, AccountVm, Phase, SettingsVm, SpaceVm, SyncState, SyncVm, ThemeVm, ToastVm,
+    TodayWidgetVm, ViewModel,
 };
 
 use super::Ui;
@@ -570,6 +570,14 @@ impl Host for Fake {
             state: SyncState::Idle,
             label: "Synced just now".to_owned(),
             pending: 0,
+        }
+    }
+
+    fn account_vm(&self) -> AccountSummaryVm {
+        let settings = self.settings_vm();
+        AccountSummaryVm {
+            account: settings.account,
+            server_url: settings.server_url,
         }
     }
 

@@ -10,6 +10,7 @@ use crate::event::{CommandId, Modifiers, PointerEvent, RowRef, Source};
 use super::commands::{
     self, Follow, select_range, select_source, selectable, set_focus, toggle_expanded,
 };
+use super::dialogs;
 use super::edit;
 use super::host::Host;
 use super::placing;
@@ -37,10 +38,13 @@ pub(crate) fn handle(h: &mut dyn Host, event: PointerEvent) -> Cmd {
             {
                 let screen = screen::build(h);
                 focus_row(h, &screen, &row);
-                h.ui_mut().dialog = Some(Dialog::Sheet {
-                    row,
-                    highlighted: 0,
-                });
+                dialogs::open(
+                    h,
+                    Dialog::Sheet {
+                        row,
+                        highlighted: 0,
+                    },
+                );
             }
             Cmd::done()
         }

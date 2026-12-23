@@ -292,6 +292,7 @@ impl App {
                     form,
                     colors,
                     members,
+                    ..
                 }) => {
                     let mut state = ProjectFormState::new(form, colors, members);
                     if let Some(old) = &self.project

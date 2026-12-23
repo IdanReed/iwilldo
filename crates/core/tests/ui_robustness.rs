@@ -13,7 +13,8 @@ mod ui_support;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use iwilldo_core::event::{
-    CommandId, DropAt, Edge, Event, ItemRef, ListRef, Modifiers, PointerEvent, RowRef,
+    CapturePart, CaptureWhen, CommandId, DialogEvent, DropAt, Edge, EditEvent, Event, ItemRef,
+    ListRef, Modifiers, PlatformKind, PointerEvent, RowRef,
 };
 use iwilldo_core::testing::*;
 use iwilldo_core::view_model::ViewModel;
@@ -295,4 +296,71 @@ fn rows_of_a_space_that_was_dropped_are_ignored() {
     shell.click(tree_project(week.home));
     shell.model.data = Default::default();
     fuzz(&mut shell, &week_ids(&week), "after the space was dropped");
+}
+
+/// Every choice of the capture sheet, with sections and dates that are gone
+/// or never were, and with the sheet closed.
+fn fuzz_capture(shell: &mut Shell, sections: &[String], what: &str) {
+    let mut events = vec![
+        DialogEvent::CaptureFilter {
+            text: "no such place".to_owned(),
+        },
+        DialogEvent::CaptureFilter {
+            text: String::new(),
+        },
+    ];
+    let mut whens = vec![CaptureWhen::NoDay, CaptureWhen::PickDay, CaptureWhen::Stash];
+    for date in ["", "not a date", "2026-02-30", "2026-12-20"] {
+        whens.push(CaptureWhen::Day {
+            date: date.to_owned(),
+        });
+    }
+    events.extend(
+        whens
+            .into_iter()
+            .map(|when| DialogEvent::CaptureWhen { when }),
+    );
+    events.extend(sections.iter().map(|id| DialogEvent::CaptureWhere {
+        section: id.clone(),
+    }));
+    for part in [CapturePart::When, CapturePart::Place] {
+        for forward in [true, false] {
+            events.push(DialogEvent::CaptureStep { part, forward });
+        }
+    }
+    for open in [false, true] {
+        for event in &events {
+            if open {
+                let command = CommandId::QuickAdd;
+                send(shell, Event::Command { command }, what, true);
+            }
+            send(shell, Event::Dialog(event.clone()), what, true);
+            if open {
+                let text = "Milk".to_owned();
+                send(shell, Event::Edit(EditEvent::Submit { text }), what, true);
+                send(shell, Event::Edit(EditEvent::Cancel), what, true);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_capture_sheet_takes_any_choice() {
+    let sections = [stale(1), "not an id".to_owned(), String::new()];
+    let phone = |s: &mut Shell| s.platform.kind = PlatformKind::Android;
+    let mut shell = Shell::new();
+    phone(&mut shell);
+    let mut shell = shell.start();
+    fuzz_capture(&mut shell, &sections, "a phone, signed out");
+
+    let (mut shell, week) = launched(false, phone);
+    let mut sections = sections.to_vec();
+    sections.push(week.home_week.to_string());
+    fuzz_capture(&mut shell, &sections, "a phone");
+    shell.model.data = Default::default();
+    fuzz_capture(
+        &mut shell,
+        &sections,
+        "a phone, after the space was dropped",
+    );
 }

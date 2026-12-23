@@ -24,6 +24,17 @@
       "nice": "#2f6f2d"
     }
   },
+  "account": {
+    "account": {
+      "signed_in": {
+        "name": "Idan",
+        "email": "idan@example.com",
+        "color": "blue"
+      }
+    },
+    "server_url": "https://iwilldo.svc.idanreed.com"
+  },
+  "welcome": null,
   "space": {
     "id": "01900000-0000-7000-8000-000000050001",
     "name": "Personal",
@@ -866,7 +877,7 @@
                 },
                 "item": "placeholder"
               },
-              "title": "Nothing planned",
+              "title": "",
               "kind": "placeholder",
               "done": false,
               "nature": "unknown",
@@ -1048,7 +1059,7 @@
                 },
                 "item": "placeholder"
               },
-              "title": "Nothing planned",
+              "title": "",
               "kind": "placeholder",
               "done": false,
               "nature": "unknown",
@@ -1295,7 +1306,14 @@
       "target": false
     },
     "created": "Created by Idan · 15 Dec",
-    "actions": []
+    "actions": [
+      {
+        "command": "open",
+        "label": "Go to template",
+        "hint": "Enter",
+        "enabled": true
+      }
+    ]
   },
   "editing": null,
   "dialog": null,

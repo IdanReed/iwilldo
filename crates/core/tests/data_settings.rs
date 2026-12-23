@@ -434,6 +434,14 @@ fn a_new_token_is_shown_once() {
     assert_eq!(data::settings_vm(&shell.model).new_token, None);
     let agent = vm.tokens[0].agent.clone();
     settings(&mut shell, SettingsEvent::RevokeToken { agent });
+    let Some(DialogVm::Confirm { title, .. }) = data::confirm_dialog(&shell.model) else {
+        panic!("a confirmation")
+    };
+    assert_eq!(title, "Revoke “Claude Code”?");
+    shell.serve(&mut server);
+    assert_eq!(server.agents.len(), 1, "only once confirmed");
+    let command = data::answer_confirm(&mut shell.model, true);
+    shell.run(command);
     shell.serve(&mut server);
     assert!(data::settings_vm(&shell.model).tokens.is_empty());
     assert!(server.agents.is_empty());

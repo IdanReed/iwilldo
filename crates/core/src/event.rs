@@ -680,7 +680,7 @@ pub enum CaptureWhen {
 #[repr(C)]
 pub enum CapturePart {
     When,
-    Where,
+    Place,
 }
 
 /// What the repeat-rule editor produces (the core builds the RRULE).
@@ -764,6 +764,7 @@ pub enum SettingsEvent {
     CreateToken {
         name: String,
     },
+    /// Asks for confirmation.
     RevokeToken {
         agent: String,
     },

@@ -3,6 +3,6 @@ source: crates/core/tests/data_vm.rs
 ---
 {
   "state": "idle",
-  "label": "Synced 5 min ago · 1 change waiting",
+  "label": "1 change waiting · last synced 5 min ago",
   "pending": 1
 }

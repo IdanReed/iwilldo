@@ -6,7 +6,8 @@ use iwilldo_domain::ops::Ctx;
 use iwilldo_domain::{DomainResult, Id, LocalDate, SpaceData, UserId, Write};
 
 use crate::view_model::{
-    ChipVm, DialogVm, Phase, SettingsVm, SpaceVm, SyncVm, ThemeVm, ToastVm, TodayWidgetVm,
+    AccountSummaryVm, ChipVm, DialogVm, Phase, SettingsVm, SpaceVm, SyncVm, ThemeVm, ToastVm,
+    TodayWidgetVm,
 };
 use crate::{Cmd, Event, Model, data};
 
@@ -68,6 +69,7 @@ pub(crate) trait Host {
     // view-model parts `data` owns
     fn phase(&self) -> Phase;
     fn theme_vm(&self) -> ThemeVm;
+    fn account_vm(&self) -> AccountSummaryVm;
     fn space_vm(&self) -> Option<SpaceVm>;
     fn sync_vm(&self) -> SyncVm;
     fn settings_vm(&self) -> SettingsVm;
@@ -204,6 +206,10 @@ impl Host for Model {
 
     fn theme_vm(&self) -> ThemeVm {
         data::theme_vm(self)
+    }
+
+    fn account_vm(&self) -> AccountSummaryVm {
+        data::account_vm(self)
     }
 
     fn space_vm(&self) -> Option<SpaceVm> {
