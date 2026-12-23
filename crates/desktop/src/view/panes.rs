@@ -82,7 +82,7 @@ impl MainView {
             .gap_3()
             .child(
                 div()
-                    .text_size(px(22.))
+                    .text_size(self.em(22.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Welcome to IWillDo"),
             )
@@ -166,7 +166,7 @@ impl MainView {
 
     /// The lists one above the other, in one scrolling column.
     fn source_stack(&self, geometry: &Geometry, cx: &mut Context<Self>) -> AnyElement {
-        let density = Density::for_width(geometry.lists);
+        let density = self.density(geometry.lists);
         let start = self.lists_painted();
         let count = self.vm.sources.lists.len();
         let lists: Vec<AnyElement> = self
@@ -215,7 +215,7 @@ impl MainView {
     /// when they don't fit.
     fn source_columns(&self, geometry: &Geometry, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let density = Density::for_width(geometry.column);
+        let density = self.density(geometry.column);
         let start = self.lists_painted();
         let count = self.vm.sources.lists.len();
         let all = geometry.column * count as f32;
@@ -310,7 +310,7 @@ impl MainView {
             Style {
                 header: Some(header),
                 upcoming: &[],
-                density: Density::for_width(width),
+                density: self.density(width),
                 body: Body::Scroll("stash".into()),
             },
             cx,
@@ -350,7 +350,7 @@ impl MainView {
             .items_center()
             .gap_2()
             .px(px(6.))
-            .h(ROW_HEIGHT)
+            .h(self.em(ROW_HEIGHT))
             .child(
                 div()
                     .flex_1()
@@ -369,7 +369,7 @@ impl MainView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child(subtitle.to_owned()),
                     ),
@@ -449,25 +449,29 @@ impl MainView {
             "tree:new-project",
             div()
                 .id("tree-new-project")
-                .h(ROW_HEIGHT)
+                .h(self.em(ROW_HEIGHT))
                 .flex()
                 .items_center()
                 .gap(px(6.))
                 // The icon and title line up with the entries' (a top-level
                 // entry: its padding, then a chevron's width).
-                .pl(px(4. + 14. + 6.))
+                .pl(self.em(4. + 14. + 6.))
                 .pr(px(6.))
                 .rounded(theme.radius)
                 .cursor_pointer()
                 .text_color(theme.muted_foreground)
+                // No place for quick add's task.
+                .when(self.vm.placing.is_some(), |d| {
+                    d.opacity(super::rows::RECEDED)
+                })
                 .hover(|s| s.bg(theme.list_hover).text_color(theme.foreground))
                 .child(
                     div()
                         .flex_none()
-                        .w(px(16.))
+                        .w(self.em(16.))
                         .flex()
                         .justify_center()
-                        .child(Icon::new(IconName::Plus).size(px(14.))),
+                        .child(Icon::new(IconName::Plus).size(self.em(14.))),
                 )
                 .child("New project")
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -485,10 +489,10 @@ impl MainView {
                 .when(empty, |d| {
                     d.child(
                         div()
-                            .pl(px(4. + 14. + 6. + 16. + 6.))
+                            .pl(self.em(4. + 14. + 6. + 16. + 6.))
                             .pt_2()
                             .pb_1()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child("No projects yet"),
                     )
@@ -535,7 +539,7 @@ impl MainView {
         let recedes = placing && !self.vm.sources.entries.iter().any(|e| e.target);
         let mark = self.edit_mark(&entry.row, entry.focused);
         // A ghost lines its icon up with the entry's.
-        let indent = px(14. * entry.depth as f32 + 14. + 4.);
+        let indent = self.em(14. * entry.depth as f32 + 14. + 4.);
         let editing = mark == Some(super::rows::EditMark::Editing);
         let title = if editing {
             self.typed(cx)
@@ -553,14 +557,14 @@ impl MainView {
         let icon: AnyElement = match (&entry.source, entry.icon.as_str()) {
             (_, icon) if !icon.is_empty() => div()
                 .flex_none()
-                .w(px(16.))
+                .w(self.em(16.))
                 .child(icon.to_owned())
                 .into_any_element(),
-            (Some(Source::Inbox), _) => entry_icon(IconName::Inbox, theme.muted_foreground),
+            (Some(Source::Inbox), _) => self.entry_icon(IconName::Inbox, theme.muted_foreground),
             (Some(Source::Stash), _) => {
-                entry_icon(IconName::GalleryVerticalEnd, theme.muted_foreground)
+                self.entry_icon(IconName::GalleryVerticalEnd, theme.muted_foreground)
             }
-            (None, _) => entry_icon(
+            (None, _) => self.entry_icon(
                 if entry.expanded {
                     IconName::FolderOpen
                 } else {
@@ -570,12 +574,12 @@ impl MainView {
             ),
             (Some(Source::Project { .. }), _) => div()
                 .flex_none()
-                .w(px(16.))
+                .w(self.em(16.))
                 .flex()
                 .justify_center()
                 .child(
                     div()
-                        .size(px(8.))
+                        .size(self.em(8.))
                         .rounded_full()
                         .bg(color.unwrap_or(theme.muted_foreground)),
                 )
@@ -597,11 +601,11 @@ impl MainView {
         let element = div()
             .id(sid(&["entry", &item_key(&entry.row.item)]))
             .relative()
-            .h(ROW_HEIGHT)
+            .h(self.em(ROW_HEIGHT))
             .flex()
             .items_center()
             .gap(px(6.))
-            .pl(px(4. + 14. * entry.depth as f32))
+            .pl(self.em(4. + 14. * entry.depth as f32))
             .pr(px(6.))
             .rounded(theme.radius)
             .border_1()
@@ -652,7 +656,7 @@ impl MainView {
                     .id(sid(&["chevron", &item_key(&entry.row.item)]))
                     .relative()
                     .flex_none()
-                    .size(px(14.))
+                    .size(self.em(14.))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -662,7 +666,7 @@ impl MainView {
                         } else {
                             IconName::ChevronRight
                         })
-                        .size(px(12.))
+                        .size(self.em(12.))
                         .text_color(theme.muted_foreground),
                     )
                     .child(
@@ -691,7 +695,7 @@ impl MainView {
                         }));
                     }))
                     .into_any_element(),
-                None => div().flex_none().w(px(14.)).into_any_element(),
+                None => div().flex_none().w(self.em(14.)).into_any_element(),
             })
             .child(icon)
             .child(div().flex_1().min_w_0().truncate().child(title))
@@ -699,7 +703,7 @@ impl MainView {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(12.))
+                        .text_size(self.em(12.))
                         .text_color(self.shades.must)
                         .child(entry.overdue.clone()),
                 )
@@ -708,7 +712,7 @@ impl MainView {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(12.))
+                        .text_size(self.em(12.))
                         .text_color(theme.muted_foreground)
                         .child(entry.count.clone()),
                 )
@@ -783,15 +787,15 @@ impl MainView {
         let is_task = detail.kind == RowKind::Task;
         let toggle_row = row.clone();
         let mut facts: Vec<AnyElement> = Vec::new();
-        facts.push(fact(IconName::Folder, &detail.home, &theme));
+        facts.push(self.fact(IconName::Folder, &detail.home, &theme));
         if let Some(day) = &detail.day {
-            facts.push(fact(IconName::Calendar, day, &theme));
+            facts.push(self.fact(IconName::Calendar, day, &theme));
         }
         if detail.stashed {
-            facts.push(fact(IconName::GalleryVerticalEnd, "Stashed", &theme));
+            facts.push(self.fact(IconName::GalleryVerticalEnd, "Stashed", &theme));
         }
         if let Some(rule) = &detail.recurrence {
-            facts.push(fact(IconName::RefreshCw, rule, &theme));
+            facts.push(self.fact(IconName::RefreshCw, rule, &theme));
         }
         if let Some(chip) = &detail.assignee {
             facts.push(
@@ -917,7 +921,7 @@ impl MainView {
                                 div()
                                     .id("detail-toggle")
                                     .mt(px(3.))
-                                    .size(px(14.))
+                                    .size(self.em(14.))
                                     .flex_none()
                                     .flex()
                                     .items_center()
@@ -932,7 +936,7 @@ impl MainView {
                                     .when(detail.done, |d| {
                                         d.bg(theme.primary).child(
                                             Icon::new(IconName::Check)
-                                                .size(px(10.))
+                                                .size(self.em(10.))
                                                 .text_color(theme.primary_foreground),
                                         )
                                     })
@@ -948,7 +952,7 @@ impl MainView {
                         d.child(
                             div()
                                 .mt(px(6.))
-                                .size(px(8.))
+                                .size(self.em(8.))
                                 .flex_none()
                                 .rounded_full()
                                 .bg(c),
@@ -957,7 +961,7 @@ impl MainView {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(16.))
+                            .text_size(self.em(16.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .when(detail.done, |d| {
                                 d.line_through().text_color(theme.muted_foreground)
@@ -971,7 +975,7 @@ impl MainView {
                     .flex_wrap()
                     .gap_x_3()
                     .gap_y_1()
-                    .text_size(px(12.))
+                    .text_size(self.em(12.))
                     .text_color(theme.muted_foreground)
                     .children(facts),
             )
@@ -980,7 +984,7 @@ impl MainView {
             .child(div().flex().flex_wrap().gap_1().children(actions))
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(self.em(12.))
                     .text_color(theme.muted_foreground)
                     .child(detail.created.clone()),
             );
@@ -1037,7 +1041,7 @@ impl MainView {
                 format!("detail:nature:{name}"),
                 div()
                     .id(SharedString::from(format!("detail-nature-{name}")))
-                    .size(px(18.))
+                    .size(self.em(18.))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1051,9 +1055,9 @@ impl MainView {
                     })
                     .hover(|s| s.bg(theme.list_hover))
                     .child(match fill {
-                        Some(c) => div().size(px(9.)).rounded_full().bg(c),
+                        Some(c) => div().size(self.em(9.)).rounded_full().bg(c),
                         None => div()
-                            .size(px(9.))
+                            .size(self.em(9.))
                             .rounded_full()
                             .border_1()
                             .border_color(theme.muted_foreground),
@@ -1139,30 +1143,30 @@ impl MainView {
         self.tracked(false, name.to_owned(), button)
             .into_any_element()
     }
-}
 
-fn entry_icon(icon: IconName, color: gpui::Hsla) -> AnyElement {
-    div()
-        .flex_none()
-        .w(px(16.))
-        .flex()
-        .justify_center()
-        .child(Icon::new(icon).size(px(14.)).text_color(color))
-        .into_any_element()
-}
+    fn entry_icon(&self, icon: IconName, color: gpui::Hsla) -> AnyElement {
+        div()
+            .flex_none()
+            .w(self.em(16.))
+            .flex()
+            .justify_center()
+            .child(Icon::new(icon).size(self.em(14.)).text_color(color))
+            .into_any_element()
+    }
 
-fn fact(icon: IconName, text: &str, theme: &gpui_component::Theme) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_1()
-        .child(
-            Icon::new(icon)
-                .size(px(12.))
-                .text_color(theme.muted_foreground),
-        )
-        .child(text.to_owned())
-        .into_any_element()
+    fn fact(&self, icon: IconName, text: &str, theme: &gpui_component::Theme) -> AnyElement {
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(
+                Icon::new(icon)
+                    .size(self.em(12.))
+                    .text_color(theme.muted_foreground),
+            )
+            .child(text.to_owned())
+            .into_any_element()
+    }
 }
 
 /// A command's config name (`toggle_done`), for element names.

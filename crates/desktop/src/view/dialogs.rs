@@ -52,7 +52,7 @@ impl MainView {
                     self.tracked(
                         true,
                         "description",
-                        div().h(px(240.)).child(Textarea::new(editor).h_full()),
+                        div().h(self.em(240.)).child(Textarea::new(editor).h_full()),
                     )
                     .into_any_element(),
                     Some(self.footer("Save", false, "Markdown · Ctrl-Enter saves", cx)),
@@ -94,7 +94,7 @@ impl MainView {
         let plain = text.is_empty() || preview[..] == [format!("Task: {text}")];
         let muted = |text: String| {
             div()
-                .text_size(px(12.))
+                .text_size(self.em(12.))
                 .text_color(theme.muted_foreground)
                 .child(text)
         };
@@ -104,7 +104,12 @@ impl MainView {
             .gap_2()
             .child(self.tracked(true, "line", Input::new(&self.line)))
             .when_some(editing.error.clone(), |d, e| {
-                d.child(div().text_size(px(12.)).text_color(theme.danger).child(e))
+                d.child(
+                    div()
+                        .text_size(self.em(12.))
+                        .text_color(theme.danger)
+                        .child(e),
+                )
             })
             .when(!plain, |d| {
                 d.child(
@@ -161,7 +166,7 @@ impl MainView {
                 div()
                     .id("dialog")
                     .mt(relative(0.1))
-                    .w(px(width))
+                    .w(self.em(width))
                     .max_h(relative(0.8))
                     .flex()
                     .flex_col()
@@ -178,7 +183,7 @@ impl MainView {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(15.))
+                            .text_size(self.em(15.))
                             .child(super::rows::title_text(title, theme.muted)),
                     )
                     .child(body)
@@ -212,7 +217,7 @@ impl MainView {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(12.))
+                    .text_size(self.em(12.))
                     .text_color(theme.muted_foreground)
                     .child(hint.to_owned()),
             )
@@ -299,7 +304,7 @@ impl MainView {
             format!("choice:{}", c.label),
             div()
                 .id(sid(&["choice", &index.to_string()]))
-                .h(px(26.))
+                .h(self.em(26.))
                 .flex()
                 .items_center()
                 .gap_2()
@@ -312,14 +317,14 @@ impl MainView {
                 .when(!c.enabled, |d| {
                     d.text_color(theme.muted_foreground).opacity(0.6)
                 })
-                .child(div().w(px(14.)).flex_none().when(c.checked, |d| {
-                    d.child(Icon::new(IconName::Check).size(px(12.)))
+                .child(div().w(self.em(14.)).flex_none().when(c.checked, |d| {
+                    d.child(Icon::new(IconName::Check).size(self.em(12.)))
                 }))
                 .when(!c.icon.is_empty(), |d| d.child(c.icon.clone()))
                 .when(c.icon.is_empty() && color.is_some(), |d| {
                     d.child(
                         div()
-                            .size(px(8.))
+                            .size(self.em(8.))
                             .rounded_full()
                             .bg(color.unwrap_or(theme.muted_foreground)),
                     )
@@ -329,7 +334,7 @@ impl MainView {
                     d.child(
                         div()
                             .flex_none()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child(detail),
                     )
@@ -340,7 +345,7 @@ impl MainView {
                             .flex_none()
                             .min_w(px(28.))
                             .text_right()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child(key),
                     )
@@ -412,13 +417,13 @@ impl MainView {
                             format!("day:{text}"),
                             div()
                                 .id(SharedString::from(format!("cal-{text}")))
-                                .size(px(30.))
+                                .size(self.em(30.))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .rounded(theme.radius)
                                 .cursor_pointer()
-                                .text_size(px(12.))
+                                .text_size(self.em(12.))
                                 .when(!in_month, |d| d.text_color(theme.muted_foreground))
                                 .when(is_today, |d| {
                                     d.border_1()
@@ -452,7 +457,7 @@ impl MainView {
                     .child(self.month_button("date:prev-month", IconName::ChevronLeft, -1, cx))
                     .child(
                         div()
-                            .w(px(150.))
+                            .w(self.em(150.))
                             .text_center()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(format!(
@@ -465,9 +470,9 @@ impl MainView {
             )
             .child(div().flex().gap_1().children(WEEKDAYS.iter().map(|w| {
                 div()
-                    .w(px(30.))
+                    .w(self.em(30.))
                     .text_center()
-                    .text_size(px(12.))
+                    .text_size(self.em(12.))
                     .text_color(theme.muted_foreground)
                     .child(*w)
             })))
@@ -491,7 +496,7 @@ impl MainView {
                             .flex()
                             .items_center()
                             .gap_1()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.danger)
                             .child(Icon::new(IconName::CircleAlert).small())
                             .child(error),
@@ -670,7 +675,7 @@ impl MainView {
         };
         let mut rows: Vec<AnyElement> = vec![
             div().flex().gap_1().children(freqs).into_any_element(),
-            labelled(
+            self.labelled(
                 "Every",
                 div()
                     .flex()
@@ -707,16 +712,13 @@ impl MainView {
                     )
                 })
                 .collect();
-            rows.push(labelled(
-                "On",
-                div().flex().gap_1().children(days).into_any_element(),
-            ));
+            rows.push(self.labelled("On", div().flex().gap_1().children(days).into_any_element()));
         }
         if spec.freq == RuleFreq::Yearly {
             let month = spec.month.map_or("—".to_owned(), |m| {
                 dates::MONTHS[(m as usize).saturating_sub(1) % 12].to_owned()
             });
-            rows.push(labelled(
+            rows.push(self.labelled(
                 "Month",
                 self.stepper("month", month, cx, |s, d| {
                     s.month = Some(step(s.month.unwrap_or(1), d, 1, 12));
@@ -725,7 +727,7 @@ impl MainView {
         }
         if matches!(spec.freq, RuleFreq::Monthly | RuleFreq::Yearly) {
             let day = spec.month_day.map_or("—".to_owned(), |d| d.to_string());
-            rows.push(labelled(
+            rows.push(self.labelled(
                 "Day",
                 self.stepper("month-day", day, cx, |s, d| {
                     s.month_day = Some(step(s.month_day.unwrap_or(1), d, 1, 31));
@@ -784,21 +786,23 @@ impl MainView {
                 self.tracked(
                     true,
                     "until",
-                    div().w(px(140.)).child(Input::new(&until).small()),
+                    div().w(self.em(140.)).child(Input::new(&until).small()),
                 )
                 .into_any_element(),
             ),
         };
-        rows.push(labelled(
-            "Ends",
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(div().flex().gap_1().children(ends))
-                .children(end_detail)
-                .into_any_element(),
-        ));
+        rows.push(
+            self.labelled(
+                "Ends",
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex().gap_1().children(ends))
+                    .children(end_detail)
+                    .into_any_element(),
+            ),
+        );
         rows.push(
             div()
                 .flex()
@@ -900,53 +904,61 @@ impl MainView {
             .flex()
             .flex_col()
             .gap_3()
-            .child(labelled(
-                "Name",
-                self.tracked(
-                    true,
-                    "title",
-                    div().flex_1().child(Input::new(&title).small()),
-                )
-                .flex_1()
-                .into_any_element(),
-            ))
-            .child(labelled(
-                "Icon",
-                self.tracked(
-                    true,
-                    "icon",
-                    div().w(px(80.)).child(Input::new(&icon).small()),
-                )
-                .into_any_element(),
-            ))
-            .child(labelled(
-                "Colour",
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .children(swatches)
-                    .child(self.tracked(
+            .child(
+                self.labelled(
+                    "Name",
+                    self.tracked(
                         true,
-                        "color",
-                        div().w(px(84.)).child(Input::new(&color).small()),
-                    ))
+                        "title",
+                        div().flex_1().child(Input::new(&title).small()),
+                    )
+                    .flex_1()
                     .into_any_element(),
-            ))
-            .when(!members.is_empty(), |d| {
-                d.child(labelled(
-                    "Default assignee",
+                ),
+            )
+            .child(
+                self.labelled(
+                    "Icon",
+                    self.tracked(
+                        true,
+                        "icon",
+                        div().w(self.em(80.)).child(Input::new(&icon).small()),
+                    )
+                    .into_any_element(),
+                ),
+            )
+            .child(
+                self.labelled(
+                    "Colour",
                     div()
                         .flex()
-                        .flex_wrap()
-                        .gap_1()
-                        .children(assignees)
+                        .items_center()
+                        .gap_2()
+                        .children(swatches)
+                        .child(self.tracked(
+                            true,
+                            "color",
+                            div().w(self.em(84.)).child(Input::new(&color).small()),
+                        ))
                         .into_any_element(),
-                ))
+                ),
+            )
+            .when(!members.is_empty(), |d| {
+                d.child(
+                    self.labelled(
+                        "Default assignee",
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_1()
+                            .children(assignees)
+                            .into_any_element(),
+                    ),
+                )
             })
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(self.em(12.))
                     .text_color(theme.muted_foreground)
                     .child("New tasks scheduled in this project go to the default assignee."),
             )
@@ -979,7 +991,7 @@ impl MainView {
             format!("project:color:{name}"),
             div()
                 .id(SharedString::from(format!("project-color-{name}")))
-                .size(px(20.))
+                .size(self.em(20.))
                 .rounded_full()
                 .cursor_pointer()
                 .border_2()
@@ -1064,14 +1076,16 @@ fn step(value: u32, delta: i64, min: u32, max: u32) -> u32 {
     u32::try_from(next.clamp(i64::from(min), i64::from(max))).unwrap_or(min)
 }
 
-fn labelled(label: &str, control: AnyElement) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_3()
-        .child(div().w(px(110.)).flex_none().child(label.to_owned()))
-        .child(control)
-        .into_any_element()
+impl MainView {
+    fn labelled(&self, label: &str, control: AnyElement) -> AnyElement {
+        div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(div().w(self.em(110.)).flex_none().child(label.to_owned()))
+            .child(control)
+            .into_any_element()
+    }
 }
 
 #[cfg(test)]

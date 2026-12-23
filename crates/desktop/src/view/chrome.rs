@@ -18,7 +18,7 @@ use iwilldo_core::{
     view_model::{EditKind, OverlayVm, Phase, RowKind, SyncState},
 };
 
-use super::{LineMode, MainView};
+use super::{LineMode, MainView, rows::RECEDED};
 use crate::icons;
 
 impl MainView {
@@ -40,7 +40,7 @@ impl MainView {
         let adds = vm.phase == Phase::Ready && vm.space.is_some();
         div()
             .flex_none()
-            .h(px(40.))
+            .h(self.em(40.))
             .flex()
             .items_center()
             .gap_1()
@@ -48,6 +48,8 @@ impl MainView {
             .border_b_1()
             .border_color(theme.border)
             .bg(theme.title_bar)
+            // Its buttons do nothing while quick add places a task.
+            .when(vm.placing.is_some(), |d| d.opacity(RECEDED))
             .child(self.command_button(
                 "space",
                 None,
@@ -66,7 +68,7 @@ impl MainView {
                     cx,
                 ))
             })
-            .child(div().w(px(8.)))
+            .child(div().w(self.em(8.)))
             .map(|d| {
                 if idle {
                     d.when(adds, |d| d.child(self.add_button(cx)))
@@ -75,7 +77,7 @@ impl MainView {
                     d.child(self.render_line(cx))
                 }
             })
-            .child(div().w(px(8.)))
+            .child(div().w(self.em(8.)))
             // The pane toggles are drawn pressed while what they toggle is
             // on (review D15).
             .child(self.toggle_button(
@@ -216,7 +218,7 @@ impl MainView {
                         .py(px(2.))
                         .rounded(theme.radius)
                         .bg(theme.secondary)
-                        .text_size(px(12.))
+                        .text_size(self.em(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(label)
                         .when_some(target, |d, target| {
@@ -234,17 +236,19 @@ impl MainView {
                 self.tracked(
                     true,
                     "line",
-                    div().flex_1().child(
-                        Input::new(&self.line)
-                            .small()
-                            .when_some(prefix, |input, icon| {
-                                input.prefix(self.tracked(
-                                    false,
-                                    "line:icon",
-                                    Icon::new(icon).small(),
-                                ))
-                            }),
-                    ),
+                    div()
+                        .flex_1()
+                        .child(
+                            Input::new(&self.line)
+                                .small()
+                                .when_some(prefix, |input, icon| {
+                                    input.prefix(self.tracked(
+                                        false,
+                                        "line:icon",
+                                        Icon::new(icon).small(),
+                                    ))
+                                }),
+                        ),
                 )
                 .flex_1()
                 .min_w_0(),
@@ -253,7 +257,7 @@ impl MainView {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(12.))
+                        .text_size(self.em(12.))
                         .text_color(theme.danger)
                         .child(e),
                 )
@@ -269,8 +273,8 @@ impl MainView {
             "quick-add",
             div()
                 .id("quick-add")
-                .h(px(28.))
-                .w(px(260.))
+                .h(self.em(28.))
+                .w(self.em(260.))
                 .flex()
                 .items_center()
                 .gap_2()
@@ -283,7 +287,7 @@ impl MainView {
                 .hover(|s| s.bg(self.shades.card_hover))
                 .child(
                     Icon::new(IconName::Plus)
-                        .size(px(14.))
+                        .size(self.em(14.))
                         .text_color(theme.primary),
                 )
                 .child(div().flex_1().min_w_0().truncate().child("Add a task"))
@@ -301,7 +305,7 @@ impl MainView {
     fn key_cap(&self, command: CommandId, cx: &mut Context<Self>) -> gpui::Div {
         div()
             .flex_none()
-            .text_size(px(12.))
+            .text_size(self.em(12.))
             .text_color(cx.theme().muted_foreground)
             .child(self.config.keymap.hint(command))
     }
@@ -337,63 +341,71 @@ impl MainView {
                 },
             )
         };
+        // Not wider than this: on a wide window the task and its buttons stay
+        // together, and the buttons stay put while the target moves.
+        let bar = div()
+            .w_full()
+            .max_w(self.em(1280.))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(placing.title.clone()),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(theme.muted_foreground)
+                    .child("→"),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.primary)
+                    .child(if folder {
+                        "a folder: pick a project in it".to_owned()
+                    } else {
+                        placing.destination.clone()
+                    }),
+            )
+            .child(div().flex_1())
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(self.em(12.))
+                    .text_color(theme.muted_foreground)
+                    .child(format!("{arrows} move")),
+            )
+            .child(action(
+                "drop",
+                if folder {
+                    "Open the folder"
+                } else {
+                    "Add here"
+                },
+                CommandId::Open,
+            ))
+            .child(action("today", "Add to today", CommandId::ScheduleToday))
+            .child(action("rename", "Change the name", CommandId::Escape));
         Some(
             self.tracked(
                 false,
                 "placing",
                 div()
                     .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
+                    .justify_center()
                     .px_2()
                     .py(px(6.))
                     .border_t_2()
                     .border_color(theme.primary)
                     .bg(theme.popover)
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(placing.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_color(theme.muted_foreground)
-                            .child("→"),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.primary)
-                            .child(if folder {
-                                "a folder: pick a project in it".to_owned()
-                            } else {
-                                placing.destination.clone()
-                            }),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(12.))
-                            .text_color(theme.muted_foreground)
-                            .child(format!("{arrows} move")),
-                    )
-                    .child(action(
-                        "drop",
-                        if folder {
-                            "Open the folder"
-                        } else {
-                            "Add here"
-                        },
-                        CommandId::Open,
-                    ))
-                    .child(action("today", "Add to today", CommandId::ScheduleToday))
-                    .child(action("rename", "Change the name", CommandId::Escape)),
+                    .child(bar),
             )
             .flex_none()
             .into_any_element(),
@@ -526,7 +538,7 @@ impl MainView {
         });
         let status = div()
             .flex_none()
-            .h(px(26.))
+            .h(self.em(26.))
             .flex()
             .items_center()
             .gap_3()
@@ -534,7 +546,7 @@ impl MainView {
             .border_t_1()
             .border_color(theme.border)
             .bg(theme.status_bar)
-            .text_size(px(12.))
+            .text_size(self.em(12.))
             .text_color(theme.muted_foreground)
             .child(
                 div()
@@ -542,7 +554,7 @@ impl MainView {
                     .items_center()
                     .gap_1()
                     .text_color(sync_color)
-                    .children(sync_icon.map(|i| Icon::new(i).size(px(12.))))
+                    .children(sync_icon.map(|i| Icon::new(i).size(self.em(12.))))
                     .child(vm.sync.label.clone()),
             )
             .when_some(vm.selection.clipboard.clone(), |d, c| d.child(c))

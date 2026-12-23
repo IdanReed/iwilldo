@@ -463,6 +463,22 @@ impl MainView {
         self.link.send(Event::Command { command });
     }
 
+    /// How much larger than the design's the text is (`[theme] font_size`).
+    pub(crate) fn scale(&self) -> f32 {
+        f32::from(theme::font_size(&self.config.theme)) / f32::from(theme::FONT_SIZE)
+    }
+
+    /// `size`, a length at the base text size, at the size in use: what
+    /// holds or sits beside text grows with it.
+    pub(crate) fn em(&self, size: f32) -> gpui::Pixels {
+        gpui::px((size * self.scale()).round())
+    }
+
+    /// The density of a column of tasks `width` logical pixels wide.
+    pub(crate) fn density(&self, width: f32) -> rows::Density {
+        rows::Density::for_width(width / self.scale())
+    }
+
     fn send_system_theme(&self, window: &Window) {
         let dark = matches!(
             window.appearance(),

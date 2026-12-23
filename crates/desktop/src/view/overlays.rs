@@ -61,7 +61,7 @@ impl MainView {
                 // A readable measure: the chips stay near their titles on a
                 // wide window (review D21).
                 div()
-                    .max_w(px(760.))
+                    .max_w(self.em(760.))
                     .child(self.render_list(
                         Pane::Overlay,
                         &list,
@@ -81,7 +81,7 @@ impl MainView {
                     .iter()
                     .map(|g| {
                         div()
-                            .w(px(300.))
+                            .w(self.em(300.))
                             .flex_none()
                             .flex()
                             .flex_col()
@@ -100,7 +100,7 @@ impl MainView {
                                     .gap_2()
                                     .child(
                                         div()
-                                            .w(px(110.))
+                                            .w(self.em(110.))
                                             .flex_none()
                                             .flex()
                                             .flex_wrap()
@@ -125,7 +125,7 @@ impl MainView {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(15.))
+                            .text_size(self.em(15.))
                             .child("Keys"),
                     )
                     .child(
@@ -185,7 +185,7 @@ impl MainView {
                 let purge = r.row.clone();
                 let block = div()
                     .id(sid(&["trash", &item_key(&r.row.item)]))
-                    .h(ROW_HEIGHT + px(6.))
+                    .h(self.em(ROW_HEIGHT + 6.))
                     .flex()
                     .items_center()
                     .gap_2()
@@ -219,7 +219,7 @@ impl MainView {
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child(r.subtitle.clone()),
                     )
@@ -303,7 +303,7 @@ impl MainView {
             .relative()
             .flex()
             .flex_col()
-            .max_w(px(760.))
+            .max_w(self.em(760.))
             .child(
                 canvas(
                     move |bounds, _, _| {
@@ -327,7 +327,7 @@ impl MainView {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(15.))
+                            .text_size(self.em(15.))
                             .child("Trash"),
                     )
                     .child(
@@ -361,7 +361,7 @@ impl MainView {
             return None;
         };
         let form = self.settings.as_ref()?;
-        let wide = window.viewport_size().width >= px(SETTINGS_WIDE);
+        let wide = window.viewport_size().width >= self.em(SETTINGS_WIDE);
         let theme = cx.theme().clone();
         let settings = settings.clone();
         // How this device looks, and who uses it: side by side where there is
@@ -390,7 +390,7 @@ impl MainView {
                 .overflow_y_scroll()
                 .child(
                     div()
-                        .max_w(px(if wide { 1400. } else { 720. }))
+                        .max_w(self.em(if wide { 1400. } else { 720. }))
                         .mx_auto()
                         .p_4()
                         .flex()
@@ -403,7 +403,7 @@ impl MainView {
                                 .justify_between()
                                 .child(
                                     div()
-                                        .text_size(px(18.))
+                                        .text_size(self.em(18.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child("Settings"),
                                 )
@@ -466,7 +466,7 @@ impl MainView {
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(self.em(12.))
                                 .text_color(theme.muted_foreground)
                                 .child(settings.about.clone()),
                         ),
@@ -495,7 +495,7 @@ impl MainView {
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.muted_foreground)
-                    .text_size(px(12.))
+                    .text_size(self.em(12.))
                     .child(title.to_uppercase()),
             )
             .children(children)
@@ -684,7 +684,7 @@ impl MainView {
                     format!("settings:color:{preset}"),
                     div()
                         .id(SharedString::from(format!("swatch-{preset}")))
-                        .size(px(22.))
+                        .size(self.em(22.))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -698,7 +698,7 @@ impl MainView {
                         })
                         .child(
                             div()
-                                .size(px(14.))
+                                .size(self.em(14.))
                                 .rounded_full()
                                 .bg(theme::preset(preset, dark).unwrap_or(gpui::black())),
                         )
@@ -757,7 +757,7 @@ impl MainView {
                         true,
                         "settings:profile_color",
                         div()
-                            .w(px(110.))
+                            .w(self.em(110.))
                             .ml_2()
                             .child(Input::new(&form.profile_color).small()),
                     ),
@@ -804,7 +804,7 @@ impl MainView {
                 .flex()
                 .items_center()
                 .gap_2()
-                .h(ROW_HEIGHT)
+                .h(self.em(ROW_HEIGHT))
                 .child(assignee_chip(&member.chip, dark, cx))
                 .child(member.chip.label.clone())
                 .child(
@@ -815,7 +815,7 @@ impl MainView {
                 .when(member.is_owner, |d| {
                     d.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child("owner"),
                     )
@@ -823,7 +823,7 @@ impl MainView {
                 .when(member.is_you, |d| {
                     d.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child("you"),
                     )
@@ -848,7 +848,7 @@ impl MainView {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .h(ROW_HEIGHT)
+                    .h(self.em(ROW_HEIGHT))
                     .child(Icon::new(IconName::User).small())
                     .child(format!("{invite} (invited)"))
                     .child(div().flex_1())
@@ -906,7 +906,7 @@ impl MainView {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .h(ROW_HEIGHT)
+                        .h(self.em(ROW_HEIGHT))
                         .child(other.name.clone())
                         .child(div().flex_1())
                         .child(self.settings_button(
@@ -962,7 +962,7 @@ impl MainView {
                     .child(
                         div()
                             .font_family(theme.mono_font_family.clone())
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .child(token),
                     )
                     .child(
@@ -1002,7 +1002,7 @@ impl MainView {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .h(ROW_HEIGHT)
+                    .h(self.em(ROW_HEIGHT))
                     .child(Icon::new(IconName::Bot).small())
                     .child(token.name.clone())
                     .child(
@@ -1074,7 +1074,7 @@ impl MainView {
                 .children(swatches)
                 .into_any_element(),
             div()
-                .text_size(px(12.))
+                .text_size(self.em(12.))
                 .text_color(theme.muted_foreground)
                 .child(
                     "Following the system uses the last dark and the last light theme you picked.",
@@ -1101,7 +1101,7 @@ impl MainView {
                 .items_center()
                 .gap(px(4.))
                 .px(px(4.))
-                .h(px(12.))
+                .h(self.em(12.))
                 .rounded(px(3.))
                 .bg(s.card)
                 .child(div().size(px(5.)).flex_none().rounded(px(1.)).bg(mark))
@@ -1117,11 +1117,11 @@ impl MainView {
                 .overflow_hidden()
         };
         let picture = div()
-            .h(px(44.))
+            .h(self.em(44.))
             .flex()
             .child(
                 pane(s.tree)
-                    .w(px(30.))
+                    .w(self.em(30.))
                     .child(bar(s.muted, 0.8))
                     .child(bar(s.accent, 1.))
                     .child(bar(s.muted, 0.6)),
@@ -1163,8 +1163,8 @@ impl MainView {
                         .items_center()
                         .gap_1()
                         .px(px(6.))
-                        .h(px(24.))
-                        .text_size(px(12.))
+                        .h(self.em(24.))
+                        .text_size(self.em(12.))
                         .child(
                             div()
                                 .flex_1()
@@ -1175,7 +1175,7 @@ impl MainView {
                         .when(choice.selected, |d| {
                             d.child(
                                 Icon::new(IconName::Check)
-                                    .size(px(12.))
+                                    .size(self.em(12.))
                                     .text_color(s.accent),
                             )
                         }),
@@ -1198,7 +1198,7 @@ impl MainView {
         let theme = cx.theme().clone();
         let muted = |text: &str| {
             div()
-                .text_size(px(12.))
+                .text_size(self.em(12.))
                 .text_color(theme.muted_foreground)
                 .child(text.to_owned())
         };
@@ -1225,9 +1225,9 @@ impl MainView {
                                     SplitDirection::Stacked => "Stacked",
                                 }),
                         )
-                        .child(muted("Lists run").w(px(FLOW_W)))
-                        .child(muted("Days run").w(px(FLOW_W)))
-                        .child(muted("Plan size").w(px(SHARE_W)))
+                        .child(muted("Lists run").w(self.em(FLOW_W)))
+                        .child(muted("Days run").w(self.em(FLOW_W)))
+                        .child(muted("Plan size").w(self.em(SHARE_W)))
                         .into_any_element(),
                 );
             }
@@ -1280,7 +1280,7 @@ impl MainView {
                 )
             });
             div()
-                .w(px(FLOW_W))
+                .w(self.em(FLOW_W))
                 .flex()
                 .child(self.segments(segments.into(), cx))
         };
@@ -1321,13 +1321,13 @@ impl MainView {
                     .flex_1()
                     .min_w_0()
                     .flex()
-                    .items_baseline()
+                    .items_center()
                     .gap_2()
                     .child(mode)
                     .when(a.current, |d| {
                         d.child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(self.em(12.))
                                 .text_color(theme.primary)
                                 .child("on screen"),
                         )
@@ -1337,13 +1337,13 @@ impl MainView {
             .child(match a.plan {
                 Some(plan) => flow("plan", plan, cx),
                 None => div()
-                    .w(px(FLOW_W))
+                    .w(self.em(FLOW_W))
                     .text_color(theme.muted_foreground)
                     .child("calendar"),
             })
             .child(
                 div()
-                    .w(px(SHARE_W))
+                    .w(self.em(SHARE_W))
                     .flex()
                     .items_center()
                     .gap(px(4.))
@@ -1351,7 +1351,7 @@ impl MainView {
                     .child(self.tracked(
                         true,
                         format!("settings:share:{key}"),
-                        div().w(px(44.)).child(Input::new(share).small()),
+                        div().w(self.em(44.)).child(Input::new(share).small()),
                     ))
                     .child("%")
                     .child(step("more", "+", more, cx)),

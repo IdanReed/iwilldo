@@ -17,7 +17,7 @@ use iwilldo_core::{
 
 use super::{
     MainView,
-    rows::{Body, CELL_ROW, Density, Style},
+    rows::{Body, CELL_ROW, Density, RECEDED, Style},
     share::share_column,
 };
 use crate::{geometry::Geometry, layout::Pane};
@@ -51,7 +51,7 @@ const MODES: [(PlanMode, &str, &str, CommandId); 4] = [
 impl MainView {
     pub(crate) fn render_plan(&self, geometry: &Geometry, cx: &mut Context<Self>) -> AnyElement {
         let plan = &self.vm.plan;
-        let (header, header_height) = self.plan_header(geometry.plan_width, cx);
+        let (header, header_height) = self.plan_header(geometry.plan_width / self.scale(), cx);
         let column = geometry.plan_column(plan.mode);
         let body = match plan.mode {
             PlanMode::Today => self.render_today(geometry, cx),
@@ -72,7 +72,7 @@ impl MainView {
             .into_any_element()
     }
 
-    /// The plan's header and its height: the title and the period's
+    /// The plan's header (for `width` at the base text size) and its height: the title and the period's
     /// navigation, what is overdue, and the mode switch. On two lines when
     /// the plan is narrow, the switch still at the first one's end, where
     /// every mode has it; the switch only fills a line of its own when
@@ -105,7 +105,7 @@ impl MainView {
                 .when(one_line, |d| {
                     d.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(self.shades.must)
                             .child(plan.overdue_label.clone()),
                     )
@@ -122,7 +122,7 @@ impl MainView {
         let row = || {
             div()
                 .flex_none()
-                .h(px(HEADER_ROW))
+                .h(self.em(HEADER_ROW))
                 .flex()
                 .items_center()
                 .gap_1()
@@ -136,7 +136,9 @@ impl MainView {
             .flex()
             .flex_col()
             .border_b_1()
-            .border_color(theme.border);
+            .border_color(theme.border)
+            // Its buttons do nothing while quick add places a task.
+            .when(self.vm.placing.is_some(), |d| d.opacity(RECEDED));
         if one_line {
             let header = header.child(
                 row()
@@ -146,9 +148,12 @@ impl MainView {
                     .children(overdue)
                     .child(modes.ml_2()),
             );
-            (header.into_any_element(), HEADER_ROW + 1.)
+            (
+                header.into_any_element(),
+                f32::from(self.em(HEADER_ROW)) + 1.,
+            )
         } else {
-            let second = row().h(px(HEADER_ROW - 4.)).pb_1();
+            let second = row().h(self.em(HEADER_ROW - 4.)).pb_1();
             let header = if fill {
                 header.child(row().child(modes.flex_1())).child(
                     second
@@ -162,7 +167,10 @@ impl MainView {
                     .child(row().child(title).child(spacer()).child(modes.ml_2()))
                     .child(second.children(nav).child(spacer()).children(overdue))
             };
-            (header.into_any_element(), 2. * HEADER_ROW - 3.)
+            (
+                header.into_any_element(),
+                f32::from(self.em(HEADER_ROW) + self.em(HEADER_ROW - 4.)) + 1.,
+            )
         }
     }
 
@@ -291,7 +299,7 @@ impl MainView {
         };
         let start = self.lists_painted();
         let overdue = plan.overdue.as_ref().map(|list| {
-            let label = if beside >= 260. {
+            let label = if beside >= 260. * self.scale() {
                 "Roll to today"
             } else {
                 "Roll"
@@ -304,7 +312,7 @@ impl MainView {
                 Style {
                     header: Some(header),
                     upcoming: &[],
-                    density: Density::for_width(beside),
+                    density: self.density(beside),
                     body: Body::Flow,
                 },
                 cx,
@@ -335,7 +343,7 @@ impl MainView {
             }
         });
         let start = if across { self.lists_painted() } else { start };
-        let density = Density::for_width(width);
+        let density = self.density(width);
         let today: Vec<AnyElement> = plan
             .days
             .iter()
@@ -390,7 +398,7 @@ impl MainView {
 
     fn render_weeks(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let density = Density::for_width(width);
+        let density = self.density(width);
         let weeks: Vec<AnyElement> = self
             .vm
             .plan
@@ -418,7 +426,7 @@ impl MainView {
                     .when(i > 0, |d| d.border_l_1().border_color(theme.border))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll(&scroll))
-                    .child(share_column(days, px(DAY_MIN)))
+                    .child(share_column(days, self.em(DAY_MIN)))
                     .into_any_element()
             })
             .collect();
@@ -434,7 +442,7 @@ impl MainView {
     /// read, the rows scroll sideways together.
     fn render_week_rows(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let density = Density::for_width(width);
+        let density = self.density(width);
         let start = self.lists_painted();
         let weeks: Vec<AnyElement> = self
             .vm
@@ -497,14 +505,14 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let theme = cx.theme().clone();
-        let label = if width >= 260. {
+        let label = if width >= 260. * self.scale() {
             &day.long_label
         } else {
             &day.label
         };
         let header = div()
             .flex_none()
-            .h(px(DAY_HEADER))
+            .h(self.em(DAY_HEADER))
             .flex()
             .items_center()
             .gap_2()
@@ -513,7 +521,7 @@ impl MainView {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(12.))
+                    .text_size(self.em(12.))
                     .text_color(theme.muted_foreground)
                     .child(day.list.subtitle.clone()),
             )
@@ -563,17 +571,19 @@ impl MainView {
         let theme = cx.theme().clone();
         let days = &self.vm.plan.days;
         let weeks = days.len().div_ceil(7).max(1);
-        let cell = ((height - WEEKDAYS) / weeks as f32).max(WEEK_MIN).floor();
-        let fits = ((cell - DAY_HEADER - 3.) / f32::from(CELL_ROW))
+        let cell = ((height - f32::from(self.em(WEEKDAYS))) / weeks as f32)
+            .max(self.em(WEEK_MIN).into())
+            .floor();
+        let fits = ((cell - f32::from(self.em(DAY_HEADER)) - 3.) / f32::from(self.em(CELL_ROW)))
             .floor()
             .max(1.) as usize;
-        let density = Density::cell(width);
+        let density = Density::cell(width / self.scale());
         let names = days.iter().take(7).map(|day| {
             div()
                 .flex_1()
                 .min_w_0()
                 .px(px(6.))
-                .text_size(px(12.))
+                .text_size(self.em(12.))
                 .text_color(theme.muted_foreground)
                 // "Mon 21".
                 .child(day.label.split(' ').next().unwrap_or("").to_owned())
@@ -590,7 +600,7 @@ impl MainView {
                     .collect();
                 div()
                     .flex_1()
-                    .min_h(px(WEEK_MIN))
+                    .min_h(self.em(WEEK_MIN))
                     .flex()
                     .when(i > 0, |d| d.border_t_1().border_color(theme.border))
                     .children(cells)
@@ -606,7 +616,7 @@ impl MainView {
             .child(
                 div()
                     .flex_none()
-                    .h(px(WEEKDAYS))
+                    .h(self.em(WEEKDAYS))
                     .flex()
                     .items_center()
                     .border_b_1()
@@ -654,11 +664,11 @@ impl MainView {
         };
         let header = div()
             .flex_none()
-            .h(px(DAY_HEADER))
+            .h(self.em(DAY_HEADER))
             .flex()
             .items_center()
             .px(px(6.))
-            .text_size(px(12.))
+            .text_size(self.em(12.))
             .child(self.day_label(day, label, cx))
             .into_any_element();
         let hovered = self.hovers(&day.list.list);

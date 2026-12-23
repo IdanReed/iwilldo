@@ -264,7 +264,8 @@ fn the_config_sets_the_font_and_its_size(cx: &mut TestAppContext) {
     assert_eq!(same, height);
     let (font, size, bigger) = painted("font_size = 20\n", cx);
     assert_eq!((font.as_str(), size), (theme::BUNDLED_FONT, 20.));
-    assert!(bigger > height, "{bigger} at 20, {height} at 14");
+    // What holds the text grows with it: nothing is cut off.
+    assert!(bigger >= height * 1.3, "{bigger} at 20, {height} at 14");
 }
 
 #[gpui::test]

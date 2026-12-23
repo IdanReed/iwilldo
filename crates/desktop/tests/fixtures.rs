@@ -10,7 +10,7 @@ mod support;
 use gpui::TestAppContext;
 use iwilldo_core::{
     event::{Flow, ItemRef, ListRef, PlanMode, SplitDirection},
-    view_model::{DialogVm, OverlayVm, Phase, RowKind, RowVm, ViewModel},
+    view_model::{DialogVm, EditKind, OverlayVm, Phase, RowKind, RowVm, ViewModel},
 };
 use iwilldo_desktop::{Layout, Pane};
 use support::fixture::{self, FixtureView};
@@ -137,9 +137,19 @@ fn check(name: &str, vm: &ViewModel, layout: &Layout, scrolls: &dyn Fn(&str) -> 
             );
         }
     }
+    let renaming = vm.editing.as_ref().is_some_and(|e| {
+        matches!(
+            e.kind,
+            EditKind::Title | EditKind::ChecklistItem | EditKind::TreeTitle
+        )
+    });
     assert_eq!(
         layout.button("quick-add").is_some(),
-        vm.phase == Phase::Ready && vm.space.is_some() && layout.input("line").is_none(),
+        // (The line of an editor or the search takes its place.)
+        vm.phase == Phase::Ready
+            && vm.space.is_some()
+            && layout.button("line:icon").is_none()
+            && !renaming,
         "{name}: something to add to"
     );
     if vm.phase == Phase::Welcome {
