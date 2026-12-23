@@ -713,10 +713,16 @@ fn draw_days(
     let Grid { columns, kind } = grid;
     let (min, fit) = match kind {
         GridKind::Down => (DAY_COLUMN_MIN, Fit::Column),
-        GridKind::Across if area.width + 1 >= 7 * (DAY_ACROSS_FIT + 1) => {
-            (DAY_ACROSS_FIT, Fit::Column)
+        GridKind::Across => {
+            let narrow = super::narrow(app, frame.area().width);
+            let squeeze = !narrow && area.width + 1 >= 7 * (DAY_ACROSS_FIT + 1);
+            let min = if squeeze {
+                DAY_ACROSS_FIT
+            } else {
+                DAY_ACROSS_MIN
+            };
+            (min, Fit::Tall)
         }
-        GridKind::Across => (DAY_ACROSS_MIN, Fit::Column),
         GridKind::Calendar => (CELL_MIN, Fit::Compact),
     };
     let find = |f: fn(&DayVm) -> bool| columns.iter().position(|c| c.iter().any(|d| f(d)));

@@ -443,6 +443,35 @@ fn plan_titles_stay_whole_beside_the_side_panes() {
     assert!(columns[0].contains(&focused.title), "{}", columns[0]);
 }
 
+/// A week across on an 80-column terminal: as many days as read, whole
+/// titles, and the rest a sideways scroll away.
+#[test]
+fn a_week_across_in_80_columns_scrolls_sideways() {
+    use iwilldo_core::event::SplitDirection;
+    let mut vm = sample::ready();
+    sample::set_mode(&mut vm, PlanMode::Week);
+    sample::set_split(&mut vm, SplitDirection::Stacked);
+    let mut app = app_with(vm.clone());
+    let first = screen(&render(&app, 80, 24));
+    assert!(!first.contains('…'), "a cut title\n{first}");
+    assert!(first.contains("Mon 21") && first.contains(" 2›"), "{first}");
+    assert!(!first.contains("Sun 27"), "{first}");
+    // The focus on Sunday brings it in, and Monday goes.
+    for day in &mut vm.plan.days {
+        for row in &mut day.list.rows {
+            row.focused = day.label.starts_with("Sun");
+        }
+    }
+    assert!(vm.plan.days[6].list.rows[0].focused);
+    app.set_view(vm);
+    let last = screen(&render(&app, 80, 24));
+    assert!(
+        last.contains("‹2 Wed 23") && last.contains("Sun 27"),
+        "{last}"
+    );
+    assert!(!last.contains("Mon 21"), "{last}");
+}
+
 /// A title wraps in a day column under its first letter, up to three lines
 /// (the last one cut), with the chips that fit after it.
 #[test]
