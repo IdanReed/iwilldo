@@ -588,6 +588,13 @@ fn main() {
         return;
     }
     let data = big();
+    // For `nix run .#android-perf`: the replica, to push to a device.
+    if let Some(path) =
+        std::env::args().find_map(|a| Some(a.strip_prefix("--replica=")?.to_owned()))
+    {
+        seed_replica(&data, Path::new(&path));
+        return;
+    }
     let dir = tempfile::tempdir().expect("a directory");
     println!(
         "{} + {} registers; {} build; load {}\n",

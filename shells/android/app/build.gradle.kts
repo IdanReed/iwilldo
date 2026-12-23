@@ -124,6 +124,12 @@ android {
     }
 }
 
+// The core's types are read-only data classes, new ones on every render:
+// compared by value, so what didn't change isn't composed again.
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
+}
+
 roborazzi {
     // Goldens are committed; `nix run .#android-screenshots -- record`
     // rewrites them, a plain `testDebugUnitTest` (T2) verifies them.

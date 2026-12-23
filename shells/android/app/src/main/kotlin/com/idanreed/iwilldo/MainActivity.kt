@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.idanreed.iwilldo.core.UiRequest
+import com.idanreed.iwilldo.shared.Phase
 import com.idanreed.iwilldo.ui.AppContent
 import com.idanreed.iwilldo.ui.applySystemBars
 
@@ -68,6 +70,8 @@ class MainActivity : ComponentActivity() {
             // The status bar's icons follow the app's theme, not the system's.
             val dark = core.viewState.theme.dark
             LaunchedEffect(dark) { applySystemBars(dark) }
+            // "Fully drawn" in the system's start times: the tasks, not the spinner.
+            ReportDrawnWhen { core.viewState.phase != Phase.LOADING }
             // Test tags double as resource ids for UI Automator (real-time gesture tests).
             Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                 AppContent(core.viewState, core::update)

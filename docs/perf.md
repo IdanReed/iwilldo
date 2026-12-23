@@ -2,7 +2,7 @@
 
 How fast IWillDo is on a large, realistic dataset, how that is measured, what was fixed and what is left. Budgets come from `docs/briefs/m4-p1-performance.md`.
 
-In a release build every budget is met but one case: the first MCP read of a space after the server starts takes 81 ms (agenda) or 117 ms (search) against 50. The Android numbers are open: nothing here ran on a device or an emulator.
+In a release build every budget is met but one case: the first MCP read of a space after the server starts takes 81 ms (agenda) or 117 ms (search) against 50. On the Android emulator the tasks are on screen within half a second of a cold start (below); no phone has been measured.
 
 ## Dataset
 
@@ -75,6 +75,31 @@ Medians in ms (min–max). AMD Ryzen 7 7800X3D, Linux 7.3.0, release build; the 
 - **The first read of a space after the server starts is over 50 ms** (last rows): it still loads and parses every register. The budget is met from the second read on, also right after another device's sync.
 
 A debug build (what `cargo run` gives) after the fixes, load 6–7: start 1,068, view 12–24, edits 12–52, search 12–13, sync 164, TUI redraw 19–42, one step 76, agenda 83–187, server search 8, full pull 631. Before them: start 2,485, view 91–210, edits 95–177, search 97–117, sync 394, agenda 645–741, server search 1,916, full pull 1,256 (load 11–28).
+
+## Android
+
+```sh
+nix run .#android-perf              # builds the release APK with a throwaway key first
+nix run .#android-perf -- speed     # compiled ahead of time, as a phone does when idle
+IWILLDO_PERF_APK=<apk> nix run .#android-perf
+```
+
+The release build on the API 37 emulator (x86_64, KVM, 4 cores of the machine above, software GPU), with the large dataset put in place of its replica, signed out. "Tasks on screen" is the system's "Fully drawn" (`ReportDrawnWhen` in `MainActivity`). Frame times are `dumpsys gfxinfo`'s; "app thread" is input to sync per frame of the last 120, so without the drawing, and without the core's own work between frames (the "edit" and "view" rows above).
+
+| Cold start, median of 8 (min–max), ms | As installed | Ahead of time |
+|---|---:|---:|
+| first frame | 251 (216–430) | 224 (206–247) |
+| tasks on screen | 368 (307–547) | 302 (290–376) |
+
+| As installed, ms | Frames | p50 | p90 | p95 | p99 | Janky | App thread, median (most) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| scrolling the plan | 406 | 16 | 16 | 16 | 32 | 9 % | 0.7 (7.5) |
+| ticking 8 tasks off | 27 | 32 | 61 | 65 | 69 | 63 % | 1.0 (12.6) |
+| dragging tasks | 224 | 16 | 16 | 26 | 61 | 37 % | 0.7 (6.1) |
+
+- **60 fps holds while scrolling and dragging for nine frames in ten.** The slow ones aren't the app's thread, which never took a frame's 16 ms: the rest is the emulator drawing in software. What a phone's GPU does with it is open.
+- **Unchanged rows aren't composed again** (`compose-stability.conf`, remembered row actions): the core sends a whole new view model on each render. It halved the app thread's median while ticking (2.0 to 1.0 ms); the frame times above didn't move.
+- **A phone is slower.** A mid-range one's CPU takes several times as long as this machine's, so expect a start with this dataset of one to two seconds there. That is an estimate, not a measurement.
 
 ## What was fixed
 

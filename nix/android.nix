@@ -9,6 +9,7 @@
 #                                  server, connectedDebugAndroidTest, check the server
 #   nix run .#android-screenshots  Roborazzi goldens: verify | record | compare
 #   nix run .#android-ux-shots     T5: the goldens + emulator captures
+#   nix run .#android-perf         start and frame times, large dataset
 # plus verify.t2 (JVM + Roborazzi + assembleDebug + the release self-test),
 # verify.t3 (e2e) and verify.t5 (ux shots). Pins:
 # docs/adr/0001-toolchain-and-pins.md; the shell: docs/android.md.
@@ -813,6 +814,78 @@ let
         echo "::: server check passed: 1/1"
       '';
 
+  # docs/perf.md "Android": the release build (throwaway key) on the emulator
+  # with the bench's large dataset: cold starts to the tasks on screen, then
+  # frame times while scrolling, ticking off and dragging. Prints numbers;
+  # the software GPU and the machine's load are in them, so it isn't a check.
+  # IWILLDO_PERF_APK skips the build. `-- speed` compiles the app ahead of
+  # time first, as a phone does overnight.
+  androidPerf =
+    let
+      unpinned = mkAndroidRelease {
+        name = "android-release-perf";
+        pin = null;
+        out = ''"''${IWILLDO_RELEASE_OUT:?}"'';
+      };
+    in
+    mkScript "android-perf"
+      (
+        buildInputs
+        ++ [
+          sdk
+          jdk
+          unpinned
+          pkgs.gnugrep
+          pkgs.gnused
+          pkgs.python3
+          pkgs.util-linux
+        ]
+      )
+      ''
+        ${emulatorPrelude}
+        ${emulatorLock "android-perf"}
+        tmp="$(mktemp -d -t iwilldo-android-perf.XXXXXX)"
+        started=0
+        pkg=com.idanreed.iwilldo
+        cleanup() {
+          if emulator_up; then adb -s "$serial" uninstall "$pkg" >/dev/null 2>&1 || true; fi
+          if [ "$started" = 1 ]; then ${lib.getExe androidEmulator} stop; fi
+          rm -rf "$tmp"
+        }
+        trap cleanup EXIT
+
+        apk="''${IWILLDO_PERF_APK:-}"
+        if [ -z "$apk" ]; then
+          pw="perf-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+          keytool -genkeypair -keystore "$tmp/key.jks" -storetype PKCS12 -storepass "$pw" -keypass "$pw" \
+            -alias perf -keyalg RSA -keysize 2048 -validity 1 \
+            -dname "CN=IWillDo performance run (throwaway), O=test" >/dev/null 2>&1
+          printf '%s\n' storeFile=key.jks "storePassword=$pw" keyAlias=perf "keyPassword=$pw" >"$tmp/release.properties"
+          IWILLDO_RELEASE_OUT="$tmp/out" IWILLDO_RELEASE_PROPERTIES="$tmp/release.properties" android-release-perf
+          apk="$(echo "$tmp"/out/iwilldo-*.apk)"
+        fi
+        (cd "$repo" && nix run .#bench -- "--replica=$tmp/iwilldo.db")
+
+        if ! emulator_up; then
+          ${lib.getExe androidEmulator} start
+          started=1
+        fi
+        adb() { command adb -s "$serial" "$@"; }
+        # The release app isn't debuggable: root puts the replica in place.
+        adb root >/dev/null
+        adb wait-for-device
+        adb uninstall "$pkg" >/dev/null 2>&1 || true
+        adb install "$apk" >/dev/null
+        data="/data/data/$pkg"
+        owner="$(adb shell stat -c %u "$data" | tr -d '\r')"
+        adb shell mkdir -p "$data/databases"
+        for f in "$tmp"/iwilldo.db*; do adb push "$f" "$data/databases/" >/dev/null; done
+        adb shell chown -R "$owner:$owner" "$data/databases"
+        adb shell restorecon -R "$data/databases"
+        if [ "''${1:-}" = speed ]; then adb shell cmd package compile -m speed -f "$pkg"; fi
+        python3 -I ${./android-perf.py} "$serial" "$pkg" "$repo/target/android-perf"
+      '';
+
   # T2: JVM unit tests (Robolectric + the Roborazzi goldens of every view
   # model fixture, light and dark), then the APK, then the release self-test.
   verifyT2 = mkScript "android-verify-t2" buildInputs ''
@@ -1058,6 +1131,7 @@ in
     android-test-e2e = app "Instrumented tests on the emulator against the real Rust core (T3)" androidTestE2e;
     android-screenshots = app "Roborazzi goldens: verify (default), record or compare" androidScreenshots;
     android-ux-shots = app "T5: the Roborazzi set and emulator captures under target/ux-shots/android" androidUxShots;
+    android-perf = app "Start and frame times of the release build on the emulator, large dataset (docs/perf.md)" androidPerf;
     android-release = app "Signed release APK and its .sha256 in shells/android/out (IWILLDO_RELEASE_PROPERTIES)" androidRelease;
     android-release-selftest = app "android-release end to end with throwaway keys (part of T2)" androidReleaseSelftest;
   };

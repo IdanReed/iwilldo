@@ -159,16 +159,17 @@ fun DragList(
         if (autoScroll != 0) controller.autoScroll()
     }
 
+    // Remembered per row (`currentSend`): a row that didn't change isn't composed again.
     fun actionsFor(row: RowVm, movable: Boolean = true): RowActions =
         RowActions(
             toggle =
                 if (row.kind == RowKind.TASK || row.kind == RowKind.CHECKLISTITEM) {
-                    { send(Event.Pointer(PointerEvent.ToggleDone(row.row))) }
+                    { currentSend(Event.Pointer(PointerEvent.ToggleDone(row.row))) }
                 } else {
                     null
                 },
             tap = {
-                send(
+                currentSend(
                     Event.Pointer(
                         if (selectMode) PointerEvent.Click(row.row, Modifiers(range = false, toggle = false))
                         else PointerEvent.Activate(row.row)
@@ -176,7 +177,7 @@ fun DragList(
                 )
             },
             schedule =
-                if (movable && row.kind == RowKind.TASK && !selectMode) ({ send(Event.Pointer(PointerEvent.Swipe(row.row))) }) else null,
+                if (movable && row.kind == RowKind.TASK && !selectMode) ({ currentSend(Event.Pointer(PointerEvent.Swipe(row.row))) }) else null,
         )
 
     Box(modifier.clipToBounds()) {
@@ -213,7 +214,7 @@ fun DragList(
                         item(key = row.key, contentType = "task") {
                             TaskRow(
                                 task = row.row,
-                                actions = actionsFor(row.row),
+                                actions = remember(row.row, selectMode) { actionsFor(row.row) },
                                 slot = session != null && session.taskId == row.id && !session.settled,
                                 selectMode = selectMode,
                                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
@@ -238,7 +239,7 @@ fun DragList(
                                 // Done rows and occurrences don't move (only todo rows are dragged).
                                 TaskRow(
                                     task = task,
-                                    actions = actionsFor(task, movable = false),
+                                    actions = remember(task, selectMode) { actionsFor(task, movable = false) },
                                     draggable = false,
                                     selectMode = selectMode,
                                     modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
