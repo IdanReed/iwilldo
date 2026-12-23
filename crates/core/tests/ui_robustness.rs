@@ -323,7 +323,7 @@ fn fuzz_capture(shell: &mut Shell, sections: &[String], what: &str) {
     events.extend(sections.iter().map(|id| DialogEvent::CaptureWhere {
         section: id.clone(),
     }));
-    for part in [CapturePart::When, CapturePart::Where] {
+    for part in [CapturePart::When, CapturePart::Place] {
         for forward in [true, false] {
             events.push(DialogEvent::CaptureStep { part, forward });
         }

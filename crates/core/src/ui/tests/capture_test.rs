@@ -232,8 +232,8 @@ fn typing_in_where_filters_and_chooses_the_first_match() {
     // folders count too, and arrows walk the matches
     filter(&mut fake, "areas/week");
     assert_eq!(labels(&fake), ["Home › Week", "Work › Week"]);
-    step(&mut fake, CapturePart::Where, true);
-    step(&mut fake, CapturePart::Where, true);
+    step(&mut fake, CapturePart::Place, true);
+    step(&mut fake, CapturePart::Place, true);
     assert_eq!(chosen(&fake).1, "Work › Week");
     // no match changes nothing
     filter(&mut fake, "xylophone");

@@ -410,7 +410,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) {
                         None => {}
                     }
                 }
-                CapturePart::Where => {
+                CapturePart::Place => {
                     let list = places(h, space, &picks.filter);
                     let at = list.iter().position(|p| p.section == now.section);
                     if let Some(i) = step(at, list.len(), forward) {
