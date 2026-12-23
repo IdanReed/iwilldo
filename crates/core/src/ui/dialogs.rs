@@ -15,6 +15,7 @@ use crate::event::{
     CommandId, DialogEvent, DropAt, Edge, ProjectForm, RowRef, RuleEnd, RuleFreq, RuleSpec, Source,
 };
 
+use super::capture::Picks;
 use super::commands::{self, Chain, Follow, select_source, set_focus, task_ids, template_ids};
 use super::edit;
 use super::format;
@@ -726,7 +727,10 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
         && h.capture_only()
         && let DialogEvent::Filter { text } = &event
     {
-        h.ui_mut().dialog = Some(Dialog::Capture { text: text.clone() });
+        h.ui_mut().dialog = Some(Dialog::Capture {
+            text: text.clone(),
+            picks: Picks::default(),
+        });
         return Cmd::done();
     }
     let Some(dialog) = h.ui().dialog.clone() else {
@@ -760,7 +764,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
                         *filter = text;
                         *highlighted = 0;
                     }
-                    Dialog::Capture { text: live } => *live = text,
+                    Dialog::Capture { text: live, .. } => *live = text,
                     _ => {}
                 }
             }
@@ -803,6 +807,10 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
             h.ui_mut().dialog = None;
             confirmed(h, request.action)
         }
+        DialogEvent::CaptureWhen { .. }
+        | DialogEvent::CaptureWhere { .. }
+        | DialogEvent::CaptureFilter { .. }
+        | DialogEvent::CaptureStep { .. } => Cmd::done(),
     }
 }
 
@@ -1476,7 +1484,16 @@ fn keep(h: &mut dyn Host, dialog: Dialog, form: ProjectForm, message: String) ->
     Cmd::done()
 }
 
-/// The quick-add preview of `text`.
+/// "Must do" or "Nice to do", for quick add.
+pub(crate) fn nature_note(nature: iwilldo_domain::Nature) -> Option<String> {
+    match nature {
+        iwilldo_domain::Nature::Red => Some("Must do".to_owned()),
+        iwilldo_domain::Nature::Green => Some("Nice to do".to_owned()),
+        iwilldo_domain::Nature::Unknown => None,
+    }
+}
+
+/// The quick-add preview of `text`, placed in the panes next.
 pub(crate) fn capture_preview(h: &dyn Host, text: &str) -> Vec<String> {
     let Some(space) = h.space() else {
         return Vec::new();
@@ -1490,20 +1507,13 @@ pub(crate) fn capture_preview(h: &dyn Host, text: &str) -> Vec<String> {
         Ok(c) => {
             let mut out = vec![format!("Task: {}", c.title)];
             // Without one typed, placing asks for it.
-            if c.section.is_some() || !super::placing::available(h) {
-                let section = c
-                    .section
-                    .unwrap_or_else(|| iwilldo_domain::ids::inbox_section_id(space.id));
+            if let Some(section) = c.section {
                 out.push(format!("In: {}", format::home(space, section)));
             }
             if let Some(date) = c.date {
                 out.push(format!("On: {}", format::row_day(date, today, false)));
             }
-            match c.nature {
-                Some(iwilldo_domain::Nature::Red) => out.push("Must do".to_owned()),
-                Some(iwilldo_domain::Nature::Green) => out.push("Nice to do".to_owned()),
-                _ => {}
-            }
+            out.extend(c.nature.and_then(nature_note));
             if c.stash {
                 out.push("Stashed".to_owned());
             }

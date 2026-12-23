@@ -637,6 +637,50 @@ pub enum DialogEvent {
     },
     Confirm,
     Cancel,
+    /// The capture sheet's "when" (`CaptureWhenVm::when`, sent back as it
+    /// is), or a day from its picker as `Day`.
+    CaptureWhen {
+        when: CaptureWhen,
+    },
+    /// The capture sheet's "where" (`CapturePlaceVm::section`).
+    CaptureWhere {
+        section: String,
+    },
+    /// The text in the capture sheet's "where" field (every keystroke;
+    /// `Filter` is the name).
+    CaptureFilter {
+        text: String,
+    },
+    /// An arrow key in the capture sheet: choose the next or the previous
+    /// entry of a part.
+    CaptureStep {
+        part: CapturePart,
+        forward: bool,
+    },
+}
+
+/// When the capture sheet's task is for.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum CaptureWhen {
+    NoDay,
+    /// `YYYY-MM-DD`.
+    Day {
+        date: String,
+    },
+    /// "Another day…": opens the sheet's date picker, or closes it.
+    PickDay,
+    Stash,
+}
+
+/// The parts of the capture sheet the arrow keys choose in.
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+#[repr(C)]
+pub enum CapturePart {
+    When,
+    Where,
 }
 
 /// What the repeat-rule editor produces (the core builds the RRULE).

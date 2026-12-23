@@ -85,7 +85,7 @@ impl MainView {
     /// where some was typed. Where the task goes is asked next.
     pub(crate) fn render_name(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let editing = self.vm.editing.as_ref()?;
-        let Some(DialogVm::Capture { preview }) = &self.vm.dialog else {
+        let Some(DialogVm::Capture { preview, .. }) = &self.vm.dialog else {
             return None;
         };
         let theme = cx.theme().clone();

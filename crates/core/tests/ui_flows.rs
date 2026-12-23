@@ -208,7 +208,7 @@ fn the_quick_add_popup_captures_and_closes() {
     shell.send(Event::Dialog(DialogEvent::Filter {
         text: "Call mum @tomorrow".to_owned(),
     }));
-    let Some(DialogVm::Capture { preview }) = shell.view().dialog else {
+    let Some(DialogVm::Capture { preview, .. }) = shell.view().dialog else {
         panic!("the preview");
     };
     assert_eq!(preview, ["Task: Call mum", "In: Inbox", "On: Tomorrow"]);
