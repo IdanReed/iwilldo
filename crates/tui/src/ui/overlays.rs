@@ -15,7 +15,7 @@ use ratatui::{
 
 use super::{
     panes::{clip, result_lines, scrolled},
-    rows::{Drawn, Marked, menu_line},
+    rows::{Drawn, Marked, home_text, menu_line},
     text,
     theme::{self, Palette, Surface},
 };
@@ -145,13 +145,20 @@ fn trash_line(p: &Palette, row: &TrashRowVm, width: usize) -> Line<'static> {
     };
     let mut left = vec![Span::styled(format!(" {mark}"), p.muted())];
     left.extend(text::inline(&row.title, title_style));
-    menu_line(
-        p,
-        left,
-        vec![Span::styled(row.subtitle.clone(), p.muted())],
-        width,
-        marked,
-    )
+    // Where it goes back to; only the icon where the title needs the room.
+    let mut right = vec![Span::styled(row.subtitle.clone(), p.muted())];
+    if let Some(home) = &row.home {
+        let used = text::spans_width(&left) + text::spans_width(&right) + 6;
+        let whole = home_text(home);
+        let shown = if used + text::width(&whole) <= width {
+            whole
+        } else {
+            home.short.clone()
+        };
+        right.insert(0, Span::styled("  ", p.muted()));
+        right.insert(0, Span::styled(shown, p.chip(home)));
+    }
+    menu_line(p, left, right, width, marked)
 }
 
 fn trash(frame: &mut Frame, app: &App, p: &Palette, rows: &[TrashRowVm], note: &str, area: Rect) {
@@ -439,7 +446,7 @@ fn items_screen(
 }
 
 pub fn welcome(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {
-    let items = settings::welcome(app.debug);
+    let items = app.items().unwrap_or_default();
     let width = area.width.min(72);
     let height = area.height.min(items.len() as u16 + 4);
     let [_, column, _] = Layout::horizontal([

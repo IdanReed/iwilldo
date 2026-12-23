@@ -10,12 +10,12 @@ expression: terminal.backend()
 "    💼 Work              2│                                                  ┃ Wed 16 • ──────────────── 2 left│                                                " Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side project          │                                                  ┃ ○ Call the plumber         Inbox│ Created by Idan · 15 Dec                       "
 "    🌐 Website           1│                                                  ┃▍○ Prepare slides            💼 ≡│                                                " Hidden by multi-width symbols: [(5, " "), (108, " ")]
-"                          │                                                  ┃ ✓ Expense report  💼 Work › Week│ Space Mark as done  s Schedule date            " Hidden by multi-width symbols: [(98, " ")]
-"                          │                                                  ┃ ✓ Water the plants            🏠│ t Schedule today  r Reset schedule  S Stash    " Hidden by multi-width symbols: [(110, " ")]
-"                          │                                                  ┃                                 │ m Move to project  e Edit description          "
-"                          │                                                  ┃                                 │ c Add checklist item  T Convert to template    "
+"                          │                                                  ┃ ✓ Expense report  💼 Work › Week│ Space Mark as done  1 Must do  3 Clear nature  " Hidden by multi-width symbols: [(98, " ")]
+"                          │                                                  ┃ ✓ Water the plants            🏠│ s Schedule date  t Schedule today              " Hidden by multi-width symbols: [(110, " ")]
+"                          │                                                  ┃                                 │ r Reset schedule  S Stash  m Move to project   "
+"                          │                                                  ┃                                 │ e Edit description  c Add checklist item       "
+"                          │                                                  ┃                                 │ T Convert to template                          "
 "                          │                                                  ┃                                 │ Ctrl-Backspace Move to trash                   "
-"                          │                                                  ┃                                 │                                                "
 "                          │                                                  ┃                                 │                                                "
 "                          │                                                  ┃                                 │                                                "
 "                          │                                                  ┃                                 │                                                "

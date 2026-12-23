@@ -20,7 +20,7 @@ expression: terminal.backend()
 "                          │               │On: Fri 18                                                                │                                          "
 "                          │               │Must do                                                                   │                                          "
 "                          │               │Stashed                                                                   │                                          "
-"                          │               │No project matches “nowhere”; the task goes to the Inbox                  │                                          "
+"                          │               │No project matches “nowhere”; it stays in the title                       │                                          "
 "                          │               │                                                                          │                                          "
 "                          │               │Enter pick its list · Esc cancel                                          │                                          "
 "                          │               └──────────────────────────────────────────────────────────────────────────┘                                          "

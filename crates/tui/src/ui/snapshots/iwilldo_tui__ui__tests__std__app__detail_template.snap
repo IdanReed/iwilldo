@@ -10,10 +10,10 @@ expression: terminal.backend()
 "    💼 Work              2│ ✓ Water the plants Today│                        ┃ Wed 16 • ──────────────── 2 left│                                                " Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side project          │                         │                        ┃ ○ Call the plumber         Inbox│ Created by Idan · 15 Dec                       "
 "    🌐 Website           1│                         │                        ┃▍○ Prepare slides            💼 ≡│                                                " Hidden by multi-width symbols: [(5, " "), (108, " ")]
-"                          │                         │                        ┃ ✓ Expense report  💼 Work › Week│ T Edit repeat…  m Move to project              " Hidden by multi-width symbols: [(98, " ")]
-"                          │                         │                        ┃ ✓ Water the plants            🏠│ e Edit description  c Add checklist item       " Hidden by multi-width symbols: [(110, " ")]
+"                          │                         │                        ┃ ✓ Expense report  💼 Work › Week│ 1 Must do  2 Nice to do  T Edit repeat…        " Hidden by multi-width symbols: [(98, " ")]
+"                          │                         │                        ┃ ✓ Water the plants            🏠│ m Move to project  e Edit description          " Hidden by multi-width symbols: [(110, " ")]
+"                          │                         │                        ┃                                 │ c Add checklist item                           "
 "                          │                         │                        ┃                                 │ d / x / Backspace Delete template              "
-"                          │                         │                        ┃                                 │                                                "
 "                          │                         │                        ┃                                 │                                                "
 "                          │                         │                        ┃                                 │                                                "
 "                          │                         │                        ┃                                 │                                                "

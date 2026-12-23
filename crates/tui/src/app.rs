@@ -622,9 +622,10 @@ impl App {
                 self.help_scroll.set(to);
                 return Vec::new();
             }
-            None if self.vm.phase == Phase::Welcome => {
-                let items = settings::welcome(self.debug);
-                return self.on_items_key(resolved, &name, &items);
+            None => {
+                if let Some(items) = self.items() {
+                    return self.on_items_key(resolved, &name, &items);
+                }
             }
             _ => {}
         }
@@ -891,7 +892,10 @@ impl App {
     pub fn items(&self) -> Option<Vec<Item>> {
         match &self.vm.overlay {
             Some(OverlayVm::Settings(s)) => Some(settings::items(&self.vm, s)),
-            None if self.vm.phase == Phase::Welcome => Some(settings::welcome(self.debug)),
+            None => {
+                let welcome = self.vm.welcome.as_ref()?;
+                Some(settings::welcome(welcome, self.debug))
+            }
             _ => None,
         }
     }

@@ -5,7 +5,7 @@ expression: terminal.backend()
 " Personal       │ Inbox                    3 left┃ Today Week [2 weeks] Month                       ‹ [  .  ] ›│ Details                                        "
 "  Inbox        3│▍○ Buy milk                     ┃ 14 – 27 Dec 2026                       1 overdue R: to today│ ○ Vacuum                                       "
 "  Stash        2│ ○ Call the plumber        Today┃ Mon 14 ─────────────── 1 left│ Mon 21 ──────────────────────│ Home › Week · Tomorrow                         "
-"▾ Areas     5 !1│ ○ Read Dune               stash┃▍○ Fix the sink 🏠 Home › Week│ Nothing planned              │                                                " Hidden by multi-width symbols: [(67, " ")]
+"▾ Areas     5 !1│ ○ Read Dune               stash┃▍○ Fix the sink 🏠 Home › Week│                              │                                                " Hidden by multi-width symbols: [(67, " ")]
 "    🏠 Home 3 !1│                                ┃                              │ ↻ Take out the trash       🏠│ No description · e to write one                " Hidden by multi-width symbols: [(5, " "), (110, " ")]
 "    💼 Work    2│                                ┃                              │                              │                                                " Hidden by multi-width symbols: [(5, " ")]
 "▾ ● Side proje… │                                ┃                              │                              │ Checklist ───────────────────────────────── 1/3"
@@ -16,14 +16,14 @@ expression: terminal.backend()
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │ Created by Idan · 15 Dec                       "
 "                │                                ┃                              │                              │                                                "
-"                │                                ┃ Wed 16 • ───────────── 2 left│ Wed 23 ──────────────────────│ Space Mark as done  s Schedule date            "
-"                │                                ┃ ○ Call the plumber      Inbox│ Nothing planned              │ t Schedule today  r Reset schedule  S Stash    "
-"                │                                ┃▍○ Prepare slides         💼 ≡│                              │ m Move to project  e Edit description          " Hidden by multi-width symbols: [(77, " ")]
-"                │                                ┃ ✓ Expense report           💼│                              │ c Add checklist item  T Convert to template    " Hidden by multi-width symbols: [(79, " ")]
-"                │                                ┃ ✓ Water the plants         🏠│                              │ Ctrl-Backspace Move to trash                   " Hidden by multi-width symbols: [(79, " ")]
-"                │                                ┃                              │                              │                                                "
+"                │                                ┃ Wed 16 • ───────────── 2 left│ Wed 23 ──────────────────────│ Space Mark as done  1 Must do  2 Nice to do    "
+"                │                                ┃ ○ Call the plumber      Inbox│ Nothing planned              │ s Schedule date  t Schedule today              "
+"                │                                ┃▍○ Prepare slides         💼 ≡│                              │ r Reset schedule  S Stash  m Move to project   " Hidden by multi-width symbols: [(77, " ")]
+"                │                                ┃ ✓ Expense report           💼│                              │ e Edit description  c Add checklist item       " Hidden by multi-width symbols: [(79, " ")]
+"                │                                ┃ ✓ Water the plants         🏠│                              │ T Convert to template                          " Hidden by multi-width symbols: [(79, " ")]
+"                │                                ┃                              │                              │ Ctrl-Backspace Move to trash                   "
 "                │                                ┃ Thu 17 ─────────────── 1 left│ Thu 24 ──────────────────────│                                                "
-"                │                                ┃ ○ Vacuum   1/3 🏠 Home › Week│ Nothing planned              │                                                " Hidden by multi-width symbols: [(67, " ")]
+"                │                                ┃ ○ Vacuum   1/3 🏠 Home › Week│                              │                                                " Hidden by multi-width symbols: [(67, " ")]
 "                │                                ┃ ↻ Take out the trash       🏠│ ↻ Take out the trash       🏠│                                                " Hidden by multi-width symbols: [(79, " "), (110, " ")]
 "                │                                ┃                              │                              │                                                "
 "                │                                ┃                              │                              │                                                "

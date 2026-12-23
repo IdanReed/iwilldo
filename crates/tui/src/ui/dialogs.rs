@@ -26,25 +26,24 @@ use crate::{
     forms::{EndKind, MONTHS, ProjectField, ProjectFormState, RuleField, RuleForm, WEEKDAYS},
 };
 
-/// The details of a list dialog's choices: an action-menu entry shows the
-/// keys of this keymap for its command (`ChoiceVm::command`), in place of
-/// the core's default hint (which `detail` may still carry); other details
-/// (paths, emails, dates) stay.
+/// The right side of a list dialog's choices: the detail (a path, an email,
+/// a date), then this keymap's keys for what the entry does. An entry
+/// without a command (`ChoiceVm::command`) has only the core's default key:
+/// it shows the keys of the command that key runs by default.
 pub fn choice_details(app: &App, choices: &[ChoiceVm]) -> Vec<String> {
     choices
         .iter()
-        .map(|c| match c.command {
-            Some(command) => {
-                let keys = app.config.keymap.hint(command);
-                if c.detail.is_empty() || c.detail == c.hint {
-                    keys
-                } else if keys.is_empty() {
-                    c.detail.clone()
-                } else {
-                    format!("{}  {keys}", c.detail)
-                }
+        .map(|c| {
+            let command = c.command.or_else(|| {
+                let default = iwilldo_config::Keymap::default();
+                default.command_for(&c.hint)
+            });
+            let keys = command.map_or_else(String::new, |c| app.config.keymap.hint(c));
+            match (c.detail.is_empty(), keys.is_empty()) {
+                (true, _) => keys,
+                (_, true) => c.detail.clone(),
+                _ => format!("{}  {keys}", c.detail),
             }
-            None => c.detail.clone(),
         })
         .collect()
 }
@@ -152,17 +151,17 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
         }
         DialogVm::Date {
             title,
-            selected,
+            selected_label,
             quick,
             error,
             ..
         } => {
             let mut drawn = Drawn::new();
-            if let Some(selected) = selected {
+            if !selected_label.is_empty() {
                 drawn.push(
                     Line::from(vec![
                         Span::styled("Now on ", p.muted()),
-                        Span::raw(selected.clone()),
+                        Span::raw(selected_label.clone()),
                     ]),
                     false,
                 );
@@ -176,7 +175,7 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
                         Span::styled(format!(" {} ", i + 1), p.bold()),
                         Span::raw(q.label.clone()),
                     ],
-                    vec![Span::styled(q.date.clone(), p.muted())],
+                    vec![Span::styled(q.detail.clone(), p.muted())],
                     inner_w,
                     at(here),
                 );
@@ -251,7 +250,8 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
             form,
             colors,
             members,
-            ..
+            title,
+            unassigned,
         } => {
             let fallback;
             let state = match &app.project {
@@ -261,15 +261,10 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
                     &fallback
                 }
             };
-            let (drawn, at) = project_lines(p, state, members, inner_w);
+            let (drawn, at) = project_lines(p, state, members, unassigned, inner_w);
             cursor = at;
             let footer = Line::styled("↑↓ field · ←→ choose · Enter save · Esc cancel", p.muted());
-            let title = if form.title.is_empty() {
-                "New project"
-            } else {
-                "Edit project"
-            };
-            (title.to_owned(), drawn, footer)
+            (title.clone(), drawn, footer)
         }
         DialogVm::Capture { preview, .. } => {
             let mut drawn = Drawn::new();
@@ -490,6 +485,7 @@ fn project_lines(
     p: &Palette,
     state: &ProjectFormState,
     members: &[ChoiceVm],
+    unassigned: &str,
     width: usize,
 ) -> (Drawn, Option<(u16, u16)>) {
     let mut drawn = Drawn::new();
@@ -523,7 +519,7 @@ fn project_lines(
             ProjectField::Assignee => {
                 let name = state
                     .assignee(members)
-                    .map_or_else(|| "Nobody (shared)".to_owned(), |m| m.label.clone());
+                    .map_or_else(|| unassigned.to_owned(), |m| m.label.clone());
                 ((choice(p, &name, here), None), "Default assignee")
             }
         };

@@ -4,7 +4,7 @@ expression: "render(&app_with(vm), 60, 8).backend()"
 ---
 "┌ IWillDo ─────────────────────────────────────────────────┐"
 "│Welcome to IWillDo                                        │"
-"│  Sign in with your IWillDo account to sync your tasks.   │"
+"│  Plan your week, together. Sign in to sync your spaces.  │"
 "│                                                          │"
 "│  › Sign in                                               │"
 "│                                                          │"

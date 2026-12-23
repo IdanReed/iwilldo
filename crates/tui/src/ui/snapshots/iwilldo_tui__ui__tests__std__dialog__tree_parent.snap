@@ -16,7 +16,7 @@ expression: terminal.backend()
 "                          │                     ┌ Move to… ────────────────────────────────────────────────────┐                                                "
 "                          │                     │›                                                             │                                                "
 "                          │                     │  Top level                                                   │                                                "
-"                          │                     │  Areas                                                       │                                                "
+"                          │                     │  📁 Areas                                                    │                                                " Hidden by multi-width symbols: [(52, " ")]
 "                          │                     │  🏠 Home                                                Areas│                                                " Hidden by multi-width symbols: [(52, " ")]
 "                          │                     │  💼 Work                                                Areas│                                                " Hidden by multi-width symbols: [(52, " ")]
 "                          │                     │  ● Side project                                              │                                                "

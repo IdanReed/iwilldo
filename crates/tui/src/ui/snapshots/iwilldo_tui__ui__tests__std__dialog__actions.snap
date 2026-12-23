@@ -26,7 +26,7 @@ expression: terminal.backend()
 "                          │                     │  Move down                                 Ctrl-j / Ctrl-Down│                                                "
 "                          │                     │  Move left                                 Ctrl-h / Ctrl-Left│                                                "
 "                          │                     │  Move right                               Ctrl-l / Ctrl-Right│                                                "
-"                          │                     │  Delete                                     d / x / Backspace│                                                "
+"                          │                     │  Remove from the day                        d / x / Backspace│                                                "
 "                          │                     │  Move to trash                                 Ctrl-Backspace│                                                "
 "                          │                     │                                                              │                                                "
 "                          │                     │j/k · Enter pick · Esc close                                  │                                                "
