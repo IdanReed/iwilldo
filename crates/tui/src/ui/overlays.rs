@@ -14,13 +14,13 @@ use ratatui::{
 };
 
 use super::{
-    panes::{result_lines, scrolled},
+    panes::{clip, result_lines, scrolled},
     rows::{Drawn, Marked, menu_line},
     text,
     theme::{self, Palette, Surface},
 };
 use crate::{
-    app::{App, Target},
+    app::{App, Pressed, Slot, Target},
     settings::{self, Item, Tone},
 };
 
@@ -288,8 +288,8 @@ fn tone(p: &Palette, tone: Tone, color: Option<&str>) -> Style {
     }
 }
 
-/// Settings or welcome lines, with the highlighted one marked; scrolled to
-/// it.
+/// Settings or welcome lines, with the highlighted one marked and in view;
+/// remembers where they are for the mouse.
 fn items_screen(
     frame: &mut Frame,
     app: &App,
@@ -314,8 +314,16 @@ fn items_screen(
         _ => None,
     });
     let mut drawn = Drawn::new();
+    // What the mouse can press: the line, its columns, and what is there.
+    let mut parts: Vec<(usize, std::ops::Range<usize>, Pressed)> = Vec::new();
+    // The theme leaves a column for the highlight's edge.
+    let edge = usize::from(p.themed_look() && width >= 4);
     for (i, item) in items.iter().enumerate() {
         let here = Some(i) == current;
+        let nth = acts.binary_search(&i).ok();
+        if let Some(line) = nth {
+            parts.push((i, 0..width, Pressed { line, cell: None }));
+        }
         let mut spans = vec![Span::raw(if item.indent { "  " } else { "" })];
         if item.act.is_some() {
             spans.push(Span::styled(if here { "› " } else { "  " }, p.accent()));
@@ -331,6 +339,13 @@ fn items_screen(
             }
             if cell.is_some_and(|c| c.segs.contains(&n)) {
                 style = p.target(style);
+            }
+            let own = item.cells.iter().position(|c| c.segs.contains(&n));
+            if let (Some(line), Some(at)) = (nth, own) {
+                let x = edge + text::spans_width(&spans);
+                let part = n - item.cells[at].segs.start;
+                let cell = Some((at, part));
+                parts.push((i, x..x + text::width(&seg.text), Pressed { line, cell }));
             }
             spans.push(Span::styled(seg.text.clone(), style));
         }
@@ -353,11 +368,13 @@ fn items_screen(
         } else {
             line
         };
-        drawn.push(line, here);
+        if nth.is_some() {
+            drawn.push_lines(vec![line], here);
+        } else {
+            drawn.push(line, false);
+        }
     }
-    let lines = scrolled(drawn, inner.height as usize, p.muted());
-    let paragraph = Paragraph::new(lines);
-    if centered {
+    let area = if centered {
         let height = (items.len() as u16).min(inner.height);
         let [_, middle, _] = Layout::vertical([
             Constraint::Fill(1),
@@ -365,10 +382,36 @@ fn items_screen(
             Constraint::Fill(2),
         ])
         .areas(inner);
-        frame.render_widget(paragraph, middle);
+        middle
     } else {
-        frame.render_widget(paragraph, inner);
-    }
+        inner
+    };
+    // The screen stays where it is under the mouse: it scrolls only as far
+    // as shows the highlight.
+    let height = usize::from(area.height);
+    let cut = drawn.lines.len() > height;
+    let (lines, offset) = {
+        let mut scroll = app.scroll.borrow_mut();
+        let offset = scroll.entry(Slot::Items).or_default();
+        let lines = clip(drawn, height, offset, "more", p.muted());
+        (lines, *offset)
+    };
+    frame.render_widget(Paragraph::new(lines), area);
+    // The last line counts the rest where some is cut.
+    let shown = offset..offset + height.saturating_sub(usize::from(cut));
+    let parts = parts.into_iter().filter(|(line, ..)| shown.contains(line));
+    app.lines
+        .borrow_mut()
+        .extend(parts.map(|(line, columns, pressed)| {
+            let start = columns.start.min(width);
+            let part = Rect {
+                x: area.x + start as u16,
+                y: area.y + (line - offset) as u16,
+                width: (columns.end.min(width) - start) as u16,
+                height: 1,
+            };
+            (part, pressed)
+        }));
 }
 
 pub fn welcome(frame: &mut Frame, app: &App, p: &Palette, area: Rect) {

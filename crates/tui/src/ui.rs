@@ -117,6 +117,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     let p = Palette::new(app);
     let area = frame.area();
     app.hits.borrow_mut().clear();
+    app.lines.borrow_mut().clear();
     p.fill(frame.buffer_mut(), area, Surface::Window);
     let mut notices: Vec<Line> = app
         .notices

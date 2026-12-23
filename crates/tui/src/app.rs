@@ -130,6 +130,17 @@ pub struct App {
     pub scroll: RefCell<HashMap<Slot, usize>>,
     /// Where a click places the task being added, as last drawn.
     pub hits: RefCell<Vec<(Rect, Spot)>>,
+    /// Where the lines of the settings or welcome screen are, as last drawn.
+    pub lines: RefCell<Vec<(Rect, Pressed)>>,
+}
+
+/// A part of the settings or welcome screen the mouse can press.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pressed {
+    /// The line, among those that do something.
+    pub line: usize,
+    /// In a table's row, the cell and which part of it.
+    pub cell: Option<(usize, usize)>,
 }
 
 /// Something that scrolls on its own.
@@ -142,6 +153,8 @@ pub enum Slot {
     Sections(Source),
     /// A row of day columns (in columns).
     Days(PlanMode),
+    /// The settings or welcome screen.
+    Items,
     /// One list in a column or cell of its own.
     List(ListRef),
     /// The whole plan: today's lists, or the weeks when the days are at
@@ -199,6 +212,7 @@ impl App {
             pressed: None,
             scroll: RefCell::default(),
             hits: RefCell::default(),
+            lines: RefCell::default(),
         }
     }
 
@@ -306,6 +320,7 @@ impl App {
         if settings != self.seen_settings {
             self.cursor = 0;
             self.cell = 0;
+            self.scroll.borrow_mut().remove(&Slot::Items);
             self.seen_settings = settings;
         }
         if !matches!(self.vm.overlay, Some(OverlayVm::Help { .. })) {
@@ -421,7 +436,7 @@ impl App {
 
     /// The mouse, on a terminal of this `area`. Dragging a divider resizes
     /// its pane (the core hears of it on release), double-clicking one puts
-    /// it back. The wheel is the arrow keys, as terminals make it for
+    /// it back. In the settings a click works the table and the themes. The wheel is the arrow keys, as terminals make it for
     /// programs that don't take the mouse.
     pub fn on_mouse(&mut self, event: MouseEvent, area: Rect, now: Instant) -> Vec<Action> {
         let at = Position::new(event.column, event.row);
@@ -430,7 +445,10 @@ impl App {
                 let grabbed = crate::ui::live_panes(self, area).and_then(|p| p.divider(at));
                 let Some(divider) = grabbed else {
                     self.pressed = None;
-                    return self.place_at(at);
+                    return match self.items() {
+                        Some(items) => self.press_item(at, &items),
+                        None => self.place_at(at),
+                    };
                 };
                 let double = self.pressed.take().is_some_and(|(before, t)| {
                     before == divider && now.duration_since(t) <= DOUBLE_CLICK
@@ -488,6 +506,36 @@ impl App {
             MouseEventKind::ScrollUp => self.on_key(KeyCode::Up.into()),
             _ => Vec::new(),
         }
+    }
+
+    /// A click on the settings (or welcome) screen: the line under it gets
+    /// the highlight, and a part of the table or a theme does its thing.
+    fn press_item(&mut self, at: Position, items: &[Item]) -> Vec<Action> {
+        if self.vm.dialog.is_some() || self.input.is_some() {
+            return Vec::new();
+        }
+        let hit = {
+            let lines = self.lines.borrow();
+            // A cell's part lies over its line.
+            let hit = lines.iter().rev().find(|(area, _)| area.contains(at));
+            hit.map(|(_, pressed)| *pressed)
+        };
+        let Some(Pressed { line, cell }) = hit else {
+            return Vec::new();
+        };
+        let Some(&i) = settings::actionable(items).get(line) else {
+            return Vec::new();
+        };
+        self.cursor = line;
+        let act = match cell {
+            Some((cell, part)) => {
+                self.cell = cell;
+                let cell = items[i].cells.get(cell);
+                cell.and_then(|c| c.clicks.get(part)).cloned()
+            }
+            None => items[i].click().cloned(),
+        };
+        act.map_or_else(Vec::new, |act| self.activate(act))
     }
 
     /// A click while a task is being placed: on a list, a day or a tree

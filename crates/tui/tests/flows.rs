@@ -437,6 +437,82 @@ fn settings_arrange_every_layout() {
     assert_eq!(week(&t), start);
 }
 
+/// Settings by mouse: each word of a switch sets its side, − and + step the
+/// share and its number asks for one, a theme is picked; any other line only
+/// gets the highlight, and the screen stays where it is.
+#[test]
+fn settings_work_with_the_mouse() {
+    let mut t = Tui::open(&["Task"], "");
+    let area = Rect::new(0, 0, 100, 30);
+    let now = Instant::now();
+    // Presses `dx` columns after the start of `label`.
+    let press = |t: &mut Tui, label: &str, dx: u16| {
+        let (x, y) = find(t, label, area);
+        click(t, x + dx, y, area, now);
+        assert_eq!(find(t, label, area), (x, y), "the screen moved");
+    };
+    // The table's columns after a row's label.
+    let (lists, days, share) = (24, 40, 56);
+    let (across, down) = (2, 10);
+    let today = |t: &Tui| settings(t).arrangements[0].clone();
+    let label = "Side by side · Today";
+    for look in [false, true] {
+        t.app.truecolor = look;
+        t.keys("g s");
+        t.settings_cursor("Reset the layout");
+        t.keys("enter");
+        let start = today(&t);
+        assert_eq!(
+            (start.sources, start.plan),
+            (Flow::Across, Some(Flow::Down))
+        );
+
+        press(&mut t, label, lists + down);
+        assert_eq!(today(&t).sources, Flow::Down);
+        // The side it is on already: no turn.
+        press(&mut t, label, lists + down);
+        assert_eq!(today(&t).sources, Flow::Down);
+        press(&mut t, label, lists + across);
+        assert_eq!(today(&t).sources, Flow::Across);
+        press(&mut t, label, days + across);
+        assert_eq!(today(&t).plan, Some(Flow::Across));
+        press(&mut t, label, share + 6);
+        press(&mut t, label, share + 6);
+        assert_eq!(today(&t).plan_share, start.plan_share + 10);
+        press(&mut t, label, share);
+        assert_eq!(today(&t).plan_share, start.plan_share + 5);
+        press(&mut t, label, share + 2);
+        assert!(t.app.input.is_some());
+        // A click elsewhere leaves the text being typed alone.
+        press(&mut t, label, share + 6);
+        assert!(t.app.input.is_some());
+        t.keys("ctrl-u");
+        t.type_text("50");
+        t.keys("enter");
+        assert_eq!(today(&t).plan_share, 50);
+
+        // The highlight alone, then Enter.
+        press(&mut t, "Reset the layout", 3);
+        assert_eq!(today(&t).plan_share, 50);
+        t.keys("enter");
+        assert_eq!(today(&t), start);
+
+        // Down to the themes with the wheel.
+        while !t.screen(area.width, area.height).contains("GitHub Light") {
+            t.mouse(MouseEventKind::ScrollDown, 5, 5, area, now);
+        }
+        press(&mut t, "Tokyo Night  ", 6);
+        assert_eq!(t.vm().theme.name, PaletteName::TokyoNight);
+        press(&mut t, "Gruvbox Light  ", 30);
+        assert_eq!(t.vm().theme.name, PaletteName::GruvboxLight);
+        // Its own label changes with it.
+        let (x, y) = find(&t, "Theme: Light", area);
+        click(&mut t, x, y, area, now);
+        assert_eq!(settings(&t).theme, ThemeChoice::Dark);
+        t.keys("esc");
+    }
+}
+
 /// Settings, Appearance: a theme picked from the eight is its side's, and
 /// the choice.
 #[test]
