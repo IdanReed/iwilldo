@@ -224,3 +224,43 @@ fn paste_with_nothing_focused_lands_in_the_list_in_view() {
         item: ItemRef::Placeholder,
     };
 }
+
+#[test]
+fn the_detail_offers_the_natures_a_row_does_not_have() {
+    let (mut shell, w) = local();
+    shell.source(Source::Project {
+        id: w.home.to_string(),
+    });
+    for (row, list) in [
+        (section_row(w.home_week, w.vacuum), "a task"),
+        (
+            RowRef {
+                list: ListRef::Section {
+                    id: w.home_week.to_string(),
+                },
+                item: ItemRef::Template {
+                    id: w.trash_template.to_string(),
+                },
+            },
+            "a template",
+        ),
+    ] {
+        shell.nav(NavEvent::OpenDetail { row: row.clone() });
+        let offered = |shell: &Shell| -> Vec<(String, bool)> {
+            let detail = shell.vm().detail.expect("open");
+            let natures = [NatureRed, NatureGreen, NatureUnknown];
+            let actions = detail.actions.into_iter();
+            actions
+                .filter(|a| natures.contains(&a.command))
+                .map(|a| (a.label, a.enabled))
+                .collect()
+        };
+        for (command, now) in [(NatureGreen, 1), (NatureRed, 0), (NatureUnknown, 2)] {
+            let row = row.clone();
+            shell.send(Event::Pointer(PointerEvent::Run { row, command }));
+            let want = ["Must do", "Nice to do", "Clear nature"];
+            let want: Vec<_> = (0..3).map(|i| (want[i].to_owned(), i != now)).collect();
+            assert_eq!(offered(&shell), want, "{list}");
+        }
+    }
+}

@@ -617,6 +617,24 @@
         "enabled": true
       },
       {
+        "command": "nature_red",
+        "label": "Must do",
+        "hint": "1",
+        "enabled": true
+      },
+      {
+        "command": "nature_green",
+        "label": "Nice to do",
+        "hint": "2",
+        "enabled": false
+      },
+      {
+        "command": "nature_unknown",
+        "label": "Clear nature",
+        "hint": "3",
+        "enabled": true
+      },
+      {
         "command": "pick_date",
         "label": "Schedule date",
         "hint": "s",

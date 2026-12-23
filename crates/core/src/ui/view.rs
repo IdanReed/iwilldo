@@ -537,6 +537,15 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
         target: false,
     };
     let _ = h;
+    // The one it has already is disabled.
+    let nature = |command: CommandId, now: iwilldo_domain::Nature| {
+        let sets = match command {
+            NatureRed => iwilldo_domain::Nature::Red,
+            NatureGreen => iwilldo_domain::Nature::Green,
+            _ => iwilldo_domain::Nature::Unknown,
+        };
+        action(command, format::label(command), now != sets)
+    };
     Some(match rows::parse(&row)? {
         Row::Task { id, .. } => {
             let t = space.tasks.get(&id)?;
@@ -566,6 +575,9 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                         if done { "Mark as todo" } else { "Mark as done" },
                         true,
                     ),
+                    nature(NatureRed, t.nature),
+                    nature(NatureGreen, t.nature),
+                    nature(NatureUnknown, t.nature),
                     action(PickDate, "Schedule date", true),
                     action(ScheduleToday, "Schedule today", true),
                     action(Unschedule, "Reset schedule", t.day.is_some()),
@@ -600,6 +612,9 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 checklist: checklist.unwrap_or_else(|| empty_checklist(id)),
                 created: created(c, t.created_at, t.created_by),
                 actions: vec![
+                    nature(NatureRed, t.nature),
+                    nature(NatureGreen, t.nature),
+                    nature(NatureUnknown, t.nature),
                     action(ConvertToTemplate, "Edit repeat…", true),
                     action(MoveToProject, "Move to project", true),
                     action(Assign, "Assign to…", shared),

@@ -713,6 +713,24 @@
     "created": "Created by Idan · 15 Dec",
     "actions": [
       {
+        "command": "nature_red",
+        "label": "Must do",
+        "hint": "1",
+        "enabled": true
+      },
+      {
+        "command": "nature_green",
+        "label": "Nice to do",
+        "hint": "2",
+        "enabled": true
+      },
+      {
+        "command": "nature_unknown",
+        "label": "Clear nature",
+        "hint": "3",
+        "enabled": false
+      },
+      {
         "command": "convert_to_template",
         "label": "Edit repeat…",
         "hint": "T",
