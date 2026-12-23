@@ -29,7 +29,7 @@ pub const ROW_HEIGHT: Pixels = px(24.);
 /// The space around a task's block, top and bottom: half the gap between
 /// two of them. It belongs to the row, so a pointer between two blocks is
 /// over one of them.
-const BLOCK_GAP: Pixels = px(2.);
+pub(crate) const BLOCK_GAP: Pixels = px(2.);
 /// How far everything else recedes while quick add places a task.
 pub(crate) const RECEDED: f32 = 0.5;
 

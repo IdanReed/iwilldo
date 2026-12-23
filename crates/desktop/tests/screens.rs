@@ -442,6 +442,7 @@ fn the_line_edits_titles_and_creates_tasks(cx: &mut TestAppContext) {
         LineMode::Editor(..)
     ));
     assert_eq!(h.line_text(), "Call the plumber");
+    assert!(!h.has_button("line:icon"), "a rename adds nothing");
     h.type_text(" back");
     h.keys("enter");
     assert!(day(&h.vm(), &support::seed::date(0)).contains(&"Call the plumber back".to_owned()));
@@ -463,6 +464,7 @@ fn the_line_edits_titles_and_creates_tasks(cx: &mut TestAppContext) {
     );
     // `o` opens a new task next to the focus, in its day.
     h.keys("o");
+    assert!(h.has_button("line:icon"), "a + for a new task");
     h.type_text("Buy bread");
     h.keys("enter");
     assert!(day(&h.vm(), &support::seed::date(0)).contains(&"Buy bread".to_owned()));

@@ -6,10 +6,12 @@
 #   to: xdg-open (sign-in, links), wl-copy / xclip / xsel (the clipboard),
 #   secret-tool (the session in the Secret Service).
 #
-#   nix run .#desktop-shots -- [--out DIR] [--only REGEX]
+#   nix run .#desktop-shots -- [--out DIR] [--only REGEX] [--size WxH]
+#                              [--config FILE]
 #       every fixtures/viewmodels file rendered by the real app (`--fixture`,
 #       no core), light and dark, under a private headless sway on lavapipe,
-#       one PNG per fixture and theme (capture__* in the quick-add popup)
+#       one PNG per fixture and theme (capture__* in the quick-add popup);
+#       --size sets the screen (1280x800), --config the app's config.toml
 #   nix run .#desktop-goldens [-- --only REGEX]
 #       desktop-shots compared with crates/desktop/goldens (T2);
 #       UPDATE_GOLDENS=1 rewrites the goldens that differ (view the diff
@@ -134,10 +136,11 @@ let
     fileset = root + "/fixtures/viewmodels";
   };
 
-  # A private headless sway (1280x800, no borders) in $work, its Wayland
-  # socket in WAYLAND_DISPLAY and IPC in SWAYSOCK; `desktop_bin` is the app
-  # (the packaged one, or $IWILLDO_DESKTOP_BIN). Everything lives in $work;
-  # nothing touches the user's session, config or data.
+  # A private headless sway ($size, 1280x800 unless set; no borders) in
+  # $work, its Wayland socket in WAYLAND_DISPLAY and IPC in SWAYSOCK;
+  # `desktop_bin` is the app (the packaged one, or $IWILLDO_DESKTOP_BIN).
+  # Everything lives in $work; nothing touches the user's session, config or
+  # data.
   sway = ''
     work=$(mktemp -d -t iwilldo-headless.XXXXXX)
     sway_pid=""
@@ -168,8 +171,8 @@ let
 
     # No pointer image in the captures (review D14): hidden at once until a
     # (virtual) pointer moves.
-    cat > "$work/sway.conf" <<'EOF'
-    output HEADLESS-1 resolution 1280x800 scale 1 bg #000000 solid_color
+    cat > "$work/sway.conf" <<EOF
+    output HEADLESS-1 resolution ''${size:-1280x800} scale 1 bg #000000 solid_color
     default_border none
     default_floating_border none
     xwayland disable
@@ -292,11 +295,15 @@ let
       text = ''
         out=""
         only=""
+        size=1280x800
+        config=""
         while [ $# -gt 0 ]; do
           case "$1" in
             --out) out=$2; shift 2 ;;
             --only) only=$2; shift 2 ;;
-            *) echo "usage: desktop-shots [--out DIR] [--only REGEX]" >&2; exit 2 ;;
+            --size) size=$2; shift 2 ;;
+            --config) config=$(realpath "$2"); shift 2 ;;
+            *) echo "usage: desktop-shots [--out DIR] [--only REGEX] [--size WxH] [--config FILE]" >&2; exit 2 ;;
           esac
         done
         repo=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
@@ -365,7 +372,8 @@ let
           local want
           want=$(wc -l < "$list")
           rm -f "$work/ready"
-          "$desktop_bin" "$@" --shots "$list" --ready-file "$work/ready" \
+          "$desktop_bin" "$@" --config "''${config:-$work/config.toml}" \
+            --shots "$list" --ready-file "$work/ready" \
             > "$work/app.log" 2>&1 &
           app_pid=$!
           local n=0

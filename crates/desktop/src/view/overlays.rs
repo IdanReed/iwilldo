@@ -28,7 +28,7 @@ use iwilldo_core::{
 
 use super::{
     MainView, SettingsForm,
-    rows::{Body, Density, ROW_HEIGHT, Style, assignee_chip},
+    rows::{BLOCK_GAP, Body, Density, ROW_HEIGHT, Style, assignee_chip},
     sid,
 };
 use crate::{
@@ -153,6 +153,7 @@ impl MainView {
 
     fn render_trash(&self, rows: &[TrashRowVm], note: &str, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
+        let shades = self.shades;
         let index = self.list_slot(Pane::Overlay, &ListRef::Trash, false);
         let items: Vec<AnyElement> = rows
             .iter()
@@ -182,41 +183,31 @@ impl MainView {
                 let menu_selected = r.selected;
                 let restore = r.row.clone();
                 let purge = r.row.clone();
-                div()
+                let block = div()
                     .id(sid(&["trash", &item_key(&r.row.item)]))
-                    .relative()
-                    .h(px(30.))
+                    .h(ROW_HEIGHT + px(6.))
                     .flex()
                     .items_center()
                     .gap_2()
-                    .px_2()
+                    .px(px(8.))
                     .rounded(theme.radius)
-                    .border_l_2()
+                    .border_1()
                     .border_color(gpui::transparent_black())
-                    .when(r.selected, |d| d.bg(theme.selection.opacity(0.6)))
-                    .when(r.focused, |d| {
-                        d.bg(theme.list_active)
-                            .border_color(theme.list_active_border)
+                    .cursor_pointer()
+                    .bg(shades.card)
+                    .map(|d| {
+                        if r.selected {
+                            d.bg(shades.card_selected)
+                        } else {
+                            d.hover(|s| s.bg(shades.card_hover))
+                        }
                     })
-                    .child(
-                        canvas(
-                            move |bounds, _, _| {
-                                if let Some(r) = layout
-                                    .borrow_mut()
-                                    .lists
-                                    .get_mut(index)
-                                    .and_then(|l| l.rows.get_mut(slot))
-                                {
-                                    r.bounds = bounds;
-                                }
-                            },
-                            |_, (), _, _| {},
-                        )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
-                    )
+                    .when(r.focused, |d| {
+                        d.border_color(shades.accent)
+                            .when_some(shades.card_focused.filter(|_| !r.selected), |d, bg| {
+                                d.bg(bg)
+                            })
+                    })
                     .child(
                         div()
                             .flex_1()
@@ -278,7 +269,32 @@ impl MainView {
                             window.focus(&this.panes_focus, cx);
                             this.context_menu(&menu, menu_selected);
                         }),
+                    );
+                // The gap to the next block belongs to the row.
+                div()
+                    .relative()
+                    .flex_none()
+                    .py(BLOCK_GAP)
+                    .child(
+                        canvas(
+                            move |bounds, _, _| {
+                                if let Some(r) = layout
+                                    .borrow_mut()
+                                    .lists
+                                    .get_mut(index)
+                                    .and_then(|l| l.rows.get_mut(slot))
+                                {
+                                    r.bounds = bounds;
+                                }
+                            },
+                            |_, (), _, _| {},
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
                     )
+                    .child(block)
                     .into_any_element()
             })
             .collect();
@@ -287,7 +303,6 @@ impl MainView {
             .relative()
             .flex()
             .flex_col()
-            .gap(px(2.))
             .max_w(px(760.))
             .child(
                 canvas(

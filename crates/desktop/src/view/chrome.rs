@@ -36,6 +36,8 @@ impl MainView {
         );
         let shared = vm.space.as_ref().is_some_and(|s| s.shared);
         let yours = vm.space.as_ref().is_some_and(|s| s.yours_only);
+        // Nothing to add to before there is a space (loading, the welcome).
+        let adds = vm.phase == Phase::Ready && vm.space.is_some();
         div()
             .flex_none()
             .h(px(40.))
@@ -67,7 +69,8 @@ impl MainView {
             .child(div().w(px(8.)))
             .map(|d| {
                 if idle {
-                    d.child(self.add_button(cx)).child(div().flex_1())
+                    d.when(adds, |d| d.child(self.add_button(cx)))
+                        .child(div().flex_1())
                 } else {
                     d.child(self.render_line(cx))
                 }
@@ -183,9 +186,13 @@ impl MainView {
     /// The text line of the search and of the editors but quick add.
     fn render_line(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
+        // A "+" only where something is added.
         let (prefix, label) = match &self.line_mode {
-            LineMode::Editor(kind, _) => (IconName::Plus, Some(editor_label(*kind))),
-            _ => (IconName::Search, None),
+            LineMode::Editor(kind, _) => (
+                adds_row(*kind).then_some(IconName::Plus),
+                Some(editor_label(*kind)),
+            ),
+            _ => (Some(IconName::Search), None),
         };
         // Where a new row goes, echoed after the label (its ghost is drawn
         // there too): "after “Call the plumber”", "in Tue 15".
@@ -230,7 +237,13 @@ impl MainView {
                     div().flex_1().child(
                         Input::new(&self.line)
                             .small()
-                            .prefix(Icon::new(prefix).small()),
+                            .when_some(prefix, |input, icon| {
+                                input.prefix(self.tracked(
+                                    false,
+                                    "line:icon",
+                                    Icon::new(icon).small(),
+                                ))
+                            }),
                     ),
                 )
                 .flex_1()
@@ -561,14 +574,7 @@ impl MainView {
     /// for an empty list's slot.
     fn edit_target(&self) -> Option<String> {
         let editing = self.vm.editing.as_ref()?;
-        if !matches!(
-            editing.kind,
-            EditKind::NewTask
-                | EditKind::NewChecklistItem
-                | EditKind::NewProject
-                | EditKind::NewFolder
-                | EditKind::NewSection
-        ) {
+        if !adds_row(editing.kind) {
             return None;
         }
         let vm = &self.vm;
@@ -598,6 +604,18 @@ impl MainView {
 fn side(above: bool, title: &str) -> String {
     let (text, _) = crate::markdown::inline(title);
     format!("{} “{text}”", if above { "before" } else { "after" })
+}
+
+/// Whether the editor makes a new row (else it changes one).
+fn adds_row(kind: EditKind) -> bool {
+    matches!(
+        kind,
+        EditKind::NewTask
+            | EditKind::NewChecklistItem
+            | EditKind::NewProject
+            | EditKind::NewFolder
+            | EditKind::NewSection
+    )
 }
 
 pub(crate) fn editor_label(kind: EditKind) -> &'static str {

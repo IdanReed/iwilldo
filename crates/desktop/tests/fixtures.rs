@@ -137,6 +137,11 @@ fn check(name: &str, vm: &ViewModel, layout: &Layout, scrolls: &dyn Fn(&str) -> 
             );
         }
     }
+    assert_eq!(
+        layout.button("quick-add").is_some(),
+        vm.phase == Phase::Ready && vm.space.is_some() && layout.input("line").is_none(),
+        "{name}: something to add to"
+    );
     if vm.phase == Phase::Welcome {
         assert!(layout.button("sign-in").is_some(), "{name}: sign in");
         return;
@@ -207,6 +212,11 @@ fn check(name: &str, vm: &ViewModel, layout: &Layout, scrolls: &dyn Fn(&str) -> 
         }
         Some(OverlayVm::Trash { rows, .. }) => {
             for row in rows {
+                assert!(
+                    layout.row(Pane::Overlay, &row.title).is_some(),
+                    "{name}: {}",
+                    row.title
+                );
                 assert!(
                     layout
                         .button(&format!("trash:restore:{}", row.title))
