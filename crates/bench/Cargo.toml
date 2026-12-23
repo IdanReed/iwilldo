@@ -1,0 +1,37 @@
+[package]
+name = "iwilldo-bench"
+description = "The large dataset of docs/perf.md, the benches over it (`nix run .#bench`) and the tests that guard what they found"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+iwilldo-domain = { path = "../domain" }
+iwilldo-sync = { path = "../sync" }
+
+[target."cfg(unix)".dependencies]
+rustix = { version = "1", features = ["time"] }
+
+[dev-dependencies]
+iwilldo-config = { path = "../config" }
+iwilldo-core = { path = "../core", features = ["testing"] }
+iwilldo-runtime = { path = "../runtime" }
+iwilldo-server = { path = "../server" }
+iwilldo-store = { path = "../store" }
+iwilldo-tui = { path = "../tui" }
+# As crates/tui and crates/server pin them.
+axum = "0.8"
+ratatui = "=0.30.2"
+serde_json = "1"
+tempfile = "3.27"
+tokio = { version = "1", features = ["rt"] }
+
+[lib]
+bench = false
+
+[[bench]]
+name = "perf"
+harness = false
+
+[lints]
+workspace = true
