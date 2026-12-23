@@ -640,6 +640,7 @@ impl QuickAddView {
                         this.step(CapturePart::When, false);
                     }))
                     .flex()
+                    .flex_wrap()
                     .gap_1()
                     .p(px(2.))
                     .rounded(theme.radius)

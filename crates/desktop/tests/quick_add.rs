@@ -672,3 +672,21 @@ fn closing_after_enter_waits_for_the_core(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// Every "when" is in the window, whatever the text size.
+#[gpui::test]
+fn every_when_fits_at_a_large_text_size(cx: &mut TestAppContext) {
+    let config = iwilldo_config::parse("[theme]\nfont_size = 32\n").config;
+    let mut p = open_with(cx, config);
+    p.cx.simulate_resize(gpui::size(gpui::px(668.), gpui::px(520.)));
+    p.cx.update(|window, _| window.refresh());
+    p.settle();
+    let layout = p.view.read_with(&p.cx, |v, _| v.layout());
+    let add = layout.button("add").unwrap();
+    for i in 0..5 {
+        let when = layout.button(&format!("when:{i}")).unwrap();
+        assert!(when.right() < gpui::px(668.), "when:{i} at {when:?}");
+        assert!(when.bottom() < add.top());
+    }
+    assert!(add.bottom() < gpui::px(520.));
+}
