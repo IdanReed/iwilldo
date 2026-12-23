@@ -58,11 +58,12 @@ The user asked for the server, the GUI and the TUI in their hands first; mobile 
 | M3 P2 GUI polish | agent | merged | done, on `layout` | brief docs/briefs/m3-p2-gui-polish.md |
 | M4 F3 security fix round | agent | merged | done, on `integrate` | brief docs/briefs/m4-f3-security-fixes.md; owns server, store/server.rs, migrate, nix/server.nix |
 | M4 H1 hardening (T3 e2e, time, flapping) | agent | merged | done, on `integrate` | briefs m4-h1-hardening.md + m4-h1-ownership.md; emulator 5586 |
-| Layout: core | agent | worktree `layout-core` | running | brief docs/briefs/layout.md |
-| Layout: TUI | agent | worktree `layout-tui` | running | brief docs/briefs/layout.md |
-| Layout: GUI | agent | worktree `layout-gui` | running | brief docs/briefs/layout.md |
-| K1 core text batch | — | — | queued (after P2/P3/P4, to avoid golden churn) | brief docs/briefs/m3-k1-core-text.md: X1–X13, ViewModel.account, ViewModel.commands, hint out of ChoiceVm.detail, shells' core requests |
-| M4 P1 performance | — | — | queued (core overlaps H1/K1) | brief docs/briefs/m4-p1-performance.md; nix/bench.nix listed in trackModules |
+| Layout: core | agent | worktree `layout-core` | merged, released in 0.2.0 | brief docs/briefs/layout.md |
+| Layout: TUI | agent | worktree `layout-tui` | merged, released in 0.2.0 | brief docs/briefs/layout.md |
+| Layout: GUI | agent | worktree `layout-gui` | merged, released in 0.2.0 | brief docs/briefs/layout.md |
+| K1 core text batch | — | — | in round 2 (docs/briefs/round2.md) | brief docs/briefs/m3-k1-core-text.md: X1–X13, ViewModel.account, ViewModel.commands, hint out of ChoiceVm.detail, shells' core requests |
+| M4 P1 performance | — | — | queued after round 2 (core overlaps K1) | brief docs/briefs/m4-p1-performance.md; nix/bench.nix listed in trackModules |
+| Round 2: core, gui, tui, mobile | agents | worktrees `r2-*` | running | brief docs/briefs/round2.md |
 | M5-prep D2 Android release build (local only) | agent | merged | done | f34542a: `nix run .#android-release` (signed APK from IWILLDO_RELEASE_PROPERTIES, refusals before build, debuggable/ABI/signer checks after), T1 check android-release-signing 18/18, T2 android-release-selftest 4/4; throwaway-signed release APK installed and ran on the emulator. Pin `releaseCertSha256` is [CONFIRM] until the user creates the real key |
 | M1 A-domain-core | agent | merged | done | f978008; T1 at merge 232/232 (139 domain); proptests 3k–20k cases; test-port: 60 ported (24 adapted), 3 skipped, 2 waiting for A-domain-rec; deviations order-3, sched-1, del-1b, trash-1 added. New public helpers: SpaceData::applied/kind_of, order_key::{is_canonical_key,keys_between,plan_move_by}, drop::paste_copies, query::{ancestors,project_counts,day_counts,default_member_name}. `query::agenda`'s `today` param now unused (fork: overdue = todo before `from`) |
 | M1 A-domain-rec | agent | merged | done | 642108b; T1 309/309 at merge (216 domain); parity goldens from the fork's own code: rrule expansion 1,062 cases, toText 70, searchSpace 59 queries on 900 tasks (incl. the 500-row cap); proptests (idempotent generation, identical replicas, never regenerate known ids, index == rebuild). Test-port 30 ported (9 adapted), 7 skip; :522 ported by the orchestrator with the id guard. Deviations rec-4b, rec-2b, search-2. Additive API: recurrence::generate_template, search::highlights. Callers stamp Generated.writes with Hlc::generated(date) and checkpoints with their own tick |

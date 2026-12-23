@@ -94,7 +94,18 @@ Every split with every plan mode has an arrangement of its own, kept on the devi
    - Nothing else runs while placing: other commands are ignored, so a stray key can't change a task.
 3. **Focus.** The new task always gets the focus, scrolled into view: in today's list after `t` when the plan shows it, else in the list it went to. One undo takes it back.
 
-A typed `@day` is kept when it is placed. The separate popup window (`--quick-add`, `iwilldo add`) stays a single line: it has no panes to place in.
+A typed `@day` is kept when it is placed.
+
+### The capture sheet
+
+Where there are no panes to place in, one small sheet asks for the same things: the separate quick-add window (`iwilldo-desktop --quick-add`) and quick add on the phones. Nothing has to be typed but the name, and Enter (or Add) right after the name is always enough.
+
+- **Name**, focused first. The capture syntax still works; what it says shows as the choices below, and a choice made by hand afterwards wins and stays until the sheet closes.
+- **When**: No day (the default), Today, Tomorrow, another day (the date picker's shortcuts and calendar), and Stash.
+- **Where**: the Inbox by default; the last places used, then every project with its sections, filtered by typing. On a phone that is showing a source, that source's first list is the default instead.
+- Keyboard, in the window: Tab and Shift-Tab go name → when → where, arrows choose, typing in "where" filters, Enter adds from anywhere, Escape closes.
+- The core owns the sheet's state, texts and order. Shells draw it and report the choices.
+- `iwilldo add` on the command line stays one line of text.
 
 ## Focus geometry
 
@@ -148,6 +159,9 @@ Keyboard:
 ## Mobile
 
 Both phone shells offer the four plan modes and default to 2 weeks. Today is a plan mode, not a source.
+
+- **Look.** The eight themes, with the core's palette for panes, task blocks and text, and the same choice in Settings. Phones keep the system's font.
+- **Quick add** is the capture sheet (§Quick add).
 
 - **Phone width.** Sources and Plan are separate tabs. Today, Week and 2 weeks are one vertical list in date order with sticky day headers. Month is a compact grid (each date with the number of tasks left) above the same list for the whole month; a tap on a date scrolls the list to it. The Stash is a source of its own, not a column.
 - **Wide screens** (tablet, unfolded, landscape) follow the desktop: the sources on the left, the plan on the right, side by side with the core's share per mode. The divider drags, and a double tap resets it. 2 weeks are two columns, one per week, when the plan is wide enough. Month is a calendar with titles and "+N more"; a tap on a title opens the task, a tap elsewhere in a day shows its week. The menu opens the Stash on the left side.
