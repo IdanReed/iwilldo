@@ -23,7 +23,7 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use futures::channel::mpsc;
 use gpui::{
-    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Pixels, Point, Render, Task,
+    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Pixels, Point, Render, Size, Task,
     TitlebarOptions, Window, WindowBounds, WindowKind, WindowOptions, px, size,
 };
 use gpui_component::Root;
@@ -462,9 +462,21 @@ fn open_quick_add(
     config: iwilldo_config::Config,
     cx: &mut App,
 ) -> Task<Opened<QuickAddView>> {
-    // As much larger as the text is.
-    let scale = f32::from(theme::font_size(&config.theme)) / f32::from(theme::FONT_SIZE);
-    let size = size(px(QUICK_ADD_SIZE.0 * scale), px(QUICK_ADD_SIZE.1 * scale));
+    let layer = cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some();
+    // The compositor puts a layer on the output it likes, which is known
+    // only then: the smallest one is safe until the window is there
+    // (`QuickAddView::fit`).
+    let screen = if layer {
+        cx.displays()
+            .iter()
+            .map(|d| d.bounds().size)
+            .min_by_key(|s| s.height)
+    } else {
+        cx.primary_display().map(|d| d.visible_bounds().size)
+    };
+    let text = theme::font_size(&config.theme);
+    let size = quick_add_size(text, screen);
+    let top = quick_add_top(size, screen);
     let bounds = Bounds::centered(None, size, cx);
     let parts = Rc::new(RefCell::new(Some((link, rx, config))));
     let view: Rc<RefCell<Option<Entity<QuickAddView>>>> = Rc::default();
@@ -472,6 +484,7 @@ fn open_quick_add(
         let parts = Rc::clone(&parts);
         let view = Rc::clone(&view);
         move |kind: WindowKind, cx: &mut App| {
+            let on_layer = !matches!(kind, WindowKind::PopUp);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
@@ -489,12 +502,15 @@ fn open_quick_add(
             cx.open_window(options, move |window, cx| {
                 let (link, rx, config) = parts.borrow_mut().take().expect("opened once");
                 let quick = cx.new(|cx| QuickAddView::new(link, rx, config, window, cx));
+                if on_layer {
+                    quick.update(cx, |quick, cx| quick.fit(size, window, cx));
+                }
                 *view.borrow_mut() = Some(quick.clone());
                 cx.new(|cx| Root::new(quick, window, cx))
             })
         }
     };
-    let layer = layer_shell_kind();
+    let layer = layer.then(|| layer_shell_kind(top)).flatten();
     cx.spawn(async move |cx| {
         let mut opened = None;
         if let Some(layer) = layer {
@@ -519,24 +535,58 @@ fn open_quick_add(
     })
 }
 
-/// On Wayland: a layer-shell overlay, anchored to the top of the output.
-fn layer_shell_kind() -> Option<WindowKind> {
+/// What stays free around the popup on a small screen, and what a bar may
+/// take of it (Wayland says nothing about bars).
+const QUICK_ADD_EDGE: f32 = 16.;
+const BAR: f32 = 48.;
+/// The popup's distance from the top where there is room.
+const QUICK_ADD_TOP: f32 = 100.;
+
+/// The popup's size: as much larger than [`QUICK_ADD_SIZE`] as the text is,
+/// within the screen.
+fn quick_add_size(text: Pixels, screen: Option<Size<Pixels>>) -> Size<Pixels> {
+    let scale = f32::from(text) / f32::from(theme::FONT_SIZE);
+    let wanted = size(px(QUICK_ADD_SIZE.0 * scale), px(QUICK_ADD_SIZE.1 * scale));
+    let Some(screen) = screen else {
+        return wanted;
+    };
+    let edges = px(2. * QUICK_ADD_EDGE);
+    wanted.min(&size(screen.width - edges, screen.height - edges - px(BAR)))
+}
+
+fn quick_add_top(popup: Size<Pixels>, screen: Option<Size<Pixels>>) -> Pixels {
+    let top = px(QUICK_ADD_TOP);
+    screen.map_or(top, |screen| {
+        ((screen.height - px(BAR) - popup.height) / 2.).clamp(px(QUICK_ADD_EDGE), top)
+    })
+}
+
+/// The size of the output a Wayland window is on. gpui divides the output's
+/// pixels by its whole-number scale, the next one up from a fractional one.
+fn wayland_screen(reported: Size<Pixels>, window_scale: f32) -> Size<Pixels> {
+    reported.map(|length| length * (window_scale.ceil() / window_scale))
+}
+
+/// A layer-shell overlay, so far from the top of the output.
+fn layer_shell_kind(top: Pixels) -> Option<WindowKind> {
     #[cfg(target_os = "linux")]
     {
         use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
-        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-            return Some(WindowKind::LayerShell(LayerShellOptions {
-                namespace: QUICK_ADD_APP_ID.into(),
-                layer: Layer::Overlay,
-                anchor: Anchor::TOP,
-                exclusive_zone: None,
-                exclusive_edge: None,
-                margin: Some((px(100.), px(0.), px(0.), px(0.))),
-                keyboard_interactivity: KeyboardInteractivity::Exclusive,
-            }));
-        }
+        Some(WindowKind::LayerShell(LayerShellOptions {
+            namespace: QUICK_ADD_APP_ID.into(),
+            layer: Layer::Overlay,
+            anchor: Anchor::TOP,
+            exclusive_zone: None,
+            exclusive_edge: None,
+            margin: Some((top, px(0.), px(0.), px(0.))),
+            keyboard_interactivity: KeyboardInteractivity::Exclusive,
+        }))
     }
-    None
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = top;
+        None
+    }
 }
 
 /// A view that renders fixed view models (fixture mode).
@@ -765,6 +815,31 @@ mod tests {
 
     fn shot() -> Shot {
         Shot::new("x".into(), crate::loading())
+    }
+
+    #[test]
+    fn the_popup_stays_on_the_screen() {
+        let on = |text: f32, w: f32, h: f32| {
+            let screen = Some(size(px(w), px(h)));
+            let popup = quick_add_size(px(text), screen);
+            let top = quick_add_top(popup, screen);
+            assert!(top + popup.height + px(BAR) <= px(h), "{text} on {w}x{h}");
+            (popup, top)
+        };
+        assert_eq!(on(14., 1280., 800.), (size(px(560.), px(580.)), px(86.)));
+        assert_eq!(on(14., 2560., 1440.), (size(px(560.), px(580.)), px(100.)));
+        assert_eq!(on(20., 1280., 800.).0, size(px(800.), px(720.)));
+        assert_eq!(on(20., 1024., 700.).0, size(px(800.), px(620.)));
+        assert_eq!(on(20., 700., 700.).0.width, px(668.));
+        // 2560x1440 at a scale of 1.25: gpui says 1280x720.
+        assert_eq!(
+            wayland_screen(size(px(1280.), px(720.)), 1.25),
+            size(px(2048.), px(1152.))
+        );
+        assert_eq!(
+            wayland_screen(size(px(1280.), px(720.)), 2.).height,
+            px(720.)
+        );
     }
 
     #[test]

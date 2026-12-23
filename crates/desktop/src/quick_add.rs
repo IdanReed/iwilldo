@@ -20,7 +20,7 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc};
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver};
 use gpui::{
     AnyElement, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Render, ScrollHandle,
+    InteractiveElement, IntoElement, ParentElement, Pixels, Render, ScrollHandle, Size,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder,
     px,
 };
@@ -66,6 +66,11 @@ pub struct QuickAddView {
     month: (i32, u32),
     /// The picker was asked for by a click: its calendar takes the keyboard.
     to_calendar: bool,
+    /// The calendar and the places, scrolled together when even two places
+    /// don't fit under the calendar.
+    middle: ScrollHandle,
+    /// The size last asked for, where the window follows its screen.
+    asked: Option<Size<Pixels>>,
     applied_theme: Option<ThemeVm>,
     shades: Shades,
     steady: bool,
@@ -128,6 +133,10 @@ impl QuickAddView {
                 dark: is_dark(window),
             }));
         });
+        // The display comes with the first, its scale with the second.
+        let on_display =
+            cx.observe_window_display(window, |this, window, cx| this.refit(window, cx));
+        let on_bounds = cx.observe_window_bounds(window, |this, window, cx| this.refit(window, cx));
         let views = cx.spawn_in(window, async move |this, cx| {
             let mut messages = messages;
             while let Some(first) = messages.next().await {
@@ -179,13 +188,42 @@ impl QuickAddView {
             date,
             month: (2026, 1),
             to_calendar: false,
+            middle: ScrollHandle::new(),
+            asked: None,
             applied_theme: None,
             shades,
             steady: false,
             ready_file: None,
             layout: Rc::default(),
-            _subscriptions: vec![on_input, on_filter, on_date, on_appearance],
+            _subscriptions: vec![
+                on_input,
+                on_filter,
+                on_date,
+                on_appearance,
+                on_display,
+                on_bounds,
+            ],
             _views: views,
+        }
+    }
+
+    /// A Wayland layer, opened at `size`: it learns which output it is on
+    /// only once it is there, and takes that one's room.
+    pub(crate) fn fit(&mut self, size: Size<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.asked = Some(size);
+        self.refit(window, cx);
+    }
+
+    fn refit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(asked), Some(display)) = (self.asked, window.display(cx)) else {
+            return;
+        };
+        let screen = crate::wayland_screen(display.bounds().size, window.scale_factor());
+        let text = theme::font_size(&self.config.theme);
+        let size = crate::quick_add_size(text, Some(screen));
+        if size != asked {
+            self.asked = Some(size);
+            window.resize(size);
         }
     }
 
@@ -241,6 +279,11 @@ impl QuickAddView {
 
     pub fn input(&self) -> &Entity<InputState> {
         &self.input
+    }
+
+    /// Whether the keyboard is in the "where" field.
+    pub fn choosing_where(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.handle(Part::Where, cx).is_focused(window)
     }
 
     pub fn layout(&self) -> Layout {
@@ -418,6 +461,11 @@ impl QuickAddView {
 
     fn go(&self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.handle(part, cx), cx);
+        if part == Part::Where {
+            self.middle.scroll_to_bottom();
+        } else {
+            self.middle.set_offset(gpui::Point::default());
+        }
         cx.notify();
     }
 
@@ -566,6 +614,7 @@ impl QuickAddView {
                 let button = Button::new(("quick", i))
                     .small()
                     .label(q.label.clone())
+                    .tooltip(q.detail.clone())
                     .on_click(cx.listener(move |this, _, _, _| this.dialog(event.clone())));
                 let button = if marked.is_some() && marked == Ymd::parse(&q.date) {
                     button.primary()
@@ -657,7 +706,8 @@ impl QuickAddView {
             .collect();
         div()
             .flex_1()
-            .min_h_0()
+            // The label, the field and two places.
+            .min_h(em(112., cx))
             .flex()
             .flex_col()
             .gap_1()
@@ -688,11 +738,11 @@ impl QuickAddView {
                 )
                 .flex_none()
                 .capture_action(cx.listener(|this, _: &MoveDown, _, cx| {
-                    this.step(CapturePart::Where, true);
+                    this.step(CapturePart::Place, true);
                     cx.stop_propagation();
                 }))
                 .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
-                    this.step(CapturePart::Where, false);
+                    this.step(CapturePart::Place, false);
                     cx.stop_propagation();
                 })),
             )
@@ -822,10 +872,20 @@ impl Render for QuickAddView {
         let mut body: Vec<gpui::Div> = Vec::new();
         if let Some(s) = &sheet {
             body.push(self.render_when(s, window, cx));
-            if let Some(picker) = &s.picker {
-                body.push(self.render_picker(picker, window, cx));
-            }
-            body.push(self.render_where(s, cx));
+            let picker = s.picker.as_ref();
+            let picker = picker.map(|p| self.render_picker(p, window, cx));
+            // On a small screen the places give up their height first.
+            let middle = div()
+                .id("middle")
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .overflow_y_scroll()
+                .track_scroll(&self.middle)
+                .children(picker)
+                .child(self.render_where(s, cx));
+            body.push(div().flex_1().min_h_0().child(middle));
             body.push(self.render_footer(s, cx));
         }
         div()

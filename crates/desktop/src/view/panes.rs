@@ -73,6 +73,9 @@ impl MainView {
 
     fn render_welcome(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
+        let Some(welcome) = self.vm.welcome.clone() else {
+            return div().flex_1().into_any_element();
+        };
         div()
             .flex_1()
             .flex()
@@ -84,12 +87,12 @@ impl MainView {
                 div()
                     .text_size(self.em(22.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Welcome to IWillDo"),
+                    .child(welcome.title),
             )
             .child(
                 div()
                     .text_color(theme.muted_foreground)
-                    .child("Sign in to sync your spaces with the server."),
+                    .child(welcome.message),
             )
             .child(
                 self.tracked(
@@ -97,7 +100,7 @@ impl MainView {
                     "sign-in",
                     Button::new("sign-in")
                         .primary()
-                        .label("Sign in")
+                        .label(welcome.sign_in)
                         .on_click(cx.listener(|this, _, _, _| {
                             this.send(Event::Settings(iwilldo_core::event::SettingsEvent::SignIn));
                         })),

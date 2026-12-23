@@ -399,6 +399,41 @@ fn the_detail_shows_the_nature_once(cx: &mut TestAppContext) {
     assert!(actions.len() >= others, "{actions:?}");
 }
 
+/// An upcoming occurrence is no task yet: its detail leads to the template
+/// it comes from, whether or not its row still has the focus.
+#[gpui::test]
+fn an_upcoming_occurrence_leads_to_its_template(cx: &mut TestAppContext) {
+    for focus_moved in [false, true] {
+        let mut h = Harness::plan(cx, PlanMode::Week);
+        h.keys("v");
+        h.click_row(Pane::Plan, "Take out the trash");
+        let detail = h.vm().detail.expect("the detail is open");
+        assert!(matches!(
+            detail.row.item,
+            iwilldo_core::event::ItemRef::Upcoming { .. }
+        ));
+        if focus_moved {
+            // The inbox entry takes the focus; the detail stays.
+            h.click_row(Pane::Sources, "Inbox");
+            assert_eq!(h.vm().detail.expect("still open").row, detail.row);
+        }
+        h.click_button("detail:open");
+        let vm = h.vm();
+        assert!(
+            matches!(
+                vm.selection.focus.expect("a focus").item,
+                iwilldo_core::event::ItemRef::Template { .. }
+            ),
+            "focus moved: {focus_moved}"
+        );
+        assert!(matches!(
+            vm.detail.expect("the detail").row.item,
+            iwilldo_core::event::ItemRef::Template { .. }
+        ));
+        assert!(h.has_row(Pane::Sources, "Take out the trash"));
+    }
+}
+
 /// The review's D6: "roll overdue to today" is one click, on the Overdue
 /// group's header.
 #[gpui::test]

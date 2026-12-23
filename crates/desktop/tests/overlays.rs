@@ -351,6 +351,70 @@ fn a_new_token_is_shown_once_with_copy(cx: &mut TestAppContext) {
     );
 }
 
+/// Answers what the signed-in core asked: one agent token, revoked by a
+/// DELETE; the rest is offline. Returns the revocations.
+fn serve_agents(h: &mut Harness) -> Vec<String> {
+    use iwilldo_core::testing::{fixture_id, json_response, status_response, transport_error};
+    let mut revoked = Vec::new();
+    for _ in 0..20 {
+        let requests = h.core.core.borrow().pending_http();
+        let Some(request) = requests.into_iter().next() else {
+            break;
+        };
+        let answer = if !request.url.contains("/api/v1/agents") {
+            transport_error()
+        } else if request.method == "DELETE" {
+            revoked.push(request.url);
+            status_response(204)
+        } else {
+            json_response(
+                200,
+                &vec![iwilldo_sync::api::Agent {
+                    id: fixture_id(0xa9e7),
+                    name: "Claude Code".into(),
+                    created_at: seed_now(),
+                }],
+            )
+        };
+        h.core.core.borrow_mut().answer_http(answer);
+        h.settle();
+    }
+    revoked
+}
+
+#[gpui::test]
+fn revoking_a_token_asks_first(cx: &mut TestAppContext) {
+    let mut h = Harness::shared(cx);
+    h.keys("g s");
+    h.click_button("settings:sign-in");
+    let session = iwilldo_core::testing::session(seed_now() + 3_600_000);
+    h.core
+        .core
+        .borrow_mut()
+        .answer_sign_in(AuthResult::Session { session });
+    h.settle();
+    serve_agents(&mut h);
+    // The tokens load when Settings opens.
+    h.keys("escape");
+    h.keys("g s");
+    serve_agents(&mut h);
+    assert_eq!(settings(&h).tokens.len(), 1);
+    h.click_button("settings:revoke:Claude Code");
+    let Some(DialogVm::Confirm { title, .. }) = h.vm().dialog else {
+        panic!("a confirmation");
+    };
+    assert!(title.contains("Claude Code"), "{title}");
+    h.click_button("dialog:cancel");
+    assert_eq!(h.vm().dialog, None);
+    assert_eq!(serve_agents(&mut h), Vec::<String>::new());
+    assert_eq!(settings(&h).tokens.len(), 1);
+    h.click_button("settings:revoke:Claude Code");
+    h.click_button("dialog:ok");
+    assert_eq!(serve_agents(&mut h).len(), 1);
+    assert!(settings(&h).tokens.is_empty());
+    assert!(matches!(h.vm().overlay, Some(OverlayVm::Settings(_))));
+}
+
 #[gpui::test]
 fn the_status_bar_shows_sync_and_the_offline_queue(cx: &mut TestAppContext) {
     let mut h = Harness::local(cx);

@@ -356,6 +356,10 @@ impl MainView {
         if placed.is_some() {
             rows.retain(|r| r.kind != RowKind::Placeholder);
         }
+        // A day whose rows are all done or upcoming has a placeholder with
+        // nothing to say: it only takes a line while it has the focus. The
+        // day's whole area takes drops.
+        rows.retain(|r| r.kind != RowKind::Placeholder || !r.title.is_empty() || r.focused);
         if cell && rows.len() > 1 {
             // "Nothing planned" over an upcoming occurrence would cost a
             // cell one of its few lines.

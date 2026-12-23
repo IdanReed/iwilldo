@@ -11,11 +11,12 @@ use gpui_component::{
     ActiveTheme, Disableable, Icon, IconName, Sizable,
     button::{Button, ButtonVariants},
     input::Input,
+    tooltip::Tooltip,
 };
 use iwilldo_core::{
     CommandId,
     event::SplitDirection,
-    view_model::{EditKind, OverlayVm, Phase, RowKind, SyncState},
+    view_model::{AccountVm, EditKind, OverlayVm, Phase, RowKind, SyncState},
 };
 
 use super::{LineMode, MainView, rows::RECEDED};
@@ -494,6 +495,12 @@ impl MainView {
         });
         // No state icon until the replica has loaded: "synced" next to
         // "Starting…" says something untrue (review D19).
+        let account = match &vm.account.account {
+            AccountVm::SignedIn { name, email, .. } => {
+                Some(format!("{name} · {email} · {}", vm.account.server_url))
+            }
+            _ => None,
+        };
         let sync_icon = match vm.sync.state {
             _ if vm.phase == Phase::Loading => None,
             SyncState::Idle => Some(IconName::CircleCheck),
@@ -550,6 +557,11 @@ impl MainView {
             .text_color(theme.muted_foreground)
             .child(
                 div()
+                    .id("sync")
+                    // Who syncs, and where to.
+                    .when_some(account, |d, account| {
+                        d.tooltip(move |window, cx| Tooltip::new(account.clone()).build(window, cx))
+                    })
                     .flex()
                     .items_center()
                     .gap_1()

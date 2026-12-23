@@ -30,6 +30,10 @@ struct Popup {
 }
 
 fn open(cx: &mut TestAppContext) -> Popup {
+    open_with(cx, Config::default())
+}
+
+fn open_with(cx: &mut TestAppContext, config: Config) -> Popup {
     let dir = tempfile::tempdir().unwrap();
     let replica = dir.path().join("replica.db");
     seed::write_replica(&replica, false);
@@ -44,12 +48,11 @@ fn open(cx: &mut TestAppContext) -> Popup {
     });
     cx.update(|cx| {
         gpui_component::init(cx);
-        keymap::bind(&Config::default().keymap, cx);
+        keymap::bind(&config.keymap, cx);
     });
     let link: Rc<dyn CoreLink> = Rc::clone(&core) as Rc<dyn CoreLink>;
-    let window = cx.add_window(move |window, cx| {
-        QuickAddView::new(link, messages, Config::default(), window, cx)
-    });
+    let window =
+        cx.add_window(move |window, cx| QuickAddView::new(link, messages, config, window, cx));
     let view = window.root(cx).unwrap();
     let mut p = Popup {
         view,
@@ -423,4 +426,54 @@ fn adding_without_a_name_says_so_until_one_is_typed(cx: &mut TestAppContext) {
     p.keys("shift-tab");
     p.type_text("C");
     assert_eq!(error(&p), None);
+}
+
+/// The sizes the window gets with `font_size = 20` on 1280x800 and on
+/// 1024x700 (`quick_add_size`), and smaller: the places give up their height
+/// first, and the name, "when" and Add always show.
+#[gpui::test]
+fn on_a_small_screen_the_places_give_way(cx: &mut TestAppContext) {
+    for (width, height) in [(800., 720.), (800., 620.), (668., 520.)] {
+        let config = iwilldo_config::parse("[theme]\nfont_size = 20\n").config;
+        let mut p = open_with(cx, config);
+        p.cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
+        p.type_text("Call mum !r #nowhere");
+        for calendar in [false, true] {
+            if calendar {
+                p.click("when:3");
+                assert!(p.sheet().picker.is_some());
+            }
+            p.settle();
+            let bounds = |p: &mut Popup, name: &str| {
+                p.cx.update(|window, _| window.refresh());
+                p.settle();
+                let layout = p.view.read_with(&p.cx, |v, _| v.layout());
+                let found = layout.input(name).or_else(|| layout.button(name));
+                found.unwrap_or_else(|| panic!("no {name}"))
+            };
+            let add = bounds(&mut p, "add");
+            let at = format!("{width}x{height}, calendar: {calendar}");
+            assert!(
+                add.bottom() < gpui::px(height) && add.right() < gpui::px(width),
+                "{at}"
+            );
+            let when = bounds(&mut p, "when:0");
+            assert!(bounds(&mut p, "line").bottom() < when.top(), "{at}");
+            assert!(when.bottom() < add.top(), "{at}");
+            // Tab brings the "where" field between "when" and Add.
+            let view = p.view.clone();
+            let mut tabs = 0;
+            while !p
+                .cx
+                .update(|window, cx| view.read(cx).choosing_where(window, cx))
+            {
+                p.keys("tab");
+                tabs += 1;
+                assert!(tabs < 5, "{at}: Tab never got to it");
+            }
+            let field = bounds(&mut p, "where");
+            assert!(field.top() > when.bottom(), "{at}");
+            assert!(field.bottom() < add.top(), "{at}");
+        }
+    }
 }

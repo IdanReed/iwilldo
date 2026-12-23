@@ -80,7 +80,17 @@ fn check_plan(name: &str, vm: &ViewModel, layout: &Layout) {
                 day.label
             );
         } else {
-            check_rows(name, layout, Pane::Plan, &day.list.rows);
+            // A placeholder with nothing to say takes no line of its own
+            // unless it has the focus.
+            let (silent, rows): (Vec<_>, Vec<_>) =
+                day.list.rows.iter().cloned().partition(|r| {
+                    r.kind == RowKind::Placeholder && r.title.is_empty() && !r.focused
+                });
+            check_rows(name, layout, Pane::Plan, &rows);
+            for row in silent {
+                let painted = list.rows.iter().any(|r| r.row == row.row);
+                assert!(!painted, "{name}: a blank line in {}", day.label);
+            }
             check_rows(name, layout, Pane::Plan, &day.list.done);
             check_rows(name, layout, Pane::Plan, &day.upcoming);
         }

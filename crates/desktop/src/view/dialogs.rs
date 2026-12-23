@@ -363,7 +363,7 @@ impl MainView {
             today,
             quick,
             error,
-            ..
+            selected_label,
         }) = self.vm.dialog.clone()
         else {
             unreachable!()
@@ -385,6 +385,7 @@ impl MainView {
                 let button = Button::new(sid(&["quick", &i.to_string()]))
                     .small()
                     .label(q.label.clone())
+                    .tooltip(q.detail.clone())
                     .on_click(cx.listener(move |this, _, _, _| {
                         this.send(Event::Dialog(DialogEvent::Date {
                             date: Some(date.clone()),
@@ -453,8 +454,14 @@ impl MainView {
             .into_any_element();
         let footer = div()
             .flex()
+            .items_center()
             .gap_2()
-            .child(div().flex_1())
+            .child(
+                div()
+                    .flex_1()
+                    .text_color(theme.muted_foreground)
+                    .child(selected_label),
+            )
             .child(
                 self.tracked(
                     false,
@@ -762,7 +769,11 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> (String, AnyElement, Option<AnyElement>, f32) {
         let Some(DialogVm::Project {
-            colors, members, ..
+            colors,
+            members,
+            title: header,
+            unassigned,
+            ..
         }) = self.vm.dialog.clone()
         else {
             unreachable!()
@@ -780,7 +791,7 @@ impl MainView {
             ..
         }) = &self.form
         else {
-            return ("Project".into(), div().into_any_element(), None, 460.);
+            return (header, div().into_any_element(), None, 460.);
         };
         let form = form.clone();
         let (title, icon, color) = (title.clone(), icon.clone(), color.clone());
@@ -801,13 +812,13 @@ impl MainView {
                 cx,
             ));
         }
-        // Unset is "Anyone", as the assignee list names it (review X3);
-        // each member by the user id the core gives (`ChoiceVm.id`).
+        // Each member by the user id the core gives (`ChoiceVm.id`).
         let mut assignees: Vec<AnyElement> = vec![self.project_assignee(
-            "Anyone".into(),
+            unassigned,
             String::new(),
             None,
             form.default_assignee.is_empty(),
+            false,
             cx,
         )];
         for member in &members {
@@ -816,6 +827,7 @@ impl MainView {
                 member.id.clone(),
                 chip_color(member.color.as_deref(), dark),
                 !member.id.is_empty() && form.default_assignee == member.id,
+                member.id.is_empty(),
                 cx,
             ));
         }
@@ -882,11 +894,6 @@ impl MainView {
                     .child("New tasks scheduled in this project go to the default assignee."),
             )
             .into_any_element();
-        let header = if form.title.is_empty() {
-            "New project".to_owned()
-        } else {
-            format!("Edit “{}”", form.title)
-        };
         (
             header,
             body,
@@ -937,11 +944,10 @@ impl MainView {
         id: String,
         color: Option<gpui::Hsla>,
         on: bool,
+        unknown: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let theme = cx.theme().clone();
         let name = format!("project:assignee:{label}");
-        let unknown = id.is_empty() && label != "Anyone";
         let button = Button::new(SharedString::from(name.replace(':', "-")))
             .xsmall()
             .label(label)
@@ -959,7 +965,6 @@ impl MainView {
                     cx.notify();
                 }
             }));
-        let _ = theme;
         let button = if on {
             button.primary()
         } else {
@@ -971,8 +976,7 @@ impl MainView {
 
 /// A list entry's secondary text and key: the key is this keymap's for the
 /// command the entry runs (`ChoiceVm.command`), else the core's default
-/// (`hint`); `detail` shows when it is more than that hint (a project's
-/// path, a member's email), as the core still repeats the hint there.
+/// (`hint`).
 pub(crate) fn choice_texts(c: &ChoiceVm, keymap: &iwilldo_config::Keymap) -> (String, String) {
     let key = match c.command {
         Some(command) => keymap
@@ -982,12 +986,7 @@ pub(crate) fn choice_texts(c: &ChoiceVm, keymap: &iwilldo_config::Keymap) -> (St
             .unwrap_or_default(),
         None => c.hint.clone(),
     };
-    let detail = if !c.hint.is_empty() && c.detail == c.hint {
-        String::new()
-    } else {
-        c.detail.clone()
-    };
-    (detail, key)
+    (c.detail.clone(), key)
 }
 
 fn step(value: u32, delta: i64, min: u32, max: u32) -> u32 {
@@ -1032,13 +1031,13 @@ mod tests {
     #[test]
     fn menu_keys_follow_this_keymap() {
         let defaults = iwilldo_config::Keymap::default();
-        let pick = choice("s", Some(CommandId::PickDate), "s");
+        let pick = choice("", Some(CommandId::PickDate), "s");
         assert_eq!(choice_texts(&pick, &defaults), (String::new(), "s".into()));
         let loaded = iwilldo_config::parse("[keymap]\nctrl-d = 'pick_date'\ns = 'none'\n");
         assert!(loaded.issues.is_empty(), "{:?}", loaded.issues);
         assert_eq!(choice_texts(&pick, &loaded.config.keymap).1, "Ctrl-d");
         // No command: the core's hint. A path stays as the detail.
-        let open = choice("Enter", None, "Enter");
+        let open = choice("", None, "Enter");
         assert_eq!(
             choice_texts(&open, &defaults),
             (String::new(), "Enter".into())

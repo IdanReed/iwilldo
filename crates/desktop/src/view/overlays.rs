@@ -155,149 +155,152 @@ impl MainView {
         let theme = cx.theme().clone();
         let shades = self.shades;
         let index = self.list_slot(Pane::Overlay, &ListRef::Trash, false);
-        let items: Vec<AnyElement> = rows
-            .iter()
-            .map(|r| {
-                let as_row = iwilldo_core::view_model::RowVm {
-                    row: r.row.clone(),
-                    title: r.title.clone(),
-                    kind: iwilldo_core::view_model::RowKind::Task,
-                    done: r.done,
-                    nature: iwilldo_core::view_model::NatureVm::Unknown,
-                    assignee: None,
-                    home: None,
-                    day: None,
-                    stashed: false,
-                    recurring: false,
-                    has_description: false,
-                    checklist: None,
-                    focused: r.focused,
-                    selected: r.selected,
-                    cut: false,
-                    draggable: false,
-                };
-                let slot = self.push_row(index, &as_row);
-                let layout = Rc::clone(&self.layout);
-                let click = r.row.clone();
-                let menu = r.row.clone();
-                let menu_selected = r.selected;
-                let restore = r.row.clone();
-                let purge = r.row.clone();
-                let block = div()
-                    .id(sid(&["trash", &item_key(&r.row.item)]))
-                    .h(self.em(ROW_HEIGHT + 6.))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px(px(8.))
-                    .rounded(theme.radius)
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .cursor_pointer()
-                    .bg(shades.card)
-                    .map(|d| {
-                        if r.selected {
-                            d.bg(shades.card_selected)
-                        } else {
-                            d.hover(|s| s.bg(shades.card_hover))
-                        }
-                    })
-                    .when(r.focused, |d| {
-                        d.border_color(shades.accent)
-                            .when_some(shades.card_focused.filter(|_| !r.selected), |d, bg| {
-                                d.bg(bg)
-                            })
-                    })
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .when(r.done, |d| d.line_through())
-                            .child(r.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(self.em(12.))
-                            .text_color(theme.muted_foreground)
-                            .child(r.subtitle.clone()),
-                    )
-                    .child(
-                        self.tracked(
-                            false,
-                            format!("trash:restore:{}", r.title),
-                            Button::new(sid(&["restore", &item_key(&r.row.item)]))
-                                .ghost()
-                                .xsmall()
-                                .label("Restore")
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    window.focus(&this.panes_focus, cx);
-                                    this.on_row(&restore, CommandId::RestoreFromTrash);
-                                })),
-                        ),
-                    )
-                    .child(
-                        self.tracked(
-                            false,
-                            format!("trash:purge:{}", r.title),
-                            Button::new(sid(&["purge", &item_key(&r.row.item)]))
-                                .ghost()
-                                .xsmall()
-                                .label("Delete forever")
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    window.focus(&this.panes_focus, cx);
-                                    this.on_row(&purge, CommandId::RemoveFromList);
-                                })),
-                        ),
-                    )
-                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                        window.focus(&this.panes_focus, cx);
-                        let m = event.modifiers();
-                        this.send(Event::Pointer(PointerEvent::Click {
-                            row: click.clone(),
-                            modifiers: Modifiers {
-                                range: m.shift,
-                                toggle: m.control || m.platform,
-                            },
-                        }));
-                    }))
-                    .on_mouse_down(
-                        gpui::MouseButton::Right,
-                        cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            window.focus(&this.panes_focus, cx);
-                            this.context_menu(&menu, menu_selected);
-                        }),
-                    );
-                // The gap to the next block belongs to the row.
-                div()
-                    .relative()
-                    .flex_none()
-                    .py(BLOCK_GAP)
-                    .child(
-                        canvas(
-                            move |bounds, _, _| {
-                                if let Some(r) = layout
-                                    .borrow_mut()
-                                    .lists
-                                    .get_mut(index)
-                                    .and_then(|l| l.rows.get_mut(slot))
-                                {
-                                    r.bounds = bounds;
-                                }
-                            },
-                            |_, (), _, _| {},
+        let items: Vec<AnyElement> =
+            rows.iter()
+                .map(|r| {
+                    let as_row = iwilldo_core::view_model::RowVm {
+                        row: r.row.clone(),
+                        title: r.title.clone(),
+                        kind: iwilldo_core::view_model::RowKind::Task,
+                        done: r.done,
+                        nature: iwilldo_core::view_model::NatureVm::Unknown,
+                        assignee: None,
+                        home: None,
+                        day: None,
+                        stashed: false,
+                        recurring: false,
+                        has_description: false,
+                        checklist: None,
+                        focused: r.focused,
+                        selected: r.selected,
+                        cut: false,
+                        draggable: false,
+                    };
+                    let slot = self.push_row(index, &as_row);
+                    let layout = Rc::clone(&self.layout);
+                    let click = r.row.clone();
+                    let menu = r.row.clone();
+                    let menu_selected = r.selected;
+                    let restore = r.row.clone();
+                    let purge = r.row.clone();
+                    let block = div()
+                        .id(sid(&["trash", &item_key(&r.row.item)]))
+                        .h(self.em(ROW_HEIGHT + 6.))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px(px(8.))
+                        .rounded(theme.radius)
+                        .border_1()
+                        .border_color(gpui::transparent_black())
+                        .cursor_pointer()
+                        .bg(shades.card)
+                        .map(|d| {
+                            if r.selected {
+                                d.bg(shades.card_selected)
+                            } else {
+                                d.hover(|s| s.bg(shades.card_hover))
+                            }
+                        })
+                        .when(r.focused, |d| {
+                            d.border_color(shades.accent)
+                                .when_some(shades.card_focused.filter(|_| !r.selected), |d, bg| {
+                                    d.bg(bg)
+                                })
+                        })
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .when(r.done, |d| d.line_through())
+                                .child(r.title.clone()),
                         )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
-                    )
-                    .child(block)
-                    .into_any_element()
-            })
-            .collect();
+                        .children(r.home.as_ref().map(|home| {
+                            super::rows::home_chip(home, false, self.vm.theme.dark, cx)
+                        }))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(self.em(12.))
+                                .text_color(theme.muted_foreground)
+                                .child(r.subtitle.clone()),
+                        )
+                        .child(
+                            self.tracked(
+                                false,
+                                format!("trash:restore:{}", r.title),
+                                Button::new(sid(&["restore", &item_key(&r.row.item)]))
+                                    .ghost()
+                                    .xsmall()
+                                    .label("Restore")
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        window.focus(&this.panes_focus, cx);
+                                        this.on_row(&restore, CommandId::RestoreFromTrash);
+                                    })),
+                            ),
+                        )
+                        .child(
+                            self.tracked(
+                                false,
+                                format!("trash:purge:{}", r.title),
+                                Button::new(sid(&["purge", &item_key(&r.row.item)]))
+                                    .ghost()
+                                    .xsmall()
+                                    .label("Delete forever")
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        window.focus(&this.panes_focus, cx);
+                                        this.on_row(&purge, CommandId::RemoveFromList);
+                                    })),
+                            ),
+                        )
+                        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                            window.focus(&this.panes_focus, cx);
+                            let m = event.modifiers();
+                            this.send(Event::Pointer(PointerEvent::Click {
+                                row: click.clone(),
+                                modifiers: Modifiers {
+                                    range: m.shift,
+                                    toggle: m.control || m.platform,
+                                },
+                            }));
+                        }))
+                        .on_mouse_down(
+                            gpui::MouseButton::Right,
+                            cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                window.focus(&this.panes_focus, cx);
+                                this.context_menu(&menu, menu_selected);
+                            }),
+                        );
+                    // The gap to the next block belongs to the row.
+                    div()
+                        .relative()
+                        .flex_none()
+                        .py(BLOCK_GAP)
+                        .child(
+                            canvas(
+                                move |bounds, _, _| {
+                                    if let Some(r) = layout
+                                        .borrow_mut()
+                                        .lists
+                                        .get_mut(index)
+                                        .and_then(|l| l.rows.get_mut(slot))
+                                    {
+                                        r.bounds = bounds;
+                                    }
+                                },
+                                |_, (), _, _| {},
+                            )
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full(),
+                        )
+                        .child(block)
+                        .into_any_element()
+                })
+                .collect();
         let layout = Rc::clone(&self.layout);
         div()
             .relative()
