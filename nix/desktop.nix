@@ -160,7 +160,8 @@ let
       desktop_bin=iwilldo-desktop
     fi
 
-    unset WAYLAND_DISPLAY DISPLAY SWAYSOCK I3SOCK
+    # No session bus either: the app would look in the user's keyring.
+    unset WAYLAND_DISPLAY DISPLAY SWAYSOCK I3SOCK DBUS_SESSION_BUS_ADDRESS
     export XDG_RUNTIME_DIR="$work/run" HOME="$work/home"
     export XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_STATE_HOME="$work/state"
     mkdir -m 700 "$XDG_RUNTIME_DIR"
