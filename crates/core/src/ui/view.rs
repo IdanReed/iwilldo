@@ -34,6 +34,9 @@ struct Ctx<'a> {
     now: i64,
     ui: &'a Ui,
     screen: &'a Screen,
+    /// (done, all) checklist items of each task and template that has any,
+    /// by its id: counted once, not by a scan of every item per row.
+    checklists: BTreeMap<Id, (usize, usize)>,
 }
 
 pub(crate) fn view(h: &dyn Host) -> ViewModel {
@@ -123,6 +126,7 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
         now: h.now_ms(),
         ui,
         screen: &screen,
+        checklists: checklist_counts(space),
     };
     let counts = screen::counts(space, c.today, &screen.filter());
     vm.sources.entries = screen
@@ -180,14 +184,23 @@ fn home_chip(space: &SpaceData, section: Id) -> ChipVm {
     }
 }
 
-fn checklist_label(space: &SpaceData, parent: Id) -> Option<String> {
-    let parent = rows::checklist_parent(space, parent)?;
-    let items = query::checklist(space, parent);
-    if items.is_empty() {
-        return None;
+fn checklist_counts(space: &SpaceData) -> BTreeMap<Id, (usize, usize)> {
+    let mut counts: BTreeMap<Id, (usize, usize)> = BTreeMap::new();
+    for item in space.checklist.values() {
+        let parent = item.parent.id();
+        if rows::checklist_parent(space, parent) != Some(item.parent) {
+            continue;
+        }
+        let (done, all) = counts.entry(parent).or_default();
+        *done += usize::from(item.done);
+        *all += 1;
     }
-    let done = items.iter().filter(|i| space.checklist[i].done).count();
-    Some(format!("{done}/{}", items.len()))
+    counts
+}
+
+fn checklist_label(c: &Ctx, parent: Id) -> Option<String> {
+    let (done, all) = c.checklists.get(&parent)?;
+    Some(format!("{done}/{all}"))
 }
 
 fn placeholder_title(list: ListKey) -> &'static str {
@@ -252,7 +265,7 @@ fn row_vm(c: &Ctx, list: ListKey, item: Item, pane: Pane) -> RowVm {
             vm.stashed = t.stash.is_some() && list != ListKey::Stash;
             vm.recurring = t.template.is_some();
             vm.has_description = !t.description.trim().is_empty();
-            vm.checklist = checklist_label(space, id);
+            vm.checklist = checklist_label(c, id);
             vm.draggable = !matches!(list, ListKey::Search | ListKey::Trash);
         }
         Item::Template(id) => {
@@ -268,7 +281,7 @@ fn row_vm(c: &Ctx, list: ListKey, item: Item, pane: Pane) -> RowVm {
             }
             vm.recurring = true;
             vm.has_description = !t.description.trim().is_empty();
-            vm.checklist = checklist_label(space, id);
+            vm.checklist = checklist_label(c, id);
             vm.draggable = true;
         }
         Item::Upcoming(template, _) => {
@@ -281,7 +294,7 @@ fn row_vm(c: &Ctx, list: ListKey, item: Item, pane: Pane) -> RowVm {
             vm.assignee = assignee_chip(c, screen::upcoming_assignee(space, template));
             vm.home = Some(home_chip(space, space.home_section(&t.home)));
             vm.recurring = true;
-            vm.checklist = checklist_label(space, template);
+            vm.checklist = checklist_label(c, template);
         }
         Item::Checklist(id) => {
             let Some(item) = space.checklist.get(&id) else {
@@ -333,7 +346,7 @@ fn list_vm(c: &Ctx, list: &ListModel, pane: Pane) -> ListVm {
         ListKey::Stash => ("Stash".to_owned(), format::left(todo_tasks(list))),
         ListKey::Checklist(parent) => (
             "Checklist".to_owned(),
-            checklist_label(space, parent).unwrap_or_default(),
+            checklist_label(c, parent).unwrap_or_default(),
         ),
         ListKey::Search | ListKey::Trash | ListKey::Tree => (String::new(), String::new()),
     };
