@@ -12,6 +12,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.idanreed.iwilldo.capture.CaptureActivity
 import com.idanreed.iwilldo.capture.CaptureTileService
 import com.idanreed.iwilldo.capture.ShareActivity
+import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.RowKind
 import com.idanreed.iwilldo.shared.ViewModel
 import org.junit.After
@@ -92,6 +93,20 @@ class QuickCaptureTest {
             compose.tap("editor-save")
             compose.awaitCore { todays(it) == listOf("Call mum") }
             compose.waitUntil(TIMEOUT_MS) { scenario.state == androidx.lifecycle.Lifecycle.State.DESTROYED }
+        }
+    }
+
+    /** Text shared while the sheet is open is added at once, and the sheet keeps what was chosen. */
+    @Test
+    fun aShareLeavesAnOpenSheetAlone() {
+        ActivityScenario.launch(CaptureActivity::class.java).use {
+            compose.awaitTag("editor-field")
+            compose.onNodeWithTag("editor-field").performTextInput("Water plants")
+            compose.tap("when:Today")
+            core().update(Event.Capture("Shared text @today"))
+            compose.awaitCore { v -> todays(v) == listOf("Shared text") && v.editing != null }
+            compose.tap("editor-save")
+            compose.awaitCore { todays(it).toSet() == setOf("Shared text", "Water plants") }
         }
     }
 

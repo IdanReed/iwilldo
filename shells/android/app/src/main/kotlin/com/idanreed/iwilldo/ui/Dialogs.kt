@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.idanreed.iwilldo.shared.ChoiceVm
+import com.idanreed.iwilldo.shared.DateChoiceVm
 import com.idanreed.iwilldo.shared.DialogEvent
 import com.idanreed.iwilldo.shared.DialogVm
 import com.idanreed.iwilldo.shared.Event
@@ -85,7 +86,7 @@ val LocalInlineDialogs = compositionLocalOf { false }
  * the project picker, the action menu, assignees) and the date picker are
  * bottom sheets; the repeat-rule editor, the project form and confirmations
  * are dialogs. Every answer is a `DialogEvent`; dismissing is `Cancel`. The
- * quick-add preview shows in the editor ([EditorHost]).
+ * quick-add sheet is the editor's ([EditorHost]).
  */
 @Composable
 fun DialogHost(dialog: DialogVm?, send: (Event) -> Unit) {
@@ -246,45 +247,64 @@ private fun ChoiceRow(choice: ChoiceVm, dark: Boolean, lead: Boolean, onPick: ()
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -> Unit) {
-    var picking by remember { mutableStateOf(false) }
     SheetFrame("dialog:date", cancel) {
         Text(dialog.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-        // A date the core couldn't read (the picker stays open, F2).
-        dialog.error?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("date-error"),
-            )
-        }
-        for (quick in dialog.quick) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .clickable { send(Event.Dialog(DialogEvent.Date(quick.date))) }
-                        .heightIn(min = 44.dp)
-                        .padding(horizontal = 24.dp)
-                        .testTag("date:${quick.label}"),
-            ) {
-                Text(quick.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Text(shortDate(quick.date), style = MaterialTheme.typography.labelMedium, color = LocalShades.current.muted)
-                if (quick.date == dialog.selected) Icon(Icons.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { picking = true }, modifier = Modifier.testTag("date:pick")) { Text("Pick a date…") }
+        DateChoices(dialog.quick, dialog.selected, dialog.today, dialog.error, onPick = { send(Event.Dialog(DialogEvent.Date(it))) }) {
             if (dialog.selected != null) {
                 TextButton(onClick = { send(Event.Dialog(DialogEvent.Date(null))) }, modifier = Modifier.testTag("date:clear")) { Text("No date") }
             }
         }
     }
+}
+
+/**
+ * The core's quick dates, and "Pick a date…", which opens Material's
+ * calendar; [onPick] gets an ISO date. For the schedule's date sheet and the
+ * capture sheet's picker; [more] are further buttons beside the last one.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateChoices(
+    quick: List<DateChoiceVm>,
+    selected: String?,
+    today: String,
+    error: String?,
+    onPick: (String) -> Unit,
+    more: @Composable () -> Unit = {},
+) {
+    var picking by remember { mutableStateOf(false) }
+    // A date the core couldn't read (the picker stays open, F2).
+    error?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("date-error"),
+        )
+    }
+    for (choice in quick) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier.fillMaxWidth()
+                    .clickable { onPick(choice.date) }
+                    .heightIn(min = 44.dp)
+                    .padding(horizontal = 24.dp)
+                    .testTag("date:${choice.label}"),
+        ) {
+            Text(choice.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(shortDate(choice.date), style = MaterialTheme.typography.labelMedium, color = LocalShades.current.muted)
+            if (choice.date == selected) Icon(Icons.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { picking = true }, modifier = Modifier.testTag("date:pick")) { Text("Pick a date…") }
+        more()
+    }
     if (picking) {
-        val initial = (dialog.selected ?: dialog.today).let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val initial = (selected ?: today).let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val state = rememberDatePickerState(initialSelectedDateMillis = initial?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli())
         DatePickerDialog(
             onDismissRequest = { picking = false },
@@ -294,7 +314,7 @@ private fun DateSheet(dialog: DialogVm.Date, send: (Event) -> Unit, cancel: () -
                         picking = false
                         state.selectedDateMillis?.let { ms ->
                             val date = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                            send(Event.Dialog(DialogEvent.Date(date.toString())))
+                            onPick(date.toString())
                         }
                     },
                     modifier = Modifier.testTag("date-picker-ok"),

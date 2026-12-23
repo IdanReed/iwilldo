@@ -45,7 +45,8 @@ import com.idanreed.iwilldo.shared.Event
  * it is submitted (`EditEvent.Submit`, or `SubmitAndNext` to chain new
  * tasks and checklist items); the quick-add editor also sends every
  * keystroke (`DialogEvent.Filter`) so the core can preview what it will
- * create. Validation errors are the core's (`EditingVm.error`).
+ * create, and is the [CaptureSheet] once the replica is loaded. Validation
+ * errors are the core's (`EditingVm.error`).
  */
 @Composable
 fun EditorHost(editing: EditingVm, dialog: DialogVm?, send: (Event) -> Unit, modifier: Modifier = Modifier, autoFocus: Boolean = !LocalInlineDialogs.current) {
@@ -54,7 +55,17 @@ fun EditorHost(editing: EditingVm, dialog: DialogVm?, send: (Event) -> Unit, mod
             mutableStateOf(TextFieldValue(editing.text, TextRange(editing.text.length)))
         }
     val focus = remember { FocusRequester() }
-    if (autoFocus) LaunchedEffect(editing.kind, editing.row) { runCatching { focus.requestFocus() } }
+    val sheet = captureSheet(editing, dialog)
+    if (autoFocus) LaunchedEffect(editing.kind, editing.row, sheet != null) { runCatching { focus.requestFocus() } }
+    val onChange: (TextFieldValue) -> Unit = {
+        val changed = it.text != value.text
+        value = it
+        if (changed && editing.kind == EditKind.CAPTURE) send(Event.Dialog(DialogEvent.Filter(it.text)))
+    }
+    if (sheet != null) {
+        CaptureSheet(sheet, editing, value, onChange, focus, send, modifier)
+        return
+    }
     val chains = editing.kind in setOf(EditKind.NEWTASK, EditKind.NEWCHECKLISTITEM, EditKind.CHECKLISTITEM)
     val submit = { send(Event.Edit(EditEvent.Submit(value.text))) }
     val next = { send(Event.Edit(EditEvent.SubmitAndNext(value.text))) }
@@ -74,11 +85,7 @@ fun EditorHost(editing: EditingVm, dialog: DialogVm?, send: (Event) -> Unit, mod
             }
             OutlinedTextField(
                 value = value,
-                onValueChange = {
-                    val changed = it.text != value.text
-                    value = it
-                    if (changed && editing.kind == EditKind.CAPTURE) send(Event.Dialog(DialogEvent.Filter(it.text)))
-                },
+                onValueChange = onChange,
                 placeholder = { Text(editing.placeholder) },
                 singleLine = !editing.multiline,
                 minLines = if (editing.multiline) 5 else 1,

@@ -201,7 +201,7 @@ val Gestures: List<Pair<String, String>> =
         "Tap its box" to "Mark it done (again to undo).",
         "Long-press and drag" to "Move it: up and down a list, past a day's header to another day, onto a section or, on a tablet, onto another pane.",
         "Swipe it, or tap its calendar" to "The schedule sheet: today, tomorrow, a day this week, next Monday, the stash, the inbox, a date or a project.",
-        "+" to "Add a task. Typing \"@fri #home !r +stash\" with it sets its day, project, nature and stash.",
+        "+" to "Add a task: its name and, if you like, a day and a place.",
         "Menu › Select tasks" to "Select mode: tap tasks to select them, then schedule, stash, move or trash them all (More has the rest).",
         "Undo on the snackbar" to "Take back the last move or removal (Undo and Redo are also in the menu).",
         "Done · n" to "Fold or unfold a section's done tasks.",

@@ -151,6 +151,10 @@ let
     # facet_generate also writes a standalone JVM build script; we compile the
     # sources inside :shared instead, and a stray .kts there breaks kotlinc.
     rm -f "$repo/shells/android/generated/types/build.gradle.kts"
+    # facet_generate doesn't escape Kotlin's keywords: a field named `when`
+    # (CaptureSheetVm) needs backticks (\x60), unlike `when (…) {` and `when {`.
+    find "$repo/shells/android/generated/types" -name '*.kt' -exec \
+      sed -i -E '/^[[:space:]]*(\/\/|\*|\/\*)/! s/\bwhen\b([^ (]| [^({])/\x60when\x60\1/g' {} +
   '';
   generate = generateWith "";
 

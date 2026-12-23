@@ -2,8 +2,10 @@ package com.idanreed.iwilldo.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -62,6 +65,7 @@ import com.idanreed.iwilldo.plan.LocalPaneDrag
 import com.idanreed.iwilldo.plan.PaneDrag
 import com.idanreed.iwilldo.plan.PaneDragOverlay
 import com.idanreed.iwilldo.shared.CommandId
+import com.idanreed.iwilldo.shared.EditEvent
 import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.MobileTab
 import com.idanreed.iwilldo.shared.NavEvent
@@ -120,7 +124,11 @@ fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifi
                 vm.phase == Phase.WELCOME -> Welcome(vm, send)
                 else -> Ready(vm, send, nav)
             }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            if (captureSheet(vm) != null) {
+                Scrim(Modifier.fillMaxSize().testTag("capture-scrim")) { send(Event.Edit(EditEvent.Cancel)) }
+            }
+            // Under the status bar at most, with the keyboard open on a small phone.
+            Column(Modifier.align(Alignment.BottomCenter).statusBarsPadding().fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 ToastBar(vm.toast, send, Modifier.navigationBarsPadding().padding(bottom = toastLift))
                 vm.editing?.let { EditorHost(it, vm.dialog, send) }
             }
@@ -145,10 +153,20 @@ fun toastLift(vm: ViewModel, wide: Boolean): Dp {
     }
 }
 
+/** The dimmed screen behind quick add: a tap closes the sheet. */
+@Composable
+fun Scrim(modifier: Modifier = Modifier, onTap: () -> Unit) {
+    Box(
+        modifier
+            .background(Color.Black.copy(alpha = 0.4f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close", onClick = onTap)
+    )
+}
+
 /** The phone's tab bar (with the + button) and select mode's action bar. */
 val BottomBarHeight = 64.dp
 
-/** The + button: the core's capture editor with its live preview. */
+/** The + button: the core's quick add ([CaptureSheet]). */
 @Composable
 fun AddButton(send: (Event) -> Unit, modifier: Modifier = Modifier) {
     FloatingActionButton(
