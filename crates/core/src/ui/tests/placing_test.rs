@@ -490,7 +490,7 @@ fn phones_and_the_popup_add_at_once() {
     fake.send(Event::Dialog(DialogEvent::Filter {
         text: "Buy paint".to_owned(),
     }));
-    let Some(DialogVm::Capture { preview }) = fake.view().dialog else {
+    let Some(DialogVm::Capture { preview, .. }) = fake.view().dialog else {
         panic!("capture preview");
     };
     assert_eq!(preview, ["Task: Buy paint", "In: Inbox"]);

@@ -551,7 +551,8 @@
         "Must do",
         "Stashed",
         "No project matches “nowhere”; the task goes to the Inbox"
-      ]
+      ],
+      "sheet": null
     }
   },
   "placing": null,

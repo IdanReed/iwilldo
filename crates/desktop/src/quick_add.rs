@@ -204,7 +204,7 @@ impl Render for QuickAddView {
         *self.layout.borrow_mut() = Layout::default();
         let theme = cx.theme().clone();
         let preview = match &self.vm.dialog {
-            Some(DialogVm::Capture { preview }) => preview.clone(),
+            Some(DialogVm::Capture { preview, .. }) => preview.clone(),
             _ => Vec::new(),
         };
         let error = self.vm.editing.as_ref().and_then(|e| e.error.clone());
