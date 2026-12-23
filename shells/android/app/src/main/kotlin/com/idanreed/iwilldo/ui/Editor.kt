@@ -1,14 +1,17 @@
 package com.idanreed.iwilldo.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -23,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -38,6 +42,31 @@ import com.idanreed.iwilldo.shared.EditEvent
 import com.idanreed.iwilldo.shared.EditKind
 import com.idanreed.iwilldo.shared.EditingVm
 import com.idanreed.iwilldo.shared.Event
+import com.idanreed.iwilldo.shared.ViewModel
+
+/**
+ * The editor and the toast over the screen. An editor sits on the keyboard
+ * with the toast above it. The capture sheet has a fixed top instead, so
+ * that nothing in it moves when the keyboard opens (a tap on its way to
+ * "Tomorrow" would land on a place), and the toast lies over its end.
+ */
+@Composable
+fun EditorLayer(editing: EditingVm?, vm: ViewModel, send: (Event) -> Unit, toast: Modifier = Modifier, autoFocus: Boolean = !LocalInlineDialogs.current) {
+    val sheet = captureSheet(editing, vm.dialog) != null
+    Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            if (sheet) Modifier.fillMaxSize().padding(top = SheetTop) else Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (!sheet) ToastBar(vm.toast, send, Modifier.navigationBarsPadding().then(toast))
+            editing?.let { EditorHost(it, vm.dialog, send, autoFocus = autoFocus) }
+        }
+        if (sheet) ToastBar(vm.toast, send, Modifier.navigationBarsPadding().imePadding().then(toast))
+    }
+}
+
+/** What shows above the capture sheet: the screen it is over, and room to tap it away. */
+private val SheetTop = 24.dp
 
 /**
  * The core's open editor (`ViewModel.editing`): a text field seeded with

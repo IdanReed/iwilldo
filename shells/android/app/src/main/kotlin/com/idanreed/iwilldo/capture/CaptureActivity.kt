@@ -11,16 +11,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -33,9 +30,8 @@ import com.idanreed.iwilldo.shared.EditKind
 import com.idanreed.iwilldo.shared.Event
 import com.idanreed.iwilldo.shared.NavEvent
 import com.idanreed.iwilldo.shared.ViewModel
-import com.idanreed.iwilldo.ui.EditorHost
+import com.idanreed.iwilldo.ui.EditorLayer
 import com.idanreed.iwilldo.ui.IWillDoTheme
-import com.idanreed.iwilldo.ui.ToastBar
 import com.idanreed.iwilldo.ui.Scrim
 import com.idanreed.iwilldo.ui.captureSheet
 import kotlinx.coroutines.flow.first
@@ -132,12 +128,7 @@ fun CaptureContent(vm: ViewModel, send: (Event) -> Unit, autoFocus: Boolean = tr
     IWillDoTheme(vm.theme, surface = false) {
         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("capture-screen")) {
             Scrim(Modifier.fillMaxSize().testTag("capture-scrim"), onOutside)
-            Column(Modifier.align(Alignment.BottomCenter).statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                ToastBar(vm.toast, send)
-                if (editing != null) {
-                    EditorHost(editing, vm.dialog, send, autoFocus = autoFocus)
-                }
-            }
+            EditorLayer(editing, vm, send, autoFocus = autoFocus)
         }
     }
 }

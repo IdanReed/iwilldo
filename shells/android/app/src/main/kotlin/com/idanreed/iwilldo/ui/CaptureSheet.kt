@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.idanreed.iwilldo.shared.CapturePlaceVm
@@ -70,8 +72,9 @@ fun captureSheet(vm: ViewModel): CaptureSheetVm? = captureSheet(vm.editing, vm.d
 /**
  * Quick add on one sheet (docs/layout.md "The capture sheet"): the name,
  * when and where. The core has every choice, text and their order; a tap is
- * one `DialogEvent`, and the name goes with `EditEvent.Submit`. The name and
- * the buttons stay put above the keyboard; the choices between them scroll.
+ * one `DialogEvent`, and the name goes with `EditEvent.Submit`. The buttons and
+ * the name are at its fixed top and the choices scroll under them, above the
+ * keyboard: opening it moves nothing.
  * The name's text is the host's ([EditorHost]).
  */
 @Composable
@@ -90,28 +93,17 @@ fun CaptureSheet(
         color = shades.popup,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         shadowElevation = 8.dp,
-        modifier = modifier.widthIn(max = SheetWidth).fillMaxWidth().testTag("editor"),
+        modifier = modifier.widthIn(max = SheetWidth).fillMaxSize().testTag("editor"),
     ) {
-        Column(Modifier.navigationBarsPadding().imePadding().heightIn(max = SheetHeight).padding(top = 14.dp, bottom = 8.dp)) {
-            Text(sheet.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp).testTag("editor-title"))
-            OutlinedTextField(
-                value = name,
-                onValueChange = onName,
-                placeholder = { Text(editing.placeholder) },
-                singleLine = true,
-                isError = editing.error != null,
-                supportingText = editing.error?.let { e -> { Text(e, modifier = Modifier.testTag("editor-error")) } },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).focusRequester(focus).testTag("editor-field"),
-            )
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).testTag("capture-choices")) {
-                Notes(sheet.notes)
-                When(sheet, send)
-                Where(sheet, send, submit)
-            }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+        Column(Modifier.navigationBarsPadding().imePadding().padding(top = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { send(Event.Edit(EditEvent.Cancel)) }, modifier = Modifier.testTag("editor-cancel")) { Text("Cancel") }
+                Text(
+                    sheet.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).testTag("editor-title"),
+                )
                 // Without a name it is dimmed, but a tap still goes to the core, which says what is missing.
                 Button(
                     onClick = submit,
@@ -123,14 +115,27 @@ fun CaptureSheet(
                     Text(sheet.add)
                 }
             }
+            OutlinedTextField(
+                value = name,
+                onValueChange = onName,
+                placeholder = { Text(editing.placeholder) },
+                singleLine = true,
+                isError = editing.error != null,
+                supportingText = editing.error?.let { e -> { Text(e, modifier = Modifier.testTag("editor-error")) } },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).focusRequester(focus).testTag("editor-field"),
+            )
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("capture-choices")) {
+                Notes(sheet.notes)
+                When(sheet, send)
+                Where(sheet, send, submit)
+            }
         }
     }
 }
 
 private val SheetWidth = 560.dp
-
-/** The most the sheet takes with the keyboard closed: the screen behind stays in sight. */
-private val SheetHeight = 560.dp
 
 /** What else the typed name says ("Must do"), or didn't get across. */
 @Composable

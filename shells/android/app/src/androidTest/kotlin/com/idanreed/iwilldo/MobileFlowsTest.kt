@@ -8,7 +8,9 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.idanreed.iwilldo.shared.CaptureSheetVm
@@ -236,6 +238,29 @@ class MobileFlowsTest {
         compose.tap("entry:Garden")
         compose.awaitText("source-title", "Garden")
         compose.awaitCore { v -> v.sources.lists.flatMap { it.rows }.any { it.title == "Plant beans" } }
+    }
+
+    /** Nothing in the sheet moves when the keyboard opens: a tap already on its way lands where it was aimed. */
+    @Test
+    fun theKeyboardMovesNothingInTheCaptureSheet() {
+        val tags = listOf("editor-field", "when:Tomorrow", "capture-filter", "place:Inbox", "editor-save")
+        fun tops() = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().positionInRoot }
+        fun keyboard(): Boolean {
+            var open = false
+            scenario.onActivity { open = ViewCompat.getRootWindowInsets(it.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
+            return open
+        }
+        compose.tap("add")
+        compose.awaitTag("editor-field")
+        val before = tops()
+        compose.waitUntil(TIMEOUT_MS) { keyboard() }
+        compose.waitForIdle()
+        assertEquals(before, tops())
+        // And closing it neither.
+        scenario.onActivity { WindowCompat.getInsetsController(it.window, it.window.decorView).hide(WindowInsetsCompat.Type.ime()) }
+        compose.waitUntil(TIMEOUT_MS) { !keyboard() }
+        compose.waitForIdle()
+        assertEquals(before, tops())
     }
 
     private fun sheet(vm: ViewModel = vm()): CaptureSheetVm? = (vm.dialog as? DialogVm.Capture)?.sheet

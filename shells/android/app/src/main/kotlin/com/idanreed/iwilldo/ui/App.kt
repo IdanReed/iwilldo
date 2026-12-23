@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -36,7 +33,6 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -127,11 +123,7 @@ fun AppContent(vm: ViewModel, send: (Event) -> Unit, modifier: Modifier = Modifi
             if (captureSheet(vm) != null) {
                 Scrim(Modifier.fillMaxSize().testTag("capture-scrim")) { send(Event.Edit(EditEvent.Cancel)) }
             }
-            // Under the status bar at most, with the keyboard open on a small phone.
-            Column(Modifier.align(Alignment.BottomCenter).statusBarsPadding().fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                ToastBar(vm.toast, send, Modifier.navigationBarsPadding().padding(bottom = toastLift))
-                vm.editing?.let { EditorHost(it, vm.dialog, send) }
-            }
+            EditorLayer(vm.editing, vm, send, Modifier.padding(bottom = toastLift))
             DialogHost(vm.dialog, send)
         }
     }
