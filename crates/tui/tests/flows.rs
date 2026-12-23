@@ -8,11 +8,13 @@ mod support;
 use std::time::{Duration, Instant};
 
 use crossterm::event::{MouseButton, MouseEventKind};
+use iwilldo_config::Config;
 use iwilldo_core::{
     event::{Flow, PaletteName, PaneId, PlanMode, Source, SplitDirection, ThemeChoice},
     view_model::{ArrangementVm, DialogVm, EditKind, NatureVm, OverlayVm, RowKind, SettingsVm},
 };
-use iwilldo_tui::ui;
+use iwilldo_runtime::InlineRuntime;
+use iwilldo_tui::{app::App, ui};
 use ratatui::layout::Rect;
 use support::Tui;
 
@@ -1203,6 +1205,39 @@ fn quick_capture_with_its_live_preview() {
     assert!(row.is_some_and(|r| r.nature == NatureVm::Red));
 }
 
+/// `iwilldo add` without a text: one line with its preview, and Enter saves
+/// the task as typed (the sheet the core also offers is for phones).
+#[test]
+fn the_quick_add_popup_is_one_line() {
+    let mut t = Tui::open(&[], "");
+    let replica = t.dir.path().join("replica.db");
+    let mut options = support::options(&replica);
+    options.capture_only = true;
+    t.rt = InlineRuntime::open(&options, |_| {});
+    t.rt.start_core();
+    t.app = App::new(Config::default(), Vec::new());
+    t.refresh();
+    t.type_text("Buy milk @tomorrow !r");
+    let screen = t.screen(80, 20);
+    for part in [
+        "› Buy milk @tomorrow !r",
+        "On: Tomorrow",
+        "Must do",
+        "Enter add",
+    ] {
+        assert!(screen.contains(part), "{part}: {screen}");
+    }
+    t.keys("enter");
+    // What a full TUI on the same replica then shows.
+    t.rt = InlineRuntime::open(&support::options(&replica), |_| {});
+    t.rt.start_core();
+    t.app = App::new(Config::default(), Vec::new());
+    t.refresh();
+    t.keys("g w");
+    let row = t.row("Buy milk");
+    assert!(row.is_some_and(|r| r.nature == NatureVm::Red));
+}
+
 /// Panes: zen (`z`), sources (`P`), detail (`v`); help (`?`) lists the
 /// keymap's keys.
 #[test]
@@ -1295,4 +1330,28 @@ fn settings_signed_out_offers_sign_in() {
     assert_eq!(s.theme, iwilldo_core::event::ThemeChoice::Light);
     t.keys("esc");
     assert!(t.vm().overlay.is_none());
+}
+
+/// An upcoming occurrence's detail offers one action, and its key reaches
+/// the template.
+#[test]
+fn an_upcoming_occurrence_goes_to_its_template() {
+    let mut t = Tui::open(&["Water plants"], "");
+    t.keys("g 2");
+    t.select(Source::Inbox);
+    t.enter_sources();
+    t.focus_by("j", "Water plants");
+    t.keys("shift-t enter v l");
+    let kind = |t: &Tui| t.vm().detail.as_ref().map(|d| d.kind);
+    for _ in 0..20 {
+        if kind(&t) == Some(RowKind::Upcoming) {
+            break;
+        }
+        t.keys("j");
+    }
+    let screen = t.screen(160, 45);
+    assert_eq!(kind(&t), Some(RowKind::Upcoming), "{screen}");
+    assert!(screen.contains("Enter Go to template"), "{screen}");
+    t.keys("enter");
+    assert_eq!(kind(&t), Some(RowKind::Template), "{}", t.screen(160, 45));
 }
