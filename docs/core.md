@@ -290,7 +290,7 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 
 - An error goes to `EditingVm.error` when the editor is open, and to a toast otherwise.
 - The preview lists the title, where the task goes (left out when placing decides it: no `#section` is typed), its day, its nature, whether it is stashed, and the parser's warnings.
-- In a `capture_only` process the view model holds only the capture editor and its sheet (no sources or plan), always open, and a successful capture also sends `Platform::CloseWindow`.
+- In a `capture_only` process the view model holds only the capture editor and its sheet (no sources or plan), always open, and a successful capture also sends `Platform::CloseWindow`. Its sheet adds one task: a second `Submit` does nothing.
 
 **The capture sheet** (`ui/capture.rs`, `docs/layout.md` §Quick add) is `DialogVm::Capture.sheet`, beside `EditingVm` for the name. It is `None` until the replica is loaded.
 

@@ -41,6 +41,8 @@ pub(crate) struct Picks {
     pub chosen_in_filter: bool,
     /// The date picker is open, with the last typed date's error.
     pub picker: Option<Option<String>>,
+    /// The quick-add window has added its task: there is no second one.
+    pub added: bool,
 }
 
 impl Picks {
@@ -474,7 +476,7 @@ pub(crate) fn add(h: &mut dyn Host, text: &str) -> Cmd {
     let (Some((_, picks)), Some(space)) = (state(h), h.space()) else {
         return Cmd::done();
     };
-    if let Some(Some(_)) = &picks.picker {
+    if picks.added || matches!(picks.picker, Some(Some(_))) {
         return Cmd::done();
     }
     let typed = match parse_capture(text, h.today(), space) {
@@ -499,9 +501,20 @@ pub(crate) fn add(h: &mut dyn Host, text: &str) -> Cmd {
     let (added, cmd) = edit::add_captured(h, new);
     if added {
         remember(h, to.section);
-        let ui = h.ui_mut();
-        ui.editing = None;
-        ui.dialog = None;
+        if h.capture_only() {
+            // The window shows this sheet until it is closed.
+            set_picks(
+                h,
+                Picks {
+                    added: true,
+                    ..picks
+                },
+            );
+        } else {
+            let ui = h.ui_mut();
+            ui.editing = None;
+            ui.dialog = None;
+        }
     }
     cmd
 }

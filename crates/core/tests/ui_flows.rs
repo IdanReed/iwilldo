@@ -15,7 +15,7 @@ use iwilldo_core::event::{
 };
 use iwilldo_core::testing::*;
 use iwilldo_core::view_model::{DialogVm, OverlayVm};
-use iwilldo_domain::TaskState;
+use iwilldo_domain::{Id, TaskState};
 use ui_support::*;
 
 fn applied(shell: &Shell) -> usize {
@@ -469,4 +469,63 @@ fn converting_a_task_generates_todays_occurrence() {
             .values()
             .all(|t| t.title != "Buy milk")
     );
+}
+
+/// The quick-add window on a replica with the week in it, not started.
+fn popup() -> (Shell, Week) {
+    let (seed, w) = week(local_space(), false);
+    let mut shell = Shell::new()
+        .with_local_space("Personal")
+        .with_changes(local_space(), &stamp(seed.writes, noon(today()) - DAY_MS));
+    shell.now_ms = noon(today());
+    shell.platform.capture_only = true;
+    (shell, w)
+}
+
+fn submit(text: &str) -> Event {
+    Event::Edit(EditEvent::Submit {
+        text: text.to_owned(),
+    })
+}
+
+/// The tasks in the store that weren't in the week.
+fn added(shell: &Shell) -> Vec<iwilldo_domain::Task> {
+    let (seed, _) = week(local_space(), false);
+    let known: Vec<Id> = seed.writes.iter().map(|w| w.id).collect();
+    let (_, replica) = &shell.store.spaces[&local_space()];
+    let tasks = replica.materialize().tasks.into_values();
+    tasks
+        .filter(|t| t.template.is_none() && !known.contains(&t.id))
+        .collect()
+}
+
+fn closes(shell: &Shell) -> usize {
+    let log = shell.platform_log.iter();
+    log.filter(|op| **op == PlatformOperation::CloseWindow)
+        .count()
+}
+
+/// Enter pressed twice, before or after the replica is loaded.
+#[test]
+fn one_quick_add_window_adds_one_task() {
+    let (shell, w) = popup();
+    let mut shell = shell.start();
+    shell.send(Event::Dialog(DialogEvent::CaptureWhere {
+        section: w.home_month.to_string(),
+    }));
+    shell.send_together(vec![submit("Call mum @today"), submit("Call mum @today")]);
+    shell.send(submit("Call mum @today"));
+    let tasks = added(&shell);
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].home.section, w.home_month);
+    assert_eq!(closes(&shell), 1);
+
+    let (mut shell, _) = popup();
+    shell.park_store = true;
+    let mut shell = shell.start();
+    shell.send(submit("Call mum @today"));
+    shell.send(submit("Call mum @today"));
+    shell.resolve_store();
+    assert_eq!(added(&shell).len(), 1);
+    assert_eq!(closes(&shell), 1);
 }
