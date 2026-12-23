@@ -104,6 +104,7 @@ Where there are no panes to place in, one small sheet asks for the same things: 
 - **When**: No day (the default), Today, Tomorrow, another day (the date picker's shortcuts and calendar), and Stash.
 - **Where**: the Inbox by default; the last places used, then every project with its sections, filtered by typing. On a phone with the Sources tab on, the first list of the source opened last is the default instead; if that is the Stash, "when" starts on Stash and the place is the Inbox.
 - Keyboard, in the window: Tab and Shift-Tab go name → when → where, arrows choose, typing in "where" filters, Enter adds from anywhere, Escape closes.
+- Nothing is guessed: a date that can't be read, or a "where" filter that matches nothing, keeps the sheet open and says so. One sheet adds one task, and it closes only once the task is saved.
 - The core owns the sheet's state, texts and order. Shells draw it and report the choices.
 - `iwilldo add` on the command line stays one line of text.
 
