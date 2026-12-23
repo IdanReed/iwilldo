@@ -45,7 +45,7 @@ use iwilldo_domain::{Creator, DomainResult, Id, LocalDate, SpaceData, SpaceId, U
 
 use crate::event::{AppEvent, PlatformInfo, SettingsEvent, WidgetEvent};
 use crate::view_model::{
-    DialogVm, Phase, SettingsVm, SpaceVm, SyncVm, ThemeVm, ToastVm, TodayWidgetVm,
+    AccountSummaryVm, DialogVm, Phase, SettingsVm, SpaceVm, SyncVm, ThemeVm, ToastVm, TodayWidgetVm,
 };
 use crate::{Cmd, Event, Model};
 
@@ -436,6 +436,13 @@ pub fn space_vm(model: &Model) -> Option<SpaceVm> {
 
 pub fn sync_vm(model: &Model) -> SyncVm {
     vm::sync(model)
+}
+
+pub fn account_vm(model: &Model) -> AccountSummaryVm {
+    AccountSummaryVm {
+        account: settings::account(model),
+        server_url: model.data.prefs.server_url(),
+    }
 }
 
 pub fn settings_vm(model: &Model) -> SettingsVm {

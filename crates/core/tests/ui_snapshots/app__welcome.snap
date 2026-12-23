@@ -27,6 +27,15 @@ source: crates/core/tests/ui_fixtures.rs
       "nice": "#2f6f2d"
     }
   },
+  "account": {
+    "account": "signed_out",
+    "server_url": "https://iwilldo.svc.idanreed.com"
+  },
+  "welcome": {
+    "title": "Welcome to IWillDo",
+    "message": "Plan your week, together. Sign in to sync your spaces.",
+    "sign_in": "Sign in"
+  },
   "space": null,
   "sources": {
     "entries": [],

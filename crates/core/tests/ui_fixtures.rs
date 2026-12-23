@@ -26,9 +26,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use iwilldo_core::event::{
-    CommandId::*, DialogEvent, EditEvent, Event, Flow, ItemRef, ListRef, MobileTab, NavEvent,
-    PaletteName, PlanMode, PlatformKind, PointerEvent, RowRef, RuleEnd, RuleFreq, RuleSpec,
-    SettingsEvent, Source, SplitDirection,
+    CapturePart, CaptureWhen, CommandId::*, DialogEvent, EditEvent, Event, Flow, ItemRef, ListRef,
+    MobileTab, NavEvent, PaletteName, PlanMode, PlatformKind, PointerEvent, RowRef, RuleEnd,
+    RuleFreq, RuleSpec, SettingsEvent, Source, SplitDirection,
 };
 use iwilldo_core::testing::*;
 use iwilldo_core::view_model::DialogVm;
@@ -550,13 +550,63 @@ fn cases() -> Vec<(String, String)> {
     }));
     c.add("mobile__schedule_sheet", &shell);
 
+    // quick add on a phone showing a project: its first list is the default
+    let (mut shell, w) = mobile();
+    shell.nav(NavEvent::SetMobileTab {
+        tab: MobileTab::Sources,
+    });
+    shell.source(Source::Project {
+        id: w.home.to_string(),
+    });
+    shell.command(QuickAdd);
+    shell.send(Event::Dialog(DialogEvent::Filter {
+        text: "Buy paint @thu !r".to_owned(),
+    }));
+    c.add("mobile__capture", &shell);
+
     // ── the quick-add popup ──
-    let (mut shell, _) = launched(false, |s| s.platform.capture_only = true);
+    let (mut shell, w) = launched(false, |s| s.platform.capture_only = true);
     c.add("capture__empty", &shell);
     shell.send(Event::Dialog(DialogEvent::Filter {
         text: "Call mum @tomorrow".to_owned(),
     }));
     c.add("capture__preview", &shell);
+    // chosen by hand: another day, with the picker open again
+    let (mut shell, _) = launched(false, |s| s.platform.capture_only = true);
+    shell.send(Event::Dialog(DialogEvent::Filter {
+        text: "Call mum #nowhere".to_owned(),
+    }));
+    for when in [
+        CaptureWhen::Day {
+            date: today.add_days(8).to_string(),
+        },
+        CaptureWhen::PickDay,
+    ] {
+        shell.send(Event::Dialog(DialogEvent::CaptureWhen { when }));
+    }
+    c.add("capture__another_day", &shell);
+    // the last places used, filtered, and the second one chosen
+    let (mut shell, _) = launched(false, |s| {
+        s.platform.capture_only = true;
+        let used = [w.work_week, w.home_month].map(|id| id.to_string());
+        let key = "ui.capture_places".to_owned();
+        s.store.prefs.insert(key, used.join(","));
+    });
+    for event in [
+        DialogEvent::Filter {
+            text: "Fix the shelf".to_owned(),
+        },
+        DialogEvent::CaptureFilter {
+            text: "areas".to_owned(),
+        },
+        DialogEvent::CaptureStep {
+            part: CapturePart::Place,
+            forward: true,
+        },
+    ] {
+        shell.send(Event::Dialog(event));
+    }
+    c.add("capture__where", &shell);
 
     c.0
 }

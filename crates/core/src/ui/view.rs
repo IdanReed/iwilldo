@@ -13,11 +13,12 @@ use iwilldo_domain::{Assignee, Creator, Id, LocalDate, SpaceData, TaskState};
 use crate::event::{CommandId, ListRef, PlanMode, RowRef};
 use crate::view_model::{
     ActionVm, ChipVm, ChoiceVm, DateChoiceVm, DayVm, DetailVm, DialogVm, EditKind, EditingVm,
-    HelpGroupVm, LayoutVm, ListVm, NatureVm, OverlayVm, PlanVm, RowKind, RowVm, SelectionVm,
-    SourceEntryVm, SourcesVm, TrashRowVm, ViewModel,
+    HelpGroupVm, LayoutVm, ListVm, NatureVm, OverlayVm, Phase, PlanVm, RowKind, RowVm, SelectionVm,
+    SourceEntryVm, SourcesVm, TrashRowVm, ViewModel, WelcomeVm,
 };
 
 use super::Ui;
+use super::capture::{self, Picks};
 use super::dialogs::{self, COLORS, choices, rule_words};
 use super::format;
 use super::host::Host;
@@ -56,6 +57,12 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
     let mut vm = ViewModel {
         phase: h.phase(),
         theme: h.theme_vm(),
+        account: h.account_vm(),
+        welcome: (h.phase() == Phase::Welcome).then(|| WelcomeVm {
+            title: "Welcome to IWillDo".to_owned(),
+            message: "Plan your week, together. Sign in to sync your spaces.".to_owned(),
+            sign_in: "Sign in".to_owned(),
+        }),
         space: space_vm,
         sources: SourcesVm {
             entries: Vec::new(),
@@ -94,17 +101,14 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
                 row: row_ref(ListKey::Tree, Item::Placeholder),
                 text: String::new(),
                 multiline: false,
-                placeholder: placeholder(EditKind::Capture).to_owned(),
+                placeholder: placeholder(h, EditKind::Capture).to_owned(),
                 error: None,
                 above: false,
             });
         }
-        let text = match &ui.dialog {
-            Some(Dialog::Capture { text }) => text.clone(),
-            _ => String::new(),
-        };
-        vm.dialog = Some(DialogVm::Capture {
-            preview: dialogs::capture_preview(h, &text),
+        vm.dialog = Some(match &ui.dialog {
+            Some(Dialog::Capture { text, picks }) => capture_vm(h, text, picks),
+            _ => capture_vm(h, "", &Picks::default()),
         });
         return vm;
     }
@@ -339,7 +343,14 @@ fn list_vm(c: &Ctx, list: &ListModel, pane: Pane) -> ListVm {
         .map(|&i| row_vm(c, list.key, i, pane))
         .collect();
     if list.placeholder() {
-        rows.push(row_vm(c, list.key, Item::Placeholder, pane));
+        let mut slot = row_vm(c, list.key, Item::Placeholder, pane);
+        // A day that shows something isn't "Nothing planned": the slot
+        // stays, to add and drop on.
+        let shows_done = !list.done.is_empty() && !list.folded;
+        if matches!(list.key, ListKey::Day(_)) && (shows_done || !list.upcoming.is_empty()) {
+            slot.title.clear();
+        }
+        rows.push(slot);
     }
     ListVm {
         list: rows::list_ref(list.key),
@@ -539,6 +550,15 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
         target: false,
     };
     let _ = h;
+    // The one it has already is disabled.
+    let nature = |command: CommandId, now: iwilldo_domain::Nature| {
+        let sets = match command {
+            NatureRed => iwilldo_domain::Nature::Red,
+            NatureGreen => iwilldo_domain::Nature::Green,
+            _ => iwilldo_domain::Nature::Unknown,
+        };
+        action(command, format::label(command), now != sets)
+    };
     Some(match rows::parse(&row)? {
         Row::Task { id, .. } => {
             let t = space.tasks.get(&id)?;
@@ -568,6 +588,9 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                         if done { "Mark as todo" } else { "Mark as done" },
                         true,
                     ),
+                    nature(NatureRed, t.nature),
+                    nature(NatureGreen, t.nature),
+                    nature(NatureUnknown, t.nature),
                     action(PickDate, "Schedule date", true),
                     action(ScheduleToday, "Schedule today", true),
                     action(Unschedule, "Reset schedule", t.day.is_some()),
@@ -602,6 +625,9 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                 checklist: checklist.unwrap_or_else(|| empty_checklist(id)),
                 created: created(c, t.created_at, t.created_by),
                 actions: vec![
+                    nature(NatureRed, t.nature),
+                    nature(NatureGreen, t.nature),
+                    nature(NatureUnknown, t.nature),
                     action(ConvertToTemplate, "Edit repeat…", true),
                     action(MoveToProject, "Move to project", true),
                     action(Assign, "Assign to…", shared),
@@ -647,7 +673,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
                     ..empty_checklist(template)
                 },
                 created: created(c, t.created_at, t.created_by),
-                actions: Vec::new(),
+                actions: vec![action(Open, "Go to template", true)],
                 row,
             }
         }
@@ -657,7 +683,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
 
 // ───────────────────────────── editor and dialogs ─────────────────────────────
 
-fn placeholder(kind: EditKind) -> &'static str {
+fn placeholder(h: &dyn Host, kind: EditKind) -> &'static str {
     match kind {
         EditKind::Title => "Title",
         EditKind::NewTask => "New task",
@@ -667,6 +693,7 @@ fn placeholder(kind: EditKind) -> &'static str {
         EditKind::NewSection => "Section name",
         EditKind::NewFolder => "Folder name",
         EditKind::NewProject => "Project name",
+        EditKind::Capture if capture::available(h) => "What needs doing?",
         EditKind::Capture => "Task @today #project/section !r +stash",
     }
 }
@@ -681,7 +708,7 @@ fn editing_vm(h: &dyn Host) -> Option<EditingVm> {
             e.target,
             EditTarget::TaskDescription(_) | EditTarget::TemplateDescription(_)
         ),
-        placeholder: placeholder(e.kind).to_owned(),
+        placeholder: placeholder(h, e.kind).to_owned(),
         error: e.error.clone(),
         above: matches!(
             &e.target,
@@ -713,31 +740,24 @@ fn choice_vms(h: &dyn Host, dialog: &Dialog) -> Vec<ChoiceVm> {
         .collect()
 }
 
-fn quick_dates(today: LocalDate) -> Vec<DateChoiceVm> {
+pub(crate) fn quick_dates(today: LocalDate) -> Vec<DateChoiceVm> {
+    let choice = |label: &str, date: LocalDate| DateChoiceVm {
+        label: label.to_owned(),
+        date: date.to_string(),
+        detail: format::day_month(date),
+    };
     let mut out = vec![
-        DateChoiceVm {
-            label: "Today".to_owned(),
-            date: today.to_string(),
-        },
-        DateChoiceVm {
-            label: "Tomorrow".to_owned(),
-            date: today.add_days(1).to_string(),
-        },
+        choice("Today", today),
+        choice("Tomorrow", today.add_days(1)),
     ];
     let next_monday = today.monday().add_days(7);
     let mut date = today.add_days(2);
     while date < next_monday {
-        out.push(DateChoiceVm {
-            label: format::weekday_long(date.weekday()).to_owned(),
-            date: date.to_string(),
-        });
+        out.push(choice(format::weekday_long(date.weekday()), date));
         date = date.add_days(1);
     }
     if next_monday != today.add_days(1) {
-        out.push(DateChoiceVm {
-            label: "Next Monday".to_owned(),
-            date: next_monday.to_string(),
-        });
+        out.push(choice("Next Monday", next_monday));
     }
     out
 }
@@ -758,7 +778,7 @@ fn dialog_vm(h: &dyn Host, c: &Ctx, dialog: &Dialog) -> DialogVm {
                     .tasks
                     .get(id)
                     .and_then(|t| t.day.as_ref())
-                    .map(|d| d.date.to_string()),
+                    .map(|d| d.date),
                 _ => None,
             };
             DialogVm::Date {
@@ -767,7 +787,8 @@ fn dialog_vm(h: &dyn Host, c: &Ctx, dialog: &Dialog) -> DialogVm {
                 } else {
                     "Schedule".to_owned()
                 },
-                selected,
+                selected: selected.map(|d| d.to_string()),
+                selected_label: selected.map(format::day_month).unwrap_or_default(),
                 today: c.today.to_string(),
                 quick: quick_dates(c.today),
                 error: error.clone(),
@@ -799,7 +820,12 @@ fn dialog_vm(h: &dyn Host, c: &Ctx, dialog: &Dialog) -> DialogVm {
             text: error.clone().unwrap_or_else(|| rule_words(rule)),
             error: error.clone(),
         },
-        Dialog::Project { form, .. } => DialogVm::Project {
+        Dialog::Project { project, form, .. } => DialogVm::Project {
+            title: match project.and_then(|id| space.projects.get(&id)) {
+                Some(p) => format!("Edit “{}”", p.title),
+                None => "New project".to_owned(),
+            },
+            unassigned: format::ANYONE.to_owned(),
             form: form.clone(),
             colors: COLORS.iter().map(|c| (*c).to_owned()).collect(),
             members: space
@@ -827,9 +853,22 @@ fn dialog_vm(h: &dyn Host, c: &Ctx, dialog: &Dialog) -> DialogVm {
             confirm: request.confirm.clone(),
             destructive: request.destructive,
         },
-        Dialog::Capture { text } => DialogVm::Capture {
+        Dialog::Capture { text, picks } => capture_vm(h, text, picks),
+    }
+}
+
+/// Quick add: the sheet, or only the preview where placing comes next.
+fn capture_vm(h: &dyn Host, text: &str, picks: &Picks) -> DialogVm {
+    if capture::available(h) {
+        DialogVm::Capture {
+            preview: capture::preview(h, text, picks),
+            sheet: capture::sheet(h, text, picks),
+        }
+    } else {
+        DialogVm::Capture {
             preview: dialogs::capture_preview(h, text),
-        },
+            sheet: None,
+        }
     }
 }
 
@@ -901,6 +940,7 @@ fn overlay_vm(h: &dyn Host, c: Option<&Ctx>) -> Option<OverlayVm> {
                                 c.h.local_date(t.trashed_at.unwrap_or(c.now)),
                                 c.today,
                             ),
+                            home: Some(home_chip(c.space, c.space.home_section(&t.home))),
                             focused: is_focused(c, r, Pane::Overlay),
                             selected: c.ui.selection.contains(r),
                         })
@@ -1006,7 +1046,7 @@ fn selection_vm(h: &dyn Host, c: &Ctx) -> SelectionVm {
             action(NatureGreen, "Nice to do", true),
             action(Copy, "Copy", true),
             action(Cut, "Cut", true),
-            action(RemoveFromList, "Delete", true),
+            action(RemoveFromList, format::remove_label(&rows), true),
             action(Trash, "Move to trash", any_task),
         ]
     };

@@ -24,12 +24,13 @@ use crate::{
     theme,
 };
 
-pub const ROW_HEIGHT: Pixels = px(24.);
+/// At the base text size, as every size here; [`MainView::em`] scales them.
+pub const ROW_HEIGHT: f32 = 24.;
 
 /// The space around a task's block, top and bottom: half the gap between
 /// two of them. It belongs to the row, so a pointer between two blocks is
 /// over one of them.
-const BLOCK_GAP: Pixels = px(2.);
+pub(crate) const BLOCK_GAP: Pixels = px(2.);
 /// How far everything else recedes while quick add places a task.
 pub(crate) const RECEDED: f32 = 0.5;
 
@@ -126,7 +127,7 @@ impl Density {
 
 /// The height of a row's first line (its title's line height), which the
 /// checkbox and markers centre on.
-pub const LINE_HEIGHT: Pixels = px(18.);
+pub const LINE_HEIGHT: f32 = 18.;
 /// The most lines a plan title wraps to.
 pub const TITLE_LINES: usize = 3;
 
@@ -151,7 +152,7 @@ impl Density {
 }
 
 /// The height of a month cell's rows.
-pub(crate) const CELL_ROW: Pixels = px(19.);
+pub(crate) const CELL_ROW: f32 = 19.;
 
 /// How a list's rows sit under its header.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -252,14 +253,14 @@ pub(crate) fn assignee_chip(chip: &ChipVm, dark: bool, cx: &gpui::App) -> impl I
     let bg = chip_color(chip.color.as_deref(), dark).unwrap_or(theme.muted);
     div()
         .flex_none()
-        .size(px(16.))
+        .size(theme::em(16., cx))
         .rounded_full()
         .flex()
         .items_center()
         .justify_center()
         .bg(bg)
         .text_color(theme::readable_on(bg))
-        .text_size(px(10.))
+        .text_size(theme::em(10., cx))
         .font_weight(FontWeight::SEMIBOLD)
         .child(chip.short.clone())
 }
@@ -276,7 +277,7 @@ pub(crate) fn home_chip(chip: &ChipVm, compact: bool, dark: bool, cx: &gpui::App
     if compact && emoji {
         return div()
             .flex_none()
-            .text_size(px(12.))
+            .text_size(theme::em(12., cx))
             .text_color(color.unwrap_or(theme.muted_foreground))
             .child(chip.short.clone())
             .into_any_element();
@@ -290,10 +291,10 @@ pub(crate) fn home_chip(chip: &ChipVm, compact: bool, dark: bool, cx: &gpui::App
         .rounded(theme.radius)
         .border_1()
         .border_color(color.map_or(theme.border, |c| c.opacity(0.5)))
-        .text_size(px(12.))
+        .text_size(theme::em(12., cx))
         .text_color(theme.muted_foreground)
         .when_some(color, |d, c| {
-            d.child(div().size(px(6.)).rounded_full().bg(c))
+            d.child(div().size(theme::em(6., cx)).rounded_full().bg(c))
         })
         .child(chip.label.clone())
         .into_any_element()
@@ -355,6 +356,10 @@ impl MainView {
         if placed.is_some() {
             rows.retain(|r| r.kind != RowKind::Placeholder);
         }
+        // A day whose rows are all done or upcoming has a placeholder with
+        // nothing to say: it only takes a line while it has the focus. The
+        // day's whole area takes drops.
+        rows.retain(|r| r.kind != RowKind::Placeholder || !r.title.is_empty() || r.focused);
         if cell && rows.len() > 1 {
             // "Nothing planned" over an upcoming occurrence would cost a
             // cell one of its few lines.
@@ -421,7 +426,7 @@ impl MainView {
             .relative()
             .flex()
             .flex_col()
-            .min_h(ROW_HEIGHT)
+            .min_h(self.em(ROW_HEIGHT))
             .when(!cell, |d| d.pb_1())
             .when(hovered, |d| d.bg(theme.drop_target))
             .when(placing.is_some() && placed.is_none(), |d| {
@@ -555,12 +560,12 @@ impl MainView {
             name.clone(),
             div()
                 .id(SharedString::from(name))
-                .h(CELL_ROW)
+                .h(self.em(CELL_ROW))
                 .flex()
                 .items_center()
                 .px(px(6.))
                 .rounded(theme.radius)
-                .text_size(px(12.))
+                .text_size(self.em(12.))
                 .text_color(theme.muted_foreground)
                 .cursor_pointer()
                 .hover(|s| s.bg(theme.list_hover).text_color(theme.foreground))
@@ -612,7 +617,7 @@ impl MainView {
             return div()
                 .px(px(8.))
                 .pt_1()
-                .text_size(px(12.))
+                .text_size(self.em(12.))
                 .text_color(theme.muted_foreground)
                 .child(label)
                 .into_any_element();
@@ -630,7 +635,7 @@ impl MainView {
                 .px_2()
                 .pt_1()
                 .cursor_pointer()
-                .text_size(px(12.))
+                .text_size(self.em(12.))
                 .text_color(theme.muted_foreground)
                 .child(
                     Icon::new(if list.done_folded {
@@ -770,16 +775,16 @@ impl MainView {
         // A template's ↻ is its leading marker; other recurring rows (the
         // instances and upcoming occurrences) carry it with the chips.
         if row.recurring && row.kind != RowKind::Template {
-            meta.push(meta_icon(IconName::RefreshCw, muted));
+            meta.push(meta_icon(IconName::RefreshCw, muted, self.em(12.)));
         }
         if row.has_description {
-            meta.push(meta_icon(IconName::FileText, muted));
+            meta.push(meta_icon(IconName::FileText, muted, self.em(12.)));
         }
         if row.stashed && !matches!(row.row.list, ListRef::Stash) {
-            meta.push(meta_icon(IconName::GalleryVerticalEnd, muted));
+            meta.push(meta_icon(IconName::GalleryVerticalEnd, muted, self.em(12.)));
         }
         if let Some(checklist) = &row.checklist {
-            meta.push(meta_text(checklist.clone(), muted));
+            meta.push(meta_text(checklist.clone(), muted, self.em(12.)));
         }
         // A plan day doesn't repeat its own date.
         if let Some(day) = row
@@ -791,6 +796,7 @@ impl MainView {
             meta.push(meta_text(
                 day.clone(),
                 if overdue { self.shades.must } else { muted },
+                self.em(12.),
             ));
         }
         if let Some(home) = &row.home {
@@ -815,7 +821,7 @@ impl MainView {
         let lead = |child: AnyElement| {
             div()
                 .flex_none()
-                .h(LINE_HEIGHT)
+                .h(self.em(LINE_HEIGHT))
                 .flex()
                 .items_center()
                 .child(child)
@@ -827,7 +833,7 @@ impl MainView {
                 div()
                     .id(sid(&["toggle", &item_key(&row.row.item)]))
                     .relative()
-                    .size(px(14.))
+                    .size(self.em(14.))
                     .flex_none()
                     .flex()
                     .items_center()
@@ -838,7 +844,7 @@ impl MainView {
                     .when(row.done, |d| {
                         d.bg(theme.primary).child(
                             Icon::new(IconName::Check)
-                                .size(px(10.))
+                                .size(self.em(10.))
                                 .text_color(theme.primary_foreground),
                         )
                     })
@@ -873,7 +879,7 @@ impl MainView {
         if row.kind == RowKind::Template {
             markers.push(lead(
                 Icon::new(IconName::RefreshCw)
-                    .size(px(12.))
+                    .size(self.em(12.))
                     .text_color(muted)
                     .into_any_element(),
             ));
@@ -881,7 +887,7 @@ impl MainView {
         if let Some(color) = nature {
             markers.push(lead(
                 div()
-                    .size(px(7.))
+                    .size(self.em(7.))
                     .flex_none()
                     .rounded_full()
                     .bg(color)
@@ -900,7 +906,7 @@ impl MainView {
                 .flex_wrap()
                 .items_center()
                 .gap_x(px(5.))
-                .min_h(px(16.))
+                .min_h(self.em(16.))
                 .children(meta)
         };
         // Full: one line, the chips after the title. Compact: the title
@@ -924,7 +930,7 @@ impl MainView {
                 body.push(
                     title
                         .flex_1()
-                        .line_height(LINE_HEIGHT)
+                        .line_height(self.em(LINE_HEIGHT))
                         .line_clamp(TITLE_LINES)
                         .text_ellipsis()
                         .into_any_element(),
@@ -933,7 +939,7 @@ impl MainView {
                     body.push(
                         div()
                             .flex_none()
-                            .h(LINE_HEIGHT)
+                            .h(self.em(LINE_HEIGHT))
                             .flex()
                             .items_center()
                             .gap(px(6.))
@@ -954,7 +960,7 @@ impl MainView {
                         .child(
                             title
                                 .w_full()
-                                .line_height(LINE_HEIGHT)
+                                .line_height(self.em(LINE_HEIGHT))
                                 .line_clamp(TITLE_LINES)
                                 .text_ellipsis(),
                         )
@@ -974,7 +980,7 @@ impl MainView {
                             chips(meta)
                                 .flex_1()
                                 .min_w_0()
-                                .min_h(LINE_HEIGHT)
+                                .min_h(self.em(LINE_HEIGHT))
                                 .justify_end(),
                         )
                 });
@@ -988,7 +994,7 @@ impl MainView {
                         .child(
                             title
                                 .w_full()
-                                .line_height(LINE_HEIGHT)
+                                .line_height(self.em(LINE_HEIGHT))
                                 .line_clamp(TITLE_LINES)
                                 .text_ellipsis(),
                         )
@@ -1003,12 +1009,12 @@ impl MainView {
             .flex()
             .gap(px(6.))
             .map(|d| match density {
-                Density::Full => d.px(px(8.)).h(ROW_HEIGHT + px(4.)).items_center(),
+                Density::Full => d.px(px(8.)).h(self.em(ROW_HEIGHT + 4.)).items_center(),
                 Density::Cell { .. } => d
                     .px(px(4.))
                     .gap(px(4.))
-                    .h(CELL_ROW - px(2.))
-                    .text_size(px(12.))
+                    .h(self.em(CELL_ROW - 2.))
+                    .text_size(self.em(12.))
                     .items_center(),
                 Density::Wide | Density::Compact => d.px(px(8.)).py(px(4.)).items_start(),
                 Density::Tight => d.px(px(5.)).py(px(4.)).items_start(),
@@ -1194,7 +1200,7 @@ impl MainView {
         let theme = cx.theme().clone();
         div()
             .relative()
-            .h(ROW_HEIGHT + px(4.))
+            .h(self.em(ROW_HEIGHT + 4.))
             .mx(px(4.))
             .my(BLOCK_GAP)
             .flex()
@@ -1208,7 +1214,7 @@ impl MainView {
             .bg(self.shades.card)
             .child(
                 Icon::new(IconName::Plus)
-                    .size(px(12.))
+                    .size(self.em(12.))
                     .text_color(theme.primary),
             )
             .child(div().flex_1().min_w_0().truncate().map(|d| {
@@ -1263,18 +1269,18 @@ impl MainView {
     }
 }
 
-fn meta_icon(icon: IconName, color: Hsla) -> AnyElement {
+fn meta_icon(icon: IconName, color: Hsla, size: Pixels) -> AnyElement {
     Icon::new(icon)
-        .size(px(12.))
+        .size(size)
         .text_color(color)
         .flex_none()
         .into_any_element()
 }
 
-fn meta_text(text: String, color: Hsla) -> AnyElement {
+fn meta_text(text: String, color: Hsla, size: Pixels) -> AnyElement {
     div()
         .flex_none()
-        .text_size(px(12.))
+        .text_size(size)
         .text_color(color)
         .child(text)
         .into_any_element()

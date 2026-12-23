@@ -15,6 +15,7 @@ use crate::event::{
     CommandId, DialogEvent, DropAt, Edge, ProjectForm, RowRef, RuleEnd, RuleFreq, RuleSpec, Source,
 };
 
+use super::capture;
 use super::commands::{self, Chain, Follow, select_source, set_focus, task_ids, template_ids};
 use super::edit;
 use super::format;
@@ -29,6 +30,15 @@ use super::state::{
 pub(crate) const COLORS: [&str; 8] = [
     "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink",
 ];
+
+/// Opens a list dialog on its first entry that can be chosen.
+pub(crate) fn open(h: &mut dyn Host, mut dialog: Dialog) {
+    let first = choices(h, &dialog).iter().position(|c| c.enabled);
+    if let Some(highlighted) = highlighted_mut(&mut dialog) {
+        *highlighted = first.unwrap_or(0) as u32;
+    }
+    h.ui_mut().dialog = Some(dialog);
+}
 
 pub(crate) fn ask(h: &mut dyn Host, request: ConfirmRequest) {
     h.ui_mut().dialog = Some(Dialog::Confirm(request));
@@ -63,8 +73,6 @@ impl Choice {
 
     fn hint(mut self, command: CommandId) -> Choice {
         self.hint = format::hint(command);
-        // Still in `detail` for one round: shells show it there today.
-        self.detail.clone_from(&self.hint);
         self
     }
 
@@ -79,6 +87,7 @@ impl Choice {
 pub(crate) enum Action {
     Command(CommandId),
     Details(RowRef),
+    GoToTemplate(Id),
     MoveTo(Id),
     TreeParent(Option<Id>),
     Assign(Assignee),
@@ -206,7 +215,7 @@ fn tree_parent_choices(space: &SpaceData, node: Id, filter: &str) -> Vec<Choice>
             continue;
         }
         let (title, icon, color) = match n.kind {
-            TreeKind::Folder => (space.folders[&n.id].title.clone(), String::new(), None),
+            TreeKind::Folder => (space.folders[&n.id].title.clone(), "📁".to_owned(), None),
             TreeKind::Project => {
                 let p = &space.projects[&n.id];
                 (p.title.clone(), p.icon.clone(), p.color.clone())
@@ -250,7 +259,7 @@ fn assignee_choices(h: &dyn Host, space: &SpaceData, rows: &[RowRef]) -> Vec<Cho
     };
     let mut out = vec![Choice {
         checked: common == Some(Assignee::Anyone),
-        ..Choice::new("Anyone", Action::Assign(Assignee::Anyone))
+        ..Choice::new(format::ANYONE, Action::Assign(Assignee::Anyone))
     }];
     for member in &space.members {
         let profile = space.profiles.iter().find(|p| p.user == member.user);
@@ -369,8 +378,11 @@ fn menu(space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
         }) => {
             return trash_menu();
         }
-        Some(Row::Upcoming { .. }) => {
-            return vec![Choice::new("Details", Action::Details(rows[0].clone()))];
+        Some(Row::Upcoming { template, .. }) => {
+            return vec![
+                Choice::new("Details", Action::Details(rows[0].clone())),
+                Choice::new("Go to template", Action::GoToTemplate(template)),
+            ];
         }
         Some(Row::Placeholder(list)) => {
             let mut out = vec![Choice::new("Add task", Action::Command(NewBelow)).hint(NewBelow)];
@@ -483,15 +495,15 @@ fn menu(space: &SpaceData, rows: &[RowRef]) -> Vec<Choice> {
                 .enabled(not_done),
         );
     }
+    let remove = if bulk {
+        format::remove_items_label(rows)
+    } else {
+        format::remove_label(rows).to_owned()
+    };
     for command in [MoveUp, MoveDown, MoveLeft, MoveRight] {
         out.push(Choice::new(format::label(command), Action::Command(command)).hint(command));
     }
-    let delete = if bulk {
-        format!("Delete {} items", rows.len())
-    } else {
-        "Delete".to_owned()
-    };
-    out.push(Choice::new(delete, Action::Command(RemoveFromList)).hint(RemoveFromList));
+    out.push(Choice::new(remove, Action::Command(RemoveFromList)).hint(RemoveFromList));
     if any_task {
         out.push(Choice::new(format::label(Trash), Action::Command(Trash)).hint(Trash));
     }
@@ -721,18 +733,12 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
             _ => Cmd::done(),
         };
     }
-    // The quick-add popup always shows its capture line and preview.
-    if h.ui().dialog.is_none()
-        && h.capture_only()
-        && let DialogEvent::Filter { text } = &event
-    {
-        h.ui_mut().dialog = Some(Dialog::Capture { text: text.clone() });
-        return Cmd::done();
-    }
+    capture::ensure_open(h);
     let Some(dialog) = h.ui().dialog.clone() else {
         return Cmd::done();
     };
     match event {
+        DialogEvent::Cancel if capture::close_picker(h) => Cmd::done(),
         DialogEvent::Cancel => cancel(h),
         DialogEvent::Choose { index } => {
             let list = choices(h, &dialog);
@@ -745,6 +751,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
             }
         }
         DialogEvent::Filter { text } => {
+            let mut clear_error = false;
             if let Some(dialog) = h.ui_mut().dialog.as_mut() {
                 match dialog {
                     Dialog::Projects {
@@ -760,9 +767,15 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
                         *filter = text;
                         *highlighted = 0;
                     }
-                    Dialog::Capture { text: live } => *live = text,
+                    Dialog::Capture { text: live, .. } => {
+                        *live = text;
+                        clear_error = true;
+                    }
                     _ => {}
                 }
+            }
+            if clear_error && let Some(editing) = h.ui_mut().editing.as_mut() {
+                editing.error = None;
             }
             Cmd::done()
         }
@@ -803,6 +816,13 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
             h.ui_mut().dialog = None;
             confirmed(h, request.action)
         }
+        DialogEvent::CaptureWhen { .. }
+        | DialogEvent::CaptureWhere { .. }
+        | DialogEvent::CaptureFilter { .. }
+        | DialogEvent::CaptureStep { .. } => {
+            capture::handle(h, event);
+            Cmd::done()
+        }
     }
 }
 
@@ -819,6 +839,10 @@ fn act(h: &mut dyn Host, dialog: &Dialog, action: Action) -> Cmd {
         Action::Command(command) => commands::run(h, command),
         Action::Details(row) => {
             edit::show_detail(h, row);
+            Cmd::done()
+        }
+        Action::GoToTemplate(id) => {
+            commands::go_to_template(h, id);
             Cmd::done()
         }
         Action::MoveTo(project) => commands::move_rows_to_project(h, &rows, project),
@@ -886,11 +910,14 @@ fn act(h: &mut dyn Host, dialog: &Dialog, action: Action) -> Cmd {
             Cmd::done()
         }
         Action::SheetMoveToProject => {
-            h.ui_mut().dialog = Some(Dialog::Projects {
-                rows,
-                filter: String::new(),
-                highlighted: 0,
-            });
+            open(
+                h,
+                Dialog::Projects {
+                    rows,
+                    filter: String::new(),
+                    highlighted: 0,
+                },
+            );
             Cmd::done()
         }
         Action::ConvertToTask(id) => {
@@ -1476,7 +1503,16 @@ fn keep(h: &mut dyn Host, dialog: Dialog, form: ProjectForm, message: String) ->
     Cmd::done()
 }
 
-/// The quick-add preview of `text`.
+/// "Must do" or "Nice to do", for quick add.
+pub(crate) fn nature_note(nature: iwilldo_domain::Nature) -> Option<String> {
+    match nature {
+        iwilldo_domain::Nature::Red => Some("Must do".to_owned()),
+        iwilldo_domain::Nature::Green => Some("Nice to do".to_owned()),
+        iwilldo_domain::Nature::Unknown => None,
+    }
+}
+
+/// The quick-add preview of `text`, placed in the panes next.
 pub(crate) fn capture_preview(h: &dyn Host, text: &str) -> Vec<String> {
     let Some(space) = h.space() else {
         return Vec::new();
@@ -1490,20 +1526,13 @@ pub(crate) fn capture_preview(h: &dyn Host, text: &str) -> Vec<String> {
         Ok(c) => {
             let mut out = vec![format!("Task: {}", c.title)];
             // Without one typed, placing asks for it.
-            if c.section.is_some() || !super::placing::available(h) {
-                let section = c
-                    .section
-                    .unwrap_or_else(|| iwilldo_domain::ids::inbox_section_id(space.id));
+            if let Some(section) = c.section {
                 out.push(format!("In: {}", format::home(space, section)));
             }
             if let Some(date) = c.date {
                 out.push(format!("On: {}", format::row_day(date, today, false)));
             }
-            match c.nature {
-                Some(iwilldo_domain::Nature::Red) => out.push("Must do".to_owned()),
-                Some(iwilldo_domain::Nature::Green) => out.push("Nice to do".to_owned()),
-                _ => {}
-            }
+            out.extend(c.nature.and_then(nature_note));
             if c.stash {
                 out.push("Stashed".to_owned());
             }

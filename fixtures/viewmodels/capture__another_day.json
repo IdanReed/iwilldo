@@ -1,0 +1,336 @@
+{
+  "phase": "ready",
+  "theme": {
+    "choice": "system",
+    "dark": false,
+    "name": "claude_light",
+    "palette": {
+      "window": "#e8e6dc",
+      "tree": "#f0eee6",
+      "lists": "#f7f5ee",
+      "plan": "#ebe8dd",
+      "detail": "#f0eee6",
+      "popup": "#ffffff",
+      "card": "#ffffff",
+      "card_hover": "#fbf3ee",
+      "card_selected": "#f8e0d5",
+      "border": "#cfcbbd",
+      "text": "#1a1a18",
+      "muted": "#55534c",
+      "accent": "#a84a28",
+      "on_accent": "#ffffff",
+      "danger": "#b3261e",
+      "must": "#b3261e",
+      "nice": "#2f6f2d"
+    }
+  },
+  "account": {
+    "account": {
+      "signed_in": {
+        "name": "Idan",
+        "email": "idan@example.com",
+        "color": "blue"
+      }
+    },
+    "server_url": "https://iwilldo.svc.idanreed.com"
+  },
+  "welcome": null,
+  "space": {
+    "id": "01900000-0000-7000-8000-000000050001",
+    "name": "Personal",
+    "shared": false,
+    "yours_only": false,
+    "others": []
+  },
+  "sources": {
+    "entries": [],
+    "selected": "inbox",
+    "lists": [],
+    "stash": null
+  },
+  "plan": {
+    "mode": "today",
+    "title": "",
+    "overdue": null,
+    "overdue_label": "",
+    "days": []
+  },
+  "detail": null,
+  "editing": {
+    "kind": "capture",
+    "row": {
+      "list": "tree",
+      "item": "placeholder"
+    },
+    "text": "",
+    "multiline": false,
+    "placeholder": "What needs doing?",
+    "error": null,
+    "above": false
+  },
+  "dialog": {
+    "capture": {
+      "preview": [
+        "Task: Call mum #nowhere",
+        "In: Inbox",
+        "On: 24 Dec",
+        "No project matches “nowhere”; it stays in the title"
+      ],
+      "sheet": {
+        "title": "Quick add",
+        "when_label": "When",
+        "when": [
+          {
+            "label": "No day",
+            "checked": false,
+            "when": "no_day"
+          },
+          {
+            "label": "Today",
+            "checked": false,
+            "when": {
+              "day": {
+                "date": "2026-12-16"
+              }
+            }
+          },
+          {
+            "label": "Tomorrow",
+            "checked": false,
+            "when": {
+              "day": {
+                "date": "2026-12-17"
+              }
+            }
+          },
+          {
+            "label": "Thu 24 Dec",
+            "checked": true,
+            "when": "pick_day"
+          },
+          {
+            "label": "Stash",
+            "checked": false,
+            "when": "stash"
+          }
+        ],
+        "picker": {
+          "selected": "2026-12-24",
+          "today": "2026-12-16",
+          "quick": [
+            {
+              "label": "Today",
+              "date": "2026-12-16",
+              "detail": "Wed 16 Dec"
+            },
+            {
+              "label": "Tomorrow",
+              "date": "2026-12-17",
+              "detail": "Thu 17 Dec"
+            },
+            {
+              "label": "Friday",
+              "date": "2026-12-18",
+              "detail": "Fri 18 Dec"
+            },
+            {
+              "label": "Saturday",
+              "date": "2026-12-19",
+              "detail": "Sat 19 Dec"
+            },
+            {
+              "label": "Sunday",
+              "date": "2026-12-20",
+              "detail": "Sun 20 Dec"
+            },
+            {
+              "label": "Next Monday",
+              "date": "2026-12-21",
+              "detail": "Mon 21 Dec"
+            }
+          ],
+          "error": null
+        },
+        "where_label": "Where",
+        "place": "Inbox",
+        "filter": "",
+        "filter_placeholder": "Find a project or section",
+        "places": [
+          {
+            "section": "398a06ea-6a5e-5b2f-93ed-9bdb82badda4",
+            "label": "Inbox",
+            "icon": "",
+            "color": null,
+            "checked": true,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070003",
+            "label": "Home › Week",
+            "icon": "🏠",
+            "color": "green",
+            "checked": false,
+            "heading": "Projects"
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070004",
+            "label": "Home › Month",
+            "icon": "🏠",
+            "color": "green",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070005",
+            "label": "Home › Ideas",
+            "icon": "🏠",
+            "color": "green",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070007",
+            "label": "Work › Week",
+            "icon": "💼",
+            "color": "blue",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070008",
+            "label": "Work › Month",
+            "icon": "💼",
+            "color": "blue",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070009",
+            "label": "Work › Ideas",
+            "icon": "💼",
+            "color": "blue",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-00000007000b",
+            "label": "Side project › Week",
+            "icon": "",
+            "color": "purple",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-00000007000c",
+            "label": "Side project › Month",
+            "icon": "",
+            "color": "purple",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-00000007000d",
+            "label": "Side project › Ideas",
+            "icon": "",
+            "color": "purple",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-00000007000f",
+            "label": "Website › Week",
+            "icon": "🌐",
+            "color": null,
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070010",
+            "label": "Website › Month",
+            "icon": "🌐",
+            "color": null,
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070011",
+            "label": "Website › Ideas",
+            "icon": "🌐",
+            "color": null,
+            "checked": false,
+            "heading": ""
+          }
+        ],
+        "empty": "",
+        "notes": [
+          "No project matches “nowhere”; it stays in the title"
+        ],
+        "add": "Add",
+        "can_add": true
+      }
+    }
+  },
+  "placing": null,
+  "overlay": null,
+  "layout": {
+    "sources_visible": false,
+    "split": "side_by_side",
+    "plan_share": 30,
+    "sources_flow": "across",
+    "plan_flow": "down",
+    "sizes": {
+      "tree": null,
+      "section": null,
+      "stash": null,
+      "detail": null
+    },
+    "detail_visible": false,
+    "zen": false,
+    "mobile_tab": "plan",
+    "select_mode": false
+  },
+  "selection": {
+    "focus": null,
+    "label": "",
+    "count": 0,
+    "actions": [],
+    "clipboard": null
+  },
+  "sync": {
+    "state": "idle",
+    "label": "Not synced yet",
+    "pending": 0
+  },
+  "toast": null,
+  "widget": {
+    "title": "Today · Wed 16 Dec",
+    "rows": [
+      {
+        "task": "01900000-0000-7000-8000-000000070013",
+        "title": "Call the plumber",
+        "done": false,
+        "nature": "unknown"
+      },
+      {
+        "task": "01900000-0000-7000-8000-00000007001e",
+        "title": "Prepare slides",
+        "done": false,
+        "nature": "green"
+      },
+      {
+        "task": "01900000-0000-7000-8000-000000070020",
+        "title": "Expense report",
+        "done": true,
+        "nature": "unknown"
+      },
+      {
+        "task": "01900000-0000-7000-8000-000000070016",
+        "title": "Water the plants",
+        "done": true,
+        "nature": "unknown"
+      }
+    ],
+    "overdue": "1 overdue",
+    "empty": ""
+  }
+}

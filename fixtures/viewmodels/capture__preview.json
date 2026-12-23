@@ -24,6 +24,17 @@
       "nice": "#2f6f2d"
     }
   },
+  "account": {
+    "account": {
+      "signed_in": {
+        "name": "Idan",
+        "email": "idan@example.com",
+        "color": "blue"
+      }
+    },
+    "server_url": "https://iwilldo.svc.idanreed.com"
+  },
+  "welcome": null,
   "space": {
     "id": "01900000-0000-7000-8000-000000050001",
     "name": "Personal",
@@ -53,7 +64,7 @@
     },
     "text": "",
     "multiline": false,
-    "placeholder": "Task @today #project/section !r +stash",
+    "placeholder": "What needs doing?",
     "error": null,
     "above": false
   },
@@ -63,7 +74,161 @@
         "Task: Call mum",
         "In: Inbox",
         "On: Tomorrow"
-      ]
+      ],
+      "sheet": {
+        "title": "Quick add",
+        "when_label": "When",
+        "when": [
+          {
+            "label": "No day",
+            "checked": false,
+            "when": "no_day"
+          },
+          {
+            "label": "Today",
+            "checked": false,
+            "when": {
+              "day": {
+                "date": "2026-12-16"
+              }
+            }
+          },
+          {
+            "label": "Tomorrow",
+            "checked": true,
+            "when": {
+              "day": {
+                "date": "2026-12-17"
+              }
+            }
+          },
+          {
+            "label": "Another day…",
+            "checked": false,
+            "when": "pick_day"
+          },
+          {
+            "label": "Stash",
+            "checked": false,
+            "when": "stash"
+          }
+        ],
+        "picker": null,
+        "where_label": "Where",
+        "place": "Inbox",
+        "filter": "",
+        "filter_placeholder": "Find a project or section",
+        "places": [
+          {
+            "section": "398a06ea-6a5e-5b2f-93ed-9bdb82badda4",
+            "label": "Inbox",
+            "icon": "",
+            "color": null,
+            "checked": true,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070003",
+            "label": "Home › Week",
+            "icon": "🏠",
+            "color": "green",
+            "checked": false,
+            "heading": "Projects"
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070004",
+            "label": "Home › Month",
+            "icon": "🏠",
+            "color": "green",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070005",
+            "label": "Home › Ideas",
+            "icon": "🏠",
+            "color": "green",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070007",
+            "label": "Work › Week",
+            "icon": "💼",
+            "color": "blue",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070008",
+            "label": "Work › Month",
+            "icon": "💼",
+            "color": "blue",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070009",
+            "label": "Work › Ideas",
+            "icon": "💼",
+            "color": "blue",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-00000007000b",
+            "label": "Side project › Week",
+            "icon": "",
+            "color": "purple",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-00000007000c",
+            "label": "Side project › Month",
+            "icon": "",
+            "color": "purple",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-00000007000d",
+            "label": "Side project › Ideas",
+            "icon": "",
+            "color": "purple",
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-00000007000f",
+            "label": "Website › Week",
+            "icon": "🌐",
+            "color": null,
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070010",
+            "label": "Website › Month",
+            "icon": "🌐",
+            "color": null,
+            "checked": false,
+            "heading": ""
+          },
+          {
+            "section": "01900000-0000-7000-8000-000000070011",
+            "label": "Website › Ideas",
+            "icon": "🌐",
+            "color": null,
+            "checked": false,
+            "heading": ""
+          }
+        ],
+        "empty": "",
+        "notes": [],
+        "add": "Add",
+        "can_add": true
+      }
     }
   },
   "placing": null,

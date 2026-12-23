@@ -24,6 +24,21 @@ pub const MODAL_KEYS_CONTEXT: &str = "IWillDoModalKeys";
 /// The quick-add popup.
 pub const QUICK_ADD_CONTEXT: &str = "IWillDoQuickAdd";
 
+/// The capture sheet's "when": the arrows choose, Enter adds.
+pub const QUICK_ADD_WHEN_CONTEXT: &str = "IWillDoQuickAddWhen";
+/// The capture sheet's calendar: the arrows move the day, Enter adds.
+pub const QUICK_ADD_CALENDAR_CONTEXT: &str = "IWillDoQuickAddCalendar";
+
+/// The quick-add window with no space to add to: Enter opens the main window.
+pub const QUICK_ADD_NOTICE_CONTEXT: &str = "IWillDoQuickAddNotice";
+
+/// An arrow key in the capture sheet's calendar.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = iwilldo, no_json)]
+pub struct MoveDay {
+    pub days: i64,
+}
+
 /// A core command, from a key binding.
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = iwilldo, no_json)]
@@ -41,8 +56,16 @@ actions!(
         CancelForm,
         /// Enter in a dialog without a focused field.
         SubmitForm,
-        /// Escape in the quick-add popup: close it.
-        CloseQuickAdd
+        /// Escape in the quick-add popup: close its date picker, then it.
+        CloseQuickAdd,
+        /// Tab in the quick-add popup.
+        NextField,
+        /// Shift-Tab in the quick-add popup.
+        PreviousField,
+        /// Right or Down in the popup's "when".
+        NextWhen,
+        /// Left or Up in the popup's "when".
+        PreviousWhen
     ]
 );
 
@@ -78,7 +101,32 @@ pub fn bind(keymap: &Keymap, cx: &mut App) -> Vec<String> {
         KeyBinding::new("escape", CancelForm, Some(FORM_CONTEXT)),
         KeyBinding::new("enter", SubmitForm, Some(MODAL_KEYS_CONTEXT)),
         KeyBinding::new("escape", CloseQuickAdd, Some(QUICK_ADD_CONTEXT)),
+        KeyBinding::new("tab", NextField, Some(QUICK_ADD_CONTEXT)),
+        KeyBinding::new("shift-tab", PreviousField, Some(QUICK_ADD_CONTEXT)),
+        KeyBinding::new("enter", SubmitForm, Some(QUICK_ADD_WHEN_CONTEXT)),
+        KeyBinding::new("enter", SubmitForm, Some(QUICK_ADD_CALENDAR_CONTEXT)),
+        KeyBinding::new("enter", SubmitForm, Some(QUICK_ADD_NOTICE_CONTEXT)),
     ]);
+    for (key, next) in [
+        ("right", true),
+        ("down", true),
+        ("left", false),
+        ("up", false),
+    ] {
+        let context = Some(QUICK_ADD_WHEN_CONTEXT);
+        bindings.push(if next {
+            KeyBinding::new(key, NextWhen, context)
+        } else {
+            KeyBinding::new(key, PreviousWhen, context)
+        });
+    }
+    for (key, days) in [("right", 1), ("down", 7), ("left", -1), ("up", -7)] {
+        bindings.push(KeyBinding::new(
+            key,
+            MoveDay { days },
+            Some(QUICK_ADD_CALENDAR_CONTEXT),
+        ));
+    }
     cx.bind_keys(bindings);
     problems
 }

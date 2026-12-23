@@ -16,6 +16,7 @@ use crate::event::{
 };
 use crate::{Cmd, Event};
 
+use super::capture;
 use super::dialogs;
 use super::edit;
 use super::format;
@@ -50,6 +51,7 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     }
     if h.ui().editing.is_some() {
         return match command {
+            Escape if capture::close_picker(h) => Cmd::done(),
             Escape => edit::cancel(h),
             Undo | Redo => Cmd::done(),
             _ => Cmd::done(),
@@ -161,10 +163,13 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
         ActionMenu => {
             let rows = targets(h, &screen);
             if !rows.is_empty() {
-                h.ui_mut().dialog = Some(Dialog::Actions {
-                    rows,
-                    highlighted: 0,
-                });
+                dialogs::open(
+                    h,
+                    Dialog::Actions {
+                        rows,
+                        highlighted: 0,
+                    },
+                );
             }
         }
         ToggleStash => toggle_stash(h),
@@ -596,9 +601,13 @@ fn open(h: &mut dyn Host, screen: &Screen) -> Cmd {
         Some(Row::Task { .. } | Row::Template(_) | Row::Checklist { .. } | Row::Placeholder(_)) => {
             edit::edit_title(h, screen)
         }
-        Some(Row::Upcoming { .. }) => {
-            h.ui_mut().detail = Some(focus.row.clone());
-            set_flag(h, keys::DETAIL_PANE, true);
+        // The occurrence in the detail, then its template.
+        Some(Row::Upcoming { template, .. }) => {
+            if prefs(h).detail_pane && h.ui().detail.as_ref() == Some(&focus.row) {
+                go_to_template(h, template);
+            } else {
+                edit::show_detail(h, focus.row);
+            }
         }
         Some(Row::Project(id)) => {
             // A stale row (the space is gone) selects nothing.
@@ -612,6 +621,16 @@ fn open(h: &mut dyn Host, screen: &Screen) -> Cmd {
         None => {}
     }
     Cmd::done()
+}
+
+/// The template's row in its project, focused (and so in the detail).
+pub(crate) fn go_to_template(h: &mut dyn Host, id: Id) {
+    let home = h
+        .space()
+        .and_then(|s| Some(s.home_section(&s.templates.get(&id)?.home)));
+    if let Some(section) = home {
+        go_to(h, section, Item::Template(id));
+    }
 }
 
 /// `D`: folds or unfolds the done tasks of the focused row's section (its
@@ -730,14 +749,19 @@ pub(crate) fn toggle_expanded(h: &mut dyn Host, id: Id) {
 
 /// Closes overlays and focuses a task in its section (a search hit).
 pub(crate) fn go_to_task(h: &mut dyn Host, id: Id) {
-    let Some(task) = h.space().and_then(|s| s.tasks.get(&id)).cloned() else {
-        return;
-    };
     // An orphan shows in the inbox (read repair, ADR 0002).
-    let Some((project, section)) = h.space().and_then(|s| {
-        let section = s.home_section(&task.home);
-        s.project_of_section(section).map(|p| (p.id, section))
-    }) else {
+    let home = h
+        .space()
+        .and_then(|s| Some(s.home_section(&s.tasks.get(&id)?.home)));
+    if let Some(section) = home {
+        go_to(h, section, Item::Task(id));
+    }
+}
+
+/// A section's row, focused beside its project's other lists.
+fn go_to(h: &mut dyn Host, section: Id, item: Item) {
+    let project = h.space().and_then(|s| s.project_of_section(section));
+    let Some(project) = project.map(|p| p.id) else {
         return;
     };
     close_overlay(h);
@@ -752,7 +776,7 @@ pub(crate) fn go_to_task(h: &mut dyn Host, id: Id) {
     );
     select_source(h, source);
     show_sources(h);
-    let row = row_ref(ListKey::Section(section), Item::Task(id));
+    let row = row_ref(ListKey::Section(section), item);
     let ui = h.ui_mut();
     ui.selection.clear();
     set_focus(
@@ -967,11 +991,14 @@ fn move_to_project(h: &mut dyn Host, screen: &Screen) {
         && let Some(Row::Project(id) | Row::Folder(id)) = rows::parse(row)
     {
         if h.space().is_some_and(|s| id != rows::inbox(s)) {
-            h.ui_mut().dialog = Some(Dialog::TreeParent {
-                node: id,
-                filter: String::new(),
-                highlighted: 0,
-            });
+            dialogs::open(
+                h,
+                Dialog::TreeParent {
+                    node: id,
+                    filter: String::new(),
+                    highlighted: 0,
+                },
+            );
         }
         return;
     }
@@ -989,11 +1016,14 @@ fn move_to_project(h: &mut dyn Host, screen: &Screen) {
         })
         .collect();
     if !items.is_empty() {
-        h.ui_mut().dialog = Some(Dialog::Projects {
-            rows: items,
-            filter: String::new(),
-            highlighted: 0,
-        });
+        dialogs::open(
+            h,
+            Dialog::Projects {
+                rows: items,
+                filter: String::new(),
+                highlighted: 0,
+            },
+        );
     }
 }
 
@@ -1077,10 +1107,13 @@ fn assign(h: &mut dyn Host, screen: &Screen) {
     if !shared || rows.is_empty() {
         return;
     }
-    h.ui_mut().dialog = Some(Dialog::Assignee {
-        rows,
-        highlighted: 0,
-    });
+    dialogs::open(
+        h,
+        Dialog::Assignee {
+            rows,
+            highlighted: 0,
+        },
+    );
 }
 
 fn roll_overdue(h: &mut dyn Host) -> Cmd {

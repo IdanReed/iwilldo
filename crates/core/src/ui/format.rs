@@ -2,7 +2,7 @@
 
 use iwilldo_domain::{Id, LocalDate, SpaceData, Weekday};
 
-use crate::event::{CommandId, PlanMode, SplitDirection};
+use crate::event::{CommandId, ListRef, PlanMode, RowRef, SplitDirection};
 
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -21,6 +21,34 @@ const MONTHS_LONG: [&str; 12] = [
     "November",
     "December",
 ];
+
+/// Nobody in particular: the assignee list and the project form.
+pub(crate) const ANYONE: &str = "Anyone";
+
+/// What `RemoveFromList` does to these rows, by the list each is in.
+pub(crate) fn remove_label(rows: &[RowRef]) -> &'static str {
+    let one = |row: &RowRef| match row.list {
+        ListRef::Day { .. } | ListRef::Overdue => "Remove from the day",
+        ListRef::Stash => "Unstash",
+        ListRef::Trash => "Delete forever",
+        _ => "Delete",
+    };
+    let mut labels = rows.iter().map(one);
+    let first = labels.next().unwrap_or("Delete");
+    if labels.all(|l| l == first) {
+        first
+    } else {
+        "Remove"
+    }
+}
+
+/// "Delete 2 items", "Remove 2 items from the day".
+pub(crate) fn remove_items_label(rows: &[RowRef]) -> String {
+    let label = remove_label(rows);
+    let (verb, rest) = label.split_once(' ').unwrap_or((label, ""));
+    let items = plural(rows.len(), "item", "items");
+    format!("{verb} {items} {rest}").trim_end().to_owned()
+}
 
 /// "Home › Week" (the inbox: "Inbox").
 pub(crate) fn home(space: &SpaceData, section: Id) -> String {
@@ -288,7 +316,7 @@ pub(crate) fn label(command: CommandId) -> &'static str {
         ConvertToTemplate => "Convert to template",
         Assign => "Assign to",
         RollOverdue => "Roll overdue to today",
-        RemoveFromList => "Delete",
+        RemoveFromList => "Remove or delete",
         Trash => "Move to trash",
         RestoreFromTrash => "Restore",
         Copy => "Copy",

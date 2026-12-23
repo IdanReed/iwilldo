@@ -11,6 +11,7 @@ use crate::Cmd;
 use crate::event::{CommandId, ListRef, NavEvent, PointerEvent, Source};
 use crate::view_model::PlacingVm;
 
+use super::capture;
 use super::commands::{self, set_focus};
 use super::edit;
 use super::format;
@@ -404,6 +405,9 @@ fn place(h: &mut dyn Host, section: Option<Id>, stash: bool, day: Option<LocalDa
     let Some(id) = created else {
         return cmd;
     };
+    if let Some(section) = section {
+        capture::remember(h, section);
+    }
     h.ui_mut().placing = None;
     commands::select_source(h, placing.source);
     h.ui_mut().selection.clear();

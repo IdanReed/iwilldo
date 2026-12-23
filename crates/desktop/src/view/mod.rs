@@ -43,7 +43,7 @@ use futures::{StreamExt, channel::mpsc::UnboundedReceiver};
 use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, ScrollHandle, SharedString, Styled, Subscription, Task,
-    Window, WindowAppearance, canvas, div, point, prelude::FluentBuilder,
+    Window, WindowAppearance, div, point, prelude::FluentBuilder,
 };
 use gpui_component::{
     ActiveTheme,
@@ -61,7 +61,7 @@ use crate::{
         CancelForm, CancelInput, FORM_CONTEXT, LINE_CONTEXT, MODAL_KEYS_CONTEXT, PANES_CONTEXT,
         RunCommand, SubmitForm,
     },
-    layout::{Control, Layout},
+    layout::Layout,
     theme::{self, Shades},
 };
 
@@ -461,6 +461,22 @@ impl MainView {
 
     pub(crate) fn command(&self, command: CommandId) {
         self.link.send(Event::Command { command });
+    }
+
+    /// How much larger than the design's the text is (`[theme] font_size`).
+    pub(crate) fn scale(&self) -> f32 {
+        f32::from(theme::font_size(&self.config.theme)) / f32::from(theme::FONT_SIZE)
+    }
+
+    /// `size`, a length at the base text size, at the size in use: what
+    /// holds or sits beside text grows with it.
+    pub(crate) fn em(&self, size: f32) -> gpui::Pixels {
+        gpui::px((size * self.scale()).round())
+    }
+
+    /// The density of a column of tasks `width` logical pixels wide.
+    pub(crate) fn density(&self, width: f32) -> rows::Density {
+        rows::Density::for_width(width / self.scale())
     }
 
     fn send_system_theme(&self, window: &Window) {
@@ -1053,40 +1069,7 @@ impl MainView {
         name: impl Into<String>,
         child: impl IntoElement,
     ) -> gpui::Div {
-        let slot = {
-            let mut layout = self.layout.borrow_mut();
-            let list = if input {
-                &mut layout.inputs
-            } else {
-                &mut layout.buttons
-            };
-            list.push(Control {
-                name: name.into(),
-                bounds: gpui::Bounds::default(),
-            });
-            list.len() - 1
-        };
-        let layout = Rc::clone(&self.layout);
-        div().relative().child(child).child(
-            canvas(
-                move |bounds, _, _| {
-                    let mut layout = layout.borrow_mut();
-                    let list = if input {
-                        &mut layout.inputs
-                    } else {
-                        &mut layout.buttons
-                    };
-                    if let Some(c) = list.get_mut(slot) {
-                        c.bounds = bounds;
-                    }
-                },
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
-        )
+        crate::layout::tracked(&self.layout, input, name, child)
     }
 
     /// The scroll handle of the container `name` (made on first use).

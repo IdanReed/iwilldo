@@ -766,8 +766,8 @@ pub fn loading_view() -> ViewModel {
     use iwilldo_core::{
         event::{Flow, MobileTab, PaletteName, PlanMode, Source, SplitDirection, ThemeChoice},
         view_model::{
-            LayoutVm, PaneSizesVm, Phase, PlanVm, SelectionVm, SourcesVm, SyncState, SyncVm,
-            ThemeVm, TodayWidgetVm,
+            AccountSummaryVm, AccountVm, LayoutVm, PaneSizesVm, Phase, PlanVm, SelectionVm,
+            SourcesVm, SyncState, SyncVm, ThemeVm, TodayWidgetVm,
         },
     };
     ViewModel {
@@ -778,6 +778,11 @@ pub fn loading_view() -> ViewModel {
             name: PaletteName::ClaudeLight,
             palette: iwilldo_core::palette::palette(PaletteName::ClaudeLight),
         },
+        account: AccountSummaryVm {
+            account: AccountVm::SignedOut,
+            server_url: String::new(),
+        },
+        welcome: None,
         space: None,
         sources: SourcesVm {
             entries: Vec::new(),

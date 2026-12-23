@@ -664,7 +664,7 @@ fn pending_counts_items_across_processes() {
     assert!(shell.store.outbox.len() > 1, "several registers");
     let sync = data::sync_vm(&shell.model);
     assert_eq!(sync.pending, 1);
-    assert!(sync.label.ends_with("· 1 change waiting"), "{}", sync.label);
+    assert_eq!(sync.label, "1 change waiting · last synced just now");
     // Another process of the replica queues an edit of another task.
     let other = fixture_id(0x6061);
     let space = personal();

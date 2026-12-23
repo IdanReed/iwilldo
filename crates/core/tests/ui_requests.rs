@@ -7,8 +7,8 @@ mod ui_support;
 
 use iwilldo_core::effects::PlatformOperation;
 use iwilldo_core::event::{
-    CommandId::*, DialogEvent, EditEvent, Event, ItemRef, ListRef, NavEvent, PointerEvent, RowRef,
-    SettingsEvent, Source,
+    CommandId::*, DialogEvent, EditEvent, Event, ItemRef, ListRef, NavEvent, PlanMode,
+    PointerEvent, RowRef, SettingsEvent, Source,
 };
 use iwilldo_core::testing::*;
 use iwilldo_core::view_model::DialogVm;
@@ -223,4 +223,101 @@ fn paste_with_nothing_focused_lands_in_the_list_in_view() {
         list: ListRef::Stash,
         item: ItemRef::Placeholder,
     };
+}
+
+#[test]
+fn the_detail_offers_the_natures_a_row_does_not_have() {
+    let (mut shell, w) = local();
+    shell.source(Source::Project {
+        id: w.home.to_string(),
+    });
+    for (row, list) in [
+        (section_row(w.home_week, w.vacuum), "a task"),
+        (
+            RowRef {
+                list: ListRef::Section {
+                    id: w.home_week.to_string(),
+                },
+                item: ItemRef::Template {
+                    id: w.trash_template.to_string(),
+                },
+            },
+            "a template",
+        ),
+    ] {
+        shell.nav(NavEvent::OpenDetail { row: row.clone() });
+        let offered = |shell: &Shell| -> Vec<(String, bool)> {
+            let detail = shell.vm().detail.expect("open");
+            let natures = [NatureRed, NatureGreen, NatureUnknown];
+            let actions = detail.actions.into_iter();
+            actions
+                .filter(|a| natures.contains(&a.command))
+                .map(|a| (a.label, a.enabled))
+                .collect()
+        };
+        for (command, now) in [(NatureGreen, 1), (NatureRed, 0), (NatureUnknown, 2)] {
+            let row = row.clone();
+            shell.send(Event::Pointer(PointerEvent::Run { row, command }));
+            let want = ["Must do", "Nice to do", "Clear nature"];
+            let want: Vec<_> = (0..3).map(|i| (want[i].to_owned(), i != now)).collect();
+            assert_eq!(offered(&shell), want, "{list}");
+        }
+    }
+}
+
+#[test]
+fn an_upcoming_occurrence_leads_to_its_template() {
+    let monday = today().add_days(5);
+    let occurrence = |w: &Week| RowRef {
+        list: ListRef::Day {
+            date: monday.to_string(),
+        },
+        item: ItemRef::Upcoming {
+            template: w.trash_template.to_string(),
+            date: monday.to_string(),
+        },
+    };
+    let template = |w: &Week| ItemRef::Template {
+        id: w.trash_template.to_string(),
+    };
+    let open = || {
+        let (mut shell, w) = local();
+        shell.nav(NavEvent::SetPlanMode {
+            mode: PlanMode::TwoWeeks,
+        });
+        shell.click(occurrence(&w));
+        (shell, w)
+    };
+    // Enter: the detail, then the template
+    let (mut shell, w) = open();
+    shell.command(Open);
+    let detail = shell.vm().detail.expect("open");
+    assert_eq!(detail.row, occurrence(&w));
+    let action = &detail.actions[0];
+    assert_eq!(
+        (action.command, action.label.as_str()),
+        (Open, "Go to template")
+    );
+    shell.command(Open);
+    let vm = shell.vm();
+    assert_eq!(vm.selection.focus.expect("focused").item, template(&w));
+    assert_eq!(vm.detail.expect("open").row.item, template(&w));
+
+    // the detail's button, which keeps the focus
+    let (mut shell, w) = open();
+    shell.command(Open);
+    shell.send(Event::Pointer(PointerEvent::Run {
+        row: occurrence(&w),
+        command: Open,
+    }));
+    let by_button = shell.vm();
+    assert_eq!(by_button.detail.expect("open").row.item, template(&w));
+    assert_eq!(by_button.selection.focus, Some(occurrence(&w)));
+
+    // and the menu
+    let (mut shell, w) = open();
+    shell.command(ActionMenu);
+    shell.send(Event::Dialog(DialogEvent::Choose { index: 1 }));
+    let focus = shell.vm().selection.focus.expect("focused");
+    assert_eq!(focus.item, template(&w));
 }

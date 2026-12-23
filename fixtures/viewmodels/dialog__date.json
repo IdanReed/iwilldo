@@ -24,6 +24,17 @@
       "nice": "#2f6f2d"
     }
   },
+  "account": {
+    "account": {
+      "signed_in": {
+        "name": "Idan",
+        "email": "idan@example.com",
+        "color": "blue"
+      }
+    },
+    "server_url": "https://iwilldo.svc.idanreed.com"
+  },
+  "welcome": null,
   "space": {
     "id": "01900000-0000-7000-8000-000000050001",
     "name": "Personal",
@@ -539,30 +550,37 @@
       "quick": [
         {
           "label": "Today",
-          "date": "2026-12-16"
+          "date": "2026-12-16",
+          "detail": "Wed 16 Dec"
         },
         {
           "label": "Tomorrow",
-          "date": "2026-12-17"
+          "date": "2026-12-17",
+          "detail": "Thu 17 Dec"
         },
         {
           "label": "Friday",
-          "date": "2026-12-18"
+          "date": "2026-12-18",
+          "detail": "Fri 18 Dec"
         },
         {
           "label": "Saturday",
-          "date": "2026-12-19"
+          "date": "2026-12-19",
+          "detail": "Sat 19 Dec"
         },
         {
           "label": "Sunday",
-          "date": "2026-12-20"
+          "date": "2026-12-20",
+          "detail": "Sun 20 Dec"
         },
         {
           "label": "Next Monday",
-          "date": "2026-12-21"
+          "date": "2026-12-21",
+          "detail": "Mon 21 Dec"
         }
       ],
-      "error": null
+      "error": null,
+      "selected_label": "Wed 16 Dec"
     }
   },
   "placing": null,

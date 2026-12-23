@@ -226,7 +226,7 @@ fn destination(
         Match::One(p) => p,
         Match::Several(names) => {
             warnings.push(format!(
-                "{} matches several projects ({}); the task goes to the Inbox",
+                "{} matches several projects ({}); it stays in the title",
                 quoted(project),
                 names.join(", ")
             ));
@@ -234,7 +234,7 @@ fn destination(
         }
         Match::None => {
             warnings.push(format!(
-                "No project matches {}; the task goes to the Inbox",
+                "No project matches {}; it stays in the title",
                 quoted(project)
             ));
             return Destination::Unmatched;

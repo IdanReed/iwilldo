@@ -12,7 +12,7 @@ use iwilldo_core::{
     event::{NavEvent, PlanMode, Source},
     view_model::{DialogVm, EditKind, RowKind},
 };
-use iwilldo_desktop::Pane;
+use iwilldo_desktop::{Pane, theme};
 use iwilldo_runtime::InlineRuntime;
 use support::{seed::date, *};
 
@@ -222,6 +222,50 @@ fn the_config_sets_pane_widths_and_colours(cx: &mut TestAppContext) {
         .bounds;
     let share = (f32::from(checklist.size.width) + 16.) / width;
     assert!((0.18..0.22).contains(&share), "detail {share}");
+}
+
+/// `[theme]` `font` and `font_size`: what everything is drawn in, and how
+/// much room it takes.
+#[gpui::test]
+fn the_config_sets_the_font_and_its_size(cx: &mut TestAppContext) {
+    // Painted: a long title in a narrow day, and the header above it.
+    let painted = |theme: &str, cx: &mut TestAppContext| {
+        let loaded = iwilldo_config::parse(&format!("[theme]\n{theme}"));
+        assert_eq!(loaded.issues, []);
+        let mut h = Harness::open(
+            cx,
+            Open {
+                config: loaded.config,
+                ..Open::default()
+            },
+        );
+        h.core.core.borrow_mut().send(Event::Capture {
+            text: format!("{} @today", "Sand the window frames ".repeat(3).trim()),
+        });
+        h.settle();
+        let title = "Sand the window frames ".repeat(3);
+        let (_, row) = h.row(Pane::Plan, title.trim());
+        let (font, mono, size) = h.cx.update(|_, cx| {
+            let theme = gpui_component::Theme::global(cx);
+            (
+                theme.font_family.to_string(),
+                theme.mono_font_family.to_string(),
+                f32::from(theme.font_size),
+            )
+        });
+        assert_eq!(font, mono, "one face everywhere");
+        (font, size, f32::from(row.size.height))
+    };
+    // The test platform has no Consolas: the bundled face.
+    let (font, size, height) = painted("", cx);
+    assert_eq!((font.as_str(), size), (theme::BUNDLED_FONT, 14.));
+    let (font, size, same) = painted("font = \"Cascadia Mono\"\n", cx);
+    assert_eq!((font.as_str(), size), ("Cascadia Mono", 14.));
+    assert_eq!(same, height);
+    let (font, size, bigger) = painted("font_size = 20\n", cx);
+    assert_eq!((font.as_str(), size), (theme::BUNDLED_FONT, 20.));
+    // What holds the text grows with it: nothing is cut off.
+    assert!(bigger >= height * 1.3, "{bigger} at 20, {height} at 14");
 }
 
 #[gpui::test]

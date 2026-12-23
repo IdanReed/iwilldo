@@ -158,10 +158,6 @@ fn the_open_stash_is_a_target() {
     assert_eq!(fake.view().sources.selected, home(&s));
 }
 
-fn fake_inbox(fake: &Fake) -> Id {
-    iwilldo_domain::ids::inbox_section_id(fake.space().id)
-}
-
 #[test]
 fn the_tree_shows_each_entry_as_the_target_passes() {
     let (mut fake, s) = placing();
@@ -490,7 +486,7 @@ fn phones_and_the_popup_add_at_once() {
     fake.send(Event::Dialog(DialogEvent::Filter {
         text: "Buy paint".to_owned(),
     }));
-    let Some(DialogVm::Capture { preview }) = fake.view().dialog else {
+    let Some(DialogVm::Capture { preview, .. }) = fake.view().dialog else {
         panic!("capture preview");
     };
     assert_eq!(preview, ["Task: Buy paint", "In: Inbox"]);

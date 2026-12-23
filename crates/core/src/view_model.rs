@@ -13,14 +13,18 @@ use facet::Facet;
 use serde::{Deserialize, Serialize};
 
 use crate::event::{
-    CommandId, Flow, ListRef, MobileTab, PaletteName, PlanMode, RowRef, Source, SplitDirection,
-    ThemeChoice,
+    CaptureWhen, CommandId, Flow, ListRef, MobileTab, PaletteName, PlanMode, RowRef, Source,
+    SplitDirection, ThemeChoice,
 };
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ViewModel {
     pub phase: Phase,
     pub theme: ThemeVm,
+    /// Who is signed in, without opening Settings (`sync` has the state).
+    pub account: AccountSummaryVm,
+    /// The first screen's text (`Phase::Welcome` only).
+    pub welcome: Option<WelcomeVm>,
     /// The current space and the others the user can switch to.
     pub space: Option<SpaceVm>,
     pub sources: SourcesVm,
@@ -56,6 +60,21 @@ pub enum Phase {
     /// Loaded, no account and no local data: the welcome / sign-in screen.
     Welcome,
     Ready,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AccountSummaryVm {
+    /// The user's name, email and colour, as `SettingsVm::account`.
+    pub account: AccountVm,
+    pub server_url: String,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct WelcomeVm {
+    pub title: String,
+    pub message: String,
+    /// The button (`SettingsEvent::SignIn`).
+    pub sign_in: String,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -341,6 +360,8 @@ pub enum EditKind {
 
 // ───────────────────────────── dialogs and overlays ─────────────────────────────
 
+// Unboxed for the same reason as `OverlayVm`.
+#[allow(clippy::large_enum_variant)]
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 #[repr(C)]
@@ -355,6 +376,8 @@ pub enum DialogVm {
         /// A typed date the core couldn't read ("Not a date: 2026-13-01");
         /// the picker stays open.
         error: Option<String>,
+        /// `selected` to show: "Wed 16 Dec" ("" without one).
+        selected_label: String,
     },
     /// A list to choose from (project picker, action menu, assignee list,
     /// space switcher, the mobile schedule sheet): `Choose`, `Filter`.
@@ -377,6 +400,10 @@ pub enum DialogVm {
         form: crate::event::ProjectForm,
         colors: Vec<String>,
         members: Vec<ChoiceVm>,
+        /// "Edit “Home”", "New project".
+        title: String,
+        /// The default assignee's name when there is none: "Anyone".
+        unassigned: String,
     },
     Confirm {
         title: String,
@@ -384,20 +411,98 @@ pub enum DialogVm {
         confirm: String,
         destructive: bool,
     },
-    /// Quick-add preview of the capture being typed.
-    Capture { preview: Vec<String> },
+    /// Quick add, with `EditingVm` of kind `Capture` for the name.
+    Capture {
+        /// What will be created, a line each.
+        preview: Vec<String>,
+        /// The capture sheet (docs/layout.md §Quick add): on phones and in
+        /// a `capture_only` process, once the replica is loaded. `None`
+        /// where the task is placed in the panes next.
+        sheet: Option<CaptureSheetVm>,
+    },
+}
+
+/// Quick add on one sheet: the name (`EditingVm`), when and where. Every
+/// choice is live, so `EditEvent::Submit` with the name adds the task from
+/// any field.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CaptureSheetVm {
+    pub title: String,
+    /// The heading of `when`.
+    pub when_label: String,
+    /// In order; the checked ones are what the task gets.
+    pub when: Vec<CaptureWhenVm>,
+    /// The date picker, while "Another day…" is open.
+    pub picker: Option<CapturePickerVm>,
+    /// The heading of `places`.
+    pub where_label: String,
+    /// The chosen place: "Inbox", "Home › Week".
+    pub place: String,
+    /// The text in the "where" field, and its placeholder.
+    pub filter: String,
+    pub filter_placeholder: String,
+    /// The places that match `filter`, in order, at most one checked.
+    pub places: Vec<CapturePlaceVm>,
+    /// "No matches." when nothing matches `filter`, else "".
+    pub empty: String,
+    /// What else the typed name says: its nature, and tokens that didn't
+    /// read.
+    pub notes: Vec<String>,
+    /// The add button.
+    pub add: String,
+    /// Whether there is a name to add (submitting without one shows
+    /// `EditingVm::error`).
+    pub can_add: bool,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CaptureWhenVm {
+    /// "No day", "Today", "Tomorrow", "Another day…" (or the day chosen
+    /// there, "Thu 24 Dec"), "Stash".
+    pub label: String,
+    pub checked: bool,
+    /// Sent back as `DialogEvent::CaptureWhen`.
+    pub when: CaptureWhen,
+}
+
+/// As `DialogVm::Date`, answered with `CaptureWhen::Day`.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CapturePickerVm {
+    pub selected: Option<String>,
+    pub today: String,
+    pub quick: Vec<DateChoiceVm>,
+    /// A date the core couldn't read; the picker stays open.
+    pub error: Option<String>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CapturePlaceVm {
+    /// Sent back as `DialogEvent::CaptureWhere`.
+    pub section: String,
+    /// "Inbox", "Home › Week".
+    pub label: String,
+    /// The project's.
+    pub icon: String,
+    pub color: Option<String>,
+    pub checked: bool,
+    /// The heading above this entry, on the first one of a group ("Recent",
+    /// "Projects"); else "".
+    pub heading: String,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DateChoiceVm {
     pub label: String,
+    /// `YYYY-MM-DD`, to send back.
     pub date: String,
+    /// "Wed 16 Dec".
+    pub detail: String,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ChoiceVm {
     pub label: String,
-    /// A secondary line (a project's path, a key hint).
+    /// A secondary line (a project's path, a member's email, a date).
     pub detail: String,
     pub icon: String,
     pub color: Option<String>,
@@ -410,9 +515,7 @@ pub struct ChoiceVm {
     /// The command an action-menu entry runs, so a shell with its own
     /// keymap can show its own key hint.
     pub command: Option<CommandId>,
-    /// The default key hint ("s", "Ctrl-j"), apart from `detail` so phones
-    /// can leave it out. (For one round `detail` still carries it too, so no
-    /// shell's rendering changes; see docs/core.md.)
+    /// The default key hint ("s", "Ctrl-j"), for shells with a keyboard.
     pub hint: String,
 }
 
@@ -448,6 +551,8 @@ pub struct TrashRowVm {
     pub subtitle: String,
     pub focused: bool,
     pub selected: bool,
+    /// Where it was, and where restoring puts it.
+    pub home: Option<ChipVm>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -583,7 +688,8 @@ pub struct SelectionVm {
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct SyncVm {
     pub state: SyncState,
-    /// "Synced 2 min ago", "Offline · 3 changes waiting", "Sign in to sync".
+    /// "Synced 2 min ago", "1 change waiting · last synced 2 min ago",
+    /// "Offline · 3 changes waiting", "Sign in to sync".
     pub label: String,
     pub pending: u32,
 }

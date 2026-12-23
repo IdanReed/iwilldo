@@ -353,6 +353,87 @@ fn the_detail_sets_the_nature(cx: &mut TestAppContext) {
     assert_eq!(focused(&h.vm()).as_deref(), Some("Vacuum"));
 }
 
+/// The core's actions carry the nature commands for the shells without
+/// dots of their own; here they would show it a second time.
+#[gpui::test]
+fn the_detail_shows_the_nature_once(cx: &mut TestAppContext) {
+    let mut h = Harness::plan(cx, PlanMode::Week);
+    h.click_row(Pane::Plan, "Vacuum");
+    h.keys("v");
+    let mut vm = h.vm();
+    let detail = vm.detail.as_mut().expect("the detail is open");
+    for command in [
+        CommandId::NatureRed,
+        CommandId::NatureGreen,
+        CommandId::NatureUnknown,
+    ] {
+        if detail.actions.iter().all(|a| a.command != command) {
+            let mut action = detail.actions[0].clone();
+            action.command = command;
+            detail.actions.push(action);
+        }
+    }
+    let others = detail.actions.len() - 3;
+    assert!(others > 0);
+    h.view.update_in(&mut h.cx, |view, window, cx| {
+        view.set_view(vm, window, cx);
+        cx.notify();
+    });
+    h.settle();
+    let layout = h.layout();
+    let (nature, actions): (Vec<&str>, Vec<&str>) = layout
+        .buttons
+        .iter()
+        .map(|b| b.name.as_str())
+        .filter(|n| n.starts_with("detail:"))
+        .partition(|n| n.contains("nature"));
+    assert_eq!(
+        nature,
+        [
+            "detail:nature:red",
+            "detail:nature:green",
+            "detail:nature:none"
+        ]
+    );
+    // The rest are all there.
+    assert!(actions.len() >= others, "{actions:?}");
+}
+
+/// An upcoming occurrence is no task yet: its detail leads to the template
+/// it comes from, whether or not its row still has the focus.
+#[gpui::test]
+fn an_upcoming_occurrence_leads_to_its_template(cx: &mut TestAppContext) {
+    for focus_moved in [false, true] {
+        let mut h = Harness::plan(cx, PlanMode::Week);
+        h.keys("v");
+        h.click_row(Pane::Plan, "Take out the trash");
+        let detail = h.vm().detail.expect("the detail is open");
+        assert!(matches!(
+            detail.row.item,
+            iwilldo_core::event::ItemRef::Upcoming { .. }
+        ));
+        if focus_moved {
+            // The inbox entry takes the focus; the detail stays.
+            h.click_row(Pane::Sources, "Inbox");
+            assert_eq!(h.vm().detail.expect("still open").row, detail.row);
+        }
+        h.click_button("detail:open");
+        let vm = h.vm();
+        assert!(
+            matches!(
+                vm.selection.focus.expect("a focus").item,
+                iwilldo_core::event::ItemRef::Template { .. }
+            ),
+            "focus moved: {focus_moved}"
+        );
+        assert!(matches!(
+            vm.detail.expect("the detail").row.item,
+            iwilldo_core::event::ItemRef::Template { .. }
+        ));
+        assert!(h.has_row(Pane::Sources, "Take out the trash"));
+    }
+}
+
 /// The review's D6: "roll overdue to today" is one click, on the Overdue
 /// group's header.
 #[gpui::test]
@@ -442,6 +523,7 @@ fn the_line_edits_titles_and_creates_tasks(cx: &mut TestAppContext) {
         LineMode::Editor(..)
     ));
     assert_eq!(h.line_text(), "Call the plumber");
+    assert!(!h.has_button("line:icon"), "a rename adds nothing");
     h.type_text(" back");
     h.keys("enter");
     assert!(day(&h.vm(), &support::seed::date(0)).contains(&"Call the plumber back".to_owned()));
@@ -463,6 +545,7 @@ fn the_line_edits_titles_and_creates_tasks(cx: &mut TestAppContext) {
     );
     // `o` opens a new task next to the focus, in its day.
     h.keys("o");
+    assert!(h.has_button("line:icon"), "a + for a new task");
     h.type_text("Buy bread");
     h.keys("enter");
     assert!(day(&h.vm(), &support::seed::date(0)).contains(&"Buy bread".to_owned()));
@@ -527,7 +610,7 @@ fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
         LineMode::Editor(iwilldo_core::view_model::EditKind::Capture, _)
     ));
     h.type_text("Call mum @tomorrow");
-    let Some(iwilldo_core::view_model::DialogVm::Capture { preview }) = h.vm().dialog else {
+    let Some(iwilldo_core::view_model::DialogVm::Capture { preview, .. }) = h.vm().dialog else {
         panic!("a preview");
     };
     assert!(preview.iter().any(|l| l == "On: Tomorrow"), "{preview:?}");

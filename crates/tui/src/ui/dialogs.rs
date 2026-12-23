@@ -251,6 +251,7 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
             form,
             colors,
             members,
+            ..
         } => {
             let fallback;
             let state = match &app.project {
@@ -270,7 +271,7 @@ pub fn draw(frame: &mut Frame, app: &App, p: &Palette, dialog: &DialogVm, area: 
             };
             (title.to_owned(), drawn, footer)
         }
-        DialogVm::Capture { preview } => {
+        DialogVm::Capture { preview, .. } => {
             let mut drawn = Drawn::new();
             let typing = app
                 .input

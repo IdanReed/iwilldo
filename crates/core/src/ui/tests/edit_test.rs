@@ -262,7 +262,7 @@ fn quick_capture_previews_and_goes_on_to_placing() {
     fake.send(Event::Dialog(DialogEvent::Filter {
         text: "Buy paint @tomorrow #home/month !r".to_owned(),
     }));
-    let Some(DialogVm::Capture { preview }) = fake.view().dialog else {
+    let Some(DialogVm::Capture { preview, .. }) = fake.view().dialog else {
         panic!("capture preview");
     };
     assert_eq!(
@@ -293,7 +293,7 @@ fn quick_capture_previews_and_goes_on_to_placing() {
     fake.send(Event::Dialog(DialogEvent::Filter {
         text: "Buy paint".to_owned(),
     }));
-    let Some(DialogVm::Capture { preview }) = fake.view().dialog else {
+    let Some(DialogVm::Capture { preview, .. }) = fake.view().dialog else {
         panic!("capture preview");
     };
     assert_eq!(preview, ["Task: Buy paint"]);

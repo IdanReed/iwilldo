@@ -2,6 +2,7 @@
 //! `SpaceData`. The end-to-end tests and the view-model fixtures run the
 //! real core through B1a's fake shell: `crates/core/tests/ui_*.rs`.
 
+mod capture_test;
 mod commands_test;
 mod dialogs_test;
 mod edit_test;
@@ -22,8 +23,8 @@ use crate::effects::{Effect, PlatformOperation};
 use crate::event::ThemeChoice as ThemeChoiceAlias;
 use crate::event::{CommandId, Event, ItemRef, ListRef, RowRef};
 use crate::view_model::{
-    AccountVm, Phase, SettingsVm, SpaceVm, SyncState, SyncVm, ThemeVm, ToastVm, TodayWidgetVm,
-    ViewModel,
+    AccountSummaryVm, AccountVm, Phase, SettingsVm, SpaceVm, SyncState, SyncVm, ThemeVm, ToastVm,
+    TodayWidgetVm, ViewModel,
 };
 
 use super::Ui;
@@ -572,6 +573,14 @@ impl Host for Fake {
         }
     }
 
+    fn account_vm(&self) -> AccountSummaryVm {
+        let settings = self.settings_vm();
+        AccountSummaryVm {
+            account: settings.account,
+            server_url: settings.server_url,
+        }
+    }
+
     fn settings_vm(&self) -> SettingsVm {
         SettingsVm {
             account: AccountVm::SignedIn {
@@ -703,4 +712,9 @@ pub(crate) fn tree_row(item: Item) -> RowRef {
 #[allow(dead_code)]
 pub(crate) fn rref(list: ListRef, item: ItemRef) -> RowRef {
     RowRef { list, item }
+}
+
+/// The Inbox's section.
+fn fake_inbox(fake: &Fake) -> Id {
+    iwilldo_domain::ids::inbox_section_id(fake.space().id)
 }

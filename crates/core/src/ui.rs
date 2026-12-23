@@ -15,9 +15,11 @@
 //!   (columns of stacked lists) computed from it; the view model and the
 //!   commands both read it, so focus moves over exactly what is shown.
 //! - `placing`: quick add's second step, a target moved over the lists.
+//! - `capture`: the capture sheet, quick add where there are no panes.
 //! - `commands`, `edit`, `dialogs`, `pointer`, `nav`: the event handlers.
 //! - `view`, `format`: the view model.
 
+mod capture;
 mod commands;
 mod dialogs;
 mod edit;
@@ -62,9 +64,7 @@ pub(crate) fn handle(h: &mut dyn host::Host, event: Event) -> Cmd {
     if !h.is_ready() {
         let capture = match &event {
             Event::Capture { .. } => true,
-            Event::Edit(crate::event::EditEvent::Submit { .. }) => {
-                h.ui().editing.is_none() && h.capture_only()
-            }
+            Event::Edit(crate::event::EditEvent::Submit { .. }) => h.capture_only(),
             _ => false,
         };
         if capture {

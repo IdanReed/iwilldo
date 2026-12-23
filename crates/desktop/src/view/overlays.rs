@@ -28,7 +28,7 @@ use iwilldo_core::{
 
 use super::{
     MainView, SettingsForm,
-    rows::{Body, Density, ROW_HEIGHT, Style, assignee_chip},
+    rows::{BLOCK_GAP, Body, Density, ROW_HEIGHT, Style, assignee_chip},
     sid,
 };
 use crate::{
@@ -61,7 +61,7 @@ impl MainView {
                 // A readable measure: the chips stay near their titles on a
                 // wide window (review D21).
                 div()
-                    .max_w(px(760.))
+                    .max_w(self.em(760.))
                     .child(self.render_list(
                         Pane::Overlay,
                         &list,
@@ -81,7 +81,7 @@ impl MainView {
                     .iter()
                     .map(|g| {
                         div()
-                            .w(px(300.))
+                            .w(self.em(300.))
                             .flex_none()
                             .flex()
                             .flex_col()
@@ -100,7 +100,7 @@ impl MainView {
                                     .gap_2()
                                     .child(
                                         div()
-                                            .w(px(110.))
+                                            .w(self.em(110.))
                                             .flex_none()
                                             .flex()
                                             .flex_wrap()
@@ -125,7 +125,7 @@ impl MainView {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(15.))
+                            .text_size(self.em(15.))
                             .child("Keys"),
                     )
                     .child(
@@ -153,142 +153,160 @@ impl MainView {
 
     fn render_trash(&self, rows: &[TrashRowVm], note: &str, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
+        let shades = self.shades;
         let index = self.list_slot(Pane::Overlay, &ListRef::Trash, false);
-        let items: Vec<AnyElement> = rows
-            .iter()
-            .map(|r| {
-                let as_row = iwilldo_core::view_model::RowVm {
-                    row: r.row.clone(),
-                    title: r.title.clone(),
-                    kind: iwilldo_core::view_model::RowKind::Task,
-                    done: r.done,
-                    nature: iwilldo_core::view_model::NatureVm::Unknown,
-                    assignee: None,
-                    home: None,
-                    day: None,
-                    stashed: false,
-                    recurring: false,
-                    has_description: false,
-                    checklist: None,
-                    focused: r.focused,
-                    selected: r.selected,
-                    cut: false,
-                    draggable: false,
-                };
-                let slot = self.push_row(index, &as_row);
-                let layout = Rc::clone(&self.layout);
-                let click = r.row.clone();
-                let menu = r.row.clone();
-                let menu_selected = r.selected;
-                let restore = r.row.clone();
-                let purge = r.row.clone();
-                div()
-                    .id(sid(&["trash", &item_key(&r.row.item)]))
-                    .relative()
-                    .h(px(30.))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_2()
-                    .rounded(theme.radius)
-                    .border_l_2()
-                    .border_color(gpui::transparent_black())
-                    .when(r.selected, |d| d.bg(theme.selection.opacity(0.6)))
-                    .when(r.focused, |d| {
-                        d.bg(theme.list_active)
-                            .border_color(theme.list_active_border)
-                    })
-                    .child(
-                        canvas(
-                            move |bounds, _, _| {
-                                if let Some(r) = layout
-                                    .borrow_mut()
-                                    .lists
-                                    .get_mut(index)
-                                    .and_then(|l| l.rows.get_mut(slot))
-                                {
-                                    r.bounds = bounds;
-                                }
-                            },
-                            |_, (), _, _| {},
+        let items: Vec<AnyElement> =
+            rows.iter()
+                .map(|r| {
+                    let as_row = iwilldo_core::view_model::RowVm {
+                        row: r.row.clone(),
+                        title: r.title.clone(),
+                        kind: iwilldo_core::view_model::RowKind::Task,
+                        done: r.done,
+                        nature: iwilldo_core::view_model::NatureVm::Unknown,
+                        assignee: None,
+                        home: None,
+                        day: None,
+                        stashed: false,
+                        recurring: false,
+                        has_description: false,
+                        checklist: None,
+                        focused: r.focused,
+                        selected: r.selected,
+                        cut: false,
+                        draggable: false,
+                    };
+                    let slot = self.push_row(index, &as_row);
+                    let layout = Rc::clone(&self.layout);
+                    let click = r.row.clone();
+                    let menu = r.row.clone();
+                    let menu_selected = r.selected;
+                    let restore = r.row.clone();
+                    let purge = r.row.clone();
+                    let block = div()
+                        .id(sid(&["trash", &item_key(&r.row.item)]))
+                        .h(self.em(ROW_HEIGHT + 6.))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px(px(8.))
+                        .rounded(theme.radius)
+                        .border_1()
+                        .border_color(gpui::transparent_black())
+                        .cursor_pointer()
+                        .bg(shades.card)
+                        .map(|d| {
+                            if r.selected {
+                                d.bg(shades.card_selected)
+                            } else {
+                                d.hover(|s| s.bg(shades.card_hover))
+                            }
+                        })
+                        .when(r.focused, |d| {
+                            d.border_color(shades.accent)
+                                .when_some(shades.card_focused.filter(|_| !r.selected), |d, bg| {
+                                    d.bg(bg)
+                                })
+                        })
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .when(r.done, |d| d.line_through())
+                                .child(r.title.clone()),
                         )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .when(r.done, |d| d.line_through())
-                            .child(r.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(12.))
-                            .text_color(theme.muted_foreground)
-                            .child(r.subtitle.clone()),
-                    )
-                    .child(
-                        self.tracked(
-                            false,
-                            format!("trash:restore:{}", r.title),
-                            Button::new(sid(&["restore", &item_key(&r.row.item)]))
-                                .ghost()
-                                .xsmall()
-                                .label("Restore")
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    window.focus(&this.panes_focus, cx);
-                                    this.on_row(&restore, CommandId::RestoreFromTrash);
-                                })),
-                        ),
-                    )
-                    .child(
-                        self.tracked(
-                            false,
-                            format!("trash:purge:{}", r.title),
-                            Button::new(sid(&["purge", &item_key(&r.row.item)]))
-                                .ghost()
-                                .xsmall()
-                                .label("Delete forever")
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    window.focus(&this.panes_focus, cx);
-                                    this.on_row(&purge, CommandId::RemoveFromList);
-                                })),
-                        ),
-                    )
-                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                        window.focus(&this.panes_focus, cx);
-                        let m = event.modifiers();
-                        this.send(Event::Pointer(PointerEvent::Click {
-                            row: click.clone(),
-                            modifiers: Modifiers {
-                                range: m.shift,
-                                toggle: m.control || m.platform,
-                            },
-                        }));
-                    }))
-                    .on_mouse_down(
-                        gpui::MouseButton::Right,
-                        cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
+                        .children(r.home.as_ref().map(|home| {
+                            super::rows::home_chip(home, false, self.vm.theme.dark, cx)
+                        }))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(self.em(12.))
+                                .text_color(theme.muted_foreground)
+                                .child(r.subtitle.clone()),
+                        )
+                        .child(
+                            self.tracked(
+                                false,
+                                format!("trash:restore:{}", r.title),
+                                Button::new(sid(&["restore", &item_key(&r.row.item)]))
+                                    .ghost()
+                                    .xsmall()
+                                    .label("Restore")
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        window.focus(&this.panes_focus, cx);
+                                        this.on_row(&restore, CommandId::RestoreFromTrash);
+                                    })),
+                            ),
+                        )
+                        .child(
+                            self.tracked(
+                                false,
+                                format!("trash:purge:{}", r.title),
+                                Button::new(sid(&["purge", &item_key(&r.row.item)]))
+                                    .ghost()
+                                    .xsmall()
+                                    .label("Delete forever")
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        window.focus(&this.panes_focus, cx);
+                                        this.on_row(&purge, CommandId::RemoveFromList);
+                                    })),
+                            ),
+                        )
+                        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                             window.focus(&this.panes_focus, cx);
-                            this.context_menu(&menu, menu_selected);
-                        }),
-                    )
-                    .into_any_element()
-            })
-            .collect();
+                            let m = event.modifiers();
+                            this.send(Event::Pointer(PointerEvent::Click {
+                                row: click.clone(),
+                                modifiers: Modifiers {
+                                    range: m.shift,
+                                    toggle: m.control || m.platform,
+                                },
+                            }));
+                        }))
+                        .on_mouse_down(
+                            gpui::MouseButton::Right,
+                            cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                window.focus(&this.panes_focus, cx);
+                                this.context_menu(&menu, menu_selected);
+                            }),
+                        );
+                    // The gap to the next block belongs to the row.
+                    div()
+                        .relative()
+                        .flex_none()
+                        .py(BLOCK_GAP)
+                        .child(
+                            canvas(
+                                move |bounds, _, _| {
+                                    if let Some(r) = layout
+                                        .borrow_mut()
+                                        .lists
+                                        .get_mut(index)
+                                        .and_then(|l| l.rows.get_mut(slot))
+                                    {
+                                        r.bounds = bounds;
+                                    }
+                                },
+                                |_, (), _, _| {},
+                            )
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full(),
+                        )
+                        .child(block)
+                        .into_any_element()
+                })
+                .collect();
         let layout = Rc::clone(&self.layout);
         div()
             .relative()
             .flex()
             .flex_col()
-            .gap(px(2.))
-            .max_w(px(760.))
+            .max_w(self.em(760.))
             .child(
                 canvas(
                     move |bounds, _, _| {
@@ -312,7 +330,7 @@ impl MainView {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(15.))
+                            .text_size(self.em(15.))
                             .child("Trash"),
                     )
                     .child(
@@ -346,7 +364,7 @@ impl MainView {
             return None;
         };
         let form = self.settings.as_ref()?;
-        let wide = window.viewport_size().width >= px(SETTINGS_WIDE);
+        let wide = window.viewport_size().width >= self.em(SETTINGS_WIDE);
         let theme = cx.theme().clone();
         let settings = settings.clone();
         // How this device looks, and who uses it: side by side where there is
@@ -375,7 +393,7 @@ impl MainView {
                 .overflow_y_scroll()
                 .child(
                     div()
-                        .max_w(px(if wide { 1400. } else { 720. }))
+                        .max_w(self.em(if wide { 1400. } else { 720. }))
                         .mx_auto()
                         .p_4()
                         .flex()
@@ -388,7 +406,7 @@ impl MainView {
                                 .justify_between()
                                 .child(
                                     div()
-                                        .text_size(px(18.))
+                                        .text_size(self.em(18.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .child("Settings"),
                                 )
@@ -451,7 +469,7 @@ impl MainView {
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(self.em(12.))
                                 .text_color(theme.muted_foreground)
                                 .child(settings.about.clone()),
                         ),
@@ -480,7 +498,7 @@ impl MainView {
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.muted_foreground)
-                    .text_size(px(12.))
+                    .text_size(self.em(12.))
                     .child(title.to_uppercase()),
             )
             .children(children)
@@ -669,7 +687,7 @@ impl MainView {
                     format!("settings:color:{preset}"),
                     div()
                         .id(SharedString::from(format!("swatch-{preset}")))
-                        .size(px(22.))
+                        .size(self.em(22.))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -683,7 +701,7 @@ impl MainView {
                         })
                         .child(
                             div()
-                                .size(px(14.))
+                                .size(self.em(14.))
                                 .rounded_full()
                                 .bg(theme::preset(preset, dark).unwrap_or(gpui::black())),
                         )
@@ -742,7 +760,7 @@ impl MainView {
                         true,
                         "settings:profile_color",
                         div()
-                            .w(px(110.))
+                            .w(self.em(110.))
                             .ml_2()
                             .child(Input::new(&form.profile_color).small()),
                     ),
@@ -789,7 +807,7 @@ impl MainView {
                 .flex()
                 .items_center()
                 .gap_2()
-                .h(ROW_HEIGHT)
+                .h(self.em(ROW_HEIGHT))
                 .child(assignee_chip(&member.chip, dark, cx))
                 .child(member.chip.label.clone())
                 .child(
@@ -800,7 +818,7 @@ impl MainView {
                 .when(member.is_owner, |d| {
                     d.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child("owner"),
                     )
@@ -808,7 +826,7 @@ impl MainView {
                 .when(member.is_you, |d| {
                     d.child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child("you"),
                     )
@@ -833,7 +851,7 @@ impl MainView {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .h(ROW_HEIGHT)
+                    .h(self.em(ROW_HEIGHT))
                     .child(Icon::new(IconName::User).small())
                     .child(format!("{invite} (invited)"))
                     .child(div().flex_1())
@@ -891,7 +909,7 @@ impl MainView {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .h(ROW_HEIGHT)
+                        .h(self.em(ROW_HEIGHT))
                         .child(other.name.clone())
                         .child(div().flex_1())
                         .child(self.settings_button(
@@ -947,7 +965,7 @@ impl MainView {
                     .child(
                         div()
                             .font_family(theme.mono_font_family.clone())
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .child(token),
                     )
                     .child(
@@ -987,7 +1005,7 @@ impl MainView {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .h(ROW_HEIGHT)
+                    .h(self.em(ROW_HEIGHT))
                     .child(Icon::new(IconName::Bot).small())
                     .child(token.name.clone())
                     .child(
@@ -1059,7 +1077,7 @@ impl MainView {
                 .children(swatches)
                 .into_any_element(),
             div()
-                .text_size(px(12.))
+                .text_size(self.em(12.))
                 .text_color(theme.muted_foreground)
                 .child(
                     "Following the system uses the last dark and the last light theme you picked.",
@@ -1086,7 +1104,7 @@ impl MainView {
                 .items_center()
                 .gap(px(4.))
                 .px(px(4.))
-                .h(px(12.))
+                .h(self.em(12.))
                 .rounded(px(3.))
                 .bg(s.card)
                 .child(div().size(px(5.)).flex_none().rounded(px(1.)).bg(mark))
@@ -1102,11 +1120,11 @@ impl MainView {
                 .overflow_hidden()
         };
         let picture = div()
-            .h(px(44.))
+            .h(self.em(44.))
             .flex()
             .child(
                 pane(s.tree)
-                    .w(px(30.))
+                    .w(self.em(30.))
                     .child(bar(s.muted, 0.8))
                     .child(bar(s.accent, 1.))
                     .child(bar(s.muted, 0.6)),
@@ -1148,8 +1166,8 @@ impl MainView {
                         .items_center()
                         .gap_1()
                         .px(px(6.))
-                        .h(px(24.))
-                        .text_size(px(12.))
+                        .h(self.em(24.))
+                        .text_size(self.em(12.))
                         .child(
                             div()
                                 .flex_1()
@@ -1160,7 +1178,7 @@ impl MainView {
                         .when(choice.selected, |d| {
                             d.child(
                                 Icon::new(IconName::Check)
-                                    .size(px(12.))
+                                    .size(self.em(12.))
                                     .text_color(s.accent),
                             )
                         }),
@@ -1183,7 +1201,7 @@ impl MainView {
         let theme = cx.theme().clone();
         let muted = |text: &str| {
             div()
-                .text_size(px(12.))
+                .text_size(self.em(12.))
                 .text_color(theme.muted_foreground)
                 .child(text.to_owned())
         };
@@ -1210,9 +1228,9 @@ impl MainView {
                                     SplitDirection::Stacked => "Stacked",
                                 }),
                         )
-                        .child(muted("Lists run").w(px(FLOW_W)))
-                        .child(muted("Days run").w(px(FLOW_W)))
-                        .child(muted("Plan size").w(px(SHARE_W)))
+                        .child(muted("Lists run").w(self.em(FLOW_W)))
+                        .child(muted("Days run").w(self.em(FLOW_W)))
+                        .child(muted("Plan size").w(self.em(SHARE_W)))
                         .into_any_element(),
                 );
             }
@@ -1265,7 +1283,7 @@ impl MainView {
                 )
             });
             div()
-                .w(px(FLOW_W))
+                .w(self.em(FLOW_W))
                 .flex()
                 .child(self.segments(segments.into(), cx))
         };
@@ -1306,13 +1324,13 @@ impl MainView {
                     .flex_1()
                     .min_w_0()
                     .flex()
-                    .items_baseline()
+                    .items_center()
                     .gap_2()
                     .child(mode)
                     .when(a.current, |d| {
                         d.child(
                             div()
-                                .text_size(px(12.))
+                                .text_size(self.em(12.))
                                 .text_color(theme.primary)
                                 .child("on screen"),
                         )
@@ -1322,13 +1340,13 @@ impl MainView {
             .child(match a.plan {
                 Some(plan) => flow("plan", plan, cx),
                 None => div()
-                    .w(px(FLOW_W))
+                    .w(self.em(FLOW_W))
                     .text_color(theme.muted_foreground)
                     .child("calendar"),
             })
             .child(
                 div()
-                    .w(px(SHARE_W))
+                    .w(self.em(SHARE_W))
                     .flex()
                     .items_center()
                     .gap(px(4.))
@@ -1336,7 +1354,7 @@ impl MainView {
                     .child(self.tracked(
                         true,
                         format!("settings:share:{key}"),
-                        div().w(px(44.)).child(Input::new(share).small()),
+                        div().w(self.em(44.)).child(Input::new(share).small()),
                     ))
                     .child("%")
                     .child(step("more", "+", more, cx)),

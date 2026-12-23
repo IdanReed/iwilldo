@@ -133,10 +133,16 @@ fn font_family(config: &iwilldo_config::Theme, steady: bool, cx: &App) -> Shared
 }
 
 /// The base text size: `[theme] font_size`, else [`FONT_SIZE`].
-fn font_size(config: &iwilldo_config::Theme) -> Pixels {
+pub(crate) fn font_size(config: &iwilldo_config::Theme) -> Pixels {
     config
         .font_size
         .map_or(FONT_SIZE, |size| px(f32::from(size)))
+}
+
+/// `size`, a length at [`FONT_SIZE`], at the text size in use.
+pub fn em(size: f32, cx: &App) -> Pixels {
+    let scale = f32::from(Theme::global(cx).font_size) / f32::from(FONT_SIZE);
+    px((size * scale).round())
 }
 
 /// The active theme's colours, parsed: the palette of the view model with

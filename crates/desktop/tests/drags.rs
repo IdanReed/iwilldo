@@ -415,3 +415,18 @@ fn the_pressed_task_is_dragged_when_a_list_above_it_leaves(cx: &mut TestAppConte
     );
     assert_eq!(dragged, [pressed.row]);
 }
+
+/// A day with only an upcoming occurrence has no "Nothing planned" and no
+/// blank line in its place; it still takes a task, and the keyboard.
+#[gpui::test]
+fn a_day_with_only_an_upcoming_occurrence_takes_a_task(cx: &mut TestAppContext) {
+    let mut h = Harness::plan(cx, PlanMode::TwoWeeks);
+    let list = ListRef::Day { date: date(5) };
+    let day = h.list(Pane::Plan, &list);
+    let titles: Vec<&str> = day.rows.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(titles, ["Take out the trash"]);
+    let empty = point(day.bounds.center().x, day.bounds.bottom() - px(4.));
+    let (_, from) = h.row(Pane::Sources, "Buy milk");
+    h.drag(from.center(), empty);
+    assert!(support::day(&h.vm(), &date(5)).contains(&"Buy milk".to_owned()));
+}

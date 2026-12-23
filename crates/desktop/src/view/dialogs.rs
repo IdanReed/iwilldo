@@ -23,11 +23,10 @@ use iwilldo_core::{
 
 use super::{Form, FormKind, MainView, rows::chip_color, sid};
 use crate::{
+    calendar::{self, Pick, WEEKDAYS},
     dates::{self, Ymd},
     theme,
 };
-
-const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 impl MainView {
     /// The modal layer, when a dialog (or the description editor) is open.
@@ -52,7 +51,7 @@ impl MainView {
                     self.tracked(
                         true,
                         "description",
-                        div().h(px(240.)).child(Textarea::new(editor).h_full()),
+                        div().h(self.em(240.)).child(Textarea::new(editor).h_full()),
                     )
                     .into_any_element(),
                     Some(self.footer("Save", false, "Markdown · Ctrl-Enter saves", cx)),
@@ -85,7 +84,7 @@ impl MainView {
     /// where some was typed. Where the task goes is asked next.
     pub(crate) fn render_name(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let editing = self.vm.editing.as_ref()?;
-        let Some(DialogVm::Capture { preview }) = &self.vm.dialog else {
+        let Some(DialogVm::Capture { preview, .. }) = &self.vm.dialog else {
             return None;
         };
         let theme = cx.theme().clone();
@@ -94,7 +93,7 @@ impl MainView {
         let plain = text.is_empty() || preview[..] == [format!("Task: {text}")];
         let muted = |text: String| {
             div()
-                .text_size(px(12.))
+                .text_size(self.em(12.))
                 .text_color(theme.muted_foreground)
                 .child(text)
         };
@@ -104,7 +103,12 @@ impl MainView {
             .gap_2()
             .child(self.tracked(true, "line", Input::new(&self.line)))
             .when_some(editing.error.clone(), |d, e| {
-                d.child(div().text_size(px(12.)).text_color(theme.danger).child(e))
+                d.child(
+                    div()
+                        .text_size(self.em(12.))
+                        .text_color(theme.danger)
+                        .child(e),
+                )
             })
             .when(!plain, |d| {
                 d.child(
@@ -161,7 +165,7 @@ impl MainView {
                 div()
                     .id("dialog")
                     .mt(relative(0.1))
-                    .w(px(width))
+                    .w(self.em(width))
                     .max_h(relative(0.8))
                     .flex()
                     .flex_col()
@@ -178,7 +182,7 @@ impl MainView {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(15.))
+                            .text_size(self.em(15.))
                             .child(super::rows::title_text(title, theme.muted)),
                     )
                     .child(body)
@@ -212,7 +216,7 @@ impl MainView {
             .child(
                 div()
                     .flex_1()
-                    .text_size(px(12.))
+                    .text_size(self.em(12.))
                     .text_color(theme.muted_foreground)
                     .child(hint.to_owned()),
             )
@@ -299,7 +303,7 @@ impl MainView {
             format!("choice:{}", c.label),
             div()
                 .id(sid(&["choice", &index.to_string()]))
-                .h(px(26.))
+                .h(self.em(26.))
                 .flex()
                 .items_center()
                 .gap_2()
@@ -312,14 +316,14 @@ impl MainView {
                 .when(!c.enabled, |d| {
                     d.text_color(theme.muted_foreground).opacity(0.6)
                 })
-                .child(div().w(px(14.)).flex_none().when(c.checked, |d| {
-                    d.child(Icon::new(IconName::Check).size(px(12.)))
+                .child(div().w(self.em(14.)).flex_none().when(c.checked, |d| {
+                    d.child(Icon::new(IconName::Check).size(self.em(12.)))
                 }))
                 .when(!c.icon.is_empty(), |d| d.child(c.icon.clone()))
                 .when(c.icon.is_empty() && color.is_some(), |d| {
                     d.child(
                         div()
-                            .size(px(8.))
+                            .size(self.em(8.))
                             .rounded_full()
                             .bg(color.unwrap_or(theme.muted_foreground)),
                     )
@@ -329,7 +333,7 @@ impl MainView {
                     d.child(
                         div()
                             .flex_none()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child(detail),
                     )
@@ -340,7 +344,7 @@ impl MainView {
                             .flex_none()
                             .min_w(px(28.))
                             .text_right()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.muted_foreground)
                             .child(key),
                     )
@@ -359,6 +363,7 @@ impl MainView {
             today,
             quick,
             error,
+            selected_label,
         }) = self.vm.dialog.clone()
         else {
             unreachable!()
@@ -380,6 +385,7 @@ impl MainView {
                 let button = Button::new(sid(&["quick", &i.to_string()]))
                     .small()
                     .label(q.label.clone())
+                    .tooltip(q.detail.clone())
                     .on_click(cx.listener(move |this, _, _, _| {
                         this.send(Event::Dialog(DialogEvent::Date {
                             date: Some(date.clone()),
@@ -394,84 +400,31 @@ impl MainView {
                     .into_any_element()
             })
             .collect();
-        let today = Ymd::parse(&today);
-        let selected = selected.as_deref().and_then(Ymd::parse);
-        let weeks: Vec<AnyElement> = dates::month_grid(month.0, month.1)
-            .into_iter()
-            .map(|week| {
-                div()
-                    .flex()
-                    .gap_1()
-                    .children(week.into_iter().map(|day| {
-                        let in_month = day.month == month.1;
-                        let is_today = Some(day) == today;
-                        let is_selected = Some(day) == selected;
-                        let text = day.format();
-                        self.tracked(
-                            false,
-                            format!("day:{text}"),
-                            div()
-                                .id(SharedString::from(format!("cal-{text}")))
-                                .size(px(30.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded(theme.radius)
-                                .cursor_pointer()
-                                .text_size(px(12.))
-                                .when(!in_month, |d| d.text_color(theme.muted_foreground))
-                                .when(is_today, |d| {
-                                    d.border_1()
-                                        .border_color(theme.primary)
-                                        .font_weight(FontWeight::BOLD)
-                                })
-                                .when(is_selected, |d| {
-                                    d.bg(theme.primary).text_color(theme.primary_foreground)
-                                })
-                                .hover(|s| s.bg(theme.list_hover))
-                                .child(day.day.to_string())
-                                .on_click(cx.listener(move |this, _, _, _| {
-                                    this.send(Event::Dialog(DialogEvent::Date {
-                                        date: Some(text.clone()),
-                                    }));
-                                })),
-                        )
-                    }))
-                    .into_any_element()
-            })
-            .collect();
-        let calendar = div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(self.month_button("date:prev-month", IconName::ChevronLeft, -1, cx))
-                    .child(
-                        div()
-                            .w(px(150.))
-                            .text_center()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!(
-                                "{} {}",
-                                dates::MONTHS[(month.1 as usize).saturating_sub(1) % 12],
-                                month.0
-                            )),
-                    )
-                    .child(self.month_button("date:next-month", IconName::ChevronRight, 1, cx)),
-            )
-            .child(div().flex().gap_1().children(WEEKDAYS.iter().map(|w| {
-                div()
-                    .w(px(30.))
-                    .text_center()
-                    .text_size(px(12.))
-                    .text_color(theme.muted_foreground)
-                    .child(*w)
-            })))
-            .children(weeks);
+        let calendar = calendar::month(
+            calendar::Month {
+                on_show: month,
+                today: Ymd::parse(&today),
+                selected: selected.as_deref().and_then(Ymd::parse),
+                cell: 30.,
+            },
+            &self.layout,
+            cx,
+            cx.listener(|this, pick, _, cx| match pick {
+                Pick::Day(date) => this.send(Event::Dialog(DialogEvent::Date {
+                    date: Some(date.clone()),
+                })),
+                Pick::Turn(by) => {
+                    if let Some(Form {
+                        kind: FormKind::Date { month, .. },
+                        ..
+                    }) = &mut this.form
+                    {
+                        *month = dates::shift_month(month.0, month.1, *by);
+                        cx.notify();
+                    }
+                }
+            }),
+        );
         let body = div()
             .flex()
             .flex_col()
@@ -491,7 +444,7 @@ impl MainView {
                             .flex()
                             .items_center()
                             .gap_1()
-                            .text_size(px(12.))
+                            .text_size(self.em(12.))
                             .text_color(theme.danger)
                             .child(Icon::new(IconName::CircleAlert).small())
                             .child(error),
@@ -501,8 +454,14 @@ impl MainView {
             .into_any_element();
         let footer = div()
             .flex()
+            .items_center()
             .gap_2()
-            .child(div().flex_1())
+            .child(
+                div()
+                    .flex_1()
+                    .text_color(theme.muted_foreground)
+                    .child(selected_label),
+            )
             .child(
                 self.tracked(
                     false,
@@ -531,34 +490,6 @@ impl MainView {
             )
             .into_any_element();
         (title, body, Some(footer), 300.)
-    }
-
-    fn month_button(
-        &self,
-        name: &str,
-        icon: IconName,
-        step: i32,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        self.tracked(
-            false,
-            name.to_owned(),
-            Button::new(SharedString::from(name.to_owned()))
-                .ghost()
-                .xsmall()
-                .icon(icon)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(Form {
-                        kind: FormKind::Date { month, .. },
-                        ..
-                    }) = &mut this.form
-                    {
-                        *month = dates::shift_month(month.0, month.1, step);
-                        cx.notify();
-                    }
-                })),
-        )
-        .into_any_element()
     }
 
     /// Edits the rule editor's fields.
@@ -670,7 +601,7 @@ impl MainView {
         };
         let mut rows: Vec<AnyElement> = vec![
             div().flex().gap_1().children(freqs).into_any_element(),
-            labelled(
+            self.labelled(
                 "Every",
                 div()
                     .flex()
@@ -707,16 +638,13 @@ impl MainView {
                     )
                 })
                 .collect();
-            rows.push(labelled(
-                "On",
-                div().flex().gap_1().children(days).into_any_element(),
-            ));
+            rows.push(self.labelled("On", div().flex().gap_1().children(days).into_any_element()));
         }
         if spec.freq == RuleFreq::Yearly {
             let month = spec.month.map_or("—".to_owned(), |m| {
                 dates::MONTHS[(m as usize).saturating_sub(1) % 12].to_owned()
             });
-            rows.push(labelled(
+            rows.push(self.labelled(
                 "Month",
                 self.stepper("month", month, cx, |s, d| {
                     s.month = Some(step(s.month.unwrap_or(1), d, 1, 12));
@@ -725,7 +653,7 @@ impl MainView {
         }
         if matches!(spec.freq, RuleFreq::Monthly | RuleFreq::Yearly) {
             let day = spec.month_day.map_or("—".to_owned(), |d| d.to_string());
-            rows.push(labelled(
+            rows.push(self.labelled(
                 "Day",
                 self.stepper("month-day", day, cx, |s, d| {
                     s.month_day = Some(step(s.month_day.unwrap_or(1), d, 1, 31));
@@ -784,21 +712,23 @@ impl MainView {
                 self.tracked(
                     true,
                     "until",
-                    div().w(px(140.)).child(Input::new(&until).small()),
+                    div().w(self.em(140.)).child(Input::new(&until).small()),
                 )
                 .into_any_element(),
             ),
         };
-        rows.push(labelled(
-            "Ends",
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(div().flex().gap_1().children(ends))
-                .children(end_detail)
-                .into_any_element(),
-        ));
+        rows.push(
+            self.labelled(
+                "Ends",
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex().gap_1().children(ends))
+                    .children(end_detail)
+                    .into_any_element(),
+            ),
+        );
         rows.push(
             div()
                 .flex()
@@ -839,7 +769,11 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> (String, AnyElement, Option<AnyElement>, f32) {
         let Some(DialogVm::Project {
-            colors, members, ..
+            colors,
+            members,
+            title: header,
+            unassigned,
+            ..
         }) = self.vm.dialog.clone()
         else {
             unreachable!()
@@ -857,7 +791,7 @@ impl MainView {
             ..
         }) = &self.form
         else {
-            return ("Project".into(), div().into_any_element(), None, 460.);
+            return (header, div().into_any_element(), None, 460.);
         };
         let form = form.clone();
         let (title, icon, color) = (title.clone(), icon.clone(), color.clone());
@@ -878,13 +812,13 @@ impl MainView {
                 cx,
             ));
         }
-        // Unset is "Anyone", as the assignee list names it (review X3);
-        // each member by the user id the core gives (`ChoiceVm.id`).
+        // Each member by the user id the core gives (`ChoiceVm.id`).
         let mut assignees: Vec<AnyElement> = vec![self.project_assignee(
-            "Anyone".into(),
+            unassigned,
             String::new(),
             None,
             form.default_assignee.is_empty(),
+            false,
             cx,
         )];
         for member in &members {
@@ -893,6 +827,7 @@ impl MainView {
                 member.id.clone(),
                 chip_color(member.color.as_deref(), dark),
                 !member.id.is_empty() && form.default_assignee == member.id,
+                member.id.is_empty(),
                 cx,
             ));
         }
@@ -900,62 +835,65 @@ impl MainView {
             .flex()
             .flex_col()
             .gap_3()
-            .child(labelled(
-                "Name",
-                self.tracked(
-                    true,
-                    "title",
-                    div().flex_1().child(Input::new(&title).small()),
-                )
-                .flex_1()
-                .into_any_element(),
-            ))
-            .child(labelled(
-                "Icon",
-                self.tracked(
-                    true,
-                    "icon",
-                    div().w(px(80.)).child(Input::new(&icon).small()),
-                )
-                .into_any_element(),
-            ))
-            .child(labelled(
-                "Colour",
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .children(swatches)
-                    .child(self.tracked(
+            .child(
+                self.labelled(
+                    "Name",
+                    self.tracked(
                         true,
-                        "color",
-                        div().w(px(84.)).child(Input::new(&color).small()),
-                    ))
+                        "title",
+                        div().flex_1().child(Input::new(&title).small()),
+                    )
+                    .flex_1()
                     .into_any_element(),
-            ))
-            .when(!members.is_empty(), |d| {
-                d.child(labelled(
-                    "Default assignee",
+                ),
+            )
+            .child(
+                self.labelled(
+                    "Icon",
+                    self.tracked(
+                        true,
+                        "icon",
+                        div().w(self.em(80.)).child(Input::new(&icon).small()),
+                    )
+                    .into_any_element(),
+                ),
+            )
+            .child(
+                self.labelled(
+                    "Colour",
                     div()
                         .flex()
-                        .flex_wrap()
-                        .gap_1()
-                        .children(assignees)
+                        .items_center()
+                        .gap_2()
+                        .children(swatches)
+                        .child(self.tracked(
+                            true,
+                            "color",
+                            div().w(self.em(84.)).child(Input::new(&color).small()),
+                        ))
                         .into_any_element(),
-                ))
+                ),
+            )
+            .when(!members.is_empty(), |d| {
+                d.child(
+                    self.labelled(
+                        "Default assignee",
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_1()
+                            .children(assignees)
+                            .into_any_element(),
+                    ),
+                )
             })
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(self.em(12.))
                     .text_color(theme.muted_foreground)
                     .child("New tasks scheduled in this project go to the default assignee."),
             )
             .into_any_element();
-        let header = if form.title.is_empty() {
-            "New project".to_owned()
-        } else {
-            format!("Edit “{}”", form.title)
-        };
         (
             header,
             body,
@@ -979,7 +917,7 @@ impl MainView {
             format!("project:color:{name}"),
             div()
                 .id(SharedString::from(format!("project-color-{name}")))
-                .size(px(20.))
+                .size(self.em(20.))
                 .rounded_full()
                 .cursor_pointer()
                 .border_2()
@@ -1006,11 +944,10 @@ impl MainView {
         id: String,
         color: Option<gpui::Hsla>,
         on: bool,
+        unknown: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let theme = cx.theme().clone();
         let name = format!("project:assignee:{label}");
-        let unknown = id.is_empty() && label != "Anyone";
         let button = Button::new(SharedString::from(name.replace(':', "-")))
             .xsmall()
             .label(label)
@@ -1028,7 +965,6 @@ impl MainView {
                     cx.notify();
                 }
             }));
-        let _ = theme;
         let button = if on {
             button.primary()
         } else {
@@ -1040,8 +976,7 @@ impl MainView {
 
 /// A list entry's secondary text and key: the key is this keymap's for the
 /// command the entry runs (`ChoiceVm.command`), else the core's default
-/// (`hint`); `detail` shows when it is more than that hint (a project's
-/// path, a member's email), as the core still repeats the hint there.
+/// (`hint`).
 pub(crate) fn choice_texts(c: &ChoiceVm, keymap: &iwilldo_config::Keymap) -> (String, String) {
     let key = match c.command {
         Some(command) => keymap
@@ -1051,12 +986,7 @@ pub(crate) fn choice_texts(c: &ChoiceVm, keymap: &iwilldo_config::Keymap) -> (St
             .unwrap_or_default(),
         None => c.hint.clone(),
     };
-    let detail = if !c.hint.is_empty() && c.detail == c.hint {
-        String::new()
-    } else {
-        c.detail.clone()
-    };
-    (detail, key)
+    (c.detail.clone(), key)
 }
 
 fn step(value: u32, delta: i64, min: u32, max: u32) -> u32 {
@@ -1064,14 +994,16 @@ fn step(value: u32, delta: i64, min: u32, max: u32) -> u32 {
     u32::try_from(next.clamp(i64::from(min), i64::from(max))).unwrap_or(min)
 }
 
-fn labelled(label: &str, control: AnyElement) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap_3()
-        .child(div().w(px(110.)).flex_none().child(label.to_owned()))
-        .child(control)
-        .into_any_element()
+impl MainView {
+    fn labelled(&self, label: &str, control: AnyElement) -> AnyElement {
+        div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(div().w(self.em(110.)).flex_none().child(label.to_owned()))
+            .child(control)
+            .into_any_element()
+    }
 }
 
 #[cfg(test)]
@@ -1099,13 +1031,13 @@ mod tests {
     #[test]
     fn menu_keys_follow_this_keymap() {
         let defaults = iwilldo_config::Keymap::default();
-        let pick = choice("s", Some(CommandId::PickDate), "s");
+        let pick = choice("", Some(CommandId::PickDate), "s");
         assert_eq!(choice_texts(&pick, &defaults), (String::new(), "s".into()));
         let loaded = iwilldo_config::parse("[keymap]\nctrl-d = 'pick_date'\ns = 'none'\n");
         assert!(loaded.issues.is_empty(), "{:?}", loaded.issues);
         assert_eq!(choice_texts(&pick, &loaded.config.keymap).1, "Ctrl-d");
         // No command: the core's hint. A path stays as the detail.
-        let open = choice("Enter", None, "Enter");
+        let open = choice("", None, "Enter");
         assert_eq!(
             choice_texts(&open, &defaults),
             (String::new(), "Enter".into())
