@@ -13,7 +13,7 @@ use ratatui::{
 
 use super::{
     placing::{self, Spot, is_ghost},
-    text::{self, inline, spans_width},
+    text::{self, inline, spans_width, trim_end},
     theme::Palette,
 };
 
@@ -236,22 +236,6 @@ fn extras(p: &Palette, row: &RowVm, fit: Fit, short: bool) -> Vec<Chip> {
         out.push(vec![Span::styled("↻", p.muted())]);
     }
     out
-}
-
-/// Removes trailing spaces from the end of `spans` (a wrapped line keeps
-/// the space after its last word).
-fn trim_end(spans: &mut Vec<Span<'static>>) {
-    while let Some(last) = spans.last_mut() {
-        let trimmed = last.content.trim_end();
-        if trimmed.is_empty() {
-            spans.pop();
-            continue;
-        }
-        if trimmed.len() != last.content.len() {
-            last.content = trimmed.to_owned().into();
-        }
-        break;
-    }
 }
 
 /// One row as lines, `width` columns wide. Where `fit` wraps, a title takes

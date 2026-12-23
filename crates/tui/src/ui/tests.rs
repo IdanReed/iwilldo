@@ -1135,6 +1135,105 @@ fn hints_titles_and_the_signed_out_label_read_right() {
     assert_eq!(label.fg, Color::Reset);
 }
 
+/// T5 review D4: the status line says what to do with a selection, in the
+/// tree and in a space without a project, with this keymap's keys.
+#[test]
+fn the_status_line_says_what_comes_next() {
+    let last = |config: &str, vm: ViewModel, width: u16| {
+        let mut app = App::new(iwilldo_config::parse(config).config, Vec::new());
+        app.set_view(vm);
+        let text = screen(&render(&app, width, 30));
+        text.lines().last().unwrap().trim_end().to_owned()
+    };
+    let selection = fixture("app__selection");
+    let line = last("", selection.clone(), 160);
+    let start = "2 selected · a actions · Escape clear  ";
+    assert!(line.starts_with(start), "{line}");
+    assert!(line.ends_with("? help · q quit"), "{line}");
+    // On a narrow line the hints win over the quit key.
+    let line = last("", selection.clone(), 80);
+    let start = "2 selected · Plan pane · a actions · Escape clear";
+    assert!(
+        line.starts_with(start) && line.ends_with("? help"),
+        "{line}"
+    );
+    let line = last(
+        "[keymap]\na = \"none\"\nF2 = \"action_menu\"\n",
+        selection,
+        160,
+    );
+    assert!(line.starts_with("2 selected · F2 actions"), "{line}");
+    let line = last("", fixture("app__clipboard_cut"), 160);
+    assert!(
+        line.contains("2 cut · a actions · Ctrl-v / p paste"),
+        "{line}"
+    );
+
+    let empty = fixture("app__empty_space");
+    let line = last("", empty.clone(), 160);
+    let start = "Ctrl-a new task · o in the tree: new project";
+    assert!(line.starts_with(start), "{line}");
+    let in_tree = |mut vm: ViewModel, entry: usize| {
+        vm.sources.entries[entry].focused = true;
+        vm
+    };
+    let line = last("", in_tree(empty.clone(), 0), 160);
+    assert!(line.starts_with("o new project · a actions"), "{line}");
+    let line = last("", in_tree(empty, 1), 160);
+    assert!(line.starts_with("o new task  "), "{line}");
+    // A task has the focus: the line is quiet.
+    let line = last("", fixture("app__loaded"), 160);
+    assert!(line.starts_with("    "), "{line}");
+}
+
+/// T5 review D7: help says every command whole, on as many lines as it
+/// takes, and scrolling stops at its end.
+#[test]
+fn help_shows_every_description_whole() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let vm = fixture("overlay__help");
+    let Some(OverlayVm::Help { groups }) = &vm.overlay else {
+        panic!("help");
+    };
+    let mut app = app_with(vm.clone());
+    // One column: a description's lines follow each other.
+    let text = screen(&render(&app, 100, 200));
+    assert!(!text.contains('…'), "{text}");
+    let words = |s: &str| -> String {
+        let s = s.replace('│', " ");
+        s.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let all = words(&text);
+    for action in groups.iter().flat_map(|g| &g.commands) {
+        let doc = words(iwilldo_config::doc(action.command));
+        assert!(all.contains(&doc), "{doc}\n{text}");
+    }
+    let press = |app: &mut App, code| {
+        app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
+        screen(&render(app, 100, 30))
+    };
+    let mut before = String::new();
+    let mut end = press(&mut app, KeyCode::PageDown);
+    while before != end {
+        before = std::mem::replace(&mut end, press(&mut app, KeyCode::PageDown));
+    }
+    assert_ne!(press(&mut app, KeyCode::Up), end, "one step back shows");
+}
+
+/// T5 review D8: the query shows once, in the box, whose results keep their
+/// chips near their titles.
+#[test]
+fn search_has_one_input() {
+    let mut app = app_with(fixture("overlay__search"));
+    app.input.as_mut().unwrap().editor.set("pai");
+    let t = render(&app, 160, 45);
+    let text = screen(&t);
+    assert_eq!(text.matches("/ pai").count(), 1, "{text}");
+    assert!(!text.lines().last().unwrap().contains("pai"), "{text}");
+    let row = text.lines().find(|l| l.contains("Launch page")).unwrap();
+    assert!(row.trim().chars().count() <= 104, "{row}");
+}
+
 /// T5 review D11: a section's done rows have a line that says they fold, a
 /// day's (which never fold) don't.
 #[test]

@@ -12,7 +12,7 @@
 //! a divider while it is dragged.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     time::{Duration, Instant},
 };
@@ -113,7 +113,7 @@ pub struct App {
     /// The highlighted cell of a table's row there.
     pub cell: usize,
     /// The help overlay's first line.
-    pub help_scroll: usize,
+    pub help_scroll: Cell<usize>,
     /// The description editor that went to the external editor.
     external: Option<(EditKind, RowRef)>,
     seen_dialog: Option<DialogVm>,
@@ -203,7 +203,7 @@ impl App {
             project: None,
             cursor: 0,
             cell: 0,
-            help_scroll: 0,
+            help_scroll: Cell::new(0),
             external: None,
             seen_dialog: None,
             seen_settings: false,
@@ -324,7 +324,7 @@ impl App {
             self.seen_settings = settings;
         }
         if !matches!(self.vm.overlay, Some(OverlayVm::Help { .. })) {
-            self.help_scroll = 0;
+            self.help_scroll.set(0);
         }
     }
 
@@ -607,25 +607,20 @@ impl App {
                 let items = settings::items(&self.vm, s);
                 return self.on_items_key(resolved, &name, &items);
             }
-            Some(OverlayVm::Help { .. }) => match (resolved, key.code) {
-                (Resolved::Command(CommandId::FocusDown), _) | (_, KeyCode::Down) => {
-                    self.help_scroll += 1;
-                    return Vec::new();
-                }
-                (Resolved::Command(CommandId::FocusUp), _) | (_, KeyCode::Up) => {
-                    self.help_scroll = self.help_scroll.saturating_sub(1);
-                    return Vec::new();
-                }
-                (_, KeyCode::PageDown) => {
-                    self.help_scroll += 10;
-                    return Vec::new();
-                }
-                (_, KeyCode::PageUp) => {
-                    self.help_scroll = self.help_scroll.saturating_sub(10);
-                    return Vec::new();
-                }
-                _ => {}
-            },
+            Some(OverlayVm::Help { .. }) => {
+                let at = self.help_scroll.get();
+                let to = match (resolved, key.code) {
+                    (Resolved::Command(CommandId::FocusDown), _) | (_, KeyCode::Down) => at + 1,
+                    (Resolved::Command(CommandId::FocusUp), _) | (_, KeyCode::Up) => {
+                        at.saturating_sub(1)
+                    }
+                    (_, KeyCode::PageDown) => at + 10,
+                    (_, KeyCode::PageUp) => at.saturating_sub(10),
+                    _ => return self.resolved(resolved, &name),
+                };
+                self.help_scroll.set(to);
+                return Vec::new();
+            }
             None if self.vm.phase == Phase::Welcome => {
                 let items = settings::welcome(self.debug);
                 return self.on_items_key(resolved, &name, &items);

@@ -64,6 +64,9 @@ fn with_footer(area: Rect) -> (Rect, Rect) {
     (body, footer)
 }
 
+/// The search box's widest.
+const SEARCH_WIDTH: u16 = 104;
+
 fn search(
     frame: &mut Frame,
     app: &App,
@@ -73,6 +76,13 @@ fn search(
     note: &str,
     area: Rect,
 ) {
+    // No wider than keeps a result's chips in sight of its title.
+    let width = area.width.min(SEARCH_WIDTH);
+    let area = Rect {
+        x: area.x + (area.width - width) / 2,
+        width,
+        ..area
+    };
     let block = Block::bordered()
         .border_style(p.border())
         .title(Line::styled(" Search ", p.accent()));
@@ -196,6 +206,9 @@ fn help(
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let (body, footer) = with_footer(inner);
+    // As many columns as are at least 60 wide.
+    let columns = ((body.width / 60).max(1) as usize).min(3);
+    let width = usize::from(body.width) / columns - 1;
     let mut lines: Vec<Vec<Line<'static>>> = Vec::new();
     let key_w = groups
         .iter()
@@ -214,20 +227,31 @@ fn help(
                 keys
             };
             let pad = key_w.saturating_sub(text::width(&keys));
-            block.push(Line::from(vec![
-                Span::styled(format!("  {keys}{} ", " ".repeat(pad)), p.bold()),
+            let keys = Span::styled(format!("  {keys}{} ", " ".repeat(pad)), p.bold());
+            // What it does runs on under itself, whole.
+            let what = vec![
                 Span::raw(action.label.clone()),
-                Span::styled(
-                    format!("  {}", iwilldo_config::doc(action.command)),
-                    p.muted(),
-                ),
-            ]));
+                Span::raw("  "),
+                Span::styled(iwilldo_config::doc(action.command), p.muted()),
+            ];
+            let hang = text::width(&keys.content);
+            let what = text::wrap(what, width.saturating_sub(hang).max(20), "");
+            for (i, mut line) in what.into_iter().enumerate() {
+                text::trim_end(&mut line.spans);
+                line.spans.insert(
+                    0,
+                    if i == 0 {
+                        keys.clone()
+                    } else {
+                        Span::raw(" ".repeat(hang))
+                    },
+                );
+                block.push(line);
+            }
         }
         block.push(Line::from(""));
         lines.push(block);
     }
-    // As many columns as are at least 60 wide.
-    let columns = ((body.width / 60).max(1) as usize).min(3);
     let total: usize = lines.iter().map(Vec::len).sum();
     let per_column = total.div_ceil(columns);
     let mut cols: Vec<Vec<Line<'static>>> = vec![Vec::new()];
@@ -246,9 +270,10 @@ fn help(
     let areas =
         Layout::horizontal(vec![Constraint::Ratio(1, cols.len() as u32); cols.len()]).split(body);
     let longest = cols.iter().map(Vec::len).max().unwrap_or(0);
-    let scroll = app
-        .help_scroll
-        .min(longest.saturating_sub(body.height as usize));
+    // `help_scroll` stops at the end too, or the way back would lag.
+    let most = longest.saturating_sub(body.height as usize);
+    app.help_scroll.set(app.help_scroll.get().min(most));
+    let scroll = app.help_scroll.get();
     for (col, area) in cols.into_iter().zip(areas.iter()) {
         let width = area.width.saturating_sub(1) as usize;
         let shown: Vec<Line> = col
@@ -265,7 +290,7 @@ fn help(
     };
     frame.render_widget(
         Paragraph::new(Line::styled(
-            format!("{more}keys from your config.toml (iwilldo keys lists them) · Esc: close"),
+            format!("{more}Esc: close · keys from your config.toml (iwilldo keys lists them)"),
             p.muted(),
         )),
         footer,

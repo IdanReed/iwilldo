@@ -46,4 +46,4 @@ expression: terminal.backend()
 "                          │                                                                                    ┃                                                "
 "                          │                                                                                    ┃                                                "
 "                          │                                                                                    ┃                                                "
-"2 selected · 2 cut                                                                                                             Synced just now · ? help · q quit"
+"2 selected · 2 cut · a actions · Ctrl-v / p paste · Escape clear                                                               Synced just now · ? help · q quit"

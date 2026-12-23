@@ -1241,6 +1241,22 @@ fn the_config_sets_the_start_layout() {
     assert_eq!(t.vm().layout.split, SplitDirection::Stacked);
 }
 
+/// The status line's keys for a space without a project do what it says.
+#[test]
+fn the_first_project_comes_from_the_status_lines_keys() {
+    let mut t = Tui::open(&[], "");
+    let last = |t: &Tui| t.screen(160, 30).lines().last().unwrap().to_owned();
+    assert!(last(&t).contains("o in the tree: new project"));
+    t.enter_tree();
+    assert!(last(&t).starts_with("o new project · a actions"));
+    t.keys("a");
+    assert!(t.vm().dialog.is_some());
+    t.keys("esc o");
+    t.type_text("Garden");
+    t.keys("enter");
+    assert!(t.vm().sources.entries.iter().any(|e| e.title == "Garden"));
+}
+
 /// Settings (`g s`), signed out: sign in starts the browser flow; the
 /// highlighted line moves with j/k; Esc closes.
 #[test]
