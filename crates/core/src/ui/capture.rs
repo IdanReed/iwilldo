@@ -176,6 +176,26 @@ fn places(h: &dyn Host, space: &SpaceData, filter: &str) -> Vec<Place> {
     out
 }
 
+/// "Home › Week"; the folders come first where another project has the same
+/// name ("Family › Home › Week").
+fn place_label(space: &SpaceData, section: Id) -> String {
+    let home = format::home(space, section);
+    let Some(project) = space.project_of_section(section).filter(|p| !p.inbox) else {
+        return home;
+    };
+    let name = |title: &str| title.trim().to_lowercase();
+    let shared = space
+        .projects
+        .values()
+        .any(|p| p.id != project.id && name(&p.title) == name(&project.title));
+    let path = dialogs::path(space, project.id).replace(" / ", " › ");
+    if shared && !path.is_empty() {
+        format!("{path} › {home}")
+    } else {
+        home
+    }
+}
+
 /// Every word is in the folders', the project's or the section's title.
 fn matches(space: &SpaceData, section: Id, words: &[String]) -> bool {
     let home = format::home(space, section);
@@ -283,7 +303,7 @@ pub(crate) fn sheet(h: &dyn Host, text: &str, picks: &Picks) -> Option<CaptureSh
             let project = space.project_of_section(p.section);
             CapturePlaceVm {
                 section: p.section.to_string(),
-                label: format::home(space, p.section),
+                label: place_label(space, p.section),
                 icon: project.map(|p| p.icon.clone()).unwrap_or_default(),
                 color: project.and_then(|p| p.color.clone()),
                 checked: p.section == resolved.section,
@@ -302,7 +322,7 @@ pub(crate) fn sheet(h: &dyn Host, text: &str, picks: &Picks) -> Option<CaptureSh
             error: error.clone(),
         }),
         where_label: "Where".to_owned(),
-        place: format::home(space, resolved.section),
+        place: place_label(space, resolved.section),
         filter: picks.filter.clone(),
         filter_placeholder: "Find a project or section".to_owned(),
         empty: if places.is_empty() {
@@ -338,7 +358,7 @@ pub(crate) fn preview(h: &dyn Host, text: &str, picks: &Picks) -> Vec<String> {
     let resolved = resolve(h, space, Some(&typed), picks);
     let mut out = vec![
         format!("Task: {}", typed.title),
-        format!("In: {}", format::home(space, resolved.section)),
+        format!("In: {}", place_label(space, resolved.section)),
     ];
     if let Some(date) = resolved.day {
         out.push(format!("On: {}", format::row_day(date, today, false)));

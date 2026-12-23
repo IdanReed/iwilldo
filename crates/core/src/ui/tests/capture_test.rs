@@ -293,6 +293,30 @@ fn the_last_places_come_first() {
     );
 }
 
+/// Two projects of one name read apart by their folders, in the list and in
+/// what was chosen; the others stay short.
+#[test]
+fn projects_with_the_same_name_show_their_folders() {
+    let (mut w, _) = standard();
+    let family = w.folder("Family", None);
+    let cabin = w.folder("Cabin", Some(family));
+    let other = w.project("home", "", None, Some(cabin));
+    let section = w.sections(other)[0];
+    let mut fake = w.host();
+    fake.mobile = true;
+    fake.command(QuickAdd);
+    let all = labels(&fake);
+    for label in ["Areas › Home › Week", "Work › Week"] {
+        assert!(all.iter().any(|l| l == label), "{label} in {all:?}");
+    }
+    let mut each = all.clone();
+    each.sort();
+    each.dedup();
+    assert_eq!(each.len(), all.len(), "{all:?}");
+    place(&mut fake, section);
+    assert!(chosen(&fake).1.starts_with("Family › Cabin › home › "));
+}
+
 #[test]
 fn a_phone_showing_a_source_starts_there() {
     let (w, s) = standard();
