@@ -396,3 +396,27 @@ fn a_date_that_does_not_read_adds_nothing() {
         assert!(task(&fake, "Buy paint").day.is_some());
     }
 }
+
+/// The open editor's error.
+fn error(fake: &Fake) -> Option<String> {
+    fake.view().editing.expect("open").error
+}
+
+#[test]
+fn a_filter_without_a_match_adds_nothing() {
+    for (mut fake, s) in [window(), phone()] {
+        typed(&mut fake, "Buy paint");
+        place(&mut fake, s.work_week);
+        filter(&mut fake, " xylophone ");
+        assert_eq!(add(&mut fake, "Buy paint"), []);
+        assert_eq!(error(&fake).unwrap(), "Nothing matches “xylophone”");
+        assert_eq!(sheet(&fake).filter, " xylophone ");
+        assert!(!fake.space().tasks.values().any(|t| t.title == "Buy paint"));
+        // clearing the filter goes back to the choice, and Enter works
+        filter(&mut fake, "");
+        assert_eq!(error(&fake), None);
+        assert_eq!(chosen(&fake).1, "Work › Week");
+        add(&mut fake, "Buy paint");
+        assert_eq!(task(&fake, "Buy paint").home.section, s.work_week);
+    }
+}

@@ -43,6 +43,13 @@ pub(crate) struct Picks {
     pub picker: Option<Option<String>>,
 }
 
+impl Picks {
+    /// The filter chooses the place: nothing was chosen in its list.
+    fn filtering(&self) -> bool {
+        !self.filter.trim().is_empty() && !self.chosen_in_filter
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum When {
     NoDay,
@@ -75,8 +82,8 @@ fn resolve(h: &dyn Host, space: &SpaceData, typed: Option<&Capture>, picks: &Pic
         None => (typed_day, typed_stash),
     };
     let first_match = || {
-        let filtering = !picks.filter.trim().is_empty() && !picks.chosen_in_filter;
-        filtering
+        picks
+            .filtering()
             .then(|| places(h, space, &picks.filter).first().map(|p| p.section))
             .flatten()
     };
@@ -422,6 +429,10 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) {
         _ => return,
     }
     set_picks(h, picks);
+    // What was wrong may be what just changed.
+    if let Some(editing) = h.ui_mut().editing.as_mut() {
+        editing.error = None;
+    }
 }
 
 /// The next or the previous entry, stopping at the ends; the first one when
@@ -457,7 +468,7 @@ pub(crate) fn close_picker(h: &mut dyn Host) -> bool {
 }
 
 /// Adds the task `text` names, as the sheet shows it. Without a name, with a
-/// date in the picker that doesn't read, or when it is refused, the sheet
+/// date in the picker that doesn't read or a filter nothing matches, or when it is refused, the sheet
 /// stays with the error.
 pub(crate) fn add(h: &mut dyn Host, text: &str) -> Cmd {
     let (Some((_, picks)), Some(space)) = (state(h), h.space()) else {
@@ -470,6 +481,10 @@ pub(crate) fn add(h: &mut dyn Host, text: &str) -> Cmd {
         Ok(typed) => typed,
         Err(e) => return edit::fail(h, edit::sentence(&e.message)),
     };
+    if picks.filtering() && places(h, space, &picks.filter).is_empty() {
+        let filter = picks.filter.trim();
+        return edit::fail(h, format!("Nothing matches “{filter}”"));
+    }
     let to = resolve(h, space, Some(&typed), &picks);
     let new = NewTask {
         section: Some(to.section),
