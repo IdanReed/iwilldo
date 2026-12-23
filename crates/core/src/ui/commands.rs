@@ -16,6 +16,7 @@ use crate::event::{
 };
 use crate::{Cmd, Event};
 
+use super::capture;
 use super::dialogs;
 use super::edit;
 use super::format;
@@ -50,6 +51,7 @@ pub(crate) fn run(h: &mut dyn Host, command: CommandId) -> Cmd {
     }
     if h.ui().editing.is_some() {
         return match command {
+            Escape if capture::close_picker(h) => Cmd::done(),
             Escape => edit::cancel(h),
             Undo | Redo => Cmd::done(),
             _ => Cmd::done(),

@@ -6,22 +6,27 @@
 
 use iwilldo_domain::capture::{Capture, parse_capture};
 use iwilldo_domain::ids::inbox_section_id;
+use iwilldo_domain::ops::{self, NewTask, Position};
 use iwilldo_domain::query::{self, TreeKind};
 use iwilldo_domain::{Id, LocalDate, SpaceData};
 
-use crate::event::{CaptureWhen, MobileTab, Source};
+use crate::Cmd;
+use crate::event::{CapturePart, CaptureWhen, DialogEvent, MobileTab, Source};
 use crate::view_model::{CapturePickerVm, CapturePlaceVm, CaptureSheetVm, CaptureWhenVm};
 
 use super::dialogs;
+use super::edit;
 use super::format;
 use super::host::Host;
 use super::placing;
 use super::screen;
-use super::state::{keys, prefs};
+use super::state::{Dialog, keys, prefs};
 use super::view::quick_dates;
 
 /// Recent places shown.
 const RECENT: usize = 5;
+/// Places remembered: more than are shown, for those of other spaces.
+const REMEMBERED: usize = 20;
 
 /// What was chosen by hand.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -177,6 +182,22 @@ fn used(h: &dyn Host) -> Vec<Id> {
         .collect()
 }
 
+/// Remembers a place quick add put a task in (not the Inbox: it is always
+/// at hand).
+pub(crate) fn remember(h: &mut dyn Host, section: Id) {
+    if h.space()
+        .is_none_or(|space| section == inbox_section_id(space.id))
+    {
+        return;
+    }
+    let mut ids = used(h);
+    ids.retain(|&s| s != section);
+    ids.insert(0, section);
+    ids.truncate(REMEMBERED);
+    let value: Vec<String> = ids.iter().map(Id::to_string).collect();
+    h.set_pref(keys::CAPTURE_PLACES, value.join(","));
+}
+
 // ───────────────────────────── the view ─────────────────────────────
 
 /// What `text` says, also while its title is still missing.
@@ -303,4 +324,165 @@ pub(crate) fn preview(h: &dyn Host, text: &str, picks: &Picks) -> Vec<String> {
     }
     out.extend(notes(&typed));
     out
+}
+
+// ───────────────────────────── events ─────────────────────────────
+
+/// The quick-add window shows the sheet before anything opened it.
+pub(crate) fn ensure_open(h: &mut dyn Host) {
+    if h.capture_only() && !matches!(h.ui().dialog, Some(Dialog::Capture { .. })) {
+        edit::open_capture(h, "");
+    }
+}
+
+/// The open sheet's name and choices.
+fn state(h: &dyn Host) -> Option<(String, Picks)> {
+    match &h.ui().dialog {
+        Some(Dialog::Capture { text, picks }) if available(h) => {
+            Some((text.clone(), picks.clone()))
+        }
+        _ => None,
+    }
+}
+
+fn set_picks(h: &mut dyn Host, new: Picks) {
+    if let Some(Dialog::Capture { picks, .. }) = h.ui_mut().dialog.as_mut() {
+        *picks = new;
+    }
+}
+
+/// The sheet's own dialog events; the others are `dialogs`'.
+pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) {
+    ensure_open(h);
+    let Some((text, mut picks)) = state(h) else {
+        return;
+    };
+    let today = h.today();
+    let Some(space) = h.space().filter(|_| h.is_ready()) else {
+        return;
+    };
+    match event {
+        DialogEvent::CaptureWhen { when } => match when {
+            CaptureWhen::NoDay => choose(&mut picks, When::NoDay, today),
+            CaptureWhen::Stash => choose(&mut picks, When::Stash, today),
+            CaptureWhen::Day { date } => match date.trim().parse() {
+                Ok(date) => choose(&mut picks, When::Day(date), today),
+                Err(_) => picks.picker = Some(Some(format!("Not a date: {}", date.trim()))),
+            },
+            CaptureWhen::PickDay => {
+                picks.picker = match picks.picker {
+                    Some(_) => None,
+                    None => Some(None),
+                }
+            }
+        },
+        DialogEvent::CaptureWhere { section } => match section.parse() {
+            Ok(id) if space.sections.contains_key(&id) => choose_place(&mut picks, id),
+            _ => return,
+        },
+        DialogEvent::CaptureFilter { text } => {
+            if picks.filter != text {
+                picks.filter = text;
+                picks.chosen_in_filter = false;
+            }
+        }
+        DialogEvent::CaptureStep { part, forward } => {
+            let (typed, _) = parse(&text, today, space);
+            let now = resolve(h, space, typed.as_ref(), &picks);
+            match part {
+                CapturePart::When => {
+                    let list = whens(&now, today);
+                    let at = list.iter().position(|w| w.checked);
+                    match step(at, list.len(), forward).map(|i| &list[i].when) {
+                        Some(CaptureWhen::Day { date }) => {
+                            if let Ok(date) = date.parse() {
+                                choose(&mut picks, When::Day(date), today);
+                            }
+                        }
+                        // A day to start from, with the picker for another.
+                        Some(CaptureWhen::PickDay) => {
+                            let date = picks.other_day.unwrap_or(today.add_days(2));
+                            choose(&mut picks, When::Day(date), today);
+                            picks.picker = Some(None);
+                        }
+                        Some(CaptureWhen::NoDay) => choose(&mut picks, When::NoDay, today),
+                        Some(CaptureWhen::Stash) => choose(&mut picks, When::Stash, today),
+                        None => {}
+                    }
+                }
+                CapturePart::Where => {
+                    let list = places(h, space, &picks.filter);
+                    let at = list.iter().position(|p| p.section == now.section);
+                    if let Some(i) = step(at, list.len(), forward) {
+                        choose_place(&mut picks, list[i].section);
+                    }
+                }
+            }
+        }
+        _ => return,
+    }
+    set_picks(h, picks);
+}
+
+/// The next or the previous entry, stopping at the ends; the first one when
+/// none is chosen.
+fn step(at: Option<usize>, len: usize, forward: bool) -> Option<usize> {
+    let last = len.checked_sub(1)?;
+    Some(match at {
+        None => 0,
+        Some(i) if forward => (i + 1).min(last),
+        Some(i) => i.saturating_sub(1),
+    })
+}
+
+fn choose(picks: &mut Picks, when: When, today: LocalDate) {
+    if let When::Day(date) = when {
+        picks.other_day = other_day(Some(date), today).or(picks.other_day);
+    }
+    picks.when = Some(when);
+    picks.picker = None;
+}
+
+fn choose_place(picks: &mut Picks, section: Id) {
+    picks.section = Some(section);
+    picks.chosen_in_filter = true;
+}
+
+/// Escape and Back close an open date picker before the sheet.
+pub(crate) fn close_picker(h: &mut dyn Host) -> bool {
+    match h.ui_mut().dialog.as_mut() {
+        Some(Dialog::Capture { picks, .. }) => picks.picker.take().is_some(),
+        _ => false,
+    }
+}
+
+/// Adds the task `text` names, as the sheet shows it. Without a name, or
+/// when it is refused, the sheet stays with the error.
+pub(crate) fn add(h: &mut dyn Host, text: &str) -> Cmd {
+    let (Some((_, picks)), Some(space)) = (state(h), h.space()) else {
+        return Cmd::done();
+    };
+    let typed = match parse_capture(text, h.today(), space) {
+        Ok(typed) => typed,
+        Err(e) => return edit::fail(h, edit::sentence(&e.message)),
+    };
+    let to = resolve(h, space, Some(&typed), &picks);
+    let new = NewTask {
+        section: Some(to.section),
+        day: to.day.map(|d| (d, Position::Last)),
+        stash: to.stash.then_some(Position::Last),
+        ..typed.into_new_task()
+    };
+    let probe = new.clone();
+    if let Err(message) = edit::check(h, move |s, c| ops::create_task(s, c, probe)) {
+        return edit::fail(h, message);
+    }
+    let (added, cmd) = edit::add_captured(h, new);
+    if added {
+        remember(h, to.section);
+        let ui = h.ui_mut();
+        ui.editing = None;
+        ui.dialog = None;
+    }
+    cmd
 }

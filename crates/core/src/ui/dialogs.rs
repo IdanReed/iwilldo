@@ -15,7 +15,7 @@ use crate::event::{
     CommandId, DialogEvent, DropAt, Edge, ProjectForm, RowRef, RuleEnd, RuleFreq, RuleSpec, Source,
 };
 
-use super::capture::Picks;
+use super::capture;
 use super::commands::{self, Chain, Follow, select_source, set_focus, task_ids, template_ids};
 use super::edit;
 use super::format;
@@ -722,21 +722,12 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
             _ => Cmd::done(),
         };
     }
-    // The quick-add popup always shows its capture line and preview.
-    if h.ui().dialog.is_none()
-        && h.capture_only()
-        && let DialogEvent::Filter { text } = &event
-    {
-        h.ui_mut().dialog = Some(Dialog::Capture {
-            text: text.clone(),
-            picks: Picks::default(),
-        });
-        return Cmd::done();
-    }
+    capture::ensure_open(h);
     let Some(dialog) = h.ui().dialog.clone() else {
         return Cmd::done();
     };
     match event {
+        DialogEvent::Cancel if capture::close_picker(h) => Cmd::done(),
         DialogEvent::Cancel => cancel(h),
         DialogEvent::Choose { index } => {
             let list = choices(h, &dialog);
@@ -749,6 +740,7 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
             }
         }
         DialogEvent::Filter { text } => {
+            let mut clear_error = false;
             if let Some(dialog) = h.ui_mut().dialog.as_mut() {
                 match dialog {
                     Dialog::Projects {
@@ -764,9 +756,15 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
                         *filter = text;
                         *highlighted = 0;
                     }
-                    Dialog::Capture { text: live, .. } => *live = text,
+                    Dialog::Capture { text: live, .. } => {
+                        *live = text;
+                        clear_error = true;
+                    }
                     _ => {}
                 }
+            }
+            if clear_error && let Some(editing) = h.ui_mut().editing.as_mut() {
+                editing.error = None;
             }
             Cmd::done()
         }
@@ -810,7 +808,10 @@ pub(crate) fn handle(h: &mut dyn Host, event: DialogEvent) -> Cmd {
         DialogEvent::CaptureWhen { .. }
         | DialogEvent::CaptureWhere { .. }
         | DialogEvent::CaptureFilter { .. }
-        | DialogEvent::CaptureStep { .. } => Cmd::done(),
+        | DialogEvent::CaptureStep { .. } => {
+            capture::handle(h, event);
+            Cmd::done()
+        }
     }
 }
 

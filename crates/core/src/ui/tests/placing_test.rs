@@ -158,10 +158,6 @@ fn the_open_stash_is_a_target() {
     assert_eq!(fake.view().sources.selected, home(&s));
 }
 
-fn fake_inbox(fake: &Fake) -> Id {
-    iwilldo_domain::ids::inbox_section_id(fake.space().id)
-}
-
 #[test]
 fn the_tree_shows_each_entry_as_the_target_passes() {
     let (mut fake, s) = placing();
