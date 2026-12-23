@@ -85,7 +85,7 @@ impl Popup {
             .view
             .read_with(&self.cx, |v, _| v.view_model().dialog.clone())
         {
-            Some(DialogVm::Capture { preview }) => preview,
+            Some(DialogVm::Capture { preview, .. }) => preview,
             other => panic!("no preview: {other:?}"),
         }
     }
