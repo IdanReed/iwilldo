@@ -1173,7 +1173,7 @@ fn quick_capture_with_its_live_preview() {
     t.keys("g w ctrl-a");
     assert!(matches!(&t.vm().editing, Some(e) if e.kind == EditKind::Capture));
     t.type_text("Buy milk @tomorrow #err !r");
-    let Some(DialogVm::Capture { preview }) = &t.vm().dialog else {
+    let Some(DialogVm::Capture { preview, .. }) = &t.vm().dialog else {
         panic!("{:?}", t.vm().dialog);
     };
     let preview = preview.join("\n");

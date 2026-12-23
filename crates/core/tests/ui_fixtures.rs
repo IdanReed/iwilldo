@@ -550,6 +550,20 @@ fn cases() -> Vec<(String, String)> {
     }));
     c.add("mobile__schedule_sheet", &shell);
 
+    // quick add on a phone showing a project: its first list is the default
+    let (mut shell, w) = mobile();
+    shell.nav(NavEvent::SetMobileTab {
+        tab: MobileTab::Sources,
+    });
+    shell.source(Source::Project {
+        id: w.home.to_string(),
+    });
+    shell.command(QuickAdd);
+    shell.send(Event::Dialog(DialogEvent::Filter {
+        text: "Buy paint @thu !r".to_owned(),
+    }));
+    c.add("mobile__capture", &shell);
+
     // ── the quick-add popup ──
     let (mut shell, _) = launched(false, |s| s.platform.capture_only = true);
     c.add("capture__empty", &shell);

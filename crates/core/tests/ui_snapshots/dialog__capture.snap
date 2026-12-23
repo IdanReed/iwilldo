@@ -554,7 +554,8 @@ source: crates/core/tests/ui_fixtures.rs
         "Must do",
         "Stashed",
         "No project matches “nowhere”; the task goes to the Inbox"
-      ]
+      ],
+      "sheet": null
     }
   },
   "placing": null,

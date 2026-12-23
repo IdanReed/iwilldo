@@ -14,6 +14,7 @@ use crate::effects::PlatformOperation;
 use crate::event::{EditEvent, ItemRef, ListRef, RowRef, Source};
 use crate::view_model::EditKind;
 
+use super::capture::Picks;
 use super::commands::{self, set_focus};
 use super::host::{Host, commit_with};
 use super::placing;
@@ -469,6 +470,7 @@ pub(crate) fn open_capture(h: &mut dyn Host, text: &str) {
     );
     h.ui_mut().dialog = Some(Dialog::Capture {
         text: text.to_owned(),
+        picks: Picks::default(),
     });
 }
 

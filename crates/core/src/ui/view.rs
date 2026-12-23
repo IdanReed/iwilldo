@@ -18,6 +18,7 @@ use crate::view_model::{
 };
 
 use super::Ui;
+use super::capture::{self, Picks};
 use super::dialogs::{self, COLORS, choices, rule_words};
 use super::format;
 use super::host::Host;
@@ -94,17 +95,14 @@ pub(crate) fn view(h: &dyn Host) -> ViewModel {
                 row: row_ref(ListKey::Tree, Item::Placeholder),
                 text: String::new(),
                 multiline: false,
-                placeholder: placeholder(EditKind::Capture).to_owned(),
+                placeholder: placeholder(h, EditKind::Capture).to_owned(),
                 error: None,
                 above: false,
             });
         }
-        let text = match &ui.dialog {
-            Some(Dialog::Capture { text }) => text.clone(),
-            _ => String::new(),
-        };
-        vm.dialog = Some(DialogVm::Capture {
-            preview: dialogs::capture_preview(h, &text),
+        vm.dialog = Some(match &ui.dialog {
+            Some(Dialog::Capture { text, picks }) => capture_vm(h, text, picks),
+            _ => capture_vm(h, "", &Picks::default()),
         });
         return vm;
     }
@@ -657,7 +655,7 @@ fn detail_vm(h: &dyn Host, c: &Ctx) -> Option<DetailVm> {
 
 // ───────────────────────────── editor and dialogs ─────────────────────────────
 
-fn placeholder(kind: EditKind) -> &'static str {
+fn placeholder(h: &dyn Host, kind: EditKind) -> &'static str {
     match kind {
         EditKind::Title => "Title",
         EditKind::NewTask => "New task",
@@ -667,6 +665,7 @@ fn placeholder(kind: EditKind) -> &'static str {
         EditKind::NewSection => "Section name",
         EditKind::NewFolder => "Folder name",
         EditKind::NewProject => "Project name",
+        EditKind::Capture if capture::available(h) => "What needs doing?",
         EditKind::Capture => "Task @today #project/section !r +stash",
     }
 }
@@ -681,7 +680,7 @@ fn editing_vm(h: &dyn Host) -> Option<EditingVm> {
             e.target,
             EditTarget::TaskDescription(_) | EditTarget::TemplateDescription(_)
         ),
-        placeholder: placeholder(e.kind).to_owned(),
+        placeholder: placeholder(h, e.kind).to_owned(),
         error: e.error.clone(),
         above: matches!(
             &e.target,
@@ -713,7 +712,7 @@ fn choice_vms(h: &dyn Host, dialog: &Dialog) -> Vec<ChoiceVm> {
         .collect()
 }
 
-fn quick_dates(today: LocalDate) -> Vec<DateChoiceVm> {
+pub(crate) fn quick_dates(today: LocalDate) -> Vec<DateChoiceVm> {
     let mut out = vec![
         DateChoiceVm {
             label: "Today".to_owned(),
@@ -827,9 +826,22 @@ fn dialog_vm(h: &dyn Host, c: &Ctx, dialog: &Dialog) -> DialogVm {
             confirm: request.confirm.clone(),
             destructive: request.destructive,
         },
-        Dialog::Capture { text } => DialogVm::Capture {
+        Dialog::Capture { text, picks } => capture_vm(h, text, picks),
+    }
+}
+
+/// Quick add: the sheet, or only the preview where placing comes next.
+fn capture_vm(h: &dyn Host, text: &str, picks: &Picks) -> DialogVm {
+    if capture::available(h) {
+        DialogVm::Capture {
+            preview: capture::preview(h, text, picks),
+            sheet: capture::sheet(h, text, picks),
+        }
+    } else {
+        DialogVm::Capture {
             preview: dialogs::capture_preview(h, text),
-        },
+            sheet: None,
+        }
     }
 }
 

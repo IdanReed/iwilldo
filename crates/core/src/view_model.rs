@@ -13,8 +13,8 @@ use facet::Facet;
 use serde::{Deserialize, Serialize};
 
 use crate::event::{
-    CommandId, Flow, ListRef, MobileTab, PaletteName, PlanMode, RowRef, Source, SplitDirection,
-    ThemeChoice,
+    CaptureWhen, CommandId, Flow, ListRef, MobileTab, PaletteName, PlanMode, RowRef, Source,
+    SplitDirection, ThemeChoice,
 };
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -384,8 +384,83 @@ pub enum DialogVm {
         confirm: String,
         destructive: bool,
     },
-    /// Quick-add preview of the capture being typed.
-    Capture { preview: Vec<String> },
+    /// Quick add, with `EditingVm` of kind `Capture` for the name.
+    Capture {
+        /// What will be created, a line each.
+        preview: Vec<String>,
+        /// The capture sheet (docs/layout.md §Quick add): on phones and in
+        /// a `capture_only` process, once the replica is loaded. `None`
+        /// where the task is placed in the panes next.
+        sheet: Option<CaptureSheetVm>,
+    },
+}
+
+/// Quick add on one sheet: the name (`EditingVm`), when and where. Every
+/// choice is live, so `EditEvent::Submit` with the name adds the task from
+/// any field.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CaptureSheetVm {
+    pub title: String,
+    /// The heading of `when`.
+    pub when_label: String,
+    /// In order; the checked ones are what the task gets.
+    pub when: Vec<CaptureWhenVm>,
+    /// The date picker, while "Another day…" is open.
+    pub picker: Option<CapturePickerVm>,
+    /// The heading of `places`.
+    pub where_label: String,
+    /// The chosen place: "Inbox", "Home › Week".
+    pub place: String,
+    /// The text in the "where" field, and its placeholder.
+    pub filter: String,
+    pub filter_placeholder: String,
+    /// The places that match `filter`, in order, at most one checked.
+    pub places: Vec<CapturePlaceVm>,
+    /// "No matches." when nothing matches `filter`, else "".
+    pub empty: String,
+    /// What else the typed name says: its nature, and tokens that didn't
+    /// read.
+    pub notes: Vec<String>,
+    /// The add button.
+    pub add: String,
+    /// Whether there is a name to add (submitting without one shows
+    /// `EditingVm::error`).
+    pub can_add: bool,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CaptureWhenVm {
+    /// "No day", "Today", "Tomorrow", "Another day…" (or the day chosen
+    /// there, "Thu 24 Dec"), "Stash".
+    pub label: String,
+    pub checked: bool,
+    /// Sent back as `DialogEvent::CaptureWhen`.
+    pub when: CaptureWhen,
+}
+
+/// As `DialogVm::Date`, answered with `CaptureWhen::Day`.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CapturePickerVm {
+    pub selected: Option<String>,
+    pub today: String,
+    pub quick: Vec<DateChoiceVm>,
+    /// A date the core couldn't read; the picker stays open.
+    pub error: Option<String>,
+}
+
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CapturePlaceVm {
+    /// Sent back as `DialogEvent::CaptureWhere`.
+    pub section: String,
+    /// "Inbox", "Home › Week".
+    pub label: String,
+    /// The project's.
+    pub icon: String,
+    pub color: Option<String>,
+    pub checked: bool,
+    /// The heading above this entry, on the first one of a group ("Recent",
+    /// "Projects"); else "".
+    pub heading: String,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

@@ -10,6 +10,7 @@ use iwilldo_domain::{ChecklistParent, Id, LocalDate};
 use crate::event::{Flow, MobileTab, PaneId, PlanMode, RowRef, Source, SplitDirection};
 use crate::view_model::{EditKind, PaneSizesVm};
 
+use super::capture::Picks;
 use super::host::Host;
 use super::placing::Placing;
 
@@ -156,6 +157,8 @@ pub(crate) enum Dialog {
     /// The quick-add preview (with `Editing { kind: Capture }`).
     Capture {
         text: String,
+        /// What was chosen by hand on the capture sheet.
+        picks: Picks,
     },
 }
 
@@ -228,6 +231,8 @@ pub(crate) mod keys {
     /// Sections whose done tasks are folded.
     pub const FOLDED: &str = "ui.folded";
     pub const MOBILE_TAB: &str = "ui.mobile_tab";
+    /// Sections quick add put tasks in, the last one first.
+    pub const CAPTURE_PLACES: &str = "ui.capture_places";
 }
 
 /// The preferences this half reads, with their defaults.

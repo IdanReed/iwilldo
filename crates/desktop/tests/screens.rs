@@ -527,7 +527,7 @@ fn quick_add_in_the_window_previews_the_capture(cx: &mut TestAppContext) {
         LineMode::Editor(iwilldo_core::view_model::EditKind::Capture, _)
     ));
     h.type_text("Call mum @tomorrow");
-    let Some(iwilldo_core::view_model::DialogVm::Capture { preview }) = h.vm().dialog else {
+    let Some(iwilldo_core::view_model::DialogVm::Capture { preview, .. }) = h.vm().dialog else {
         panic!("a preview");
     };
     assert!(preview.iter().any(|l| l == "On: Tomorrow"), "{preview:?}");
