@@ -456,12 +456,16 @@ pub(crate) fn close_picker(h: &mut dyn Host) -> bool {
     }
 }
 
-/// Adds the task `text` names, as the sheet shows it. Without a name, or
-/// when it is refused, the sheet stays with the error.
+/// Adds the task `text` names, as the sheet shows it. Without a name, with a
+/// date in the picker that doesn't read, or when it is refused, the sheet
+/// stays with the error.
 pub(crate) fn add(h: &mut dyn Host, text: &str) -> Cmd {
     let (Some((_, picks)), Some(space)) = (state(h), h.space()) else {
         return Cmd::done();
     };
+    if let Some(Some(_)) = &picks.picker {
+        return Cmd::done();
+    }
     let typed = match parse_capture(text, h.today(), space) {
         Ok(typed) => typed,
         Err(e) => return edit::fail(h, edit::sentence(&e.message)),

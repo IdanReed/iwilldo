@@ -298,7 +298,7 @@ While an editor is open, commands are ignored except `Escape`, which cancels it.
 - `places` holds the default, the Inbox, up to five recent places, then every project's sections, each place once. Send `CaptureWhere` for one, and `CaptureFilter` for every keystroke of the field: every word must be in the folders', the project's or the section's name, and the first match becomes the choice. Clearing the field goes back to the choice before it, unless one was made in the filtered list.
 - `CaptureStep` is an arrow key. On "Another day…" it chooses the day picked last, else the day after tomorrow, and opens the picker.
 - What the typed name says shows as the choices (a typed `@today +stash` checks two). A choice by hand wins over it, whatever is typed later, until the sheet closes.
-- `EditEvent::Submit { text }` with the name adds the task from any field. For Enter in the picker, send the day first.
+- `EditEvent::Submit { text }` with the name adds the task from any field. For Enter in the picker, send the day first: while `picker.error` is set, `Submit` adds nothing.
 - `EditEvent::Cancel` closes the sheet. `Escape`, `NavEvent::Back` and `DialogEvent::Cancel` close an open picker first.
 - On a phone with the Sources tab on, the default is the selected source's first list; for the Stash it is the Inbox, stashed. Recent places are what the sheet and placing used last.
 

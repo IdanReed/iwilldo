@@ -378,3 +378,21 @@ fn the_desktop_has_no_sheet() {
     };
     assert_eq!(sheet, None);
 }
+
+#[test]
+fn a_date_that_does_not_read_adds_nothing() {
+    for (mut fake, _) in [window(), phone()] {
+        when(&mut fake, CaptureWhen::PickDay);
+        for date in ["2206-12-24", "20226-12-24", "0-1-1", "soon"] {
+            day(&mut fake, date);
+            assert_eq!(add(&mut fake, "Buy paint"), []);
+            let picker = sheet(&fake).picker.expect("still open");
+            assert_eq!(picker.error, Some(format!("Not a date: {date}")));
+        }
+        assert!(!fake.space().tasks.values().any(|t| t.title == "Buy paint"));
+        // a date that does lets it through
+        day(&mut fake, "2026-12-24");
+        add(&mut fake, "Buy paint");
+        assert!(task(&fake, "Buy paint").day.is_some());
+    }
+}

@@ -580,3 +580,39 @@ fn with_data_it_adds_signed_out_and_offline(cx: &mut TestAppContext) {
         assert_eq!(p.task("Call mum").title, "Call mum");
     }
 }
+
+/// The core judges the date: one it can't keep adds nothing, whether Enter
+/// or Tab leaves the field.
+#[gpui::test]
+fn a_date_out_of_range_adds_nothing(cx: &mut TestAppContext) {
+    for date in ["2206-12-24", "20226-12-24", "0-1-1"] {
+        let mut p = open(cx);
+        p.type_text("Call mum");
+        p.click("when:3");
+        p.keys("tab");
+        p.type_text(date);
+        p.keys("enter");
+        assert_eq!(p.windows(), 1, "{date}");
+        let error = p.sheet().picker.expect("still open").error;
+        assert!(error.is_some_and(|e| e.starts_with("Not a date")), "{date}");
+        p.keys("tab enter");
+        assert_eq!(p.windows(), 1, "{date}");
+        let tasks = iwilldo_runtime::dev::tasks(&p.replica).unwrap();
+        assert!(!tasks.iter().any(|t| t.title == "Call mum"));
+        p.keys("escape escape");
+        assert_eq!(p.windows(), 0);
+    }
+}
+
+/// Emptying the field takes its error back.
+#[gpui::test]
+fn an_emptied_date_field_is_no_error(cx: &mut TestAppContext) {
+    let mut p = open(cx);
+    p.type_text("Call mum");
+    p.click("when:3");
+    p.keys("tab");
+    p.type_text("soon");
+    p.keys("enter ctrl-a backspace enter");
+    assert_eq!(p.windows(), 0);
+    assert_eq!(p.task("Call mum").day, "");
+}

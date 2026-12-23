@@ -73,6 +73,8 @@ pub struct QuickAddView {
     month: (i32, u32),
     /// The picker was asked for by a click: its calendar takes the keyboard.
     to_calendar: bool,
+    /// Where Tab goes once the core has taken the typed date.
+    after_picker: Option<Part>,
     /// The calendar and the places, scrolled together when even two places
     /// don't fit under the calendar.
     middle: ScrollHandle,
@@ -135,6 +137,7 @@ impl QuickAddView {
                 if let Some(day) = Ymd::parse(&input.read(cx).value()) {
                     this.month = (day.year, day.month);
                 }
+                this.after_picker = None;
                 cx.notify();
             }
             InputEvent::PressEnter { .. } => this.submit(cx),
@@ -200,6 +203,7 @@ impl QuickAddView {
             date,
             month: (2026, 1),
             to_calendar: false,
+            after_picker: None,
             middle: ScrollHandle::new(),
             asked: None,
             notice_focus: cx.focus_handle(),
@@ -375,7 +379,8 @@ impl QuickAddView {
                     .iter()
                     .any(|p| self.handle(*p, cx).is_focused(window)) =>
             {
-                window.focus(&self.when_focus, cx);
+                let next = self.after_picker.take().unwrap_or(Part::When);
+                self.go(next, window, cx);
             }
             _ => {}
         }
@@ -405,15 +410,6 @@ enum Part {
     Where,
 }
 
-/// What became of the date in the picker's field.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Typed {
-    Nothing,
-    Taken,
-    /// The core shows what is wrong with it.
-    Unreadable,
-}
-
 impl QuickAddView {
     fn dialog(&self, event: DialogEvent) {
         self.link.send(Event::Dialog(event));
@@ -423,12 +419,9 @@ impl QuickAddView {
         sheet(&self.vm).and_then(|s| s.picker.as_ref())
     }
 
-    /// Enter and Add. A date that can't be read adds nothing: the task
-    /// would get another day than the one typed.
+    /// Enter and Add. The core adds nothing while it can't read the date.
     fn submit(&self, cx: &gpui::App) {
-        if self.take_date(cx) == Typed::Unreadable {
-            return;
-        }
+        self.take_date(cx);
         let text = self.input.read(cx).value().to_string();
         self.link.send(Event::Edit(EditEvent::Submit { text }));
     }
@@ -447,22 +440,27 @@ impl QuickAddView {
         }
     }
 
-    fn take_date(&self, cx: &gpui::App) -> Typed {
+    /// Sends the date typed in the picker's field: the core takes it, which
+    /// closes the picker, or shows what is wrong with it. Whether there was
+    /// one.
+    fn take_date(&self, cx: &gpui::App) -> bool {
+        let Some(picker) = self.picker() else {
+            return false;
+        };
         let text = self.date.read(cx).value().trim().to_owned();
-        if text.is_empty() || self.picker().is_none() {
-            return Typed::Nothing;
+        if text.is_empty() {
+            if picker.error.is_some() {
+                // The refused date is gone: so is its picker.
+                self.dialog(DialogEvent::Cancel);
+            }
+            return false;
         }
-        let day = Ymd::parse(&text);
         self.dialog(DialogEvent::CaptureWhen {
             when: CaptureWhen::Day {
-                date: day.map_or(text, Ymd::format),
+                date: Ymd::parse(&text).map_or(text, Ymd::format),
             },
         });
-        if day.is_some() {
-            Typed::Taken
-        } else {
-            Typed::Unreadable
-        }
+        true
     }
 
     /// The day marked in the calendar: the field's, else the sheet's.
@@ -510,7 +508,7 @@ impl QuickAddView {
         cx.notify();
     }
 
-    fn tab(&self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn tab(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         const ALL: [Part; 5] = [
             Part::Name,
             Part::When,
@@ -531,9 +529,10 @@ impl QuickAddView {
         while in_picker(at) && !open {
             at = (at + by) % ALL.len();
         }
-        // Leaving the picker takes its date, which closes it.
-        if from.is_some_and(in_picker) && !in_picker(at) && self.take_date(cx) == Typed::Unreadable
-        {
+        // Leaving the picker takes its date; the keyboard goes on once the
+        // core has closed it.
+        if from.is_some_and(in_picker) && !in_picker(at) && self.take_date(cx) {
+            self.after_picker = Some(ALL[at]);
             return;
         }
         self.go(ALL[at], window, cx);
