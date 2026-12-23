@@ -247,6 +247,9 @@ fn settings_sharing_and_live_updates_against_the_server() {
     assert!(!tui.screen().contains(&token[..12]));
     assert_eq!(tui.settings().tokens.len(), 1);
     tui.activate("claude-code");
+    assert!(matches!(tui.vm().dialog, Some(DialogVm::Confirm { .. })));
+    assert_eq!(tui.settings().tokens.len(), 1, "not before the answer");
+    tui.keys("y");
     assert!(tui.settings().tokens.is_empty(), "{:?}", tui.settings());
 
     // Invites: one cancelled, one kept for bob.
